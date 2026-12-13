@@ -42,3 +42,11 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 **Decision** Run the migration command in a short-lived container on the internal network. The API waits for its success and refuses owner credentials in serve mode. Native startup without a subcommand retains the combined flow.
 
 **Consequences** Migration failure blocks API startup. The API and worker run without the owner volume. The same server image supplies both commands.
+
+## 005 — GitLab-familiar UI and performance-first backend (2026-12-13)
+
+**Context** Most BiGit users come from self-hosted GitLab. Performance on a small VPS is a key reason to choose BiGit.
+
+**Decision** The UI follows GitLab's information architecture, URLs, terminology, and workflows, with a modern visual design of BiGit's own (no GitLab branding or assets). The Rust backend and the PostgreSQL schema follow the performance rules in `ARCHITECTURE.md` §12.
+
+**Consequences** New pages are checked against GitLab's structure. New queries need supporting indexes and keyset pagination. Hot paths need benchmark or tracing evidence, and regressions need a recorded justification.

@@ -156,5 +156,27 @@ An AI trigger (MR opened, an `@bigit-bot` mention, "Fix with AI", or a helper bu
 ```
 Everything is accessed through the `Storage` trait in `bigit-storage`, so an S3 implementation can be added later without touching callers.
 
-## 12. Configuration
+## 12. Performance engineering
+Performance is a core product requirement (PRD §5.2). Every backend change must keep it.
+
+**Rust backend**
+- Never block the Tokio runtime: git, filesystem, hashing, compression, and CPU-heavy work go in `spawn_blocking` or a bounded worker pool.
+- Stream large bodies (blobs, archives, raw files, job logs, registry blobs, LFS objects) instead of buffering them in memory. Bound every request and response size.
+- Avoid needless allocation and cloning on hot paths: borrow, use `Bytes`/`Arc` for shared data, and preallocate collections.
+- Reuse expensive resources: one `PgPool` (sized to the host), one `SafeClient`, cached gix repository handles, and compiled templates and regexes (`LazyLock`).
+- Cache hot, rarely changing data (permissions per request, project lookups, ref lists, rendered Markdown, resolved paths) with explicit invalidation; set HTTP `ETag`/`Cache-Control` on immutable content (blobs by SHA, avatars, registry blobs).
+- The workspace release profile must use `opt-level = 3`, thin LTO, and `codegen-units = 1` (add it to the root `Cargo.toml` when release images are tuned).
+- Measure: `tracing` spans with durations on handlers and DB calls, Prometheus histograms, and `criterion` benchmarks for hot code (diff, markdown, permission checks, CI YAML parsing). A change that regresses a benchmark or p95 budget needs a justification in `docs/DECISIONS.md`.
+
+**PostgreSQL**
+- No N+1 queries: load related data with joins or batched `= ANY($1)` queries.
+- Every query used by a list page, API list endpoint, or job loop is backed by an index; check new hot queries with `EXPLAIN (ANALYZE, BUFFERS)` against realistic data.
+- Keyset (cursor) pagination for lists; no `OFFSET` on large tables and no unbounded `SELECT`.
+- Select only needed columns; no `SELECT *` in hot paths.
+- Use partial and covering (`INCLUDE`) indexes for hot filters, and denormalized counters (open issues, open MRs, stars) maintained transactionally instead of `COUNT(*)` on page loads.
+- Keep transactions short; never hold a transaction across git or network I/O. Use `FOR UPDATE SKIP LOCKED` for queue claims.
+- Batch writes (`UNNEST` inserts) for bulk operations such as imports, CI job creation, and audit events.
+- Partition or prune append-heavy tables (audit events, job logs metadata, webhook deliveries) by time.
+
+## 13. Configuration
 The config comes from a TOML file (`/etc/bigit/bigit.toml`), with env overrides (`BIGIT__SECTION__KEY`). Secrets can only come from env or `*_FILE` paths. Required keys: `external_url`, `registry_url`, `database_url`, `data_dir`, `secret_key_file` (master AEAD key), `jwt_signing_key_file`, `smtp.*`, `ssh.host_key_file`, `ssh.port`, `ai.enabled`.

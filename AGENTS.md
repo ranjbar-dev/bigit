@@ -53,6 +53,8 @@ cd e2e && pnpm playwright test
 10. **Tests ship with the feature:**
     - Rust: unit tests plus integration tests against a real Postgres (testcontainers or the dev compose).
     - Web: component tests for complex components, and Playwright for the flows in each milestone gate.
+11. **Performance matters.** The Rust backend and the database must be fully optimized: follow `docs/ARCHITECTURE.md` §12 (no N+1 queries, indexed and `EXPLAIN`-checked hot queries, keyset pagination, streaming, no blocking on the async runtime).
+12. **GitLab-familiar UI.** Pages, navigation, URLs, and terminology follow self-hosted GitLab so GitLab users feel at home, with a modern look. See `docs/FRONTEND.md` → "GitLab-familiar structure".
 
 ## Code conventions
 - **Rust:**

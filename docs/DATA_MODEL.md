@@ -182,6 +182,8 @@ ai_quotas(scope_type ('user'|'project'), scope_id, period ('day'), max_tasks int
 ```
 
 ## Indexes (non-exhaustive)
+Query rules (see `ARCHITECTURE.md` §12): every hot query has a supporting index verified with `EXPLAIN`, lists use keyset pagination on an indexed `(sort_key, id)` pair, and per-project counters are stored, not counted on read.
+
 - `issues(project_id, state, updated_at desc)`, `merge_requests(project_id, state, updated_at desc)`, and `merge_requests(source_project_id, source_branch)`.
 - `ci_jobs(status, runner_id) where status='pending'` (partial) and `ci_pipelines(project_id, sha)`.
 - `notes(discussion_id)` and `discussions(noteable_type, noteable_id)`.

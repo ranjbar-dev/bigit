@@ -25,6 +25,15 @@
 - Every list has empty states with a call to action, loading skeletons (no spinners for page loads), and error boundaries with a retry action.
 - Accessibility: Radix primitives, a visible focus ring, `aria-live` for pipeline status changes, WCAG AA color contrast in both themes.
 
+## GitLab-familiar structure
+BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, while looking modern.
+- **Same structure:** keep GitLab's information architecture: the group → subgroup → project hierarchy, the context-aware left sidebar with the same sections in the same order (Project overview, Code / Repository, Merge requests, Issues and Plan, Build / CI/CD, Deploy / Packages and registries, Settings), the top bar, and the project page layout (README, clone dropdown, last commit, branch/tag switcher).
+- **Same URLs:** GitLab-style paths (`/<group>/<project>/-/merge_requests/<iid>`, `/-/tree/<ref>/…`, `/-/pipelines/<id>`, etc.) so links and muscle memory carry over.
+- **Same vocabulary:** merge request (not pull request), pipeline, job, stage, runner, milestone, label, to-do, protected branch, access level names (Guest, Reporter, Developer, Maintainer, Owner), `!iid` for MRs and `#iid` for issues.
+- **Same workflows and shortcuts:** MR tabs (Overview, Commits, Pipelines, Changes), merge widget, issue boards, pipeline graph, and GitLab keyboard shortcuts (`g p`, `g i`, `g m`, `t`, `/`).
+- **Modern look:** a clean, dense, modern UI built from shadcn/ui and Tailwind with BiGit's own design system (below): crisp typography, consistent spacing, smooth but minimal transitions, skeleton loading, dark mode, and a command palette. Do not copy GitLab's visual assets, logos, icons, or branding.
+- When unsure how a page should be organized, match where GitLab puts it, then simplify.
+
 ## Routes (App Router)
 ```
 /                                   → dashboard (your projects, MRs to review, assigned issues, to-dos)

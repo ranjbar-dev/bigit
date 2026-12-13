@@ -203,6 +203,7 @@ AI tasks run as **jobs on a dedicated `agent` executor** in `bigit-runner`. The 
 - p95 API latency under 150 ms for reads and under 300 ms for writes. A cold page load takes under 2 s, and route transitions take under 300 ms.
 - Cloning a 1 GB repo is limited by network speed, not CPU.
 - The instance handles 50 concurrent users and 10 concurrent CI jobs on separate runner hosts.
+- **Performance is a first-class requirement.** The Rust backend and the PostgreSQL schema and queries must be fully optimized: no N+1 queries, every hot query backed by an index and checked with `EXPLAIN`, keyset pagination, bounded memory, streaming for large payloads, and no blocking work on the async runtime. See `docs/ARCHITECTURE.md` → "Performance engineering".
 
 ### 5.3 Reliability and operations
 - `docker compose up -d` brings the whole stack up, and Caddy obtains TLS for both domains automatically.
@@ -211,6 +212,7 @@ AI tasks run as **jobs on a dedicated `agent` executor** in `bigit-runner`. The 
 - Metrics are exposed in Prometheus format at `/metrics` (internal only). Logs are JSON (tracing).
 
 ### 5.4 UX
+- **GitLab-familiar, modern look.** The information architecture, page structure, navigation, URL scheme, terminology, and workflows follow self-hosted GitLab, so anyone who has used GitLab can work in BiGit without training. The visual design is modern and clean (shadcn/ui, Tailwind), not a copy of GitLab's styling or branding. See `docs/FRONTEND.md` → "GitLab-familiar structure".
 - Next.js App Router with shadcn/ui and Tailwind. Dark and light modes follow the system setting.
 - A command palette (⌘K / Ctrl+K) for navigation and actions, plus keyboard shortcuts (`g p`, `g i`, `g m`, `/` for search, `t` for the file finder).
 - Responsive layout down to 375 px. Meets WCAG 2.1 AA.
