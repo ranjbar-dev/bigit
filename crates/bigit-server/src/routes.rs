@@ -1,0 +1,191 @@
+use axum::{
+    Json, Router,
+    extract::{FromRequestParts, Request},
+    http::{HeaderValue, StatusCode, header, request::Parts},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use bigit_core::policy::{self, Action, Actor, Resource};
+use serde_json::json;
+use std::{marker::PhantomData, time::Duration};
+use tower_http::{
+    compression::CompressionLayer, limit::RequestBodyLimitLayer, timeout::TimeoutLayer,
+};
+use utoipa::OpenApi;
+use uuid::Uuid;
+
+struct AppError(StatusCode);
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let title = self.0.canonical_reason().unwrap_or("Request failed");
+        (
+            self.0,
+            [(header::CONTENT_TYPE, "application/problem+json")],
+            Json(json!({
+            "type":"about:blank","status":self.0.as_u16(),"title":title,"detail":title,"errors":{}
+            })),
+        )
+            .into_response()
+    }
+}
+
+trait Target {
+    const RESOURCE: Resource;
+}
+struct Health;
+impl Target for Health {
+    const RESOURCE: Resource = Resource::Liveness;
+}
+struct Schema;
+impl Target for Schema {
+    const RESOURCE: Resource = Resource::OpenApi;
+}
+struct Authorized<T>(PhantomData<T>);
+impl<T: Target + Send, S: Sync> FromRequestParts<S> for Authorized<T> {
+    type Rejection = AppError;
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, AppError> {
+        let actor = parts
+            .extensions
+            .get::<Actor>()
+            .copied()
+            .unwrap_or(Actor::Anonymous);
+        policy::can(actor, Action::Read, T::RESOURCE)
+            .then_some(Self(PhantomData))
+            .ok_or(AppError(StatusCode::NOT_FOUND))
+    }
+}
+
+#[derive(serde::Serialize, utoipa::ToSchema)]
+struct Liveness {
+    status: String,
+}
+
+#[utoipa::path(get,path="/-/health",responses((status=200,body=Liveness)))]
+async fn health(_: Authorized<Health>) -> Json<Liveness> {
+    Json(Liveness {
+        status: "ok".into(),
+    })
+}
+#[utoipa::path(get,path="/api/v1/openapi.json",responses((status=200,body=Object)))]
+async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
+    Json(Api::openapi())
+}
+
+#[derive(OpenApi)]
+#[openapi(paths(health, schema), components(schemas(Liveness)))]
+pub struct Api;
+
+async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError> {
+    let id = Uuid::new_v4().to_string();
+    let value =
+        HeaderValue::from_str(&id).map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR))?;
+    request.headers_mut().insert("x-request-id", value.clone());
+    let mut response = next.run(request).await;
+    let status = response.status();
+    tracing::info!(request_id=%id,status=status.as_u16(),"request");
+    if status.is_client_error() || status.is_server_error() {
+        let allow = response.headers().get(header::ALLOW).cloned();
+        response = AppError(status).into_response();
+        if let Some(v) = allow {
+            response.headers_mut().insert(header::ALLOW, v);
+        }
+    }
+    let h = response.headers_mut();
+    h.insert("x-request-id", value);
+    let csp = format!(
+        "default-src 'self'; script-src 'self' 'nonce-{}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+        Uuid::new_v4().simple()
+    );
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_str(&csp).map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR))?,
+    );
+    for (key, val) in [
+        (
+            "strict-transport-security",
+            "max-age=63072000; includeSubDomains; preload",
+        ),
+        ("x-content-type-options", "nosniff"),
+        (
+            "permissions-policy",
+            "camera=(), microphone=(), geolocation=()",
+        ),
+        ("referrer-policy", "strict-origin-when-cross-origin"),
+        ("cross-origin-opener-policy", "same-origin"),
+        ("cache-control", "no-store"),
+    ] {
+        h.insert(key, HeaderValue::from_static(val));
+    }
+    Ok(response)
+}
+
+pub fn app() -> Router {
+    Router::new()
+        .route("/-/health", get(health))
+        .route("/api/v1/openapi.json", get(schema))
+        .layer(RequestBodyLimitLayer::new(10 * 1024 * 1024))
+        .layer(CompressionLayer::new())
+        .layer(tower::limit::GlobalConcurrencyLimitLayer::new(128))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(30),
+        ))
+        .layer(middleware::from_fn(envelope))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::{Body, to_bytes};
+    use tower::ServiceExt;
+    #[tokio::test]
+    async fn public_contract() {
+        use Actor::*;
+        for actor in [
+            Anonymous, NonMember, Guest, Reporter, Developer, Maintainer, Owner, Admin,
+        ] {
+            for path in ["/-/health", "/api/v1/openapi.json"] {
+                let request = Request::builder()
+                    .uri(path)
+                    .extension(actor)
+                    .header("x-request-id", "client")
+                    .body(Body::empty())
+                    .unwrap();
+                let r = app().oneshot(request).await.unwrap();
+                assert_eq!(r.status(), 200);
+                assert_ne!(r.headers()["x-request-id"], "client");
+                assert!(
+                    r.headers()["content-security-policy"]
+                        .to_str()
+                        .unwrap()
+                        .contains("frame-ancestors 'none'")
+                );
+                let body: serde_json::Value =
+                    serde_json::from_slice(&to_bytes(r.into_body(), 65536).await.unwrap()).unwrap();
+                if path == "/-/health" {
+                    assert_eq!(body, json!({"status":"ok"}));
+                } else {
+                    assert!(body["paths"]["/-/health"]["get"].is_object());
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn problem_responses() {
+        for (path, size, status) in [("/unknown", 0, 404), ("/-/health", 10485761, 413)] {
+            let req = Request::builder()
+                .uri(path)
+                .header("content-length", size)
+                .body(Body::empty())
+                .unwrap();
+            let res = app().oneshot(req).await.unwrap();
+            assert_eq!(res.status(), status);
+            assert_eq!(
+                res.headers()[header::CONTENT_TYPE],
+                "application/problem+json"
+            );
+        }
+    }
+}

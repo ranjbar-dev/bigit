@@ -176,3 +176,7 @@ POST /internal/ssh/authorize      (if SSH ever moves out of process)
 
 ## Webhook payloads
 JSON bodies are shaped close to GitLab's (`object_kind`, `project`, `user`, `object_attributes`, `changes`) so that existing integrations work. Request headers: `X-BiGit-Event`, `X-BiGit-Delivery` (UUID), `X-BiGit-Signature: sha256=<hex HMAC of raw body>`, and `X-BiGit-Timestamp`.
+
+### Public instance metadata
+- GET `/-/health` returns 200 with `{"status":"ok"}` after startup migrations and pool initialization. It reports liveness only.
+- GET `/api/v1/openapi.json` returns the OpenAPI 3.1 document. Neither endpoint discloses account, repository, or infrastructure data.
