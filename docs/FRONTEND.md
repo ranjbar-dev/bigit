@@ -1,0 +1,79 @@
+# BiGit — Frontend (Next.js)
+
+## Stack
+- **Next.js 15** (App Router, React Server Components, `output: "standalone"`), **TypeScript strict**, **pnpm**
+- **Tailwind CSS v4** with **shadcn/ui** (Radix primitives) and **lucide-react** icons
+- **TanStack Query** for client data, **react-hook-form + zod** for forms, **cmdk** for the command palette, **sonner** for toasts
+- **Shiki** for syntax highlighting (lazy-loaded grammars), **CodeMirror 6** for the YAML and file editors, **@dnd-kit** for boards
+- **openapi-typescript + openapi-fetch** for a typed API client generated from `/api/v1/openapi.json` (`pnpm gen:api`)
+- Testing: **Vitest** with Testing Library for units, and **Playwright** for e2e (in `/e2e`)
+- Lint: ESLint (next and strict type-checked rules) and Prettier. Treat `next build` warnings as errors in CI.
+
+## Design system
+- Brand: name **BiGit**, a monochrome neutral base (zinc) with a single accent color (indigo-600 / indigo-400 in dark). Status colors:
+  - success: emerald
+  - failed: red
+  - running: blue
+  - pending: amber
+  - canceled and skipped: zinc
+- Typography: Inter (UI) and JetBrains Mono (code). Base size 14px, compact density by default, with a "comfortable" toggle.
+- Dark and light themes through `next-themes`, defaulting to the system setting and stored in the user profile.
+- Layout:
+  - Top bar: logo, global search (`/`), command palette (`⌘K`), "+" create menu, to-dos, avatar menu.
+  - Left sidebar: context-aware (project, group, or user). It can collapse to icons.
+  - Content: max width 1280 px, except for diffs and logs, which use the full width.
+- Every list has empty states with a call to action, loading skeletons (no spinners for page loads), and error boundaries with a retry action.
+- Accessibility: Radix primitives, a visible focus ring, `aria-live` for pipeline status changes, WCAG AA color contrast in both themes.
+
+## Routes (App Router)
+```
+/                                   → dashboard (your projects, MRs to review, assigned issues, to-dos)
+/login, /login/2fa, /invite/[token], /password/reset
+/explore                            → projects, groups
+/search?q=&scope=
+/-/profile/{account,security,tokens,ssh-keys,gpg-keys,notifications,appearance,sessions}
+/-/admin/{overview,users,groups,projects,runners,settings,audit,health,jobs,ai}
+/groups/new ; /projects/new (blank | template | import)
+/[...path]                          → catch-all resolver: group page or project page
+  project subroutes (after /-/ separator, GitLab-style):
+  /<proj>                           → repo overview (README, clone box, last commit, languages)
+  /<proj>/-/tree/<ref>/<path>       /-/blob/<ref>/<path>   /-/blame/<ref>/<path>   /-/raw/<ref>/<path>
+  /<proj>/-/commits/<ref>           /-/commit/<sha>        /-/compare/<from>...<to>
+  /<proj>/-/branches  /-/tags  /-/releases
+  /<proj>/-/merge_requests[/new|/<iid>[/diffs|/commits|/pipelines]]
+  /<proj>/-/issues[/new|/<iid>]     /-/boards[/<id>]       /-/milestones  /-/labels
+  /<proj>/-/wikis[/<slug>[/edit|/history]]    /-/snippets
+  /<proj>/-/pipelines[/<id>]        /-/jobs/<id>           /-/pipeline_schedules   /-/ci/editor
+  /<proj>/-/container_registry[/<repo>]       /-/packages[/<id>]
+  /<proj>/-/ai/tasks[/<id>]
+  /<proj>/-/settings/{general,members,repository,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
+```
+The path resolver uses `GET /api/v1/resolve?path=` to decide between group and project and to follow redirects from renamed paths.
+
+## Key screens and components
+- **File browser:** a breadcrumb ref switcher (branches and tags with search), a tree table with last-commit info loaded lazily, a file viewer (Shiki, line numbers with anchors, rendered Markdown and images, a "binary/LFS" notice), and the `t` file finder (fuzzy).
+- **Diff viewer:** custom component with unified and split modes, a file tree sidebar, per-file collapse and "viewed" checkboxes, inline comment forms on lines or line ranges, a suggestion block editor, virtualized rendering for large diffs (`@tanstack/react-virtual`), and expandable context.
+- **MR page:**
+  - Header with state, draft toggle, and merge widget.
+  - The merge widget shows mergeability checks, pipeline status, approvals, a merge-method selector, and "merge when pipeline succeeds".
+  - Tabs for Overview (discussion timeline), Commits, Pipelines, and Changes.
+  - A sidebar with assignees, reviewers, labels, and milestone.
+- **Issue list:** a filter bar with tokens (`author:`, `label:`, `assignee:`, `milestone:`, `is:open`), bulk edit, and saved sort.
+- **Board:** horizontal lists, drag and drop with optimistic updates through `/issues/:iid/move`, and an issue card with labels, assignees, and due date.
+- **Pipeline graph:** stage columns with job pills, `needs` edges drawn in SVG on toggle, and retry, cancel, and play actions in a hover menu.
+- **Job log:** virtualized ANSI renderer, collapsible sections, follow-tail toggle, search, and links to raw output and artifacts.
+- **Registry:** tag table with scan and signature badges, and a CVE detail drawer.
+- **Command palette:** jump to a project, group, MR, or issue (`!123`, `#45`), run actions (new issue, new MR, toggle theme), and recent items.
+- **Markdown editor:** write and preview tabs, a toolbar, @mention and #/! autocomplete, paste and drag uploads, `⌘Enter` to submit.
+
+## Data and auth
+- Server Components fetch with `fetch(INTERNAL_API_URL + path, { headers: { cookie } , cache: "no-store" })` through a `serverApi()` helper. Client components use the typed `api` client with TanStack Query.
+- Every mutation goes through `api` with the CSRF header read from the `__Host-bigit_csrf` cookie (exposed through a `/api/v1/csrf` endpoint, since `__Host-` cookies can be HttpOnly).
+- Middleware redirects unauthenticated users to `/login?next=`. Pages that need 2FA setup redirect to `/-/profile/security?enforce=1`.
+- **Realtime:** the `useEventStream(topics)` hook wraps `EventSource('/-/events/stream?topics=')` and invalidates Query keys or appends log chunks.
+- CSP nonce: Next.js middleware generates a nonce and sets the CSP header, and the root layout passes it to scripts. Inline scripts other than Next's own are not allowed.
+
+## Performance budgets
+- First load JS on project pages is under 200 KB gzipped. Shiki, CodeMirror, and the diff virtualizer are dynamically imported.
+- Route transitions use RSC streaming and `loading.tsx` skeletons.
+- Images use `next/image` with avatars served from `/-/avatars/` (Caddy → bigit-server).

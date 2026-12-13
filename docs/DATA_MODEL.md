@@ -1,0 +1,190 @@
+# BiGit — Data Model (PostgreSQL 16)
+
+Conventions:
+- Primary keys are `bigint generated always as identity`. Public-facing IDs use the `id` (numeric) plus a per-project `iid` for issues, MRs, and pipelines.
+- Every table has `created_at timestamptz not null default now()`. Mutable tables also have `updated_at`.
+- Soft-delete uses `deleted_at timestamptz null` only where the PRD requires it (projects and groups).
+- Columns that are encrypted at rest have the suffix `_enc bytea` and store `key_version || nonce || ciphertext`.
+- Token columns store the **SHA-256 of the token** (`token_hash bytea unique`) and never the token itself. The first 8 characters are kept as `token_prefix` for display.
+- Enums are Postgres `text` columns with `CHECK` constraints, which are easier to migrate than native enums.
+- Migrations live in `crates/bigit-db/migrations/NNNN_name.sql` and only move forward.
+
+## Identity and auth
+```
+users(id, username citext unique, email citext unique, name, avatar_path,
+      password_hash, is_admin bool, state ('active'|'blocked'|'pending'),
+      is_bot bool default false, email_verified_at, totp_secret_enc, totp_enabled_at,
+      two_factor_required_since, last_login_at, locale, theme)
+user_emails(id, user_id, email citext unique, verified_at)
+recovery_codes(id, user_id, code_hash, used_at)
+webauthn_credentials(id, user_id, name, credential_id bytea unique, passkey jsonb, last_used_at)
+sessions(id, user_id, token_hash unique, ip inet, user_agent, mfa_verified bool,
+         last_seen_at, expires_at, revoked_at)
+personal_access_tokens(id, user_id, name, token_hash unique, token_prefix, scopes text[],
+         expires_at not null, last_used_at, revoked_at)
+ssh_keys(id, user_id null, project_id null (deploy key), title, key_type, public_key,
+         fingerprint_sha256 unique, can_push bool, expires_at, last_used_at)
+gpg_keys(id, user_id, key_id, fingerprint, public_key, emails text[])
+invitations(id, email, invited_by, target_type, target_id, access_level, token_hash, expires_at, accepted_at)
+password_resets(id, user_id, token_hash, expires_at, used_at)
+```
+
+## Namespaces, groups, and projects
+```
+namespaces(id, kind ('user'|'group'), path citext, full_path citext unique,
+           parent_id null → namespaces, owner_user_id null, depth smallint)
+groups(id, namespace_id unique, name, description, visibility, require_2fa bool, avatar_path)
+projects(id, namespace_id, name, path citext, full_path citext unique (denormalized),
+         description, visibility ('private'|'internal'), default_branch,
+         repo_storage_path, wiki_enabled, issues_enabled, mrs_enabled, ci_enabled,
+         registry_enabled, packages_enabled, snippets_enabled, lfs_enabled,
+         merge_method ('merge'|'squash'|'ff'), squash_option, reset_approvals_on_push bool,
+         only_merge_if_pipeline_succeeds bool, only_merge_if_threads_resolved bool,
+         remove_source_branch_default bool, ci_config_path default '.bigit-ci.yml',
+         ai_backend ('claude'|'codex'|null), ai_auto_review bool,
+         require_signed_images bool, archived_at, deleted_at, forked_from_id)
+redirect_routes(id, source_path citext unique, target_type, target_id)  -- for renames/transfers
+members(id, user_id, source_type ('group'|'project'), source_id, access_level smallint
+        (10 guest, 20 reporter, 30 developer, 40 maintainer, 50 owner), expires_at)
+-- the effective permission comes from a recursive CTE over the namespace ancestors, cached per request
+```
+
+## Repository features
+```
+protected_refs(id, project_id, kind ('branch'|'tag'), pattern (glob),
+               push_access_level, merge_access_level, allow_force_push bool,
+               allow_delete bool, require_signed_commits bool,
+               required_approvals smallint, code_owner_approval bool)
+lfs_objects(id, oid char(64) unique, size bigint)
+lfs_objects_projects(lfs_object_id, project_id)
+lfs_locks(id, project_id, path, user_id)
+mirrors(id, project_id, direction ('pull'|'push'), url, credentials_enc,
+        only_protected bool, interval_minutes, last_run_at, last_status, last_error)
+imports(id, project_id, source ('gitlab'|'github'|'url'), source_url, status, stats jsonb, error)
+releases(id, project_id, tag, name, description_md, created_by)
+commit_signatures(project_id, sha, status ('verified'|'unverified'|'unknown_key'|'bad'), key_id, user_id, primary key(project_id, sha))
+```
+
+## Issues, MRs, and planning
+```
+labels(id, project_id null, group_id null, title, color, description, -- scoped if title contains '::'
+       unique(project_id, group_id, title))
+milestones(id, project_id null, group_id null, iid, title, description, start_date, due_date, state)
+issues(id, project_id, iid, title, description_md, author_id, state ('opened'|'closed'),
+       confidential bool, milestone_id, due_date, closed_at, closed_by_id,
+       relative_position bigint, unique(project_id, iid))
+issue_assignees(issue_id, user_id)
+merge_requests(id, project_id, iid, title, description_md, author_id,
+       source_project_id, source_branch, target_branch, state ('opened'|'closed'|'merged'|'locked'),
+       draft bool, merge_status ('unchecked'|'checking'|'can_be_merged'|'cannot_be_merged'),
+       head_sha, base_sha, merge_commit_sha, squash bool, remove_source_branch bool,
+       merge_when_pipeline_succeeds bool, merge_user_id, merged_at, closed_at, milestone_id)
+mr_versions(id, mr_id, head_sha, base_sha, start_sha, created_at)
+mr_assignees(mr_id, user_id) / mr_reviewers(mr_id, user_id, state ('pending'|'reviewed'|'requested_changes'))
+mr_approvals(mr_id, user_id, head_sha, created_at)
+labels_links(label_id, target_type ('issue'|'mr'), target_id)
+discussions(id, project_id, noteable_type ('issue'|'mr'|'commit'|'snippet'), noteable_id,
+            resolvable bool, resolved_at, resolved_by_id)
+notes(id, discussion_id, author_id, body_md, system bool, -- system = activity entries
+      position jsonb null,  -- {old_path,new_path,old_line,new_line,line_range,base_sha,head_sha,start_sha}
+      suggestion_applied_at, edited_at, deleted_at)
+reactions(id, user_id, target_type, target_id, emoji, unique(user_id,target_type,target_id,emoji))
+issue_links(source_issue_id, target_type, target_id, kind ('closes'|'relates'|'mentions'))
+boards(id, project_id null, group_id null, name)
+board_lists(id, board_id, label_id null, kind ('backlog'|'label'|'closed'), position)
+mr_file_views(mr_id, user_id, path, head_sha)  -- "viewed" checkboxes
+todos(id, user_id, author_id, target_type, target_id, action, state ('pending'|'done'))
+```
+
+## Wiki and snippets
+```
+-- Wiki content lives in <project>.wiki.git; there is no table besides a page-title cache
+wiki_page_meta(project_id, slug, title, updated_at, primary key(project_id, slug))
+snippets(id, project_id null, author_id, title, description, visibility, repo_storage_path)
+-- snippet files live in a small bare git repo per snippet (versioned)
+```
+
+## CI/CD
+```
+ci_pipelines(id, project_id, iid, ref, sha, before_sha, source ('push'|'mr'|'tag'|'web'|'schedule'|'api'|'ai'),
+       mr_id null, status, yaml_errors text, user_id, started_at, finished_at, duration_s,
+       unique(project_id,iid))
+ci_stages(id, pipeline_id, name, position, status)
+ci_jobs(id, pipeline_id, project_id, stage_id, name, status
+       ('created'|'pending'|'running'|'success'|'failed'|'canceled'|'skipped'|'manual'|'scheduled'),
+       when_, allow_failure bool, retry_max, retried_from_id, needs text[], tags text[],
+       spec jsonb,           -- the fully resolved job definition sent to the runner
+       executor_kind ('default'|'agent'),
+       runner_id null, token_hash null (CI_JOB_TOKEN, valid while running),
+       queued_at, started_at, finished_at, failure_reason, exit_code, coverage numeric,
+       timeout_s, user_id)
+ci_job_traces(job_id, chunk_index, data bytea, primary key(job_id, chunk_index))  -- live chunks; archived to disk on finish
+ci_job_artifacts(id, job_id, project_id, kind ('archive'|'metadata'|'trace'|'junit'),
+       file_path, size, sha256, expire_at, locked bool)
+ci_variables(id, scope_type ('instance'|'group'|'project'), scope_id, key, value_enc,
+       masked bool, protected bool, var_type ('env'|'file'), environment_scope default '*')
+ci_pipeline_schedules(id, project_id, description, ref, cron, cron_tz, active, next_run_at, owner_id)
+ci_schedule_variables(id, schedule_id, key, value_enc)
+ci_trigger_tokens(id, project_id, description, token_hash, owner_id)
+ci_runners(id, description, runner_type ('instance'|'group'|'project'), token_hash, token_prefix,
+       tags text[], run_untagged bool, locked bool, paused bool, executors text[],
+       max_concurrent int, version, platform, architecture, ip, contacted_at)
+ci_runner_scopes(runner_id, group_id null, project_id null)
+ci_runner_registration_tokens(id, scope_type, scope_id, token_hash, expires_at)
+ci_cache_entries(project_id, key, path, size, updated_at, primary key(project_id,key))
+commit_statuses(id, project_id, sha, ref, name, status, target_url, pipeline_id null)
+```
+
+## Registry and packages
+```
+registry_repositories(id, project_id, name ('' or sub-name), full_name unique, created_at)
+registry_tags(id, repository_id, name, manifest_digest, media_type, size, pushed_by, pushed_at,
+       unique(repository_id,name))
+registry_manifests(repository_id, digest, media_type, size, config_digest, subject_digest null,
+       artifact_type null, payload_path, primary key(repository_id,digest))
+registry_blobs(digest primary key, size, path, last_referenced_at)
+registry_blob_links(repository_id, digest)  -- per-repo access control for blob GETs/mounts
+registry_cleanup_policies(project_id primary key, enabled, keep_n, older_than_days, name_regex_delete, name_regex_keep, cadence)
+image_scans(id, repository_id, manifest_digest, status, scanner_version, scanned_at,
+       critical int, high int, medium int, low int, unknown int, report_path)
+image_signatures(repository_id, manifest_digest, sig_digest, verified bool, key_id null, checked_at)
+trusted_signing_keys(id, project_id null, group_id null, name, public_key_pem, created_by)
+packages(id, project_id, package_type ('npm'|'cargo'|'generic'), name, version,
+       status ('default'|'hidden'|'yanked'), metadata jsonb, unique(project_id,package_type,name,version))
+package_files(id, package_id, file_name, size, sha256, sha512 null, file_path)
+```
+
+## Integrations, notifications, and admin
+```
+webhooks(id, scope_type ('project'|'group'), scope_id, url, secret_enc, events text[],
+         enable_ssl_verification bool, active bool, disabled_until, failure_count)
+webhook_deliveries(id, webhook_id, event, request_headers jsonb, request_body jsonb,
+         response_status, response_body_excerpt, duration_ms, attempt, delivered_at)
+notification_settings(user_id, source_type null, source_id null, level ('global'|'watch'|'participating'|'mention'|'disabled'))
+events(id, actor_id, project_id, action, target_type, target_id, data jsonb)  -- activity feed
+audit_events(id, occurred_at, actor_id null, actor_ip inet, actor_ua, action, entity_type, entity_id,
+         details jsonb, prev_hash bytea, row_hash bytea)  -- append-only, hash-chained
+         -- REVOKE UPDATE, DELETE from app role; a trigger rejects UPDATE/DELETE
+instance_settings(key primary key, value jsonb, updated_by, updated_at)
+jobs(id, kind, payload jsonb, run_at, attempts, max_attempts, locked_by, locked_until, last_error, state)
+rate_limit_buckets(key primary key, tokens real, updated_at)  -- or in-memory (governor) for single-node
+```
+
+## AI assist
+```
+ai_tasks(id, project_id, kind ('mr_review'|'mention_answer'|'implement_issue'|'fix_pipeline'|
+         'mr_description'|'release_notes'|'triage'|'ci_convert'|'cve_fix'),
+         backend ('claude'|'codex'), requested_by, target_type, target_id,
+         prompt_text, status ('queued'|'running'|'succeeded'|'failed'|'canceled'),
+         ci_job_id null, result jsonb, cost_usd numeric null, tokens_in int null, tokens_out int null,
+         created_at, finished_at)
+ai_quotas(scope_type ('user'|'project'), scope_id, period ('day'), max_tasks int, used int, reset_at)
+```
+
+## Indexes (non-exhaustive)
+- `issues(project_id, state, updated_at desc)`, `merge_requests(project_id, state, updated_at desc)`, and `merge_requests(source_project_id, source_branch)`.
+- `ci_jobs(status, runner_id) where status='pending'` (partial) and `ci_pipelines(project_id, sha)`.
+- `notes(discussion_id)` and `discussions(noteable_type, noteable_id)`.
+- `audit_events(occurred_at desc)` and `audit_events(actor_id)`.
+- `jobs(state, run_at) where state='queued'`.
+- GIN trigram indexes on `projects.full_path`, `users.username`, and `issues.title` for quick autocomplete.

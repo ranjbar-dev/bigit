@@ -1,0 +1,107 @@
+# BiGit — Security Design
+
+Security is the reason BiGit exists. Any feature that cannot meet these controls does not ship.
+
+## 1. Threat model (summary)
+| Asset | Threats | Primary controls |
+|---|---|---|
+| Source code | Unauthorized read and write, ref tampering | Permission checks on every path (404 on deny), protected refs in pre-receive, signed commits |
+| Credentials (passwords, tokens, keys) | Theft, brute force, replay | Argon2id, hashed tokens, mandatory expiry, rate limits, 2FA and passkeys, session revocation |
+| CI secrets | Exfiltration from jobs or logs, use from forks or MRs | Encrypted at rest, masked in logs, `protected` secrets reach protected refs only, never given to fork MRs or AI tasks |
+| Runner hosts | Container escape, cross-job contamination | Fresh container per job, non-root, no privileged mode by default, per-job network, cleanup |
+| Container images | Supply chain (malicious or vulnerable images) | Trivy scanning, cosign verification, optional pull block for unsigned images |
+| Instance | XSS, CSRF, SSRF, SQLi, path traversal, DoS | CSP, sanitized Markdown, CSRF tokens, SSRF guard, SQLx, path canonicalization, body and time limits |
+| Audit trail | Tampering to hide actions | Append-only, hash-chained, DB role lacks UPDATE and DELETE |
+| AI agents | Prompt injection through issues, MRs, or code; secret exfiltration; destructive actions | Sandbox, no secrets, bot limited to comments and `ai/*` branches, human review required (see AI_AGENTS.md) |
+
+## 2. Authentication
+- **Passwords:** Argon2id with `m=64MiB, t=3, p=1`, parameters versioned in the hash string, and rehash on login if the parameters change. At least 12 characters and at most 128, plus a check against the top-100k breached password list bundled in the binary.
+- **Login:** responses take a constant time (dummy hash for unknown users) and never reveal whether a user exists.
+  - Rate limits: 10 attempts per 15 minutes per IP plus username. After 20 failures the account is soft-locked for 30 minutes, and the user gets an email.
+- **TOTP:** SHA-1, 6 digits, 30 s period, ±1 step accepted. Each code is single-use, tracked by the last used step. The secret is AEAD-encrypted. There are 10 recovery codes, hashed.
+- **WebAuthn:** webauthn-rs with RP ID `bigit.nshub.net`. Discoverable credentials are used for passkeys, and user verification is preferred.
+- **2FA enforcement:** the instance or group flag forces users through 2FA setup after the grace period. While 2FA is enabled, Git over HTTPS refuses passwords and requires a PAT.
+- **Sessions:**
+  - Stored as a 256-bit random token in a cookie, with only its hash in the DB.
+  - The cookie is `__Host-bigit_session; Secure; HttpOnly; SameSite=Lax; Path=/`.
+  - Idle timeout is 7 days (configurable) and the absolute limit is 30 days. The session ID rotates on login, privilege change, and 2FA step.
+  - Sensitive actions require **re-authentication (sudo mode, 15 min)**: changing the password, 2FA, or email, creating tokens, deleting projects, and any admin action.
+- **Tokens:** `bgt_` (PAT), `bgp_` (project token), `bgd_` (deploy token), `bgr_` (runner), and `bgj_` (job token).
+  - Each token is 32 random bytes in base62 with a CRC32 checksum suffix, which lets secret scanners recognize them.
+  - Only SHA-256 hashes are stored. Expiry is mandatory, and users get an email 7 days before a token expires.
+  - Scopes are checked on every endpoint through a typed `RequireScope` extractor.
+- **SSH:** public-key auth only. DSA keys and RSA keys under 3072 bits are rejected. The host key is Ed25519, and its fingerprint is published on the `/-/ssh-help` page.
+
+## 3. Authorization
+- One central policy module, `bigit-core::policy`, provides `can(actor, Action, Resource) -> bool`. Handlers **must** call it through an extractor such as `Authorized<Project, ReadCode>`. No handler does its own checks.
+- The effective role is the maximum role across the namespace ancestors and the project, and it is cached per request.
+- A resource the actor cannot read returns 404, and one they can read but not modify returns 403.
+- Confidential issues are visible only to Reporter+ users and the issue's author and assignees.
+- `CI_JOB_TOKEN` is scoped to the job's project. Its permissions are those of the user who triggered the job, capped at Developer with no admin actions, and it is valid only while the job is running.
+- Admin impersonation needs sudo mode. It is written to the audit log and shown to the user in their sessions list.
+
+## 4. Web security
+- **Headers:**
+  - `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`
+  - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+  - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera, mic, and geolocation off), `Cross-Origin-Opener-Policy: same-origin`
+- **CSRF:** a synchronizer token (double-submit cookie `__Host-bigit_csrf` plus header) on all cookie-authenticated mutations, and the `Origin` header is verified as well.
+- **Markdown and user content:** comrak converts it on the server with raw HTML disabled, ammonia sanitizes the result with an allowlist, and links get `rel="nofollow noopener noreferrer"`. Mermaid is rendered on the client in a sandboxed iframe.
+  - Raw blob, artifact, and upload responses are served with `Content-Disposition: attachment` for any HTML/SVG/XML type, carry `X-Content-Type-Options: nosniff`, and use a restrictive CSP (`sandbox`).
+- **SSRF:** one outbound HTTP client, `bigit-core::net::SafeClient`, is used for webhooks, mirrors, imports, and avatars.
+  - It resolves DNS itself and blocks loopback, private (RFC 1918), link-local, CGNAT, metadata (169.254.169.254), and IPv6 ULA addresses unless the admin allowlists them.
+  - It re-checks the address on every redirect (5 redirects at most), uses timeouts, and caps response size.
+- **Uploads and paths:** every repo and file path is validated (no `..`, NUL, or absolute paths). Storage paths are computed from IDs and hashes and never from user input. Archive extraction (artifacts browse) protects against zip-slip and zip bombs, with a ratio cap and a size cap.
+- **Limits:** request body sizes are set per route (API 10 MB, git push 2 GB, LFS 5 GB, artifacts 1 GB, registry chunks are streamed). Timeouts and concurrency limits are applied through tower.
+
+## 5. Data protection
+- **Master key:** 32 bytes stored in `/run/secrets/bigit_secret_key` and never in the DB. It is used for XChaCha20-Poly1305 AEAD, with the AD set to `table:column:row_id` so that ciphertexts cannot be swapped between rows.
+- **Key versions:** `bigit-admin rotate-key` re-encrypts all `_enc` columns.
+- **JWT signing key** (registry tokens): ES256, rotated with `kid`. The registry trusts the current and previous keys.
+- **Postgres:** reached only on the internal Docker network. The app role has least privilege, and migrations run under a separate owner role.
+- **Backups** are encrypted with age using a public key from config.
+
+## 6. Git-specific
+- The repo path on disk depends only on the project ID, so renames cannot cause path confusion.
+- `git` is spawned with a clean env and `GIT_CONFIG_NOSYSTEM=1`, and with `protocol.allow` limited to `git`/`http`/`https` (the `ext` and `file` protocols are disabled, which matters for mirrors and imports).
+  - Hooks run from a fixed directory and point at the `bigit-hooks` binary only.
+  - `core.hooksPath` cannot be overridden by users.
+- `receive.fsckObjects=true` is set on every repo, to reject malformed objects.
+- Server-side pre-receive checks: protected refs, signed-commit requirements, a maximum push size, and a block on pushing files over 100 MB unless they go through LFS.
+- Signed commit verification:
+  - GPG signatures are checked against the user's keys, using `sequoia-openpgp` (pure Rust).
+  - SSH signatures are checked against the user's SSH signing keys.
+  - Results are cached in `commit_signatures`.
+
+## 7. CI/CD and runner security
+- Runners authenticate with `bgr_` tokens and poll the server over HTTPS. Registration tokens are single-scope and expire.
+- **Docker executor defaults:**
+  - Containers run with `--privileged=false`, `--cap-drop=ALL` plus a minimal set of capabilities added back, `no-new-privileges`, and `--pids-limit`, with memory and CPU limits.
+  - Each job gets its own bridge network, and service containers attach only to it. Containers and volumes are removed afterwards.
+  - The Docker socket is **never** mounted into job containers. For image builds, use Kaniko or BuildKit rootless, documented in the CI templates.
+- Variables:
+  - `protected` variables are exposed only on protected refs.
+  - Masked values are redacted in the runner before upload, as are their base64 and URL-encoded forms. Masked values must be at least 8 characters long.
+  - MRs from forks get no secrets.
+- The shell executor is documented as **trusted-projects only**. A runner can be locked to specific projects.
+- The job trace is size-capped (default 16 MB), and the job token is revoked when the job ends.
+
+## 8. Registry security
+- Every request needs a valid JWT whose scope matches the repository. Anonymous pull is not allowed in v1.
+- Blob GETs are authorized per repository through `registry_blob_links`, so knowing a digest does not grant read access. Cross-repo mount needs pull permission on the source repository.
+- The registry checks the digest on upload completion and verifies that the size matches.
+- Optional `require_signed_images`: pulls of unsigned manifests get a 403 with a clear error, and the pull is still written to the audit log.
+
+## 9. Audit log
+- Events are written in the same DB transaction as the action they record.
+- Each row stores `row_hash = SHA256(prev_hash || canonical_json(row))`. The `audit_chain_verify` job checks the chain nightly, and the admin health page reports any break.
+- The app DB role has `INSERT, SELECT` only on `audit_events`, and a trigger rejects `UPDATE` and `DELETE`.
+- Retention is forever by default. There is an option to export the log and prune it with the owner role through the `bigit-admin` CLI.
+
+## 10. Supply chain and SDLC
+- `#![forbid(unsafe_code)]` is set in all first-party crates.
+- `cargo deny` checks licenses, bans, advisories, and sources, `cargo audit` runs on every PR, and `pnpm audit --audit-level moderate` runs too.
+- Dependencies are pinned through lockfiles and Renovate. Images are pinned by digest.
+- Container images are multi-stage builds on distroless or chainguard bases, run as non-root with a read-only root FS, and get a Trivy scan in CI. Images are signed with cosign, and an SBOM is generated with syft.
+- Tests include unit tests for policy and the property-based permission matrix, integration tests for every endpoint's authz (anonymous, guest, developer, maintainer, owner, admin, and other-project user), fuzzing (cargo-fuzz) for the CI YAML parser, git pkt-line parsing, and the Markdown sanitizer, and an OWASP ZAP baseline scan in CI.
+- `SECURITY.md` at the repo root gives the disclosure contact. Release notes call out security fixes.

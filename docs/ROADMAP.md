@@ -1,0 +1,99 @@
+# BiGit — Roadmap & Task Breakdown
+
+Each milestone ends with a **gate**. Every gate requires:
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, and the milestone's Playwright e2e specs
+- `docker compose up` working locally
+
+Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI** (planner + runner), **REG** (registry + packages), **FE** (web), **OPS** (deploy, CI, security tooling).
+
+---
+
+## M0 — Scaffolding (foundation, done first and sequentially)
+- [ ] OPS: Cargo workspace with all crates from ARCHITECTURE.md §2 as stubs, `rust-toolchain.toml` (stable), `deny.toml`, `#![forbid(unsafe_code)]`
+- [ ] OPS: `web/` Next.js 15 + TS strict + Tailwind v4 + shadcn/ui init, ESLint and Prettier, Vitest, Playwright in `/e2e`
+- [ ] OPS: `deploy/docker-compose.dev.yml` (postgres, trivy, mailpit), plus `deploy/docker-compose.yml` and `Caddyfile` for production
+- [ ] OPS: Dockerfiles (multi-stage, non-root) for `bigit` and `bigit-web` and for `bigit-runner` + helper
+- [ ] OPS: GitHub/BiGit CI pipeline running all gates, `cargo deny`, `cargo audit`, and `pnpm audit`
+- [ ] BE: config loading (TOML + env + `_FILE` secrets), tracing, error type → problem+json, Axum app skeleton with middleware stack (request-id, timeouts, body limit, security headers), `/-/health`
+- [ ] BE: SQLx pool + first migration + `jobs` queue + worker loop skeleton
+- [ ] BE: utoipa OpenAPI generation, then FE: `pnpm gen:api` typed client
+- [ ] FE: app shell (top bar, sidebar, theme toggle, command palette stub), login page layout
+- **Gate:** `docker compose -f deploy/docker-compose.dev.yml up` starts the stack. Health is green, and the web shell renders.
+
+## M1 — Identity, groups, projects, admin basics
+- [ ] BE: users, sessions, login, logout, CSRF, password hashing, rate limiting
+- [ ] BE: TOTP, recovery codes, WebAuthn (register, login, passwordless), sudo mode, 2FA enforcement
+- [ ] BE: PATs with scopes and expiry, SSH key CRUD, GPG key CRUD
+- [ ] BE: namespaces and groups (nested), projects CRUD, members, the policy engine with a permission matrix test
+- [ ] BE: audit log (hash chain, trigger) wired into every auth and admin action
+- [ ] BE: SMTP mailer, invitations, password reset, email verification, security notification emails
+- [ ] BE: admin users, settings, and audit endpoints, plus the `bigit admin create-admin|init` CLI
+- [ ] FE: login + 2FA + passkey flows, profile pages (security, tokens, keys, sessions), group and project creation, members UI, admin users, settings, and audit
+- **Gate:** e2e covers invite → accept → enroll TOTP → create group/subgroup/project → add member. The authz matrix tests pass.
+
+## M2 — Git hosting
+- [ ] GIT: bare repo init and storage layout, gix read API (tree, blob, commits, diff, blame, compare, refs), archive generation
+- [ ] GIT: smart HTTP (upload-pack/receive-pack, protocol v2), auth (PAT, job token, deploy token)
+- [ ] GIT: embedded SSH server (russh), key auth, and command routing
+- [ ] GIT: `bigit-hooks` + internal pre/post-receive API, protected branches and tags enforcement, push size limits
+- [ ] GIT: commit signature verification (GPG via sequoia, SSH sigs)
+- [ ] BE: branches, tags, and protected-refs API, and project redirects on rename
+- [ ] FE: repo overview, tree, blob (Shiki), blame, commits, commit view, compare, branches, tags, protected branch settings, clone box, file finder
+- **Gate:** e2e covers clone, push over HTTPS and SSH, a protected branch rejecting a force-push, browsing a file, and a verified signed commit badge.
+
+## M3 — Merge requests & issues
+- [ ] BE: Markdown pipeline (comrak + ammonia, refs, mentions), uploads
+- [ ] BE: issues, labels (scoped), milestones, assignees, notes and discussions, reactions, to-dos, cross-references
+- [ ] BE + GIT: MRs with versions, diff API (with positions), mergeability checks (merge-tree), merge, squash, and FF/rebase, approvals, suggestions apply, `Closes #` on merge
+- [ ] BE: email notifications plus notification settings, and the SSE event stream
+- [ ] FE: issue list and detail, MR list, create, and detail (overview, commits, changes), the diff viewer with inline comments and suggestions, the merge widget, the Markdown editor, and the to-do inbox
+- **Gate:** e2e covers opening an MR, commenting inline, applying a suggestion, approving, merging (all 3 methods), and the linked issue closing.
+
+## M4 — CI/CD & runner
+- [ ] CI: YAML parser + validator (full CI_SPEC §2 subset), includes, extends, rules engine, parallel and matrix, a lint API, fuzz targets
+- [ ] CI: pipeline creation on push, MR, tag, web, and API trigger, the scheduler, status aggregation, interruptible, resource_group
+- [ ] CI: runner API (register, request, trace, state, artifacts, cache), job token
+- [ ] CI: `bigit-runner` with docker executor (bollard, services, helper image) and shell executor, masking, graceful shutdown
+- [ ] BE: CI variables (instance, group, project; masked, protected, file), schedules (cron), trigger tokens, commit statuses, badges, artifact expiry job
+- [ ] FE: pipeline list and graph, job log (live ANSI, sections), artifacts browser, CI variables settings, runners pages, CI editor with lint, MR pipeline widget
+- **Gate:** e2e covers a push that runs a 3-stage pipeline with a service and artifacts on a real runner, a masked secret hidden in the log, "merge when pipeline succeeds", and a scheduled pipeline firing.
+
+## M5 — Container registry
+- [ ] REG: OCI distribution server (all endpoints, chunked upload, mount, referrers), with storage and blob links
+- [ ] BE: the token endpoint (JWT ES256, JWKS), registry events ingest, the registry API for the UI, and cleanup policies + GC jobs
+- [ ] REG: Trivy scan job and reports, plus cosign verification (sigstore-rs), trusted keys, and `require_signed_images` enforcement
+- [ ] FE: registry pages, scan and signature badges, CVE drawer, cleanup policy settings, signing keys settings
+- [ ] OPS: run the OCI conformance suite in CI
+- **Gate:** the conformance suite passes. `docker login/push/pull` with a PAT and with `CI_JOB_TOKEN` (Kaniko in a pipeline) work. A scan appears, and an unsigned pull is blocked when the policy is on.
+
+## M6 — Packages, webhooks, search
+- [ ] REG: npm, cargo (sparse index), and generic package registries, plus the packages UI
+- [ ] BE: webhooks (events, HMAC, retries, delivery log, redeliver) with SafeClient SSRF protection
+- [ ] BE: Tantivy search (projects, issues, MRs, users, code on the default branch), index jobs
+- [ ] FE: webhook settings and delivery log, global search page and palette integration, code search results with highlights
+- **Gate:** `npm publish/install` and `cargo publish` plus a dependency fetch work against BiGit, a webhook delivery is verified with its HMAC, and code search finds symbols.
+
+## M7 — Boards, wiki, snippets, mirroring, LFS, import
+- [ ] BE + FE: Kanban boards (project and group, label lists, drag and drop, reorder)
+- [ ] GIT + FE: wiki (git-backed, pages, sidebar, history, clone)
+- [ ] BE + FE: snippets (multi-file, versioned)
+- [ ] GIT: Git LFS (batch, transfer, locks, SSH `git-lfs-authenticate`)
+- [ ] GIT + BE: pull and push mirroring, plus import from a GitLab or GitHub URL (repo) and the GitLab API (issues, MRs, labels, milestones)
+- [ ] BE + FE: releases (P2) and web file edit (P2), if time allows
+- **Gate:** e2e covers the board drag and drop, a wiki edit, an LFS push and pull, a GitLab project import with its issues, and a pull mirror syncing.
+
+## M8 — AI assist
+- [ ] CI: `agent` executor in `bigit-runner` (sandbox image, CLI config mounts, egress allowlist, structured output validation)
+- [ ] BE: `bigit-bot` user, `ai_tasks`, quotas, AI job token restrictions, mention parsing, triggers, and the results applier (discussions, `ai/*` branch, draft MR)
+- [ ] BE: prompt templates for each kind with untrusted-content fencing, and output JSON schemas
+- [ ] FE: AI buttons (MR review, implement, fix job, generate description and release notes, CI convert, CVE fix), the AI tasks page, project and admin AI settings
+- **Gate:** with a stub "fake-agent" backend in tests, every kind produces the right output. A manual smoke test runs with the real `claude` and `codex` on the agent runner. A prompt-injection test confirms that issue text cannot make the bot push to `main` or read variables.
+
+## M9 — Hardening & 1.0 release
+- [ ] OPS: OWASP ZAP baseline in CI, fuzzing run, Trivy on own images, cosign-signed release images, SBOM
+- [ ] OPS: backup and restore commands plus a restore test in CI, `bigit admin rotate-key`, the monitoring profile
+- [ ] BE: performance pass (query plans, indexes, N+1 checks), load test with k6 (50 users, 10 concurrent jobs)
+- [ ] FE: accessibility audit (axe in Playwright), responsive pass, empty and error states, keyboard shortcuts help (`?`)
+- [ ] Docs: user guide (`/-/help` rendered from `docs/user/*.md`), admin guide, migration-from-GitLab guide
+- **Gate:** every P0 and P1 requirement in PRD.md is checked off and every security checklist item in SECURITY.md is verified. Tag `v1.0.0`.

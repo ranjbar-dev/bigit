@@ -1,0 +1,178 @@
+# BiGit — REST API
+
+Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by utoipa and served at `/api/v1/openapi.json`. The UI at `/-/api-docs` is visible to logged-in users only.
+
+## Conventions
+- **Auth**, tried in this order:
+  1. Session cookie `bigit_session`. Mutations also need the header `X-CSRF-Token`.
+  2. `Authorization: Bearer bgt_...` (PAT, project token, or deploy token).
+  3. `JOB-TOKEN: <CI_JOB_TOKEN>`, or HTTP basic auth with user `gitlab-ci-token`.
+  4. Runner token (`bgr_...`), only on `/runner/*`.
+- **Project addressing:** use `:id` (numeric) or the URL-encoded full path (`group%2Fsub%2Fproj`). Groups work the same way.
+- **Pagination:** keyset pagination with `?per_page=` (default 20, max 100) and `?cursor=`. Responses carry a `Link` header with `rel="next"`, plus `X-Next-Cursor`.
+- **Errors:** RFC 9457 `application/problem+json`, shaped as `{type, title, status, detail, errors: {field: [msg]}}`.
+- **Time:** RFC 3339 UTC. **IDs:** integers. **Markdown fields** come back as both `description` (raw) and `description_html` (sanitized).
+- **Idempotency:** mutating CI and registry calls accept `Idempotency-Key`.
+- **Rate limits:** responses include `RateLimit-*` headers. Requests over the limit get a 429.
+- **Permissions:** return 404 (not 403) for resources the caller cannot see, so private resources do not leak.
+- **Realtime:** `GET /-/events/stream?topics=pipeline:123,job:456,mr:789` (SSE, session auth).
+
+## Endpoint catalog
+
+### Auth and user
+```
+POST   /auth/login                      {login,password} → {mfa_required, mfa_methods} | session
+POST   /auth/mfa/totp                   {code}
+POST   /auth/mfa/recovery               {code}
+POST   /auth/webauthn/login/start|finish   (passwordless + 2nd factor)
+POST   /auth/logout
+POST   /auth/password/forgot|reset
+POST   /auth/invitations/:token/accept
+GET    /user                             current user
+PATCH  /user                             profile, theme, locale
+PUT    /user/password
+POST   /user/totp/setup → {otpauth_uri, qr_svg} ; POST /user/totp/enable {code} → {recovery_codes}
+DELETE /user/totp
+POST   /user/webauthn/register/start|finish ; GET|DELETE /user/webauthn/:id
+GET|POST|DELETE /user/sessions[/:id]
+GET|POST|DELETE /user/tokens[/:id]       (POST returns the plaintext token exactly once)
+GET|POST|DELETE /user/ssh_keys[/:id]
+GET|POST|DELETE /user/gpg_keys[/:id]
+GET|PUT  /user/notification_settings
+GET    /todos ; POST /todos/:id/done ; POST /todos/mark_all_done
+GET    /users?search= ; GET /users/:username
+```
+
+### Groups and projects
+```
+GET|POST /groups ; GET|PATCH|DELETE /groups/:id ; POST /groups/:id/transfer
+GET    /groups/:id/subgroups|projects|members|labels|milestones|boards
+POST|PATCH|DELETE /groups/:id/members[/:user_id]
+GET|POST /projects ; GET|PATCH|DELETE /projects/:id ; POST /projects/:id/restore|archive|unarchive|transfer|fork
+GET|POST|PATCH|DELETE /projects/:id/members[/:user_id]
+GET|POST|DELETE /projects/:id/deploy_keys ; /deploy_tokens ; /access_tokens
+POST   /projects/import                  {source, url, credentials?, target_namespace}
+GET|POST|PATCH|DELETE /projects/:id/mirrors[/:mid] ; POST /projects/:id/mirrors/:mid/sync
+```
+
+### Repository
+```
+GET  /projects/:id/repository/tree?ref=&path=&recursive=
+GET  /projects/:id/repository/files/:path?ref=        (metadata + content base64 for small files)
+GET  /projects/:id/repository/files/:path/raw?ref=
+GET  /projects/:id/repository/blame/:path?ref=
+POST|PUT|DELETE /projects/:id/repository/files/:path   (web edit → commit)
+GET  /projects/:id/repository/commits?ref=&path=&since=&until=
+GET  /projects/:id/repository/commits/:sha ; /commits/:sha/diff ; /commits/:sha/statuses ; /commits/:sha/signature
+POST /projects/:id/statuses/:sha                       (external commit status)
+GET  /projects/:id/repository/compare?from=&to=
+GET|POST|DELETE /projects/:id/repository/branches[/:name]
+GET|POST|DELETE /projects/:id/repository/tags[/:name]
+GET  /projects/:id/repository/archive.{zip,tar.gz}?sha=
+GET|POST|PATCH|DELETE /projects/:id/protected_refs[/:pid]
+GET|POST|PATCH|DELETE /projects/:id/releases[/:tag]
+```
+
+### Git transport (not under /api)
+```
+GET  /:full_path.git/info/refs?service=git-upload-pack|git-receive-pack
+POST /:full_path.git/git-upload-pack | git-receive-pack
+POST /:full_path.git/info/lfs/objects/batch ; PUT|GET /:full_path.git/info/lfs/objects/:oid
+POST|GET /:full_path.git/info/lfs/locks[/verify|/:id/unlock]
+SSH: git@bigit.nshub.net:full_path.git   (also git-lfs-authenticate)
+```
+
+### Issues, MRs, discussions, and boards
+```
+GET|POST /projects/:id/issues ; GET|PATCH /projects/:id/issues/:iid ; PUT /projects/:id/issues/bulk
+POST /projects/:id/issues/:iid/move|reorder
+GET|POST /projects/:id/merge_requests ; GET|PATCH /projects/:id/merge_requests/:iid
+GET  /projects/:id/merge_requests/:iid/changes?version_id= ; /versions ; /commits ; /pipelines
+POST /projects/:id/merge_requests/:iid/approve|unapprove
+PUT  /projects/:id/merge_requests/:iid/merge  {squash, merge_commit_message, should_remove_source_branch, merge_when_pipeline_succeeds, sha}
+POST /projects/:id/merge_requests/:iid/rebase
+GET  /projects/:id/merge_requests/:iid/mergeability   → {checks:[{name,status,message}]}
+PUT  /projects/:id/merge_requests/:iid/files_viewed
+GET|POST /projects/:id/{issues|merge_requests}/:iid/discussions
+POST /projects/:id/{...}/discussions/:did/notes ; PATCH|DELETE notes/:nid ; PUT discussions/:did/resolve
+POST /projects/:id/merge_requests/:iid/suggestions/:note_id/apply
+POST|DELETE /projects/:id/{...}/:iid/reactions
+GET|POST|PATCH|DELETE /projects/:id/labels ; /milestones ; /boards ; /boards/:bid/lists
+```
+
+### Wiki and snippets
+```
+GET|POST /projects/:id/wikis ; GET|PUT|DELETE /projects/:id/wikis/:slug ; GET /projects/:id/wikis/:slug/history
+GET|POST /snippets ; /projects/:id/snippets ; GET|PATCH|DELETE .../snippets/:sid ; GET .../snippets/:sid/raw/:file
+```
+
+### CI/CD (user-facing)
+```
+GET|POST /projects/:id/pipelines            (POST {ref, variables})
+GET  /projects/:id/pipelines/:pid ; /pipelines/:pid/jobs ; POST /pipelines/:pid/retry|cancel ; DELETE
+GET  /projects/:id/jobs/:jid ; /jobs/:jid/trace?offset= ; POST /jobs/:jid/retry|cancel|play
+GET  /projects/:id/jobs/:jid/artifacts[/*path] ; /artifacts/browse?path= ; POST /jobs/:jid/artifacts/keep
+GET  /projects/:id/jobs/artifacts/:ref/download?job=
+POST /projects/:id/ci/lint                  {content} → {valid, errors, merged_yaml, jobs}
+GET|POST|PATCH|DELETE /projects/:id/variables ; /groups/:id/variables ; /admin/ci/variables
+GET|POST|PATCH|DELETE /projects/:id/pipeline_schedules[/:sid] ; POST .../:sid/play
+GET|POST|DELETE /projects/:id/triggers ; POST /projects/:id/trigger/pipeline {token, ref, variables}
+GET|POST|PATCH|DELETE /runners (scoped) ; POST /projects/:id/runners/registration_token
+GET  /projects/:id/pipelines/latest/badge.svg?ref=
+```
+
+### Runner protocol (`bgr_` token): see CI_SPEC.md §5
+```
+POST /runner/register        {registration_token, description, tags, executors, ...} → {id, token}
+POST /runner/verify ; DELETE /runner
+POST /runner/jobs/request    (long-poll ≤ 50s) → 201 job payload | 204
+PUT  /runner/jobs/:id        {token, state, failure_reason, exit_code}
+PATCH /runner/jobs/:id/trace  Content-Range: bytes a-b → 202 {remote_state: running|canceling}
+POST /runner/jobs/:id/artifacts (multipart, JOB-TOKEN) ; GET /runner/jobs/:id/artifacts (deps)
+GET|PUT /runner/cache/:project_id/:key
+```
+
+### Registry and packages
+```
+GET  /-/registry/token?service=bigit-docker.nshub.net&scope=repository:g/p:pull,push   (Docker token auth)
+GET  /projects/:id/registry/repositories ; /registry/repositories/:rid/tags ; DELETE .../tags/:tag
+GET  /projects/:id/registry/repositories/:rid/tags/:tag/scan ; /signatures
+GET|PUT /projects/:id/registry/cleanup_policy
+GET|POST|DELETE /projects/:id/signing_keys ; /groups/:id/signing_keys
+GET  /projects/:id/packages ; GET|DELETE /projects/:id/packages/:pkg_id
+-- protocol endpoints:
+/api/v1/packages/npm/{scope-or-project}/...        (npm registry API)
+/api/v1/packages/cargo/{group_path}/index/...      (sparse index) ; /api/v1/packages/cargo/{group_path}/api/v1/crates/new|... 
+PUT|GET /api/v1/projects/:id/packages/generic/:name/:version/:file
+```
+
+### Webhooks, search, and admin
+```
+GET|POST|PATCH|DELETE /projects/:id/hooks ; /groups/:id/hooks ; POST .../hooks/:hid/test/:event
+GET  .../hooks/:hid/deliveries ; POST .../deliveries/:did/redeliver
+GET  /search?scope=projects|issues|merge_requests|users|code&search=&project_id=&group_id=
+GET|POST|PATCH /admin/users ; POST /admin/users/:id/block|unblock|reset_2fa|impersonate
+GET|PUT /admin/settings ; GET /admin/audit_events?actor=&action=&from=&to=&format=csv|json
+GET  /admin/health ; GET /admin/jobs ; POST /admin/jobs/:id/retry
+POST /admin/registry/gc ; GET /admin/runners
+```
+
+### AI assist (see AI_AGENTS.md)
+```
+POST /projects/:id/ai/tasks        {kind, target_type, target_id, backend?, instructions?}
+GET  /projects/:id/ai/tasks[/:tid] ; POST /projects/:id/ai/tasks/:tid/cancel
+POST /projects/:id/merge_requests/:iid/ai/review|describe
+POST /projects/:id/jobs/:jid/ai/fix
+POST /projects/:id/ai/release_notes {from_tag,to_tag} ; POST /projects/:id/ai/ci_convert {content, from}
+GET|PUT /admin/ai/settings ; POST /admin/ai/pause|resume
+```
+
+### Internal (Unix socket / internal network only, never routed by Caddy)
+```
+POST /internal/hooks/pre-receive | post-receive
+POST /internal/registry/events    (push/delete notifications from bigit-registry)
+POST /internal/ssh/authorize      (if SSH ever moves out of process)
+```
+
+## Webhook payloads
+JSON bodies are shaped close to GitLab's (`object_kind`, `project`, `user`, `object_attributes`, `changes`) so that existing integrations work. Request headers: `X-BiGit-Event`, `X-BiGit-Delivery` (UUID), `X-BiGit-Signature: sha256=<hex HMAC of raw body>`, and `X-BiGit-Timestamp`.
