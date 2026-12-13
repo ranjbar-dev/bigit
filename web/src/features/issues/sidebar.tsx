@@ -33,6 +33,7 @@ import {
   MilestonePicker,
 } from "./pickers";
 import { useActiveMilestones, useAssignable, useLabels } from "./queries";
+import { NotificationsToggle } from "./subscription";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -116,6 +117,7 @@ export function IssueSidebar({
             <Retry error={candidates.error} refetch={candidates.refetch} />
           ) : (
             <AssigneePicker
+              project={project}
               candidates={candidates.data ?? []}
               selected={assigneeIds}
               onChange={assign}
@@ -353,6 +355,7 @@ export function IssueSidebar({
           )}
         </p>
       </Editable>
+      <NotificationsToggle project={project.id} kind="issues" iid={issue.iid} />
       {participants.length > 0 && (
         <section aria-label="Participants" className="grid gap-2">
           <h2 className="font-semibold">

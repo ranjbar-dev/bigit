@@ -1,11 +1,17 @@
 "use client";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { LabelChip } from "./components";
-import { labelScope, toggleLabel, type Label, type Milestone } from "./model";
-import type { Candidate } from "./queries";
+import {
+  labelScope,
+  toggleLabel,
+  type Label,
+  type Milestone,
+  type Project,
+} from "./model";
+import { useAssignable, type Candidate } from "./queries";
 
 /**
  * A titled block whose "Edit" button opens an inline editor, like the GitLab
@@ -84,6 +90,7 @@ export function OptionList({
   empty = "No matches",
   footer,
   autoFocus = true,
+  onSearch,
 }: {
   label: string;
   options: Option[];
@@ -92,6 +99,8 @@ export function OptionList({
   empty?: string;
   footer?: ReactNode;
   autoFocus?: boolean;
+  /** Called with each new search term, e.g. to search the server. */
+  onSearch?: (term: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const name = useId();
@@ -114,6 +123,7 @@ export function OptionList({
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
+            onSearch?.(event.target.value.trim());
           }}
           onKeyDown={(event) => {
             // Pickers can sit inside a form; Enter only filters.
@@ -210,25 +220,58 @@ export function LabelPicker({
   );
 }
 
+/** Assignees or reviewers: up to 20 people, searched on the server too. */
 export function AssigneePicker({
+  project,
   candidates,
   selected,
   onChange,
+  label = "Assignees",
 }: {
+  project: Project;
   candidates: Candidate[];
   selected: number[];
   onChange: (ids: number[]) => void;
+  label?: string;
 }) {
   const [current, setCurrent] = useEcho(selected);
+  const [term, setTerm] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(term);
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [term]);
+  const found = useAssignable(project, !!search, search);
+  const people = new Map<number, Candidate>();
+  for (const person of [...candidates, ...(search ? (found.data ?? []) : [])])
+    people.set(person.id, person);
   return (
     <OptionList
-      label="Assignees"
-      empty={candidates.length ? "No matching members" : "No members found"}
-      options={candidates.map((person) => ({
+      label={label}
+      onSearch={setTerm}
+      empty={
+        found.isFetching
+          ? "Searching…"
+          : people.size
+            ? "No matching members"
+            : "No members found"
+      }
+      options={[...people.values()].map((person) => ({
         key: String(person.id),
-        text: person.username,
+        text: person.username + " " + person.name,
         checked: current.includes(person.id),
-        node: <span className="wrap-anywhere">@{person.username}</span>,
+        node: (
+          <span className="grid min-w-0">
+            <span className="wrap-anywhere">{person.name}</span>
+            <span className="text-xs text-muted wrap-anywhere">
+              @{person.username}
+            </span>
+          </span>
+        ),
       }))}
       onToggle={(key) => {
         const id = Number(key);

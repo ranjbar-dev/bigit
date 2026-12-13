@@ -6,6 +6,7 @@ import { useAccount } from "@/features/auth/account";
 import { Settings } from "./settings";
 import { projectSchema, id } from "./validation";
 import { planningRoute } from "@/features/issues/model";
+import { mergeRequestRoute } from "@/features/merge_requests/model";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookMarked,
@@ -40,6 +41,13 @@ const Repository = dynamic(
 );
 const Planning = dynamic(
   () => import("@/features/issues/planning").then((module) => module.Planning),
+  { loading: () => <Skeleton /> },
+);
+const MergeRequests = dynamic(
+  () =>
+    import("@/features/merge_requests/pages").then(
+      (module) => module.MergeRequests,
+    ),
   { loading: () => <Skeleton /> },
 );
 const ProjectTokens = dynamic(
@@ -533,6 +541,8 @@ export function Overview({
   if (result.isError)
     return <Retry error={result.error} refetch={result.refetch} />;
   const item = result.data;
+  if (mergeRequestRoute(route) && "visibility" in item)
+    return <MergeRequests project={item} route={route} />;
   if (planningRoute(route, !("visibility" in item)))
     return <Planning item={item} route={route} />;
   const tokens = route[0] === "settings" && route[1] === "access_tokens";

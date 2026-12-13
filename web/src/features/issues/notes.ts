@@ -6,8 +6,9 @@ import { readAll } from "./model";
 /** Issue discussion and reaction endpoints for the shared discussion UI. */
 export function issueNotes(project: number, iid: number): NotesApi {
   const path = { id: String(project), iid };
+  const key = ["discussions", "issue", project, iid];
   return {
-    key: ["discussions", "issue", project, iid],
+    key,
     list: () =>
       readAll<Models["Discussion"]>((cursor) =>
         api.GET("/api/v1/projects/{id}/issues/{iid}/discussions", {
@@ -56,14 +57,7 @@ export function issueNotes(project: number, iid: number): NotesApi {
         ),
       ),
     reactions: (note_id) => ({
-      key: ["reactions", "note", project, iid, note_id],
-      list: () =>
-        read(
-          api.GET(
-            "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/reactions",
-            { params: { path: { ...path, note_id } } },
-          ),
-        ),
+      key,
       add: (name) =>
         complete(
           api.POST(
@@ -79,19 +73,20 @@ export function issueNotes(project: number, iid: number): NotesApi {
           ),
         ),
     }),
+    toggleTask: (note_id, body) =>
+      complete(
+        api.PUT("/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/tasks", {
+          params: { path: { ...path, note_id } },
+          body,
+        }),
+      ),
   };
 }
 
 export function issueReactions(project: number, iid: number): ReactionsApi {
   const path = { id: String(project), iid };
   return {
-    key: ["reactions", "issue", project, iid],
-    list: () =>
-      read(
-        api.GET("/api/v1/projects/{id}/issues/{iid}/reactions", {
-          params: { path },
-        }),
-      ),
+    key: ["issue", project, iid],
     add: (name) =>
       complete(
         api.POST("/api/v1/projects/{id}/issues/{iid}/reactions", {

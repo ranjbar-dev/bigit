@@ -26,18 +26,21 @@ import {
   Milestone,
   Tag,
   ListTodo,
+  GitMerge,
 } from "lucide-react";
 import {
   QueryClient,
   QueryClientProvider,
   useQuery,
+  useQueryClient,
   skipToken,
 } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { link } from "@/features/repository/model";
-import { api, complete, ApiFailure, type Models } from "@/lib/api/client";
+import { api, complete, read, ApiFailure, type Models } from "@/lib/api/client";
+import { useLiveUpdates } from "@/features/shared/events";
 import { useAccount } from "@/features/auth/account";
 import { isPublicEntry } from "@/lib/public-entry";
 import {
@@ -72,6 +75,19 @@ export function Shell({ children }: { children: ReactNode }) {
       <Workspace>{children}</Workspace>
     </QueryClientProvider>
   );
+}
+
+/**
+ * Renders server-streamed page content below a component instead of directly
+ * below a host element. While the page's RSC rows are still streaming, React
+ * suspends on them during hydration and replays the parent fiber; replaying a
+ * host element (here `<main>`) claims its DOM node a second time with the
+ * hydration cursor already inside it, which fails hydration (React #418)
+ * whenever the stream is slower than the JavaScript. Replaying a component
+ * claims no DOM, so the retry resumes at the right node.
+ */
+function Streamed({ children }: { children: ReactNode }) {
+  return children;
 }
 
 type NavLink = {
@@ -165,6 +181,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const project = resource && "visibility" in resource ? resource : undefined;
   const group = resource && !("visibility" in resource) ? resource : undefined;
   const format = useFormat();
+  const queryClient = useQueryClient();
   // One cheap count request per project, shared with the issue list's totals.
   const issueCount = useQuery({
     queryKey: keys.statistics(project?.id ?? 0, {}),
@@ -178,6 +195,18 @@ function Workspace({ children }: { children: ReactNode }) {
       return data;
     },
   });
+  const todoCount = useQuery({
+    queryKey: ["todos", "count"],
+    enabled: !!user && !impersonating && !user.enrollment_required,
+    staleTime: 30000,
+    queryFn: () => read(api.GET("/api/v1/todos/count")),
+  });
+  useLiveUpdates(
+    user && !impersonating && !user.enrollment_required ? ["todos"] : [],
+    () => {
+      void queryClient.invalidateQueries({ queryKey: ["todos"] });
+    },
+  );
   const issuesHidden =
     issueCount.error instanceof ApiFailure && issueCount.error.status === 404;
   const projectLinks: NavLink[] = project
@@ -217,6 +246,11 @@ function Workspace({ children }: { children: ReactNode }) {
             ]),
         ...(project.access_level >= 20 || project.visibility === "internal"
           ? [
+              {
+                label: "Merge requests",
+                href: link(project, "merge_requests"),
+                icon: GitMerge,
+              },
               {
                 label: "Code repository",
                 href: link(project, "tree", project.default_branch),
@@ -320,6 +354,15 @@ function Workspace({ children }: { children: ReactNode }) {
                 },
               ]
             : []),
+          ...(project && !project.archived && project.access_level >= 30
+            ? [
+                {
+                  href: link(project, "merge_requests", "new"),
+                  label: "New merge request",
+                  icon: Plus,
+                },
+              ]
+            : []),
           { href: "/groups/new", label: "New group", icon: Plus },
           { href: "/projects/new", label: "New project", icon: Plus },
         ];
@@ -341,7 +384,7 @@ function Workspace({ children }: { children: ReactNode }) {
   }
   const active = (href: string) =>
     href === pathname ||
-    (/\/-\/(issues|milestones|labels)$/.test(href) &&
+    (/\/-\/(issues|milestones|labels|merge_requests)$/.test(href) &&
       pathname.startsWith(href + "/"));
   const nav = (collapsed: boolean) => (
     <nav aria-label="Main" className="grid gap-1">
@@ -473,13 +516,30 @@ function Workspace({ children }: { children: ReactNode }) {
           <Button asChild size="icon" variant="ghost">
             <Link
               href="/dashboard/todos"
-              aria-label="To-Do List"
+              className="relative"
+              aria-label={
+                todoCount.data?.pending
+                  ? "To-Do List (" +
+                    format.number(todoCount.data.pending) +
+                    " pending)"
+                  : "To-Do List"
+              }
               title="To-Do List"
               aria-current={
                 pathname === "/dashboard/todos" ? "page" : undefined
               }
             >
               <ListTodo />
+              {!!todoCount.data?.pending && (
+                <span
+                  aria-hidden
+                  className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-indigo-600 px-1 text-center text-[10px] leading-4 font-semibold text-white"
+                >
+                  {todoCount.data.pending > 99
+                    ? "99+"
+                    : format.number(todoCount.data.pending)}
+                </span>
+              )}
             </Link>
           </Button>
         )}
@@ -519,7 +579,7 @@ function Workspace({ children }: { children: ReactNode }) {
           )}
         >
           {isEntry ? (
-            children
+            <Streamed>{children}</Streamed>
           ) : (
             <div className="mx-auto max-w-7xl">
               {user && !needsEnrollment ? (

@@ -1,19 +1,21 @@
 "use client";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccount } from "@/features/auth/account";
 import { CommentForm, Discussions } from "@/features/discussions/thread";
-import { ReactionBar } from "@/features/discussions/reactions";
+import { ReactionBar, useReactions } from "@/features/discussions/reactions";
 import { MarkdownEditor } from "@/features/markdown/editor";
 import { markdownTooLong } from "@/features/markdown/format";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
+import { toggleTask } from "@/features/markdown/tasks";
 import { Alert, Retry, Skeleton } from "@/features/shared/form";
-import { api, read, type Models } from "@/lib/api/client";
+import { api, complete, read, type Models } from "@/lib/api/client";
+import { useLiveUpdates } from "@/features/shared/events";
 import {
   Breadcrumbs,
   ConfidentialBadge,
@@ -59,6 +61,15 @@ export function IssueDetail({
   );
   const discussions = useQuery({ queryKey: notes.key, queryFn: notes.list });
   const update = useUpdateIssue(project, iid);
+  const awards = useReactions(reactions, issue.data?.award_emoji ?? []);
+  const client = useQueryClient();
+  const issueId = issue.data?.id;
+  useLiveUpdates(issueId ? ["issue:" + String(issueId)] : [], ({ change }) => {
+    if (change === "updated" || change === "reactions" || change === "resync")
+      void client.invalidateQueries({ queryKey: keys.issue(project.id, iid) });
+    if (change === "notes" || change === "reactions" || change === "resync")
+      void client.invalidateQueries({ queryKey: notes.key });
+  });
   const trail = [
     { label: "Issues", href: projectLink(project, "issues") },
     { label: "#" + String(iid) },
@@ -106,7 +117,7 @@ export function IssueDetail({
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         <div className="grid min-w-0 gap-6">
           <Header project={project} issue={item} me={me} />
-          <ReactionBar api={reactions} me={me} canReact={can.comment} />
+          <ReactionBar reactions={awards} canReact={can.comment} />
           <section aria-labelledby="activity" className="grid gap-4">
             <h2
               id="activity"
@@ -171,6 +182,7 @@ function Header({
 }) {
   const can = permissions(project, me.id, issue);
   const update = useUpdateIssue(project, issue.iid);
+  const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(issue.title);
   const [description, setDescription] = useState(issue.description);
@@ -318,6 +330,46 @@ function Header({
             <RenderedMarkdown
               html={issue.description_html}
               className="rounded-xl border border-line bg-panel p-4 shadow-xs sm:p-5"
+              onToggleTask={
+                can.update
+                  ? (index, checked) =>
+                      toggleTask(
+                        () =>
+                          complete(
+                            api.PUT(
+                              "/api/v1/projects/{id}/issues/{iid}/tasks",
+                              {
+                                params: {
+                                  path: {
+                                    id: String(project.id),
+                                    iid: issue.iid,
+                                  },
+                                },
+                                body: {
+                                  index,
+                                  checked,
+                                  expected: issue.description,
+                                },
+                              },
+                            ),
+                          ),
+                        () =>
+                          Promise.all([
+                            client.invalidateQueries({
+                              queryKey: keys.issue(project.id, issue.iid),
+                            }),
+                            client.invalidateQueries({
+                              queryKey: [
+                                "discussions",
+                                "issue",
+                                project.id,
+                                issue.iid,
+                              ],
+                            }),
+                          ]),
+                      )
+                  : undefined
+              }
             />
           ) : (
             <p className="text-muted">No description provided.</p>

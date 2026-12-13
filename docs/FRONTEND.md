@@ -52,6 +52,12 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
   /<proj>/-/commits/<ref>           /-/commit/<sha>        /-/compare/<from>...<to>
   /<proj>/-/branches  /-/tags  /-/releases
   /<proj>/-/merge_requests[/new|/<iid>[/diffs|/commits|/pipelines]]
+    merge request list query: state=opened|merged|closed|all, search, author_username, assignee_id and
+    reviewer_id (a user ID, or None|Any), label_name[], milestone_title, draft=yes|no, target_branch, sort, cursor
+    new: ?merge_request[source_branch]=&merge_request[target_branch]= (GitLab's names; branch pages link here)
+    diffs: ?diff_id=<version id>&start_sha=<older version head> compares versions; #<line_code> and
+    #note_<id> deep-link a line or a note. M3 ships the inline (unified) view only; side-by-side and
+    virtualized rendering are not built yet (files mount progressively, large files start collapsed).
   /<proj>/-/issues[/new|/<iid>]     /-/boards[/<id>]       /-/milestones[/new|/<id>[/edit]]  /-/labels
     issue list query (GitLab names): state, search, author_username, assignee_username | assignee_id=None|Any,
     label_name[] (repeatable, or None|Any), milestone_title (or None|Any), confidential=yes|no,

@@ -183,6 +183,7 @@ export function NewIssue({ project }: { project: Project }) {
                   />
                 ) : (
                   <AssigneePicker
+                    project={project}
                     candidates={candidates.data ?? []}
                     selected={assignees}
                     onChange={setAssignees}

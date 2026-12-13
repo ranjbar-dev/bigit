@@ -108,3 +108,12 @@ export const SHORTCUTS: Partial<Record<string, Action>> = {
   i: "italic",
   k: "link",
 };
+
+/**
+ * A GitLab suggestion block replacing the commented line with `line`
+ * (`suggestion:-0+0`: no extra lines above or below).
+ */
+export function suggestionBlock(line: string) {
+  const fence = /```/.test(line) ? "````" : "```";
+  return fence + "suggestion:-0+0\n" + line + "\n" + fence + "\n";
+}

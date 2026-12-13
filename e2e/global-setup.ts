@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import type { FullConfig } from "@playwright/test";
+import { createPool } from "./pool";
 
 // The dev stack sees every browser as one client address, so the fixed 15-minute
 // rate-limit windows of a previous run would fail this one. Start each run on the
 // local Compose stack with empty windows; limits stay enforced during the run.
-export default function setup(config: FullConfig) {
+export default async function setup(config: FullConfig) {
   const origin = config.projects[0]?.use.baseURL;
   if (origin !== "http://localhost:3000") return;
   const result = spawnSync(
@@ -30,4 +31,5 @@ export default function setup(config: FullConfig) {
   );
   if (result.status !== 0)
     throw new Error("Unable to reset rate-limit windows on the local stack");
+  await createPool(origin, config.projects[0]?.use.channel);
 }

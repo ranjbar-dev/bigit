@@ -29,10 +29,16 @@ import { MarkdownEditor } from "@/features/markdown/editor";
 import { markdownTooLong } from "@/features/markdown/format";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
+import { toggleTask } from "@/features/markdown/tasks";
 import { TimeAgo } from "@/features/issues/components";
 import type { Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
-import { ReactionBar, ReactionPicker, type ReactionsApi } from "./reactions";
+import {
+  ReactionBar,
+  ReactionPicker,
+  useReactions,
+  type ReactionsApi,
+} from "./reactions";
 
 type Discussion = Models["Discussion"];
 type Note = Models["Note"];
@@ -49,12 +55,27 @@ export type NotesApi = {
   remove: (note: number) => Promise<unknown>;
   resolve: (discussion: number, resolved: boolean) => Promise<unknown>;
   reactions: (note: number) => ReactionsApi;
+  /** `PUT …/notes/:id/tasks`; without it task checkboxes stay read-only. */
+  toggleTask?: (note: number, body: Models["ToggleTask"]) => Promise<unknown>;
 };
 
 export type ThreadPermissions = {
   comment: boolean;
   resolve: boolean;
   moderate: (author: number) => boolean;
+};
+
+/**
+ * Optional merge request additions: `context` renders above a thread (the
+ * diff lines it is about), `noteExtra` below a note's text (a suggestion
+ * preview); when `noteExtra` returns content, the server-rendered suggestion
+ * block in the note is hidden in its favour.
+ */
+export type ThreadExtras = {
+  context?: (discussion: Discussion) => ReactNode;
+  noteExtra?: (note: Note, discussion: Discussion) => ReactNode;
+  /** The line a reply's "Insert suggestion" button starts from. */
+  suggestion?: (discussion: Discussion) => string | undefined;
 };
 
 const firstAt = (discussion: Discussion) =>
@@ -65,10 +86,15 @@ export function Discussions({
   api,
   me,
   can,
+  extras,
+  filter,
 }: {
   api: NotesApi;
   me: Me;
   can: ThreadPermissions;
+  extras?: ThreadExtras;
+  /** Which discussions to show (all by default). */
+  filter?: (discussion: Discussion) => boolean;
 }) {
   const discussions = useQuery({ queryKey: api.key, queryFn: api.list });
   const loaded = discussions.isSuccess;
@@ -83,6 +109,7 @@ export function Discussions({
     return <Retry error={discussions.error} refetch={discussions.refetch} />;
   const sorted = discussions.data
     .filter((discussion) => discussion.notes.length)
+    .filter((discussion) => !filter || filter(discussion))
     .sort((a, b) => firstAt(a).localeCompare(firstAt(b)));
   if (!sorted.length) return null;
   return (
@@ -96,9 +123,11 @@ export function Discussions({
           <li key={discussion.id}>
             <NoteCard
               note={discussion.notes[0]}
+              discussion={discussion}
               api={api}
               me={me}
               can={can}
+              extras={extras}
               card
             />
           </li>
@@ -109,6 +138,7 @@ export function Discussions({
             api={api}
             me={me}
             can={can}
+            extras={extras}
           />
         ),
       )}
@@ -186,16 +216,21 @@ function useNoteMutations(api: NotesApi) {
   return { remove, resolve, refresh };
 }
 
-function Thread({
+/** One resolvable thread; also used inline under diff lines. */
+export function Thread({
   discussion,
   api,
   me,
   can,
+  extras,
+  as: Tag = "li",
 }: {
   discussion: Discussion;
   api: NotesApi;
   me: Me;
   can: ThreadPermissions;
+  extras?: ThreadExtras;
+  as?: "li" | "div";
 }) {
   const [expanded, setExpanded] = useState(!discussion.resolved);
   const { resolve } = useNoteMutations(api);
@@ -217,7 +252,12 @@ function Thread({
     </Button>
   );
   return (
-    <li className="overflow-hidden rounded-xl border border-line bg-panel shadow-xs">
+    <Tag
+      aria-label={Tag === "div" ? "Thread on this line" : undefined}
+      role={Tag === "div" ? "group" : undefined}
+      className="overflow-hidden rounded-xl border border-line bg-panel shadow-xs"
+    >
+      {extras?.context?.(discussion)}
       {discussion.resolved && (
         <button
           type="button"
@@ -241,7 +281,14 @@ function Thread({
         <ol aria-label="Thread" className="divide-y divide-line">
           {[first, ...replies].map((note) => (
             <li key={note.id}>
-              <NoteCard note={note} api={api} me={me} can={can} />
+              <NoteCard
+                note={note}
+                discussion={discussion}
+                api={api}
+                me={me}
+                can={can}
+                extras={extras}
+              />
             </li>
           ))}
           {(can.comment || resolvable) && (
@@ -251,6 +298,7 @@ function Thread({
                   api={api}
                   discussion={discussion.id}
                   extra={resolvable ? toggle : undefined}
+                  suggestion={extras?.suggestion?.(discussion)}
                 />
               ) : (
                 <div>{toggle}</div>
@@ -259,7 +307,7 @@ function Thread({
           )}
         </ol>
       )}
-    </li>
+    </Tag>
   );
 }
 
@@ -267,10 +315,12 @@ function ReplyForm({
   api,
   discussion,
   extra,
+  suggestion,
 }: {
   api: NotesApi;
   discussion: number;
   extra?: ReactNode;
+  suggestion?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
@@ -322,6 +372,7 @@ function ReplyForm({
         placeholder="Write a reply…"
         autoFocus
         disabled={reply.isPending}
+        suggestion={suggestion}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={!ready || reply.isPending}>
@@ -345,15 +396,18 @@ function ReplyForm({
 
 function NoteCard({
   note,
+  discussion,
   api,
-  me,
   can,
+  extras,
   card = false,
 }: {
   note: Note;
+  discussion: Discussion;
   api: NotesApi;
   me: Me;
   can: ThreadPermissions;
+  extras?: ThreadExtras;
   card?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
@@ -372,8 +426,10 @@ function NoteCard({
       toast.error("Your changes couldn’t be saved. " + describeFailure(error));
     },
   });
-  const reactions = api.reactions(note.id);
+  const reactions = useReactions(api.reactions(note.id), note.award_emoji);
+  const toggleNoteTask = api.toggleTask;
   const anchor = "note_" + String(note.id);
+  const extra = editing ? null : extras?.noteExtra?.(note, discussion);
   const ready = draft.trim().length > 0 && !markdownTooLong(draft);
   return (
     <article
@@ -400,7 +456,7 @@ function NoteCard({
             <span className="text-xs text-muted">· edited</span>
           )}
           <div className="ml-auto flex items-center gap-1">
-            {can.comment && <ReactionPicker api={reactions} me={me} />}
+            {can.comment && <ReactionPicker reactions={reactions} />}
             {moderate && !editing && (
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger
@@ -470,8 +526,26 @@ function NoteCard({
             </div>
           </form>
         ) : (
-          <RenderedMarkdown html={note.body_html} />
+          <RenderedMarkdown
+            html={note.body_html}
+            className={extra ? "[&_.md-suggestion]:hidden" : undefined}
+            onToggleTask={
+              toggleNoteTask && moderate
+                ? (index, checked) =>
+                    toggleTask(
+                      () =>
+                        toggleNoteTask(note.id, {
+                          index,
+                          checked,
+                          expected: note.body,
+                        }),
+                      refresh,
+                    )
+                : undefined
+            }
+          />
         )}
+        {extra}
         {confirming && (
           <div
             role="alertdialog"
@@ -504,8 +578,7 @@ function NoteCard({
           </div>
         )}
         <ReactionBar
-          api={reactions}
-          me={me}
+          reactions={reactions}
           canReact={can.comment}
           picker={false}
         />

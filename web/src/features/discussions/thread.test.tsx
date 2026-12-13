@@ -72,7 +72,6 @@ function fakeApi() {
     resolve: vi.fn((): Promise<unknown> => Promise.resolve({})),
     reactions: (id: number) => ({
       key: ["reactions", id],
-      list: () => Promise.resolve([]),
       add: () => Promise.resolve(),
       remove: () => Promise.resolve(),
     }),

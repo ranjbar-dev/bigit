@@ -144,6 +144,23 @@ export function Refs({ project, tags }: { project: Project; tags: boolean }) {
                 >
                   History
                 </Link>
+                {canEdit && !tags && !ref.default && (
+                  <Button asChild variant="outline">
+                    <Link
+                      aria-label={"Create merge request from " + ref.name}
+                      href={
+                        "/" +
+                        project.full_path +
+                        "/-/merge_requests/new?" +
+                        new URLSearchParams({
+                          "merge_request[source_branch]": ref.name,
+                        }).toString()
+                      }
+                    >
+                      Merge request
+                    </Link>
+                  </Button>
+                )}
                 {canEdit && !ref.default && (
                   <Button
                     variant="outline"

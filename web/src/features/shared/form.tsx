@@ -13,6 +13,17 @@ import { ApiFailure } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+/** The server's 429 message with its `Retry-After`, e.g. "Too Many Requests. Try again in 12 minutes." */
+export function rateLimited(error: ApiFailure) {
+  const wait = error.retryAfter;
+  const when = !wait
+    ? "Wait a few minutes and try again."
+    : wait < 90
+      ? "Try again in " + String(wait) + (wait === 1 ? " second." : " seconds.")
+      : "Try again in " + String(Math.ceil(wait / 60)) + " minutes.";
+  return (error.detail ?? "Too many attempts").replace(/\.?$/, ". ") + when;
+}
+
 export function describeFailure(error: unknown) {
   if (error instanceof DOMException)
     return error.name === "NotSupportedError"
@@ -33,8 +44,10 @@ export function describeFailure(error: unknown) {
         return "We couldn’t find that resource.";
       case 409:
         return "This entry already exists.";
+      case 413:
+        return "That is too large to upload.";
       case 429:
-        return "Too many attempts. Wait a few minutes and try again.";
+        return rateLimited(error);
     }
   }
   return "Couldn’t reach BiGit. Try again.";

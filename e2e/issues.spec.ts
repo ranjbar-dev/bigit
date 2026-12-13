@@ -1,12 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
-import {
-  accept,
-  account,
-  type Account,
-  confidential,
-  provisionAdmin,
-} from "./account";
+import { type Account, confidential } from "./account";
+import { pool, signedIn } from "./pool";
 
 type Schema = components["schemas"];
 const origin = "http://localhost:3000";
@@ -56,19 +52,17 @@ test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(120000);
   if (baseURL !== origin)
     throw new Error("Provision accounts only on the local Compose stack");
-  owner = account("planner");
-  guest = account("reader");
-  ownerContext = await browser.newContext({ baseURL, colorScheme: "light" });
-  guestContext = await browser.newContext({ baseURL, colorScheme: "dark" });
-  page = await ownerContext.newPage();
-  guestPage = await guestContext.newPage();
+  [owner, guest] = pool();
+  page = await signedIn(browser, baseURL, owner, "light");
+  guestPage = await signedIn(browser, baseURL, guest, "dark");
+  ownerContext = page.context();
+  guestContext = guestPage.context();
   for (const p of [page, guestPage])
     p.on("pageerror", (error) => errors.push(error.message));
-  await accept(page, provisionAdmin(owner, baseURL), owner);
-  await accept(guestPage, provisionAdmin(guest, baseURL), guest);
+  const suffix = randomBytes(5).toString("hex");
   const group = await call<Schema["Group"]>(page, "POST", "/groups", {
-    name: "Plan " + owner.username.slice(8),
-    path: "plan-" + owner.username.slice(8),
+    name: "Plan " + suffix,
+    path: "plan-" + suffix,
   } satisfies Schema["CreateGroup"]);
   project = await call<Schema["Project"]>(page, "POST", "/projects", {
     name: "Roadmap",
@@ -173,6 +167,15 @@ test("an issue is created with Markdown, labels, a milestone and an assignee", a
   await expect(body.locator("strong")).toHaveText("The login button");
   await expect(body.locator("input[type=checkbox]")).toHaveCount(2);
   await expect(body).toContainText("cc @" + guest.username);
+  // Mentions of members are rendered as links to the user.
+  const mention = body.locator("a.gfm-project_member", {
+    hasText: "@" + guest.username,
+  });
+  await expect(mention).toHaveCount(1);
+  await expect(mention).toHaveAttribute(
+    "href",
+    new RegExp("/" + guest.username + "$"),
+  );
   const sidebar = page.getByRole("complementary", { name: "Issue details" });
   await expect(
     sidebar.getByRole("list", { name: "Applied labels" }),

@@ -58,52 +58,37 @@ export function useActiveMilestones(project: Project) {
   });
 }
 
-export type Candidate = { id: number; username: string };
+export type Candidate = Pick<
+  Models["ProjectMember"],
+  "id" | "username" | "name" | "avatar_path"
+>;
 /**
- * People who can be assigned: direct members of the project and of every
- * ancestor group the viewer can read. Groups the viewer cannot read are skipped.
+ * People who can be assigned or asked for review: active direct and inherited
+ * members (`GET /projects/:id/members/all`). The first 100 are loaded up
+ * front; `search` asks the server for matching people beyond them.
  */
-export function useAssignable(project: Project, enabled = true) {
+export function useAssignable(project: Project, enabled = true, search = "") {
   return useQuery({
-    queryKey: keys.members(project.id),
+    queryKey: [...keys.members(project.id), search],
     enabled,
     staleTime: 60000,
     queryFn: async () => {
-      const segments = project.full_path.split("/").slice(0, -1);
-      const groups = segments.map((_, i) => segments.slice(0, i + 1).join("/"));
-      const lists = await Promise.all([
-        readAll<Models["Member"]>(
-          (cursor) =>
-            api.GET("/api/v1/projects/{id}/members", {
-              params: {
-                path: { id: String(project.id) },
-                query: { cursor, per_page: 100 },
-              },
-            }),
-          10,
-        ),
-        ...groups.map((path) =>
-          readAll<Models["Member"]>(
-            (cursor) =>
-              api.GET("/api/v1/groups/{id}/members", {
-                params: {
-                  path: { id: path },
-                  query: { cursor, per_page: 100 },
-                },
-              }),
-            10,
-          ).catch(() => []),
-        ),
-      ]);
-      const people = new Map<number, Candidate>();
-      for (const member of lists.flat())
-        people.set(member.user_id, {
-          id: member.user_id,
-          username: member.username,
-        });
-      return [...people.values()].sort((a, b) =>
-        a.username.localeCompare(b.username),
+      const people = await read(
+        api.GET("/api/v1/projects/{id}/members/all", {
+          params: {
+            path: { id: String(project.id) },
+            query: { search: search || undefined, per_page: 100 },
+          },
+        }),
       );
+      return people
+        .map(({ id, username, name, avatar_path }) => ({
+          id,
+          username,
+          name,
+          avatar_path,
+        }))
+        .sort((a, b) => a.username.localeCompare(b.username));
     },
   });
 }

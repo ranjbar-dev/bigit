@@ -21,38 +21,178 @@ type Choices = {
 
 const PRESENCE_TEXT: Record<string, string> = { None: "None", Any: "Any" };
 
+/** A removable filter chip in the "Active filters" list. */
+export type FilterToken = {
+  key: string;
+  label: ReactNode;
+  text: string;
+  clear: () => void;
+};
+
 /**
- * The issue list filter bar: search, a filter panel (author, assignee,
- * labels, milestone, confidentiality), removable filter tokens and sorting.
- * Every change resets pagination and is reported through `onChange`.
+ * The list filter bar shared by issues and merge requests: a search box, a
+ * "Filters" button that opens `panel`, the sort menu and removable tokens.
  */
-export function FilterBar({
-  filters,
-  onChange,
-  choices,
+export function FilterShell<S extends string>({
+  noun,
+  search: current,
+  onSearch,
+  sort,
+  sorts,
+  onSort,
+  tokens,
+  filtered,
+  onClearAll,
+  panel,
 }: {
-  filters: IssueFilters;
-  onChange: (filters: IssueFilters) => void;
-  choices: Choices;
+  /** Plural noun for labels, e.g. "issues". */
+  noun: string;
+  search?: string;
+  onSearch: (search: string | undefined) => void;
+  sort: S;
+  sorts: Record<S, { label: string }>;
+  onSort: (sort: S) => void;
+  tokens: FilterToken[];
+  filtered: boolean;
+  onClearAll: () => void;
+  panel: (close: () => void) => ReactNode;
 }) {
-  const [search, setSearch] = useState(filters.search ?? "");
+  const [search, setSearch] = useState(current ?? "");
   const [open, setOpen] = useState(false);
-  const [synced, setSynced] = useState(filters.search);
-  if (synced !== filters.search) {
+  const [synced, setSynced] = useState(current);
+  if (synced !== current) {
     // The address bar changed (back/forward): show its search text.
-    setSynced(filters.search);
-    setSearch(filters.search ?? "");
+    setSynced(current);
+    setSearch(current ?? "");
   }
-  const panel = useId();
-  const change = (next: Partial<IssueFilters>) => {
-    onChange({ ...filters, ...next, cursor: undefined });
+  const id = useId();
+  const close = () => {
+    setOpen(false);
   };
-  const tokens: {
-    key: string;
-    label: ReactNode;
-    text: string;
-    clear: () => void;
-  }[] = [];
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <form
+          role="search"
+          aria-label={noun.charAt(0).toUpperCase() + noun.slice(1)}
+          className="relative min-w-48 flex-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSearch(search.trim() || undefined);
+          }}
+        >
+          <Search
+            size={16}
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+          />
+          <Input
+            type="search"
+            aria-label={"Search " + noun}
+            placeholder="Search or filter results…"
+            value={search}
+            maxLength={255}
+            onChange={(event) => {
+              setSearch(event.target.value);
+            }}
+            className="pl-9"
+          />
+        </form>
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          <Filter />
+          Filters
+          {tokens.length > 0 && (
+            <span className="rounded-full bg-indigo-600 px-1.5 text-xs text-white">
+              {tokens.length}
+            </span>
+          )}
+        </Button>
+        <label className="flex items-center gap-2">
+          <span className="sr-only sm:not-sr-only sm:text-muted">Sort by</span>
+          <Select
+            aria-label="Sort by"
+            value={sort}
+            className="w-auto"
+            onChange={(event) => {
+              const next = Object.keys(sorts).find(
+                (key) => key === event.target.value,
+              );
+              if (next) onSort(next as S);
+            }}
+          >
+            {(Object.entries(sorts) as [S, { label: string }][]).map(
+              ([value, option]) => (
+                <option key={value} value={value}>
+                  {option.label}
+                </option>
+              ),
+            )}
+          </Select>
+        </label>
+      </div>
+      {open && <div id={id}>{panel(close)}</div>}
+      {(tokens.length > 0 || current) && (
+        <ul
+          aria-label="Active filters"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {current && (
+            <Token
+              name="Search"
+              text={"Search: " + current}
+              onClear={() => {
+                setSearch("");
+                onSearch(undefined);
+              }}
+            >
+              “{current}”
+            </Token>
+          )}
+          {tokens.map((token) => (
+            <Token
+              key={token.key}
+              name={token.key.split(":")[0]}
+              text={token.text}
+              onClear={token.clear}
+            >
+              {token.label}
+            </Token>
+          ))}
+          {filtered && (
+            <li>
+              <button
+                type="button"
+                className="cursor-pointer rounded-md px-2 py-1 text-sm font-medium text-accent hover:underline"
+                onClick={() => {
+                  setSearch("");
+                  onClearAll();
+                }}
+              >
+                Clear all
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Tokens for the filters issues and merge requests share. */
+export function commonTokens(
+  filters: Pick<IssueFilters, "author" | "labels" | "milestone">,
+  labels: Label[],
+  change: (next: Partial<IssueFilters>) => void,
+) {
+  const tokens: FilterToken[] = [];
   if (filters.author)
     tokens.push({
       key: "author",
@@ -62,19 +202,8 @@ export function FilterBar({
         change({ author: undefined });
       },
     });
-  if (filters.assignee)
-    tokens.push({
-      key: "assignee",
-      text:
-        "Assignee: " +
-        (PRESENCE_TEXT[filters.assignee] ?? "@" + filters.assignee),
-      label: PRESENCE_TEXT[filters.assignee] ?? "@" + filters.assignee,
-      clear: () => {
-        change({ assignee: undefined });
-      },
-    });
   for (const name of filters.labels) {
-    const label = choices.labels.find((l) => l.name === name);
+    const label = labels.find((l) => l.name === name);
     tokens.push({
       key: "label:" + name,
       text: "Label: " + name,
@@ -98,6 +227,38 @@ export function FilterBar({
         change({ milestone: undefined });
       },
     });
+  return tokens;
+}
+
+/**
+ * The issue list filter bar: search, a filter panel (author, assignee,
+ * labels, milestone, confidentiality), removable filter tokens and sorting.
+ * Every change resets pagination and is reported through `onChange`.
+ */
+export function FilterBar({
+  filters,
+  onChange,
+  choices,
+}: {
+  filters: IssueFilters;
+  onChange: (filters: IssueFilters) => void;
+  choices: Choices;
+}) {
+  const change = (next: Partial<IssueFilters>) => {
+    onChange({ ...filters, ...next, cursor: undefined });
+  };
+  const tokens = commonTokens(filters, choices.labels, change);
+  if (filters.assignee)
+    tokens.splice(1, 0, {
+      key: "assignee",
+      text:
+        "Assignee: " +
+        (PRESENCE_TEXT[filters.assignee] ?? "@" + filters.assignee),
+      label: PRESENCE_TEXT[filters.assignee] ?? "@" + filters.assignee,
+      clear: () => {
+        change({ assignee: undefined });
+      },
+    });
   if (filters.confidential !== undefined)
     tokens.push({
       key: "confidential",
@@ -108,136 +269,38 @@ export function FilterBar({
       },
     });
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <form
-          role="search"
-          aria-label="Issues"
-          className="relative min-w-48 flex-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change({ search: search.trim() || undefined });
+    <FilterShell
+      noun="issues"
+      search={filters.search}
+      onSearch={(search) => {
+        change({ search });
+      }}
+      sort={filters.sort}
+      sorts={SORTS}
+      onSort={(sort: Sort) => {
+        change({ sort });
+      }}
+      tokens={tokens}
+      filtered={hasFilters(filters)}
+      onClearAll={() => {
+        onChange({ state: filters.state, sort: filters.sort, labels: [] });
+      }}
+      panel={(close) => (
+        <FilterPanel
+          filters={filters}
+          choices={choices}
+          onApply={(next) => {
+            close();
+            change(next);
           }}
-        >
-          <Search
-            size={16}
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
-          />
-          <Input
-            type="search"
-            aria-label="Search issues"
-            placeholder="Search or filter results…"
-            value={search}
-            maxLength={255}
-            onChange={(event) => {
-              setSearch(event.target.value);
-            }}
-            className="pl-9"
-          />
-        </form>
-        <Button
-          type="button"
-          variant="outline"
-          aria-expanded={open}
-          aria-controls={panel}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          <Filter />
-          Filters
-          {tokens.length > 0 && (
-            <span className="rounded-full bg-indigo-600 px-1.5 text-xs text-white">
-              {tokens.length}
-            </span>
-          )}
-        </Button>
-        <label className="flex items-center gap-2">
-          <span className="sr-only sm:not-sr-only sm:text-muted">Sort by</span>
-          <Select
-            aria-label="Sort by"
-            value={filters.sort}
-            className="w-auto"
-            onChange={(event) => {
-              change({ sort: event.target.value as Sort });
-            }}
-          >
-            {Object.entries(SORTS).map(([value, sort]) => (
-              <option key={value} value={value}>
-                {sort.label}
-              </option>
-            ))}
-          </Select>
-        </label>
-      </div>
-      {open && (
-        <div id={panel}>
-          <FilterPanel
-            filters={filters}
-            choices={choices}
-            onApply={(next) => {
-              setOpen(false);
-              change(next);
-            }}
-            onCancel={() => {
-              setOpen(false);
-            }}
-          />
-        </div>
+          onCancel={close}
+        />
       )}
-      {(tokens.length > 0 || filters.search) && (
-        <ul
-          aria-label="Active filters"
-          className="flex flex-wrap items-center gap-2"
-        >
-          {filters.search && (
-            <Token
-              name="Search"
-              text={"Search: " + filters.search}
-              onClear={() => {
-                setSearch("");
-                change({ search: undefined });
-              }}
-            >
-              “{filters.search}”
-            </Token>
-          )}
-          {tokens.map((token) => (
-            <Token
-              key={token.key}
-              name={token.key.split(":")[0]}
-              text={token.text}
-              onClear={token.clear}
-            >
-              {token.label}
-            </Token>
-          ))}
-          {hasFilters(filters) && (
-            <li>
-              <button
-                type="button"
-                className="cursor-pointer rounded-md px-2 py-1 text-sm font-medium text-accent hover:underline"
-                onClick={() => {
-                  setSearch("");
-                  onChange({
-                    state: filters.state,
-                    sort: filters.sort,
-                    labels: [],
-                  });
-                }}
-              >
-                Clear all
-              </button>
-            </li>
-          )}
-        </ul>
-      )}
-    </div>
+    />
   );
 }
 
-function Token({
+export function Token({
   name,
   text,
   onClear,

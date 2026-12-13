@@ -225,3 +225,15 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Realtime: row triggers call `pg_notify` with ids only, so events publish on commit. One `LISTEN` connection per server process (its own one-connection pool) feeds an in-process hub. Each stream has a 64-event buffer; overflow sets a flag and the client gets `resync`. Listener reconnects (backoff to 60 s) also send `resync`. There is no `Last-Event-ID` replay. Pipeline and job topics are refused until CI exists (M4).
   - The server now shuts down gracefully on SIGTERM or Ctrl-C and closes event streams first.
 - **Consequences:** completed `send_email` and `notify` jobs accumulate until a housekeeping job prunes old jobs (not built). Behind a proxy the per-address stream cap uses `X-BiGit-Client-IP` from the trusted proxy; without it, every stream counts against the proxy's address.
+
+## 2026-12-14 - Merge request UI and live updates
+
+- **Context:** M3 merge request pages, the diff viewer and the wiring of preview, uploads, task toggles and live events.
+- **Decision:**
+  - The diff viewer is inline (unified) only; there is no side-by-side view. Large diffs render progressively instead of being virtualised. Comments can be added on the latest version only.
+  - Suggestion cards show old and new lines as plain text taken from the Markdown source; the browser never renders Markdown to HTML.
+  - One shared `EventSource` per tab drives live updates. Every `update`, `resync` and reconnect refetches what is on screen; there is no polling.
+  - List filters for assignee and reviewer use user ids, as the API does.
+  - Page content renders inside a small function component in the shell. Rendering streamed content directly inside a host element triggered a React 19 hydration replay error (#418) on `/login` and `/invite`.
+  - Browser tests share two pooled accounts created in global setup, so a full run stays within the 10 invitation acceptances per 15 minutes.
+- **Consequences:** merge request tab counts and project merge settings in the UI wait for their endpoints (follow-up).
