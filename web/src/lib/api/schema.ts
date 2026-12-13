@@ -728,6 +728,8 @@ export interface components {
             /** Format: int32 */
             access_level: number;
             full_path: string;
+            /** Format: int32 */
+            grace_days: number;
             /** Format: int64 */
             id: number;
             name: string;
@@ -735,6 +737,7 @@ export interface components {
             namespace_id: number;
             /** Format: int64 */
             parent_id?: number | null;
+            require_2fa: boolean;
         };
         GroupSecurity: {
             /** Format: int32 */
@@ -837,6 +840,7 @@ export interface components {
         };
         User: {
             email: string;
+            enrollment_required: boolean;
             /** Format: int64 */
             id: number;
             is_admin: boolean;

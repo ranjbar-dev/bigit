@@ -28,6 +28,7 @@ pub struct AcceptInvite {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct User {
+    pub enrollment_required: bool,
     pub id: i64,
     pub username: String,
     pub email: String,
@@ -82,6 +83,8 @@ pub struct CreateGroup {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
+    pub require_2fa: bool,
+    pub grace_days: i32,
     pub access_level: i16,
     pub id: i64,
     pub namespace_id: i64,

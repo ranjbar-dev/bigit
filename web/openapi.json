@@ -2546,6 +2546,8 @@
       "Group": {
         "type": "object",
         "required": [
+          "require_2fa",
+          "grace_days",
           "access_level",
           "id",
           "namespace_id",
@@ -2559,6 +2561,10 @@
           },
           "full_path": {
             "type": "string"
+          },
+          "grace_days": {
+            "type": "integer",
+            "format": "int32"
           },
           "id": {
             "type": "integer",
@@ -2577,6 +2583,9 @@
               "null"
             ],
             "format": "int64"
+          },
+          "require_2fa": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -2953,6 +2962,7 @@
       "User": {
         "type": "object",
         "required": [
+          "enrollment_required",
           "id",
           "username",
           "email",
@@ -2963,6 +2973,9 @@
         "properties": {
           "email": {
             "type": "string"
+          },
+          "enrollment_required": {
+            "type": "boolean"
           },
           "id": {
             "type": "integer",
