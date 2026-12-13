@@ -12,6 +12,7 @@ import { z } from "zod";
 import { ApiFailure } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useHydrated } from "./hydrated";
 
 /** The server's 429 message with its `Retry-After`, e.g. "Too Many Requests. Try again in 12 minutes." */
 export function rateLimited(error: ApiFailure) {
@@ -77,6 +78,7 @@ export function Form({
   className?: string;
 }) {
   const readOnly = useContext(ReadOnlySession);
+  const hydrated = useHydrated();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -111,7 +113,7 @@ export function Form({
       >
         {children}
         {error && <Alert>{error}</Alert>}
-        <Button disabled={saving} type="submit">
+        <Button disabled={saving || !hydrated} type="submit">
           {saving ? "Please wait…" : submit}
         </Button>
       </fieldset>

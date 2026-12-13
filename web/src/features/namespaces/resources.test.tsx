@@ -23,6 +23,11 @@ it.each([0, 10, 20, 30, 40, 50])(
     const client = cache();
     const project: Models["Project"] = {
       archived: false,
+      merge_method: "merge",
+      squash_option: "default_off",
+      only_allow_merge_if_all_discussions_are_resolved: true,
+      reset_approvals_on_push: true,
+      remove_source_branch_after_merge: false,
       default_branch: "main",
       name: "Example",
       id: 1,

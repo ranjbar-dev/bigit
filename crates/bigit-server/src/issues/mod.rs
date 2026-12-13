@@ -83,7 +83,7 @@ pub(crate) async fn project(
 }
 
 /// Resolve a group the viewer can read (groups are private: Guest+).
-async fn group(a: &Authorized, id: &str) -> Result<ns::Group> {
+pub(crate) async fn group(a: &Authorized, id: &str) -> Result<ns::Group> {
     let group = ns::group(&a.pool, a.viewer, lookup(id)?)
         .await
         .map_err(internal)?
@@ -233,11 +233,76 @@ pub(crate) async fn awards(
     Ok(map)
 }
 
-/// Build full issue payloads for a page with a constant number of queries.
-async fn issue_views(
+/// Full paths of the projects a page of issues or merge requests belongs to.
+pub(crate) struct Paths(HashMap<i64, String>);
+impl Paths {
+    pub(crate) fn one(id: i64, full_path: &str) -> Self {
+        Self(HashMap::from([(id, full_path.to_owned())]))
+    }
+    /// The projects of a group list page, in one query.
+    pub(crate) async fn load(pool: &PgPool, mut ids: Vec<i64>) -> Result<Self> {
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(Self(
+            bigit_db::group_lists::project_paths(pool, &ids)
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .map(|p| (p.id, p.full_path))
+                .collect(),
+        ))
+    }
+    pub(crate) fn get(&self, id: i64) -> Result<&str> {
+        self.0.get(&id).map(String::as_str).ok_or(ERROR)
+    }
+}
+
+/// Render Markdown documents that belong to (possibly) different projects, in order:
+/// one batch per project, so relative references resolve against their own project.
+/// A project page is one batch; a group page has at most one batch per project on it.
+pub(crate) async fn render_in_projects(
     pool: &PgPool,
     viewer: i64,
-    scope: &Scope,
+    paths: &Paths,
+    documents: Vec<(i64, String)>,
+) -> Result<Vec<String>> {
+    let mut batches: Vec<(i64, Vec<usize>, Vec<String>)> = Vec::new();
+    for (index, (project, text)) in documents.into_iter().enumerate() {
+        match batches.iter_mut().find(|b| b.0 == project) {
+            Some(batch) => {
+                batch.1.push(index);
+                batch.2.push(text);
+            }
+            None => batches.push((project, vec![index], vec![text])),
+        }
+    }
+    let total = batches.iter().map(|b| b.1.len()).sum();
+    let rendered = futures_util::future::try_join_all(batches.into_iter().map(
+        |(project, indices, texts)| async move {
+            let ctx = crate::markdown::Context {
+                viewer,
+                project: Some((project, paths.get(project)?)),
+            };
+            let html = crate::markdown::render(pool, &ctx, texts).await?;
+            Ok::<_, Status>((indices, html))
+        },
+    ))
+    .await?;
+    let mut out = vec![String::new(); total];
+    for (indices, html) in rendered {
+        for (index, text) in indices.into_iter().zip(html) {
+            out[index] = text;
+        }
+    }
+    Ok(out)
+}
+
+/// Build full issue payloads for a page with a constant number of queries (and one
+/// Markdown batch per project on the page).
+pub(crate) async fn issue_views(
+    pool: &PgPool,
+    viewer: i64,
+    paths: &Paths,
     rows: Vec<db::Issue>,
 ) -> Result<Vec<api::Issue>> {
     if rows.is_empty() {
@@ -277,14 +342,13 @@ async fn issue_views(
         .into_iter()
         .map(|v| (v.id, (v.upvotes, v.downvotes)))
         .collect();
-    let ctx = crate::markdown::Context {
-        viewer,
-        project: Some((scope.id, &scope.full_path)),
-    };
-    let html = crate::markdown::render(
+    let html = render_in_projects(
         pool,
-        &ctx,
-        rows.iter().map(|i| i.description.clone()).collect(),
+        viewer,
+        paths,
+        rows.iter()
+            .map(|i| (i.project_id, i.description.clone()))
+            .collect(),
     )
     .await?;
     rows.into_iter()
@@ -303,7 +367,7 @@ async fn issue_views(
                 award_emoji: award_map.remove(&i.id).unwrap_or_default(),
                 references: api::IssueReferences {
                     short: format!("#{}", i.iid),
-                    full: format!("{}#{}", scope.full_path, i.iid),
+                    full: format!("{}#{}", paths.get(i.project_id)?, i.iid),
                 },
                 id: i.id,
                 iid: i.iid,
@@ -328,9 +392,14 @@ pub(crate) async fn issue_view(
     scope: &Scope,
     row: db::Issue,
 ) -> Result<Json<api::Issue>> {
-    issue_views(pool, viewer, scope, vec![row])
-        .await?
-        .pop()
-        .map(Json)
-        .ok_or(ERROR)
+    issue_views(
+        pool,
+        viewer,
+        &Paths::one(scope.id, &scope.full_path),
+        vec![row],
+    )
+    .await?
+    .pop()
+    .map(Json)
+    .ok_or(ERROR)
 }

@@ -52,6 +52,16 @@ export const field = (page: Page, name: string) =>
 export const submit = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
 
+/**
+ * Waits until a form is hydrated (its submit button is enabled only then), so
+ * typing never races hydration: a Suspense boundary that React re-renders on
+ * the client replaces the server-rendered inputs and drops what was typed.
+ */
+export const interactive = (page: Page, name: string) =>
+  expect(page.getByRole("button", { name, exact: true })).toBeEnabled({
+    timeout: 30000,
+  });
+
 // Browser action diagnostics can include an invitation URL, a password or a one-time code.
 export async function confidential<T>(
   name: string,
@@ -67,6 +77,7 @@ export async function confidential<T>(
 export async function accept(page: Page, link: string, person: Account) {
   await confidential("Invitation acceptance", async () => {
     await page.goto(link);
+    await interactive(page, "Accept invitation");
     await field(page, "New password").fill(person.password);
     await field(page, "Confirm password").fill(person.password);
     await submit(page, "Accept invitation");
@@ -117,6 +128,7 @@ export async function signOut(page: Page) {
 }
 
 export async function beginSecondFactor(page: Page, person: Account) {
+  await interactive(page, "Sign in");
   await field(page, "Username or email").fill(person.username);
   await confidential("Password sign-in", () =>
     field(page, "Password").fill(person.password),

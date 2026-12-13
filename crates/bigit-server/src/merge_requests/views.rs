@@ -13,6 +13,8 @@ use serde::Deserialize;
 
 pub(super) fn register(mut app: axum::Router) -> axum::Router {
     app = api::merge_requests(app, list);
+    app = api::merge_request_statistics(app, statistics);
+    app = api::group_merge_requests(app, group_list);
     app = api::create_merge_request(app, create);
     app = api::merge_request(app, show);
     api::update_merge_request(app, update)
@@ -20,22 +22,24 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct Params {
+pub(crate) struct Params {
     state: Option<String>,
     labels: Option<String>,
     milestone: Option<String>,
     author_id: Option<i64>,
     author_username: Option<String>,
     assignee_id: Option<String>,
+    assignee_username: Option<String>,
     reviewer_id: Option<String>,
+    reviewer_username: Option<String>,
     draft: Option<bool>,
     source_branch: Option<String>,
     target_branch: Option<String>,
     search: Option<String>,
     order_by: Option<String>,
     sort: Option<String>,
-    cursor: Option<String>,
-    per_page: Option<i64>,
+    pub(crate) cursor: Option<String>,
+    pub(crate) per_page: Option<i64>,
 }
 
 fn presence(value: &str) -> Option<db::Presence> {
@@ -69,7 +73,7 @@ fn branch_filter(value: &Option<String>) -> Result<Option<&str>> {
 }
 
 /// Created order pages by iid; updated order by `(updated_key, id)` as `key-id`.
-fn cursor(order: &db::Order, raw: Option<&str>) -> Result<Option<db::After>> {
+pub(crate) fn cursor(order: &db::Order, raw: Option<&str>) -> Result<Option<db::After>> {
     let Some(raw) = raw else { return Ok(None) };
     let parse = |s: &str| s.parse::<i64>().ok().filter(|v| *v >= 0).ok_or(BAD);
     Ok(Some(match order {
@@ -87,42 +91,77 @@ fn cursor(order: &db::Order, raw: Option<&str>) -> Result<Option<db::After>> {
     }))
 }
 
-async fn list(
-    a: Authorized,
-    Path(id): Path<String>,
-    Query(p): Query<Params>,
-    uri: OriginalUri,
-) -> Result<Response> {
-    let project = project(&a, &id, false).await?;
-    let size = page_size(p.per_page)?;
-    let order = match (p.order_by.as_deref(), p.sort.as_deref()) {
-        (None | Some("created_at"), None | Some("desc")) => db::Order::CreatedDesc,
-        (None | Some("created_at"), Some("asc")) => db::Order::CreatedAsc,
-        (Some("updated_at"), None | Some("desc")) => db::Order::UpdatedDesc,
-        (Some("updated_at"), Some("asc")) => db::Order::UpdatedAsc,
-        _ => return Err(BAD),
+/// Owned filter values shared by the project list, its statistics and the group list.
+pub(crate) struct Filters {
+    state: Option<&'static str>,
+    author_id: Option<i64>,
+    assignee: db::Presence,
+    assignee_id: Option<i64>,
+    reviewer: db::Presence,
+    reviewer_id: Option<i64>,
+    labels: Vec<String>,
+    label_presence: db::Presence,
+    milestone: db::Presence,
+    milestone_title: Option<String>,
+    draft: Option<bool>,
+    source_branch: Option<String>,
+    target_branch: Option<String>,
+    search: Option<String>,
+}
+
+/// A username filter resolved to an id that must agree with an id filter; `None` when
+/// it names nobody (or someone else than the id), so the result is empty.
+async fn username(
+    pool: &PgPool,
+    name: Option<&str>,
+    id: Option<i64>,
+) -> Result<Option<Option<i64>>> {
+    let Some(name) = name else {
+        return Ok(Some(id));
     };
-    let after = cursor(&order, p.cursor.as_deref())?;
-    let state = match p.state.as_deref() {
-        None | Some("all") => None,
-        Some(s @ ("opened" | "closed" | "merged" | "locked")) => Some(s),
-        Some(_) => return Err(BAD),
-    };
-    let mut author_id = p.author_id;
-    if author_id.is_some_and(|id| id <= 0) {
+    if name.is_empty() || name.len() > 63 {
         return Err(BAD);
     }
-    if let Some(name) = &p.author_username {
-        if name.is_empty() || name.len() > 63 {
-            return Err(BAD);
-        }
-        match issue_db::user_id(&a.pool, name).await.map_err(internal)? {
-            Some(id) if author_id.is_none_or(|x| x == id) => author_id = Some(id),
-            _ => return Ok(json_response(Vec::<api::MergeRequest>::new())),
-        }
+    Ok(
+        match issue_db::user_id(pool, name).await.map_err(internal)? {
+            Some(found) if id.is_none_or(|x| x == found) => Some(Some(found)),
+            _ => None,
+        },
+    )
+}
+
+/// Validate and resolve the filters; `Ok(None)` means a username matched nobody.
+pub(crate) async fn build(pool: &PgPool, p: &Params) -> Result<Option<Filters>> {
+    let state = match p.state.as_deref() {
+        None | Some("all") => None,
+        Some("opened") => Some("opened"),
+        Some("closed") => Some("closed"),
+        Some("merged") => Some("merged"),
+        Some("locked") => Some("locked"),
+        Some(_) => return Err(BAD),
+    };
+    if p.author_id.is_some_and(|id| id <= 0) {
+        return Err(BAD);
     }
+    let Some(author_id) = username(pool, p.author_username.as_deref(), p.author_id).await? else {
+        return Ok(None);
+    };
     let (assignee, assignee_id) = person(p.assignee_id.as_deref())?;
+    if p.assignee_username.is_some() && assignee != db::Presence::Ignore {
+        return Err(BAD);
+    }
+    let Some(assignee_id) = username(pool, p.assignee_username.as_deref(), assignee_id).await?
+    else {
+        return Ok(None);
+    };
     let (reviewer, reviewer_id) = person(p.reviewer_id.as_deref())?;
+    if p.reviewer_username.is_some() && reviewer != db::Presence::Ignore {
+        return Err(BAD);
+    }
+    let Some(reviewer_id) = username(pool, p.reviewer_username.as_deref(), reviewer_id).await?
+    else {
+        return Ok(None);
+    };
     let (mut labels, mut label_presence) = (Vec::new(), db::Presence::Ignore);
     if let Some(value) = &p.labels {
         match presence(value) {
@@ -134,7 +173,7 @@ async fn list(
     if let Some(value) = &p.milestone {
         match presence(value) {
             Some(mode) => milestone = mode,
-            None => milestone_title = Some(issue_rules::title(value).ok_or(BAD)?),
+            None => milestone_title = Some(issue_rules::title(value).ok_or(BAD)?.to_owned()),
         }
     }
     let search = p
@@ -142,26 +181,98 @@ async fn list(
         .as_deref()
         .map(crate::issues::contains_pattern)
         .transpose()?;
-    let filter = db::Filter {
-        project_id: project.id,
-        namespace_id: project.namespace_id,
+    Ok(Some(Filters {
         state,
         author_id,
         assignee,
         assignee_id,
         reviewer,
         reviewer_id,
-        labels: &labels,
+        labels,
         label_presence,
         milestone,
         milestone_title,
         draft: p.draft,
-        source_branch: branch_filter(&p.source_branch)?,
-        target_branch: branch_filter(&p.target_branch)?,
-        search: search.as_deref(),
+        source_branch: branch_filter(&p.source_branch)?.map(str::to_owned),
+        target_branch: branch_filter(&p.target_branch)?.map(str::to_owned),
+        search,
+    }))
+}
+
+impl Filters {
+    fn project<'a>(&'a self, project: &Project) -> db::Filter<'a> {
+        db::Filter {
+            project_id: project.id,
+            namespace_id: project.namespace_id,
+            state: self.state,
+            author_id: self.author_id,
+            assignee: self.assignee,
+            assignee_id: self.assignee_id,
+            reviewer: self.reviewer,
+            reviewer_id: self.reviewer_id,
+            labels: &self.labels,
+            label_presence: self.label_presence,
+            milestone: self.milestone,
+            milestone_title: self.milestone_title.as_deref(),
+            draft: self.draft,
+            source_branch: self.source_branch.as_deref(),
+            target_branch: self.target_branch.as_deref(),
+            search: self.search.as_deref(),
+        }
+    }
+
+    pub(crate) fn group<'a>(
+        &'a self,
+        namespace_id: i64,
+        viewer: i64,
+    ) -> bigit_db::group_lists::MrFilter<'a> {
+        bigit_db::group_lists::MrFilter {
+            namespace_id,
+            viewer,
+            state: self.state,
+            author_id: self.author_id,
+            assignee: self.assignee,
+            assignee_id: self.assignee_id,
+            reviewer: self.reviewer,
+            reviewer_id: self.reviewer_id,
+            labels: &self.labels,
+            label_presence: self.label_presence,
+            milestone: self.milestone,
+            milestone_title: self.milestone_title.as_deref(),
+            draft: self.draft,
+            source_branch: self.source_branch.as_deref(),
+            target_branch: self.target_branch.as_deref(),
+            search: self.search.as_deref(),
+        }
+    }
+}
+
+/// `order_by` and `sort`, GitLab style.
+pub(crate) fn order(p: &Params) -> Result<db::Order> {
+    Ok(match (p.order_by.as_deref(), p.sort.as_deref()) {
+        (None | Some("created_at"), None | Some("desc")) => db::Order::CreatedDesc,
+        (None | Some("created_at"), Some("asc")) => db::Order::CreatedAsc,
+        (Some("updated_at"), None | Some("desc")) => db::Order::UpdatedDesc,
+        (Some("updated_at"), Some("asc")) => db::Order::UpdatedAsc,
+        _ => return Err(BAD),
+    })
+}
+
+async fn list(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(p): Query<Params>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let project = project(&a, &id, false).await?;
+    let size = page_size(p.per_page)?;
+    let order = order(&p)?;
+    let after = cursor(&order, p.cursor.as_deref())?;
+    let Some(filters) = build(&a.pool, &p).await? else {
+        return Ok(json_response(Vec::<api::MergeRequest>::new()));
     };
     let by_update = matches!(order, db::Order::UpdatedAsc | db::Order::UpdatedDesc);
-    let rows = db::list(&a.pool, &filter, order, after, size + 1)
+    let rows = db::list(&a.pool, &filters.project(&project), order, after, size + 1)
         .await
         .map_err(internal)?;
     let keys: HashMap<i64, String> = rows
@@ -175,13 +286,94 @@ async fn list(
             (r.id, key)
         })
         .collect();
-    let views = mr_views(&a, &project, rows).await?;
+    let views = mr_views(&a, &Paths::one(project.id, &project.full_path), rows).await?;
     paged(
         views,
         size,
         |m| keys.get(&m.id).cloned().unwrap_or_default(),
         &uri,
     )
+}
+
+/// Merge requests of every project in the group and its subgroups whose merge requests
+/// the viewer can read (GitLab: `GET /groups/:id/merge_requests`).
+async fn group_list(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(p): Query<Params>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let group = crate::issues::group(&a, &id).await?;
+    let size = page_size(p.per_page)?;
+    let order = order(&p)?;
+    let after = cursor(&order, p.cursor.as_deref())?;
+    let Some(filters) = build(&a.pool, &p).await? else {
+        return Ok(json_response(Vec::<api::MergeRequest>::new()));
+    };
+    let by_update = matches!(order, db::Order::UpdatedAsc | db::Order::UpdatedDesc);
+    let rows = bigit_db::group_lists::merge_requests(
+        &a.pool,
+        &filters.group(group.namespace_id, a.viewer),
+        order,
+        after,
+        size + 1,
+    )
+    .await
+    .map_err(internal)?;
+    let keys: HashMap<i64, String> = rows
+        .iter()
+        .map(|r| {
+            let key = if by_update {
+                format!("{}-{}", r.updated_key, r.id)
+            } else {
+                r.id.to_string()
+            };
+            (r.id, key)
+        })
+        .collect();
+    let paths = Paths::load(&a.pool, rows.iter().map(|r| r.project_id).collect()).await?;
+    let views = mr_views(&a, &paths, rows).await?;
+    paged(
+        views,
+        size,
+        |m| keys.get(&m.id).cloned().unwrap_or_default(),
+        &uri,
+    )
+}
+
+/// Tab counts under the list's filters (GitLab: `merge_requests_statistics`), for the
+/// merge requests the viewer can read.
+async fn statistics(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(p): Query<Params>,
+) -> Result<Json<api::MergeRequestStatistics>> {
+    if p.state.is_some()
+        || p.order_by.is_some()
+        || p.sort.is_some()
+        || p.cursor.is_some()
+        || p.per_page.is_some()
+    {
+        return Err(BAD);
+    }
+    let project = project(&a, &id, false).await?;
+    let Some(filters) = build(&a.pool, &p).await? else {
+        return Ok(Json(api::MergeRequestStatistics {
+            all: 0,
+            opened: 0,
+            merged: 0,
+            closed: 0,
+        }));
+    };
+    let stats = db::statistics(&a.pool, &filters.project(&project))
+        .await
+        .map_err(internal)?;
+    Ok(Json(api::MergeRequestStatistics {
+        all: stats.opened + stats.merged + stats.closed,
+        opened: stats.opened,
+        merged: stats.merged,
+        closed: stats.closed,
+    }))
 }
 
 async fn show(

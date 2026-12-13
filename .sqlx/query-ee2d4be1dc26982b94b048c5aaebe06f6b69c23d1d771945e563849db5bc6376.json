@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5) RETURNING id",
+  "query": "SELECT id,full_path::text AS \"full_path!\" FROM projects WHERE id=ANY($1)",
   "describe": {
     "columns": [
       {
@@ -13,20 +13,23 @@
             "name": "id"
           }
         }
+      },
+      {
+        "ordinal": 1,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Text",
-        "Text",
-        "Text",
-        "Text"
+        "Int8Array"
       ]
     },
     "nullable": [
-      false
+      false,
+      null
     ]
   },
-  "hash": "8060fa8ff28ff7dac85c72d1fec63a74c7f3f360dace2b9be06fe272daacf2f7"
+  "hash": "ee2d4be1dc26982b94b048c5aaebe06f6b69c23d1d771945e563849db5bc6376"
 }

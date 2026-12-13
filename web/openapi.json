@@ -1144,6 +1144,162 @@
         }
       }
     },
+    "/api/v1/groups/{id}/issues": {
+      "get": {
+        "tags": [],
+        "operationId": "group_issues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "opened, closed or all",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "description": "Comma-separated label names (all must match), None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "description": "Milestone title, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches title and description",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confidential",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "created_at (default) or updated_at",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "desc (default) or asc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issues of the projects in the group and its subgroups that the caller can read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Issue"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/groups/{id}/labels": {
       "get": {
         "tags": [],
@@ -1582,6 +1738,195 @@
           },
           "409": {
             "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/merge_requests": {
+      "get": {
+        "tags": [],
+        "operationId": "group_merge_requests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "opened, closed, merged, locked or all",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "description": "Comma-separated label names (all must match), None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "description": "Milestone title, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "source_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches title and description",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "created_at (default) or updated_at",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "desc (default) or asc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Merge requests of the projects in the group and its subgroups that the caller can read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MergeRequest"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -4686,9 +5031,25 @@
             }
           },
           {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "reviewer_id",
             "in": "query",
             "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_username",
+            "in": "query",
             "required": false,
             "schema": {
               "type": "string"
@@ -6910,6 +7271,140 @@
         }
       }
     },
+    "/api/v1/projects/{id}/merge_requests_statistics": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_statistics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "source_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequestStatistics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/milestones": {
       "get": {
         "tags": [],
@@ -8128,6 +8623,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "straight",
+            "in": "query",
+            "description": "false (default): diff from the merge base of from and to; true: diff from from directly",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -10547,13 +11051,22 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Commit"
-            }
+            },
+            "description": "Commits reachable from `to` but not from `from` (newest first, at most 100)."
           },
           "diffs": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FileDiff"
-            }
+            },
+            "description": "The changes from the merge base (or from `from` when `straight`) to `to`."
+          },
+          "merge_base_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The merge base the diffs start from; `null` with `straight=true` or when the refs\nshare no history (the diffs then start at `from`)."
           },
           "truncated": {
             "type": "boolean"
@@ -12136,6 +12649,36 @@
         },
         "additionalProperties": false
       },
+      "MergeRequestStatistics": {
+        "type": "object",
+        "description": "Counts for the list tabs, under the list's filters.",
+        "required": [
+          "all",
+          "opened",
+          "merged",
+          "closed"
+        ],
+        "properties": {
+          "all": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "merged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "opened": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open, including merge requests being merged (`locked`)."
+          }
+        },
+        "additionalProperties": false
+      },
       "MergeRequestVersion": {
         "type": "object",
         "description": "One push to the source branch (and the state at creation).",
@@ -12563,7 +13106,12 @@
           "namespace_id",
           "name",
           "full_path",
-          "visibility"
+          "visibility",
+          "merge_method",
+          "squash_option",
+          "only_allow_merge_if_all_discussions_are_resolved",
+          "reset_approvals_on_push",
+          "remove_source_branch_after_merge"
         ],
         "properties": {
           "access_level": {
@@ -12583,12 +13131,32 @@
             "type": "integer",
             "format": "int64"
           },
+          "merge_method": {
+            "type": "string",
+            "description": "`merge` (merge commit), `squash` (every merge squashes into one commit on the\ntarget, no merge commit) or `ff` (fast-forward only)."
+          },
           "name": {
             "type": "string"
           },
           "namespace_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "only_allow_merge_if_all_discussions_are_resolved": {
+            "type": "boolean",
+            "description": "Merging is blocked while a resolvable thread is unresolved."
+          },
+          "remove_source_branch_after_merge": {
+            "type": "boolean",
+            "description": "\"Delete source branch\" is preselected on new merge requests."
+          },
+          "reset_approvals_on_push": {
+            "type": "boolean",
+            "description": "A push to the source branch removes the merge request's approvals."
+          },
+          "squash_option": {
+            "type": "string",
+            "description": "`never`, `always`, `default_on` or `default_off`."
           },
           "visibility": {
             "type": "string"
@@ -13602,9 +14170,23 @@
       "UpdateProject": {
         "type": "object",
         "properties": {
+          "merge_method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Maintainer+, as are the other merge request settings: `merge`, `squash` or `ff`."
+          },
           "name": {
             "type": [
               "string",
+              "null"
+            ],
+            "description": "Owner only, as are `path` and `visibility`."
+          },
+          "only_allow_merge_if_all_discussions_are_resolved": {
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -13613,6 +14195,25 @@
               "string",
               "null"
             ]
+          },
+          "remove_source_branch_after_merge": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reset_approvals_on_push": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "squash_option": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`never`, `always`, `default_on` or `default_off`."
           },
           "visibility": {
             "type": [

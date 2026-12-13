@@ -121,6 +121,17 @@ pub struct Project {
     pub name: String,
     pub full_path: String,
     pub visibility: String,
+    /// `merge` (merge commit), `squash` (every merge squashes into one commit on the
+    /// target, no merge commit) or `ff` (fast-forward only).
+    pub merge_method: String,
+    /// `never`, `always`, `default_on` or `default_off`.
+    pub squash_option: String,
+    /// Merging is blocked while a resolvable thread is unresolved.
+    pub only_allow_merge_if_all_discussions_are_resolved: bool,
+    /// A push to the source branch removes the merge request's approvals.
+    pub reset_approvals_on_push: bool,
+    /// "Delete source branch" is preselected on new merge requests.
+    pub remove_source_branch_after_merge: bool,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1117,9 +1128,17 @@ pub struct IdentityApi;
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateProject {
+    /// Owner only, as are `path` and `visibility`.
     pub name: Option<String>,
     pub path: Option<String>,
     pub visibility: Option<String>,
+    /// Maintainer+, as are the other merge request settings: `merge`, `squash` or `ff`.
+    pub merge_method: Option<String>,
+    /// `never`, `always`, `default_on` or `default_off`.
+    pub squash_option: Option<String>,
+    pub only_allow_merge_if_all_discussions_are_resolved: Option<bool>,
+    pub reset_approvals_on_push: Option<bool>,
+    pub remove_source_branch_after_merge: Option<bool>,
 }
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

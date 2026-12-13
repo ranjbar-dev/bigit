@@ -79,26 +79,33 @@ export function mrPermissions(
 export type MrState = "opened" | "merged" | "closed" | "all";
 export type MrFilters = Omit<IssueFilters, "state" | "confidential"> & {
   state: MrState;
-  /** A user ID, or `None`/`Any`. */
+  /** A username, or `None`/`Any` (as `assignee`). */
   reviewer?: string;
   draft?: boolean;
   target?: string;
 };
-const PEOPLE = /^(None|Any|[1-9]\d{0,17})$/;
+const PRESENCE = /^(None|Any)$/;
+const USERNAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}$/;
 const BRANCH = /^[^\s~^:?*[\\\p{Cc}]{1,255}$/u;
+
+/** `<role>_username=<name>`, or `<role>_id=None|Any`, as GitLab writes them. */
+function person(params: URLSearchParams, role: "assignee" | "reviewer") {
+  const presence = params.get(role + "_id") ?? "";
+  if (PRESENCE.test(presence)) return presence;
+  const name = params.get(role + "_username")?.trim() ?? "";
+  return USERNAME.test(name) ? name : undefined;
+}
 
 /**
  * GitLab's merge request list URL: issue filters plus `state=merged`,
- * `assignee_id`/`reviewer_id` (a user ID or None/Any), `draft=yes|no` and
- * `target_branch`.
+ * `assignee_username`/`reviewer_username` (or `assignee_id`/`reviewer_id`
+ * None/Any), `draft=yes|no` and `target_branch`.
  */
 export function parseMrFilters(params: URLSearchParams): MrFilters {
   const { search, author, labels, milestone, sort, cursor } =
     parseFilters(params);
   const common = { search, author, labels, milestone, sort, cursor };
   const state = params.get("state");
-  const assignee = params.get("assignee_id") ?? "";
-  const reviewer = params.get("reviewer_id") ?? "";
   const draft = params.get("draft");
   const target = params.get("target_branch")?.trim() ?? "";
   return {
@@ -107,8 +114,8 @@ export function parseMrFilters(params: URLSearchParams): MrFilters {
       state === "merged" || state === "closed" || state === "all"
         ? state
         : "opened",
-    assignee: PEOPLE.test(assignee) ? assignee : undefined,
-    reviewer: PEOPLE.test(reviewer) ? reviewer : undefined,
+    assignee: person(params, "assignee"),
+    reviewer: person(params, "reviewer"),
     draft: draft === "yes" ? true : draft === "no" ? false : undefined,
     target: BRANCH.test(target) ? target : undefined,
   };
@@ -128,8 +135,12 @@ export function mrFilterSearch(filters: MrFilters) {
   if (filters.state !== "opened") ordered.set("state", filters.state);
   for (const [key, value] of params)
     if (key !== "sort") ordered.append(key, value);
-  if (filters.assignee) ordered.set("assignee_id", filters.assignee);
-  if (filters.reviewer) ordered.set("reviewer_id", filters.reviewer);
+  for (const [role, value] of [
+    ["assignee", filters.assignee],
+    ["reviewer", filters.reviewer],
+  ] as const)
+    if (value)
+      ordered.set(role + (PRESENCE.test(value) ? "_id" : "_username"), value);
   if (filters.draft !== undefined)
     ordered.set("draft", filters.draft ? "yes" : "no");
   if (filters.target) ordered.set("target_branch", filters.target);
@@ -139,23 +150,36 @@ export function mrFilterSearch(filters: MrFilters) {
   return text ? "?" + text : "";
 }
 
-export function mrListQuery(filters: MrFilters, perPage = 20) {
+/** Filters shared by the list and the statistics endpoints. */
+export function mrFilterQuery(filters: MrFilters) {
   const common = filterQuery({
     ...filters,
     state: "opened",
     assignee: undefined,
   });
-  const sort = SORTS[filters.sort];
+  const id = (value?: string) =>
+    value && PRESENCE.test(value) ? value : undefined;
+  const name = (value?: string) =>
+    value && !PRESENCE.test(value) ? value : undefined;
   return {
     search: common.search,
     author_username: common.author_username,
     labels: common.labels,
     milestone: common.milestone,
-    state: filters.state,
-    assignee_id: filters.assignee,
-    reviewer_id: filters.reviewer,
+    assignee_id: id(filters.assignee),
+    assignee_username: name(filters.assignee),
+    reviewer_id: id(filters.reviewer),
+    reviewer_username: name(filters.reviewer),
     draft: filters.draft,
     target_branch: filters.target,
+  };
+}
+
+export function mrListQuery(filters: MrFilters, perPage = 20) {
+  const sort = SORTS[filters.sort];
+  return {
+    ...mrFilterQuery(filters),
+    state: filters.state,
     order_by: sort.order_by,
     sort: sort.sort,
     cursor: filters.cursor,

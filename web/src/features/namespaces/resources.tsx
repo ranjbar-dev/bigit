@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { GroupSecurity } from "@/features/admin/group-security";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useAccount } from "@/features/auth/account";
 import { Settings } from "./settings";
 import { projectSchema, id } from "./validation";
@@ -54,6 +54,17 @@ const ProjectTokens = dynamic(
   () =>
     import("@/features/repository/tokens").then(
       (module) => module.ProjectTokens,
+    ),
+  { loading: () => <Skeleton /> },
+);
+const GroupMergeRequestList = dynamic(
+  () => import("./group_lists").then((module) => module.GroupMergeRequestList),
+  { loading: () => <Skeleton /> },
+);
+const MergeRequestSettings = dynamic(
+  () =>
+    import("@/features/merge_requests/settings").then(
+      (module) => module.MergeRequestSettings,
     ),
   { loading: () => <Skeleton /> },
 );
@@ -543,9 +554,17 @@ export function Overview({
   const item = result.data;
   if (mergeRequestRoute(route) && "visibility" in item)
     return <MergeRequests project={item} route={route} />;
+  if (mergeRequestRoute(route) && route.length === 1 && !("visibility" in item))
+    return (
+      <Suspense fallback={<Skeleton />}>
+        <GroupMergeRequestList group={item} />
+      </Suspense>
+    );
   if (planningRoute(route, !("visibility" in item)))
     return <Planning item={item} route={route} />;
   const tokens = route[0] === "settings" && route[1] === "access_tokens";
+  const mergeSettings =
+    route[0] === "settings" && route[1] === "merge_requests";
   if (route.length && !members && !("visibility" in item))
     return <p>Page unavailable</p>;
   if (
@@ -586,14 +605,16 @@ export function Overview({
               </li>
             );
           })}
-          {(members || settings || tokens) && (
+          {(members || settings || tokens || mergeSettings) && (
             <li className="flex gap-2" aria-current="page">
               <ChevronRight aria-hidden size={12} />
               {tokens
                 ? "Access tokens"
-                : settings
-                  ? "General settings"
-                  : "Members"}
+                : mergeSettings
+                  ? "Merge request settings"
+                  : settings
+                    ? "General settings"
+                    : "Members"}
             </li>
           )}
         </ol>
@@ -627,6 +648,8 @@ export function Overview({
       >
         {tokens && "visibility" in item ? (
           <ProjectTokens key={item.id} project={item} />
+        ) : mergeSettings && "visibility" in item ? (
+          <MergeRequestSettings key={item.id} project={item} />
         ) : settings && "visibility" in item ? (
           <Settings project={item} />
         ) : members ? (

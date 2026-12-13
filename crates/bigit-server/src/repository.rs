@@ -55,9 +55,14 @@ pub struct FileDiff {
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Comparison {
+    /// Commits reachable from `to` but not from `from` (newest first, at most 100).
     pub commits: Vec<Commit>,
+    /// The changes from the merge base (or from `from` when `straight`) to `to`.
     pub diffs: Vec<FileDiff>,
     pub truncated: bool,
+    /// The merge base the diffs start from; `null` with `straight=true` or when the refs
+    /// share no history (the diffs then start at `from`).
+    pub merge_base_sha: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -202,7 +207,12 @@ endpoint!(
     params(
         ("id" = String, Path),
         ("from" = String, Query),
-        ("to" = String, Query)
+        ("to" = String, Query),
+        (
+            "straight" = Option<bool>,
+            Query,
+            description = "false (default): diff from the merge base of from and to; true: diff from from directly"
+        )
     ),
     responses(
         (status = 200, body = Comparison),

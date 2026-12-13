@@ -8,6 +8,7 @@ import { IssueList } from "./list";
 import { MilestoneDetail, MilestoneEditor, MilestonesPage } from "./milestones";
 import type { Group, Project } from "./model";
 import { NewIssue } from "./new";
+import { GroupIssueList } from "@/features/namespaces/group_lists";
 import type { Owner } from "./queries";
 
 /** Issues, labels and milestones pages under a project's or group's `/-/`. */
@@ -33,7 +34,8 @@ export function Planning({
     ) : (
       <MilestoneDetail key={argument} owner={owner} id={Number(argument)} />
     );
-  else if (owner.kind === "project")
+  else if (owner.kind === "group") page = <GroupIssueList group={owner.item} />;
+  else
     page = !argument ? (
       <IssueList project={owner.item} />
     ) : argument === "new" ? (

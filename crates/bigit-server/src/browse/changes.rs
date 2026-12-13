@@ -7,6 +7,10 @@ use std::path::Path as FsPath;
 pub(super) struct Range {
     from: String,
     to: String,
+    /// GitLab's `straight`: `false` (default) diffs `merge_base(from, to)..to`,
+    /// `true` diffs `from..to` directly.
+    #[serde(default)]
+    straight: bool,
 }
 
 pub(super) async fn compare(
@@ -25,12 +29,25 @@ pub(super) async fn compare(
             .map_err(error)?;
         let mut truncated = commits.len() > 100;
         commits.truncate(100);
-        let diffs = patch(&root, &from.to_string(), &to.to_string())?;
+        let (from, to) = (from.to_string(), to.to_string());
+        // Without a common ancestor there is no merge base: fall back to the straight
+        // diff and report `merge_base_sha: null`.
+        let merge_base = if range.straight {
+            None
+        } else {
+            bigit_git::compare::merge_base(&root, &from, &to).map_err(|e| match e {
+                bigit_git::Error::NotFound => MISSING,
+                bigit_git::Error::Invalid => BAD,
+                _ => ERROR,
+            })?
+        };
+        let diffs = patch(&root, merge_base.as_deref().unwrap_or(&from), &to)?;
         truncated |= diffs.iter().any(|d| d.truncated);
         Ok(Json(Comparison {
             commits: commits.into_iter().map(commit_info).collect(),
             diffs,
             truncated,
+            merge_base_sha: merge_base,
         }))
     })
     .await

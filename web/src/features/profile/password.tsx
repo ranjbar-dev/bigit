@@ -19,6 +19,7 @@ import {
   describeFailure,
 } from "@/features/shared/form";
 import { api, ApiFailure, complete, type Models } from "@/lib/api/client";
+import { useHydrated } from "@/features/shared/hydrated";
 
 export const passwordSchema = z
   .object({
@@ -72,6 +73,7 @@ export function ChangePasswordForm({ user }: { user: Models["User"] }) {
   const client = useQueryClient();
   const readOnly = useContext(ReadOnlySession) || user.impersonator_id != null;
   const enrolling = user.enrollment_required;
+  const hydrated = useHydrated();
   const [changed, setChanged] = useState(false);
   const {
     register,
@@ -178,7 +180,7 @@ export function ChangePasswordForm({ user }: { user: Models["User"] }) {
         />
         {errors.root?.message && <Alert>{errors.root.message}</Alert>}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" disabled={isSubmitting || !hydrated}>
             {isSubmitting ? "Saving…" : "Save password"}
           </Button>
           <Link

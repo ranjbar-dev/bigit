@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { Alert, describeFailure, Field, Form } from "@/features/shared/form";
+import { useHydrated } from "@/features/shared/hydrated";
 
 export function safeNext(value: string | null) {
   if (
@@ -80,6 +81,7 @@ export function SignIn() {
     formState: { errors, isSubmitting },
     setError,
   } = useForm<Models["Login"]>({ resolver: zodResolver(loginSchema) });
+  const hydrated = useHydrated();
   const submit = handleSubmit(async (body) => {
     try {
       finish(await read(api.POST("/api/v1/auth/login", { body })));
@@ -122,7 +124,7 @@ export function SignIn() {
           <Alert>Enter your username or email and password.</Alert>
         )}
         {errors.root?.message && <Alert>{errors.root.message}</Alert>}
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting || !hydrated}>
           {isSubmitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>

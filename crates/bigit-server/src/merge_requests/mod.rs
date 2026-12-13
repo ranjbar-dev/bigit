@@ -8,7 +8,7 @@
 //! on the repository pool (`refs::storage::run`), never on the async runtime. Every ref
 //! BiGit moves goes through `refs::apply`: protected-ref policy for that single update,
 //! compare-and-swap update, then post-receive bookkeeping.
-use crate::issues::{Users, label_json, page_size, paged};
+use crate::issues::{Paths, Users, label_json, page_size, paged};
 use crate::namespaces::{Authorized, Bucket, lookup};
 use crate::refs::storage;
 use axum::{
@@ -191,15 +191,20 @@ async fn protection(pool: &PgPool, project_id: i64, branch: &str) -> Result<Prot
     })
 }
 
-fn references(p: &Project, iid: i64) -> plan::IssueReferences {
+fn references(full_path: &str, iid: i64) -> plan::IssueReferences {
     plan::IssueReferences {
         short: format!("!{iid}"),
-        full: format!("{}!{iid}", p.full_path),
+        full: format!("{full_path}!{iid}"),
     }
 }
 
-/// Build full merge request payloads for a page with a constant number of queries.
-async fn mr_views(a: &Authorized, p: &Project, rows: Vec<Row>) -> Result<Vec<api::MergeRequest>> {
+/// Build full merge request payloads for a page with a constant number of queries (and
+/// one Markdown batch per project on the page).
+pub(crate) async fn mr_views(
+    a: &Authorized,
+    paths: &Paths,
+    rows: Vec<Row>,
+) -> Result<Vec<api::MergeRequest>> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -264,14 +269,13 @@ async fn mr_views(a: &Authorized, p: &Project, rows: Vec<Row>) -> Result<Vec<api
         .into_iter()
         .map(|v| (v.mr_id, v.start_sha))
         .collect();
-    let ctx = crate::markdown::Context {
-        viewer: a.viewer,
-        project: Some((p.id, &p.full_path)),
-    };
-    let html = crate::markdown::render(
+    let html = crate::issues::render_in_projects(
         pool,
-        &ctx,
-        rows.iter().map(|m| m.description.clone()).collect(),
+        a.viewer,
+        paths,
+        rows.iter()
+            .map(|m| (m.project_id, m.description.clone()))
+            .collect(),
     )
     .await?;
     rows.into_iter()
@@ -292,7 +296,7 @@ async fn mr_views(a: &Authorized, p: &Project, rows: Vec<Row>) -> Result<Vec<api
                 downvotes,
                 award_emoji: award_map.remove(&m.id).unwrap_or_default(),
                 blocking_discussions_resolved: resolvable == resolved,
-                references: references(p, m.iid),
+                references: references(paths.get(m.project_id)?, m.iid),
                 diff_refs: api::DiffRefs {
                     base_sha: m.base_sha.clone(),
                     head_sha: m.head_sha.clone(),
@@ -329,7 +333,7 @@ async fn mr_views(a: &Authorized, p: &Project, rows: Vec<Row>) -> Result<Vec<api
 }
 
 async fn mr_view(a: &Authorized, p: &Project, row: Row) -> Result<Json<api::MergeRequest>> {
-    mr_views(a, p, vec![row])
+    mr_views(a, &Paths::one(p.id, &p.full_path), vec![row])
         .await?
         .pop()
         .map(Json)

@@ -77,7 +77,7 @@ export function BranchName({
   name,
   linked = true,
 }: {
-  project: Project;
+  project: Pick<Project, "full_path">;
   name: string;
   linked?: boolean;
 }) {

@@ -299,16 +299,19 @@ export function IssueList({ project }: { project: Project }) {
   );
 }
 
-function IssueRow({
+/** One issue in a list; group lists show the full reference (`group/project#1`). */
+export function IssueRow({
   project,
   issue,
   showState,
   select,
+  fullReference = false,
 }: {
-  project: Project;
+  project: { full_path: string };
   issue: Issue;
   showState: boolean;
   select?: { checked: boolean; toggle: () => void };
+  fullReference?: boolean;
 }) {
   const format = useFormat();
   const overdue =
@@ -343,7 +346,9 @@ function IssueRow({
           </Link>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          <span>{issue.references.short}</span>
+          <span>
+            {fullReference ? issue.references.full : issue.references.short}
+          </span>
           <span aria-hidden>·</span>
           <span>
             created <TimeAgo value={issue.created_at} /> by {issue.author.name}

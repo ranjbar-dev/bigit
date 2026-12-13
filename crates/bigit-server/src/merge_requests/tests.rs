@@ -2289,3 +2289,5 @@ async fn editor_endpoints(pool: PgPool) {
         json!([{"name":"rocket","count":1,"user_reacted":false}])
     );
 }
+
+mod followups;

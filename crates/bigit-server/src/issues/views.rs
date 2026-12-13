@@ -8,6 +8,7 @@ use serde::Deserialize;
 pub(super) fn register(mut app: axum::Router) -> axum::Router {
     app = api::issues(app, list);
     app = api::issue_statistics(app, statistics);
+    app = api::group_issues(app, group_list);
     app = api::create_issue(app, create);
     app = api::bulk_update_issues(app, bulk);
     app = api::issue(app, show);
@@ -141,7 +142,37 @@ fn filter<'a>(scope: &Scope, viewer: i64, f: &'a Filters) -> db::Filter<'a> {
     }
 }
 
-/// Created order pages by iid; updated order by `(updated_key, id)` as `key-id`.
+impl Filters {
+    fn group(&self, namespace_id: i64, viewer: i64) -> bigit_db::group_lists::IssueFilter<'_> {
+        bigit_db::group_lists::IssueFilter {
+            namespace_id,
+            viewer,
+            state: self.state.as_deref(),
+            confidential: self.confidential,
+            author_id: self.author_id,
+            assignee: self.assignee,
+            assignee_id: self.assignee_id,
+            labels: &self.labels,
+            label_presence: self.label_presence,
+            milestone: self.milestone,
+            milestone_title: self.milestone_title.as_deref(),
+            search: self.search.as_deref(),
+        }
+    }
+}
+
+fn order(p: &Params) -> Result<db::Order> {
+    Ok(match (p.order_by.as_deref(), p.sort.as_deref()) {
+        (None | Some("created_at"), None | Some("desc")) => db::Order::CreatedDesc,
+        (None | Some("created_at"), Some("asc")) => db::Order::CreatedAsc,
+        (Some("updated_at"), None | Some("desc")) => db::Order::UpdatedDesc,
+        (Some("updated_at"), Some("asc")) => db::Order::UpdatedAsc,
+        _ => return Err(BAD),
+    })
+}
+
+/// Created order pages by iid (by id in group lists); updated order by
+/// `(updated_key, id)` as `key-id`.
 fn cursor(order: &db::Order, raw: Option<&str>) -> Result<Option<db::After>> {
     let Some(raw) = raw else { return Ok(None) };
     let parse = |s: &str| s.parse::<i64>().ok().filter(|v| *v >= 0).ok_or(BAD);
@@ -168,13 +199,7 @@ async fn list(
 ) -> Result<Response> {
     let scope = project(&a, &id, false, true).await?;
     let size = page_size(p.per_page)?;
-    let order = match (p.order_by.as_deref(), p.sort.as_deref()) {
-        (None | Some("created_at"), None | Some("desc")) => db::Order::CreatedDesc,
-        (None | Some("created_at"), Some("asc")) => db::Order::CreatedAsc,
-        (Some("updated_at"), None | Some("desc")) => db::Order::UpdatedDesc,
-        (Some("updated_at"), Some("asc")) => db::Order::UpdatedAsc,
-        _ => return Err(BAD),
-    };
+    let order = order(&p)?;
     let after = cursor(&order, p.cursor.as_deref())?;
     let Some(filters) = build(&a.pool, &p).await? else {
         return Ok(Json(Vec::<api::Issue>::new()).into_response());
@@ -200,7 +225,60 @@ async fn list(
             (r.id, key)
         })
         .collect();
-    let views = issue_views(&a.pool, a.viewer, &scope, rows).await?;
+    let views = issue_views(
+        &a.pool,
+        a.viewer,
+        &Paths::one(scope.id, &scope.full_path),
+        rows,
+    )
+    .await?;
+    paged(
+        views,
+        size,
+        |i| keys.get(&i.id).cloned().unwrap_or_default(),
+        &uri,
+    )
+}
+
+/// Issues of every project in the group and its subgroups that the viewer can read
+/// (GitLab: `GET /groups/:id/issues`), confidential issues only where the viewer may
+/// see them.
+async fn group_list(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(p): Query<Params>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let group = group(&a, &id).await?;
+    let size = page_size(p.per_page)?;
+    let order = order(&p)?;
+    let after = cursor(&order, p.cursor.as_deref())?;
+    let Some(filters) = build(&a.pool, &p).await? else {
+        return Ok(Json(Vec::<api::Issue>::new()).into_response());
+    };
+    let by_update = matches!(order, db::Order::UpdatedAsc | db::Order::UpdatedDesc);
+    let rows = bigit_db::group_lists::issues(
+        &a.pool,
+        &filters.group(group.namespace_id, a.viewer),
+        order,
+        after,
+        size + 1,
+    )
+    .await
+    .map_err(internal)?;
+    let keys: HashMap<i64, String> = rows
+        .iter()
+        .map(|r| {
+            let key = if by_update {
+                format!("{}-{}", r.updated_key, r.id)
+            } else {
+                r.id.to_string()
+            };
+            (r.id, key)
+        })
+        .collect();
+    let paths = Paths::load(&a.pool, rows.iter().map(|r| r.project_id).collect()).await?;
+    let views = issue_views(&a.pool, a.viewer, &paths, rows).await?;
     paged(
         views,
         size,

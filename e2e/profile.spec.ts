@@ -17,6 +17,7 @@ import {
   provisionAdmin,
   status,
   submit,
+  interactive,
 } from "./account";
 import type { components } from "../web/src/lib/api/schema";
 
@@ -98,6 +99,7 @@ async function me(page: Page): Promise<User | null> {
 
 async function signIn(page: Page, login: string, password: string) {
   await page.goto("/login");
+  await interactive(page, "Sign in");
   await field(page, "Username or email").fill(login);
   await confidential("Password sign-in", () =>
     field(page, "Password").fill(password),

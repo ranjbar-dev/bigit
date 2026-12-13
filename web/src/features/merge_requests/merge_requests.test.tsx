@@ -57,6 +57,11 @@ const project: Project = {
   access_level: 30,
   visibility: "private",
   archived: false,
+  merge_method: "merge",
+  squash_option: "default_off",
+  only_allow_merge_if_all_discussions_are_resolved: true,
+  reset_approvals_on_push: true,
+  remove_source_branch_after_merge: false,
   default_branch: "main",
   full_path: "eng/web",
   name: "Web",
@@ -170,12 +175,12 @@ describe("model", () => {
   it("round-trips merge request filters through the URL", () => {
     const filters = parseMrFilters(
       new URLSearchParams(
-        "state=merged&assignee_id=5&reviewer_id=None&draft=no&target_branch=main&label_name[]=bug&sort=updated_desc&confidential=yes",
+        "state=merged&assignee_username=alice&reviewer_id=None&draft=no&target_branch=main&label_name[]=bug&sort=updated_desc&confidential=yes",
       ),
     );
     expect(filters).toMatchObject({
       state: "merged",
-      assignee: "5",
+      assignee: "alice",
       reviewer: "None",
       draft: false,
       target: "main",
@@ -183,7 +188,7 @@ describe("model", () => {
     });
     const search = mrFilterSearch(filters);
     expect(search).toContain("state=merged");
-    expect(search).toContain("assignee_id=5");
+    expect(search).toContain("assignee_username=alice");
     expect(search).toContain("reviewer_id=None");
     expect(search).toContain("draft=no");
     expect(search).not.toContain("confidential");
@@ -192,16 +197,27 @@ describe("model", () => {
     );
     expect(mrListQuery(filters)).toMatchObject({
       state: "merged",
-      assignee_id: "5",
+      assignee_username: "alice",
+      assignee_id: undefined,
       reviewer_id: "None",
+      reviewer_username: undefined,
       draft: false,
       target_branch: "main",
       labels: "bug",
     });
     // Invalid values are dropped rather than sent to the API.
     expect(
-      parseMrFilters(new URLSearchParams("assignee_id=x&draft=maybe&state=x")),
-    ).toMatchObject({ state: "opened", assignee: undefined, draft: undefined });
+      parseMrFilters(
+        new URLSearchParams(
+          "assignee_id=5&reviewer_username=a b&draft=maybe&state=x",
+        ),
+      ),
+    ).toMatchObject({
+      state: "opened",
+      assignee: undefined,
+      reviewer: undefined,
+      draft: undefined,
+    });
   });
 
   it("parses suggestion blocks and builds line positions", () => {
@@ -277,7 +293,7 @@ describe("MrFilterBar", () => {
   it("shows the merge request tokens and applies the draft filter", () => {
     const onChange = vi.fn();
     const filters = parseMrFilters(
-      new URLSearchParams("reviewer_id=5&target_branch=release"),
+      new URLSearchParams("reviewer_username=bob&target_branch=release"),
     );
     mount(
       <MrFilterBar
@@ -286,7 +302,7 @@ describe("MrFilterBar", () => {
         choices={{
           labels: [],
           milestones: [],
-          people: [{ id: 5, username: "bob", name: "Bob Ross" }],
+          people: [{ username: "bob" }],
           branches: ["main", "release"],
         }}
       />,
@@ -301,7 +317,7 @@ describe("MrFilterBar", () => {
       }),
     );
     expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ target: undefined, reviewer: "5" }),
+      expect.objectContaining({ target: undefined, reviewer: "bob" }),
     );
     fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
     const form = screen.getByRole("form", { name: "Filter merge requests" });
@@ -315,7 +331,11 @@ describe("MrFilterBar", () => {
       within(form).getByRole("button", { name: "Apply filters" }),
     );
     expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ draft: true, assignee: "None", reviewer: "5" }),
+      expect.objectContaining({
+        draft: true,
+        assignee: "None",
+        reviewer: "bob",
+      }),
     );
   });
 });

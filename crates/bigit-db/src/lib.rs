@@ -2,6 +2,7 @@
 pub mod admin;
 pub mod events;
 pub mod git;
+pub mod group_lists;
 pub mod identity;
 pub mod issues;
 pub mod keys;

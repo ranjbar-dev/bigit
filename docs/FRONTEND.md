@@ -46,15 +46,20 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /groups/new ; /projects/new (blank | template | import)
 /[...path]                          → catch-all resolver: group page or project page
   group subroutes: /<group>/-/labels   /<group>/-/milestones[/new|/<id>[/edit]]
+                   /<group>/-/issues   /<group>/-/merge_requests   (lists across the group and its subgroups,
+                   same query parameters as the project lists, full references such as group/project#1)
   project subroutes (after /-/ separator, GitLab-style):
   /<proj>                           → repo overview (README, clone box, last commit, languages)
   /<proj>/-/tree/<ref>/<path>       /-/blob/<ref>/<path>   /-/blame/<ref>/<path>   /-/raw/<ref>/<path>
   /<proj>/-/commits/<ref>           /-/commit/<sha>        /-/compare/<from>...<to>
   /<proj>/-/branches  /-/tags  /-/releases
   /<proj>/-/merge_requests[/new|/<iid>[/diffs|/commits|/pipelines]]
-    merge request list query: state=opened|merged|closed|all, search, author_username, assignee_id and
-    reviewer_id (a user ID, or None|Any), label_name[], milestone_title, draft=yes|no, target_branch, sort, cursor
-    new: ?merge_request[source_branch]=&merge_request[target_branch]= (GitLab's names; branch pages link here)
+    merge request list query: state=opened|merged|closed|all, search, author_username, assignee_username |
+    assignee_id=None|Any, reviewer_username | reviewer_id=None|Any, label_name[], milestone_title, draft=yes|no,
+    target_branch, sort, cursor. The state tabs and the sidebar entry show counts from merge_requests_statistics.
+    new: compares the branches from their merge base (GitLab's three-dot compare) and preselects the
+    "Delete source branch" and squash options from the project's merge request settings
+    new query: ?merge_request[source_branch]=&merge_request[target_branch]= (GitLab's names; branch pages link here)
     diffs: ?diff_id=<version id>&start_sha=<older version head> compares versions; #<line_code> and
     #note_<id> deep-link a line or a note. M3 ships the inline (unified) view only; side-by-side and
     virtualized rendering are not built yet (files mount progressively, large files start collapsed).
@@ -66,7 +71,9 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
   /<proj>/-/pipelines[/<id>]        /-/jobs/<id>           /-/pipeline_schedules   /-/ci/editor
   /<proj>/-/container_registry[/<repo>]       /-/packages[/<id>]
   /<proj>/-/ai/tasks[/<id>]
-  /<proj>/-/settings/{general,members,repository,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
+  /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
+    merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
+    with an explanation below Maintainer)
 ```
 The path resolver uses `GET /api/v1/resolve?path=` to decide between group and project and to follow redirects from renamed paths.
 
@@ -87,6 +94,11 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 - **Markdown editor:** write and preview tabs, a toolbar, @mention and #/! autocomplete, paste and drag uploads, `⌘Enter` to submit.
 
 ## Data and auth
+- **Forms before hydration:** every form uses `method="post"` with no `action`, prevents the default submit in
+  `onSubmit`, and keeps its submit button `disabled` in the server-rendered HTML until React has hydrated
+  (`useHydrated()`; the shared `Form` does this). A disabled default button also blocks implicit (Enter key)
+  submission, so typed credentials never leave the browser in a native form submission. `e2e/hydration.spec.ts`
+  holds back the JavaScript bundles and checks this on the sign-in and invitation forms.
 - Server Components fetch with `fetch(INTERNAL_API_URL + path, { headers: { cookie } , cache: "no-store" })` through a `serverApi()` helper. Client components use the typed `api` client with TanStack Query.
 - Every mutation goes through `api` with the CSRF header read from the `__Host-bigit_csrf` cookie (exposed through a `/api/v1/csrf` endpoint, since `__Host-` cookies can be HttpOnly).
 - Middleware redirects unauthenticated users to `/login?next=`. Pages that need 2FA setup redirect to `/-/profile/security?enforce=1`.

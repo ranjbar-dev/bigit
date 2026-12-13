@@ -19,6 +19,11 @@ const project: Project = {
   access_level: 10,
   visibility: "private",
   archived: false,
+  merge_method: "merge",
+  squash_option: "default_off",
+  only_allow_merge_if_all_discussions_are_resolved: true,
+  reset_approvals_on_push: true,
+  remove_source_branch_after_merge: false,
   default_branch: "main",
   full_path: "eng/web",
   name: "Web",
@@ -129,7 +134,10 @@ it("accepts only known planning routes", () => {
     ["boards"],
   ])
     expect(planningRoute(route)).toBe(false);
-  expect(planningRoute(["issues"], true)).toBe(false);
+  // Groups list the issues of their projects, but issues live in projects.
+  expect(planningRoute(["issues"], true)).toBe(true);
+  expect(planningRoute(["issues", "new"], true)).toBe(false);
+  expect(planningRoute(["issues", "1"], true)).toBe(false);
   expect(planningRoute(["labels"], true)).toBe(true);
 });
 

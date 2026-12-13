@@ -14,6 +14,11 @@ const project: Project = {
   namespace_id: 3,
   default_branch: "main",
   archived: false,
+  merge_method: "merge",
+  squash_option: "default_off",
+  only_allow_merge_if_all_discussions_are_resolved: true,
+  reset_approvals_on_push: true,
+  remove_source_branch_after_merge: false,
   access_level: 50,
 };
 function mount(properties: Partial<Project> = {}, readOnly = false) {

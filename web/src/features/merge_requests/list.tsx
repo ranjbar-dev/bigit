@@ -41,11 +41,12 @@ import {
   useLabels,
   type Candidate,
 } from "@/features/issues/queries";
-import { mrKeys, useBranches } from "./api";
+import { mrKeys, useBranches, useMrStatistics } from "./api";
 import { BranchName, DraftBadge, MrStateBadge } from "./components";
 import {
   DEVELOPER,
   hasMrFilters,
+  mrFilterQuery,
   mrFilterSearch,
   mrLink,
   mrListQuery,
@@ -86,6 +87,12 @@ export function MergeRequestList({ project }: { project: Project }) {
       return { items: data, next: response.headers.get("X-Next-Cursor") };
     },
   });
+  const statistics = useMrStatistics(project, mrFilterQuery(filters));
+  const counts = statistics.data;
+  const tabs = STATE_TABS.map((tab) => ({
+    ...tab,
+    count: counts?.[tab.value],
+  }));
   const labels = useLabels({ kind: "project", item: project });
   const milestones = useActiveMilestones(project);
   const people = useAssignable(project);
@@ -113,7 +120,7 @@ export function MergeRequestList({ project }: { project: Project }) {
       <div className="border-b border-line">
         <CountTabs
           label="Merge request state"
-          tabs={STATE_TABS}
+          tabs={tabs}
           current={filters.state}
           href={(state) =>
             pathname + mrFilterSearch({ ...filters, state, cursor: undefined })
@@ -227,14 +234,17 @@ export function MergeRequestList({ project }: { project: Project }) {
   );
 }
 
-function MrRow({
+/** One merge request in a list; group lists show the full reference. */
+export function MrRow({
   project,
   mr,
   showState,
+  fullReference = false,
 }: {
-  project: Project;
+  project: { full_path: string };
   mr: MergeRequest;
   showState: boolean;
+  fullReference?: boolean;
 }) {
   const reviewers = mr.reviewers.map((r) => r.user);
   return (
@@ -250,7 +260,9 @@ function MrRow({
           </Link>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          <span>{mr.references.short}</span>
+          <span>
+            {fullReference ? mr.references.full : mr.references.short}
+          </span>
           <span aria-hidden>·</span>
           <span>
             created <TimeAgo value={mr.created_at} /> by {mr.author.name}
@@ -331,7 +343,7 @@ function Avatars({
 type Choices = {
   labels: Label[];
   milestones: string[];
-  people: Candidate[];
+  people: Pick<Candidate, "username">[];
   branches: string[];
 };
 const PRESENCE: Record<string, string> = { None: "None", Any: "Any" };
@@ -349,11 +361,7 @@ export function MrFilterBar({
   const change = (next: Partial<MrFilters>) => {
     onChange({ ...filters, ...next, cursor: undefined });
   };
-  const person = (id: string) =>
-    PRESENCE[id] ??
-    "@" +
-      (choices.people.find((p) => String(p.id) === id)?.username ??
-        "user " + id);
+  const person = (value: string) => PRESENCE[value] ?? "@" + value;
   const tokens: FilterToken[] = commonTokens(filters, choices.labels, change);
   for (const [key, value] of [
     ["assignee", filters.assignee],
@@ -455,9 +463,14 @@ function MrFilterPanel({
       <option value="">Anyone or no one</option>
       <option value="Any">Any {noun}</option>
       <option value="None">No {noun}</option>
-      {choices.people.map((p) => (
-        <option key={p.id} value={String(p.id)}>
-          @{p.username}
+      {[
+        ...new Set([
+          ...choices.people.map((p) => p.username),
+          ...(value && !PRESENCE[value] ? [value] : []),
+        ]),
+      ].map((username) => (
+        <option key={username} value={username}>
+          @{username}
         </option>
       ))}
     </Select>

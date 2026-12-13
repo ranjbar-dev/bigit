@@ -21,7 +21,7 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 
 ### Auth and user
 Passkey registration and sign-in start with an empty POST and return `{public_key}` containing the WebAuthn browser options. The challenge is bound to an HttpOnly secure cookie for five minutes. Finish with `{credential}` using browser JSON and include `name` for registration. Registration and deletion require sudo. Login finish returns AuthState. GET /user/webauthn returns the user's key list.
-Project payloads include `archived`. Project PATCH accepts any of `name`, `path`, `visibility`. Transfer takes `{namespace_id}`. Archive, unarchive and restore use empty bodies and return the project. Delete requires sudo and returns 204. Owners can restore by numeric ID for seven days. Direct member PATCH takes `{access_level}` and returns a member, DELETE returns 204. Project and membership mutations use numeric IDs.
+Project payloads include `archived` and the merge request settings `merge_method` (`merge`, `squash` or `ff`), `squash_option` (`never`, `always`, `default_on`, `default_off`), `only_allow_merge_if_all_discussions_are_resolved`, `reset_approvals_on_push` and `remove_source_branch_after_merge`. Project PATCH accepts any of `name`, `path`, `visibility` (Owner) and the five merge request settings (Maintainer+; GitLab's Settings > Merge requests). A request that mixes both needs Owner and is applied atomically. Unknown enumeration values and an empty body return 400, project members below Maintainer get 403 (non-members 404), archived projects 409. Merge setting changes are audited as `project.merge_settings` (or inside `project.update`) with old and new values. `merge_method=squash` squashes every merge into one commit on the target, with no merge commit; `ff` requires the source to contain the target. GitLab's `rebase_merge` and `only_allow_merge_if_pipeline_succeeds` are not offered (see DECISIONS.md). Transfer takes `{namespace_id}`. Archive, unarchive and restore use empty bodies and return the project. Delete requires sudo and returns 204. Owners can restore by numeric ID for seven days. Direct member PATCH takes `{access_level}` and returns a member, DELETE returns 204. Project and membership mutations use numeric IDs.
 
 User includes `default_visibility` and `enrollment_required`. While true, only sign-in, sign-out, CSRF, sudo, current user and enrollment routes remain available. Group responses include `require_2fa` and `grace_days`. Group policy changes require owner access and sudo.
 
@@ -78,7 +78,7 @@ POST|PUT|DELETE /projects/:id/repository/files/:path   (web edit → commit)
 GET  /projects/:id/repository/commits?ref=&path=&since=&until=
 GET  /projects/:id/repository/commits/:sha ; /commits/:sha/diff ; /commits/:sha/statuses ; /commits/:sha/signature
 POST /projects/:id/statuses/:sha                       (external commit status)
-GET  /projects/:id/repository/compare?from=&to=
+GET  /projects/:id/repository/compare?from=&to=&straight=
 GET|POST|DELETE /projects/:id/repository/branches[/:name]
 GET|POST|DELETE /projects/:id/repository/tags[/:name]
 GET  /projects/:id/repository/archive.{zip,tar.gz}?sha=
@@ -99,7 +99,8 @@ SSH: git@bigit.nshub.net:full_path.git   (also git-lfs-authenticate)
 ```
 GET|POST /projects/:id/issues ; GET|PATCH /projects/:id/issues/:iid ; PUT /projects/:id/issues/bulk
 POST /projects/:id/issues/:iid/move|reorder
-GET|POST /projects/:id/merge_requests ; GET|PATCH /projects/:id/merge_requests/:iid
+GET|POST /projects/:id/merge_requests ; GET|PATCH /projects/:id/merge_requests/:iid ; GET /projects/:id/merge_requests_statistics
+GET  /groups/:id/issues ; GET /groups/:id/merge_requests
 GET  /projects/:id/merge_requests/:iid/changes?version_id=&start_version_id= ; /changes/file ; /raw_diffs ; /versions ; /commits ; /pipelines (M4)
 GET  /projects/:id/merge_requests/:iid/approvals ; POST /approve?sha= ; POST /unapprove
 PUT  /projects/:id/merge_requests/:iid/merge  {squash, merge_commit_message, squash_commit_message, should_remove_source_branch, sha}
@@ -200,6 +201,8 @@ JSON bodies are shaped close to GitLab's (`object_kind`, `project`, `user`, `obj
 
 ### Repository conventions (M2)
 
+Compare follows GitLab: with `straight=false` (the default) the diffs run from `merge_base(from, to)` to `to` (a three-dot comparison, as the new merge request page shows), with `straight=true` from `from` to `to`. `commits` are always `from..to`. The response carries `merge_base_sha` (null when `straight=true` or when the refs share no history; the diff then starts at `from`). Limits are unchanged (100 files, 2 MiB of patch text, 100 commits).
+
 Project selectors accept a numeric ID or a URL-encoded full path. Encode file paths and ref names as one segment. The repository defaults to the project default branch. Private repositories require Reporter to read. Internal repositories allow authenticated reads. Developers can update unprotected refs, Maintainers manage protection rules, and archived projects are read-only. Hidden repositories return 404.
 
 - Tree, blame, commit, branch, tag and protection lists return arrays with the standard cursor headers. The tree uses `kind` values tree, blob or commit and an octal mode. A file response carries base64 content for files up to 1 MiB and null content otherwise. The raw endpoint returns bytes.
@@ -255,6 +258,7 @@ Issue routes:
   - Sorting uses `order_by` (`created_at` or `updated_at`) and `sort` (`asc` or `desc`). The default is `created_at desc`.
   - Pagination is keyset-based through `cursor` and `per_page` (at most 100), returned in the `Link` and `x-next-cursor` headers. Unknown parameters return 400.
 - **Statistics.** `GET /projects/:id/issues_statistics` takes the same filters and returns `{all, opened, closed}`.
+- **Group list.** `GET /groups/:id/issues` takes the same filters, sorting and paging and lists the issues of every project in the group and its subgroups that the caller can read (issue tracker enabled; confidential issues only where the caller is Reporter+, the author or an assignee). Groups need Guest+ (404 otherwise). Created order pages by issue id (`X-Next-Cursor` is the last id); updated order uses the same `key-id` cursor as the project list. Each page reads at most one page of rows per visible project.
 - **Create and update.** `POST /projects/:id/issues` and `PATCH /projects/:id/issues/:iid`. Their fields are listed in a separate block below.
 - **Bulk.** `PUT /projects/:id/issues/bulk {iids (at most 100), state_event?, add_labels?, remove_labels?, assignee_ids?, milestone_id?}` returns `{iids}` listing the visible issues that were updated. It needs Reporter or higher and runs in one transaction.
 
@@ -315,7 +319,11 @@ These routes come from the generated MergeRequestApi (`/projects/:id/merge_reque
 - **Approving**: Developer+ other than the author; `?sha=` must match the current head (409). Approvals are reset on push when the project's `reset_approvals_on_push` is set.
 - **Merging** needs the target branch's merge access level (Developer+ without a protection rule). Personal access tokens need `read_api` for GET and `api` otherwise.
 
-Listing filters: `state` (opened, closed, merged, locked, all), `labels`, `milestone`, `author_id`, `author_username`, `assignee_id`, `reviewer_id` (`None`/`Any` allowed), `draft`, `source_branch`, `target_branch`, `search`; `order_by` created_at|updated_at, `sort`, keyset `cursor` and `per_page` (≤100).
+Listing filters: `state` (opened, closed, merged, locked, all), `labels`, `milestone`, `author_id`, `author_username`, `assignee_id`, `assignee_username`, `reviewer_id`, `reviewer_username` (`None`/`Any` allowed for the ids; an id and a username for the same role must agree, and `None`/`Any` with a username is 400), `draft`, `source_branch`, `target_branch`, `search`; `order_by` created_at|updated_at, `sort`, keyset `cursor` and `per_page` (≤100). A username that matches nobody gives an empty list.
+
+Statistics: `GET /projects/:id/merge_requests_statistics` takes the same filters (not `state`, `order_by`, `sort`, `cursor` or `per_page`: 400) and returns `{all, opened, merged, closed}`; `opened` includes merge requests being merged (`locked`). Same access as the list.
+
+Group list: `GET /groups/:id/merge_requests` takes the list's filters, sorting and paging and lists the merge requests of every project in the group and its subgroups whose merge requests the caller can read (Reporter+, or any signed-in user on an internal project). Groups need Guest+ (404 otherwise). Created order pages by merge request id; updated order by `key-id`.
 
 Versions and diffs:
 - Every push to the source branch records a version `{head_commit_sha, base_commit_sha, start_commit_sha, commits_count}` and re-traces diff thread positions onto it; threads whose line left the diff become `outdated`.

@@ -23,6 +23,31 @@ pub struct Project {
     pub full_path: String,
     pub visibility: String,
     pub level: i16,
+    /// Merge request settings (Settings > Merge requests).
+    pub merge_method: String,
+    pub squash_option: String,
+    pub only_merge_if_threads_resolved: bool,
+    pub reset_approvals_on_push: bool,
+    pub remove_source_branch_default: bool,
+}
+
+/// The merge request settings a Maintainer can change; `None` keeps the current value.
+#[derive(Default, Clone)]
+pub struct MergeSettings {
+    pub merge_method: Option<String>,
+    pub squash_option: Option<String>,
+    pub only_merge_if_threads_resolved: Option<bool>,
+    pub reset_approvals_on_push: Option<bool>,
+    pub remove_source_branch_default: Option<bool>,
+}
+impl MergeSettings {
+    pub fn is_empty(&self) -> bool {
+        self.merge_method.is_none()
+            && self.squash_option.is_none()
+            && self.only_merge_if_threads_resolved.is_none()
+            && self.reset_approvals_on_push.is_none()
+            && self.remove_source_branch_default.is_none()
+    }
 }
 pub struct Member {
     pub user_id: i64,
@@ -54,7 +79,8 @@ pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Res
       UNION ALL
       (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal' ORDER BY id LIMIT $3)
     )
-    SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!"
+    SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!",
+    p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
     GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
@@ -83,7 +109,9 @@ pub async fn group(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option
 pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option<Project>> {
     let (id, path, _) = key.parts();
     sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,default_branch,(archived_at IS NOT NULL) AS "archived!",
-        effective_level($1,namespace_id,id) as "level!" FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
+        effective_level($1,namespace_id,id) as "level!",
+        merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default
+        FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
 }
 
 async fn created(
@@ -172,18 +200,25 @@ pub async fn begin_project(
     let namespace_id = parent.namespace_id;
     let full_path = format!("{}/{path}", parent.full_path);
     let mut tx = pool.begin().await?;
-    let id=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5) RETURNING id",namespace_id,name,path,full_path,visibility).fetch_one(&mut *tx).await?.id;
-    created(&mut tx, viewer, "project", id).await?;
+    let row=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5)
+        RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default",
+        namespace_id,name,path,full_path,visibility).fetch_one(&mut *tx).await?;
+    created(&mut tx, viewer, "project", row.id).await?;
     Ok((
         Project {
-            default_branch: "main".into(),
+            default_branch: row.default_branch,
             archived: false,
-            id,
+            id: row.id,
             namespace_id,
             name,
             full_path,
             visibility,
             level: 50,
+            merge_method: row.merge_method,
+            squash_option: row.squash_option,
+            only_merge_if_threads_resolved: row.only_merge_if_threads_resolved,
+            reset_approvals_on_push: row.reset_approvals_on_push,
+            remove_source_branch_default: row.remove_source_branch_default,
         },
         tx,
     ))

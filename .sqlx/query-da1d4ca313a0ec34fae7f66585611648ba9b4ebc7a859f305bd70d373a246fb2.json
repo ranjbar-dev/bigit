@@ -1,0 +1,184 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE tree(id) AS (\n                SELECT $1::bigint\n                UNION ALL\n                SELECT n.id FROM tree t JOIN namespaces n ON n.parent_id=t.id\n                JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n            ), v AS MATERIALIZED (\n                SELECT p.id,p.namespace_id,greatest(g.level,m.access_level,0) AS level FROM tree t\n                JOIN projects p ON p.namespace_id=t.id AND p.deleted_at IS NULL AND p.issues_enabled\n                LEFT JOIN group_grants($2) g ON g.namespace_id=p.namespace_id\n                LEFT JOIN members m ON m.source_type='project' AND m.source_id=p.id AND m.user_id=$2\n                     AND (m.expires_at IS NULL OR m.expires_at>now())\n                WHERE greatest(g.level,m.access_level,0)>=10 OR p.visibility='internal'\n            )\n            SELECT i.id AS \"id!\",i.iid AS \"iid!\",i.project_id AS \"project_id!\",i.title AS \"title!\",\n            i.description_md AS \"description!\",i.state AS \"state!\",i.confidential AS \"confidential!\",\n            i.author_id AS \"author_id!\",i.milestone_id,to_char(i.due_date,'YYYY-MM-DD') AS due_date,\n            to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n            to_char(i.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n            to_char(i.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS closed_at,\n            i.closed_by_id,(extract(epoch FROM i.updated_at)*1000000)::bigint AS \"updated_key!\"\n            FROM v CROSS JOIN LATERAL (\n                SELECT i.* FROM issues i WHERE i.project_id=v.id\n                AND (NOT i.confidential OR v.level>=20 OR i.author_id=$2\n                     OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$2))\n                AND ($3::text IS NULL OR i.state=$3)\n                AND ($4::bool IS NULL OR i.confidential=$4)\n                AND ($5::bigint IS NULL OR i.author_id=$5)\n                AND ($6::text IS NULL OR ($6='none') <> EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id))\n                AND ($7::bigint IS NULL OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$7))\n                AND (cardinality($8::text[])=0 OR i.id IN (SELECT ll.target_id FROM labels l\n                     JOIN labels_links ll ON ll.label_id=l.id AND ll.target_type='issue'\n                     WHERE l.title=ANY($8)\n                       AND (l.project_id=v.id OR l.group_id=ANY((SELECT ancestor_group_ids(v.namespace_id))::bigint[]))\n                     GROUP BY ll.target_id HAVING count(DISTINCT l.title)=cardinality($8::text[])))\n                AND ($9::text IS NULL OR ($9='none') <> EXISTS(SELECT 1 FROM labels_links ll\n                     WHERE ll.target_type='issue' AND ll.target_id=i.id))\n                AND ($10::text IS NULL OR ($10='none')=(i.milestone_id IS NULL))\n                AND ($11::text IS NULL OR i.milestone_id IN (SELECT m.id FROM milestones m WHERE m.title=$11\n                     AND (m.project_id=v.id OR m.group_id=ANY((SELECT ancestor_group_ids(v.namespace_id))::bigint[]))))\n                AND ($12::text IS NULL OR i.title ILIKE $12 OR i.description_md ILIKE $12) AND ($13::bigint IS NULL OR i.id<$13) ORDER BY i.id DESC LIMIT $14) i ORDER BY i.id DESC LIMIT $14",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "iid!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "iid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "description!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "description_md"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "confidential!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "confidential"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "author_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "milestone_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "milestone_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "due_date",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "closed_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "closed_by_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "closed_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "updated_key!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Bool",
+        "Int8",
+        "Text",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "da1d4ca313a0ec34fae7f66585611648ba9b4ebc7a859f305bd70d373a246fb2"
+}

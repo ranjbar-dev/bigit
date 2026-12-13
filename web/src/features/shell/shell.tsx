@@ -52,6 +52,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useFormat } from "@/features/shared/format";
 import { keys } from "@/features/issues/queries";
+import { mrKeys } from "@/features/merge_requests/api";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
@@ -195,6 +196,23 @@ function Workspace({ children }: { children: ReactNode }) {
       return data;
     },
   });
+  const canReadMrs =
+    !!project &&
+    (project.access_level >= 20 || project.visibility === "internal");
+  const mrCount = useQuery({
+    queryKey: mrKeys.statistics(project?.id ?? 0, {}),
+    enabled: canReadMrs && !!user,
+    queryFn: async () => {
+      const { response, data } = await api.GET(
+        "/api/v1/projects/{id}/merge_requests_statistics",
+        { params: { path: { id: String(project?.id) }, query: {} } },
+      );
+      if (!response.ok || !data) throw new ApiFailure(response.status);
+      return data;
+    },
+  });
+  const mrsHidden =
+    mrCount.error instanceof ApiFailure && mrCount.error.status === 404;
   const todoCount = useQuery({
     queryKey: ["todos", "count"],
     enabled: !!user && !impersonating && !user.enrollment_required,
@@ -244,13 +262,21 @@ function Workspace({ children }: { children: ReactNode }) {
                 icon: Milestone,
               },
             ]),
-        ...(project.access_level >= 20 || project.visibility === "internal"
+        ...(canReadMrs
           ? [
-              {
-                label: "Merge requests",
-                href: link(project, "merge_requests"),
-                icon: GitMerge,
-              },
+              ...(mrsHidden
+                ? []
+                : [
+                    {
+                      label: "Merge requests",
+                      href: link(project, "merge_requests"),
+                      icon: GitMerge,
+                      count:
+                        mrCount.data === undefined
+                          ? undefined
+                          : format.number(mrCount.data.opened),
+                    },
+                  ]),
               {
                 label: "Code repository",
                 href: link(project, "tree", project.default_branch),
@@ -264,6 +290,11 @@ function Workspace({ children }: { children: ReactNode }) {
                 label: "Repository settings",
                 href: link(project, "settings", "repository"),
                 icon: ShieldCheck,
+              },
+              {
+                label: "Merge request settings",
+                href: link(project, "settings", "merge_requests"),
+                icon: GitMerge,
               },
             ]
           : []),
@@ -289,6 +320,16 @@ function Workspace({ children }: { children: ReactNode }) {
             label: "Group members",
             href: "/" + group.full_path + "/-/settings/members",
             icon: Users,
+          },
+          {
+            label: "Issues",
+            href: "/" + group.full_path + "/-/issues",
+            icon: CircleDot,
+          },
+          {
+            label: "Merge requests",
+            href: "/" + group.full_path + "/-/merge_requests",
+            icon: GitMerge,
           },
           {
             label: "Labels",

@@ -80,6 +80,17 @@ pub struct MergeRequest {
     pub references: IssueReferences,
 }
 
+/// Counts for the list tabs, under the list's filters.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MergeRequestStatistics {
+    pub all: i64,
+    /// Open, including merge requests being merged (`locked`).
+    pub opened: i64,
+    pub merged: i64,
+    pub closed: i64,
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateMergeRequest {
@@ -376,7 +387,9 @@ macro_rules! endpoint {
     }
 }
 
-endpoint!(merge_requests,get,"/api/v1/projects/{id}/merge_requests",params(("id"=String,Path),("state"=Option<String>,Query,description="opened, closed, merged, locked or all"),("labels"=Option<String>,Query,description="Comma-separated label names (all must match), None or Any"),("milestone"=Option<String>,Query,description="Milestone title, None or Any"),("author_id"=Option<i64>,Query),("author_username"=Option<String>,Query),("assignee_id"=Option<String>,Query,description="User ID, None or Any"),("reviewer_id"=Option<String>,Query,description="User ID, None or Any"),("draft"=Option<bool>,Query),("source_branch"=Option<String>,Query),("target_branch"=Option<String>,Query),("search"=Option<String>,Query,description="Matches title and description"),("order_by"=Option<String>,Query,description="created_at (default) or updated_at"),("sort"=Option<String>,Query,description="desc (default) or asc"),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[MergeRequest]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(merge_requests,get,"/api/v1/projects/{id}/merge_requests",params(("id"=String,Path),("state"=Option<String>,Query,description="opened, closed, merged, locked or all"),("labels"=Option<String>,Query,description="Comma-separated label names (all must match), None or Any"),("milestone"=Option<String>,Query,description="Milestone title, None or Any"),("author_id"=Option<i64>,Query),("author_username"=Option<String>,Query),("assignee_id"=Option<String>,Query,description="User ID, None or Any"),("assignee_username"=Option<String>,Query),("reviewer_id"=Option<String>,Query,description="User ID, None or Any"),("reviewer_username"=Option<String>,Query),("draft"=Option<bool>,Query),("source_branch"=Option<String>,Query),("target_branch"=Option<String>,Query),("search"=Option<String>,Query,description="Matches title and description"),("order_by"=Option<String>,Query,description="created_at (default) or updated_at"),("sort"=Option<String>,Query,description="desc (default) or asc"),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[MergeRequest]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(merge_request_statistics,get,"/api/v1/projects/{id}/merge_requests_statistics",params(("id"=String,Path),("labels"=Option<String>,Query),("milestone"=Option<String>,Query),("author_id"=Option<i64>,Query),("author_username"=Option<String>,Query),("assignee_id"=Option<String>,Query),("assignee_username"=Option<String>,Query),("reviewer_id"=Option<String>,Query),("reviewer_username"=Option<String>,Query),("draft"=Option<bool>,Query),("source_branch"=Option<String>,Query),("target_branch"=Option<String>,Query),("search"=Option<String>,Query)),responses((status=200,body=MergeRequestStatistics),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(group_merge_requests,get,"/api/v1/groups/{id}/merge_requests",params(("id"=String,Path),("state"=Option<String>,Query,description="opened, closed, merged, locked or all"),("labels"=Option<String>,Query,description="Comma-separated label names (all must match), None or Any"),("milestone"=Option<String>,Query,description="Milestone title, None or Any"),("author_id"=Option<i64>,Query),("author_username"=Option<String>,Query),("assignee_id"=Option<String>,Query,description="User ID, None or Any"),("assignee_username"=Option<String>,Query),("reviewer_id"=Option<String>,Query,description="User ID, None or Any"),("reviewer_username"=Option<String>,Query),("draft"=Option<bool>,Query),("source_branch"=Option<String>,Query),("target_branch"=Option<String>,Query),("search"=Option<String>,Query,description="Matches title and description"),("order_by"=Option<String>,Query,description="created_at (default) or updated_at"),("sort"=Option<String>,Query,description="desc (default) or asc"),("cursor"=Option<String>,Query,description="X-Next-Cursor of the previous page"),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[MergeRequest],description="Merge requests of the projects in the group and its subgroups that the caller can read"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
 endpoint!(
     create_merge_request,
     post,
@@ -838,6 +851,8 @@ endpoint!(create_upload,post,"/api/v1/projects/{id}/uploads",params(("id"=String
 #[openapi(
     paths(
         merge_requests,
+        merge_request_statistics,
+        group_merge_requests,
         create_merge_request,
         merge_request,
         update_merge_request,
@@ -877,6 +892,7 @@ endpoint!(create_upload,post,"/api/v1/projects/{id}/uploads",params(("id"=String
         DiffRefs,
         Reviewer,
         MergeRequest,
+        MergeRequestStatistics,
         CreateMergeRequest,
         UpdateMergeRequest,
         MergeRequestVersion,

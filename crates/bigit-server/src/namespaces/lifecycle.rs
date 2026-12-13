@@ -45,15 +45,55 @@ async fn mutate(a: &Authorized, id: i64, change: Change) -> Result<Json<Project>
     }
 }
 
+/// Validated merge request settings from an update (GitLab: Settings > Merge requests).
+fn merge_settings(input: &api::UpdateProject) -> Result<db::MergeSettings> {
+    if input
+        .merge_method
+        .as_deref()
+        .is_some_and(|m| !matches!(m, "merge" | "squash" | "ff"))
+        || input
+            .squash_option
+            .as_deref()
+            .is_some_and(|o| !matches!(o, "never" | "always" | "default_on" | "default_off"))
+    {
+        return Err(BAD);
+    }
+    Ok(db::MergeSettings {
+        merge_method: input.merge_method.clone(),
+        squash_option: input.squash_option.clone(),
+        only_merge_if_threads_resolved: input.only_allow_merge_if_all_discussions_are_resolved,
+        reset_approvals_on_push: input.reset_approvals_on_push,
+        remove_source_branch_default: input.remove_source_branch_after_merge,
+    })
+}
+
+/// Name, path and visibility need Owner; the merge request settings need Maintainer.
+/// A request with both is applied atomically and needs Owner.
 async fn update(
     a: Authorized,
     Path(id): Path<i64>,
     Json(input): Json<api::UpdateProject>,
 ) -> Result<Json<Project>> {
-    let current = a.project(Lookup::Id(id), Action::ManageProject).await?;
-    if input.name.is_none() && input.path.is_none() && input.visibility.is_none() {
-        return Err(BAD);
+    let merge = merge_settings(&input)?;
+    let general = input.name.is_some() || input.path.is_some() || input.visibility.is_some();
+    if !general {
+        if merge.is_empty() {
+            return Err(BAD);
+        }
+        let current = a.project(Lookup::Id(id), Action::Read).await?;
+        if current.level < 40 {
+            return Err(Status::FORBIDDEN);
+        }
+        return match lifecycle::merge_settings(&a.pool, a.viewer, id, merge)
+            .await
+            .map_err(|_| DB)?
+        {
+            Outcome::Applied(row) => Ok(Json(project_json(row))),
+            Outcome::Hidden => Err(HIDDEN),
+            Outcome::Conflict => Err(Status::CONFLICT),
+        };
     }
+    let current = a.project(Lookup::Id(id), Action::ManageProject).await?;
     validate(
         input.name.as_deref().unwrap_or(&current.name),
         input
@@ -75,6 +115,7 @@ async fn update(
             name: input.name,
             path: input.path,
             visibility: input.visibility,
+            merge,
         },
     )
     .await

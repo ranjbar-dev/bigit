@@ -4,10 +4,12 @@ import { api, complete, failure, read, type Models } from "@/lib/api/client";
 import type { NotesApi } from "@/features/discussions/thread";
 import type { ReactionsApi } from "@/features/discussions/reactions";
 import { readAll, type Project } from "@/features/issues/model";
-import type { DiffPosition } from "./model";
+import type { DiffPosition, mrFilterQuery } from "./model";
 
 export const mrKeys = {
   list: (project: number) => ["merge_requests", project] as const,
+  statistics: (project: number, query: object) =>
+    ["merge_requests", project, "statistics", query] as const,
   mr: (project: number, iid: number) =>
     ["merge_request", project, iid] as const,
   part: (project: number, iid: number, part: string, ...rest: unknown[]) =>
@@ -41,6 +43,26 @@ export async function readPages<T>(
     cursor = next;
   }
   return items;
+}
+
+/** Open, merged, closed and total counts under the list's filters. */
+export function useMrStatistics(
+  project: Pick<Project, "id">,
+  query: Partial<ReturnType<typeof mrFilterQuery>> = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: mrKeys.statistics(project.id, query),
+    enabled,
+    queryFn: async () => {
+      const { response, data, error } = await api.GET(
+        "/api/v1/projects/{id}/merge_requests_statistics",
+        { params: { path: { id: String(project.id) }, query } },
+      );
+      if (!response.ok || !data) throw failure(response, error);
+      return data;
+    },
+  });
 }
 
 export function useMergeRequest(project: Project, iid: number) {

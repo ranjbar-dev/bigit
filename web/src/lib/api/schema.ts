@@ -367,6 +367,22 @@ export interface paths {
         patch: operations["group_security"];
         trace?: never;
     };
+    "/api/v1/groups/{id}/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{id}/labels": {
         parameters: {
             query?: never;
@@ -429,6 +445,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_group_member"];
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/merge_requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_merge_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/groups/{id}/milestones": {
@@ -1423,6 +1455,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/merge_requests_statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/milestones": {
         parameters: {
             query?: never;
@@ -2350,8 +2398,15 @@ export interface components {
             title: string;
         };
         Comparison: {
+            /** @description Commits reachable from `to` but not from `from` (newest first, at most 100). */
             commits: components["schemas"]["Commit"][];
+            /** @description The changes from the merge base (or from `from` when `straight`) to `to`. */
             diffs: components["schemas"]["FileDiff"][];
+            /**
+             * @description The merge base the diffs start from; `null` with `straight=true` or when the refs
+             *     share no history (the diffs then start at `from`).
+             */
+            merge_base_sha?: string | null;
             truncated: boolean;
         };
         CreateGroup: {
@@ -2788,6 +2843,20 @@ export interface components {
             short_id: string;
             title: string;
         };
+        /** @description Counts for the list tabs, under the list's filters. */
+        MergeRequestStatistics: {
+            /** Format: int64 */
+            all: number;
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            merged: number;
+            /**
+             * Format: int64
+             * @description Open, including merge requests being merged (`locked`).
+             */
+            opened: number;
+        };
         /** @description One push to the source branch (and the state at creation). */
         MergeRequestVersion: {
             base_commit_sha: string;
@@ -2921,9 +2990,22 @@ export interface components {
             full_path: string;
             /** Format: int64 */
             id: number;
+            /**
+             * @description `merge` (merge commit), `squash` (every merge squashes into one commit on the
+             *     target, no merge commit) or `ff` (fast-forward only).
+             */
+            merge_method: string;
             name: string;
             /** Format: int64 */
             namespace_id: number;
+            /** @description Merging is blocked while a resolvable thread is unresolved. */
+            only_allow_merge_if_all_discussions_are_resolved: boolean;
+            /** @description "Delete source branch" is preselected on new merge requests. */
+            remove_source_branch_after_merge: boolean;
+            /** @description A push to the source branch removes the merge request's approvals. */
+            reset_approvals_on_push: boolean;
+            /** @description `never`, `always`, `default_on` or `default_off`. */
+            squash_option: string;
             visibility: string;
         };
         /** @description A user who can be assigned or mentioned in a project. */
@@ -3201,8 +3283,16 @@ export interface components {
             theme?: string | null;
         };
         UpdateProject: {
+            /** @description Maintainer+, as are the other merge request settings: `merge`, `squash` or `ff`. */
+            merge_method?: string | null;
+            /** @description Owner only, as are `path` and `visibility`. */
             name?: string | null;
+            only_allow_merge_if_all_discussions_are_resolved?: boolean | null;
             path?: string | null;
+            remove_source_branch_after_merge?: boolean | null;
+            reset_approvals_on_push?: boolean | null;
+            /** @description `never`, `always`, `default_on` or `default_off`. */
+            squash_option?: string | null;
             visibility?: string | null;
         };
         /** @description A stored attachment. Insert `markdown` into the text. */
@@ -4708,6 +4798,71 @@ export interface operations {
             };
         };
     };
+    group_issues: {
+        parameters: {
+            query?: {
+                /** @description opened, closed or all */
+                state?: string;
+                /** @description Comma-separated label names (all must match), None or Any */
+                labels?: string;
+                /** @description Milestone title, None or Any */
+                milestone?: string;
+                /** @description User ID, None or Any */
+                assignee_id?: string;
+                assignee_username?: string;
+                author_id?: number;
+                author_username?: string;
+                /** @description Matches title and description */
+                search?: string;
+                confidential?: boolean;
+                /** @description created_at (default) or updated_at */
+                order_by?: string;
+                /** @description desc (default) or asc */
+                sort?: string;
+                /** @description X-Next-Cursor of the previous page */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issues of the projects in the group and its subgroups that the caller can read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     group_labels: {
         parameters: {
             query?: {
@@ -5146,6 +5301,76 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_merge_requests: {
+        parameters: {
+            query?: {
+                /** @description opened, closed, merged, locked or all */
+                state?: string;
+                /** @description Comma-separated label names (all must match), None or Any */
+                labels?: string;
+                /** @description Milestone title, None or Any */
+                milestone?: string;
+                author_id?: number;
+                author_username?: string;
+                /** @description User ID, None or Any */
+                assignee_id?: string;
+                assignee_username?: string;
+                /** @description User ID, None or Any */
+                reviewer_id?: string;
+                reviewer_username?: string;
+                draft?: boolean;
+                source_branch?: string;
+                target_branch?: string;
+                /** @description Matches title and description */
+                search?: string;
+                /** @description created_at (default) or updated_at */
+                order_by?: string;
+                /** @description desc (default) or asc */
+                sort?: string;
+                /** @description X-Next-Cursor of the previous page */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Merge requests of the projects in the group and its subgroups that the caller can read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequest"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7974,8 +8199,10 @@ export interface operations {
                 author_username?: string;
                 /** @description User ID, None or Any */
                 assignee_id?: string;
+                assignee_username?: string;
                 /** @description User ID, None or Any */
                 reviewer_id?: string;
+                reviewer_username?: string;
                 draft?: boolean;
                 source_branch?: string;
                 target_branch?: string;
@@ -9902,6 +10129,61 @@ export interface operations {
             };
         };
     };
+    merge_request_statistics: {
+        parameters: {
+            query?: {
+                labels?: string;
+                milestone?: string;
+                author_id?: number;
+                author_username?: string;
+                assignee_id?: string;
+                assignee_username?: string;
+                reviewer_id?: string;
+                reviewer_username?: string;
+                draft?: boolean;
+                source_branch?: string;
+                target_branch?: string;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestStatistics"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     project_milestones: {
         parameters: {
             query?: {
@@ -11136,6 +11418,8 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
+                /** @description false (default): diff from the merge base of from and to; true: diff from from directly */
+                straight?: boolean;
             };
             header?: never;
             path: {

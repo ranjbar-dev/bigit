@@ -68,8 +68,15 @@ export function NewMergeRequest({ project }: { project: Project }) {
   const [titleEdited, setTitleEdited] = useState(false);
   const [description, setDescription] = useState("");
   const [draft, setDraft] = useState(false);
-  const [removeSource, setRemoveSource] = useState(true);
-  const [squash, setSquash] = useState(false);
+  // The project's merge request settings preselect the merge options (GitLab).
+  const [removeSource, setRemoveSource] = useState(
+    project.remove_source_branch_after_merge,
+  );
+  const forcedSquash =
+    project.merge_method === "squash" || project.squash_option === "always";
+  const [squash, setSquash] = useState(
+    forcedSquash || project.squash_option === "default_on",
+  );
   const [labels, setLabels] = useState<string[]>([]);
   const [assignees, setAssignees] = useState<number[]>([]);
   const [reviewers, setReviewers] = useState<number[]>([]);
@@ -89,7 +96,9 @@ export function NewMergeRequest({ project }: { project: Project }) {
         api.GET("/api/v1/projects/{id}/repository/compare", {
           params: {
             path: { id: String(project.id) },
-            query: { from: target, to: source },
+            // Three-dot comparison: only what the source adds since it left the
+            // target, however far the target has moved since.
+            query: { from: target, to: source, straight: false },
           },
         }),
       ),
@@ -134,7 +143,8 @@ export function NewMergeRequest({ project }: { project: Project }) {
       description: description || undefined,
       draft: draft || undefined,
       remove_source_branch: removeSource,
-      squash: squash || undefined,
+      squash:
+        forcedSquash || project.squash_option === "never" ? undefined : squash,
     };
     if (labels.length) body.labels = labels;
     if (assignees.length) body.assignee_ids = assignees;
@@ -369,17 +379,28 @@ export function NewMergeRequest({ project }: { project: Project }) {
                 />
                 Delete source branch when merge request is accepted
               </label>
-              <label className="flex items-center gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={squash}
-                  onChange={(event) => {
-                    setSquash(event.target.checked);
-                  }}
-                  className="size-4 accent-indigo-600"
-                />
-                Squash commits when merge request is accepted
-              </label>
+              {project.squash_option !== "never" && (
+                <label className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={forcedSquash || squash}
+                    disabled={forcedSquash}
+                    aria-describedby={
+                      forcedSquash ? "squash-required" : undefined
+                    }
+                    onChange={(event) => {
+                      setSquash(event.target.checked);
+                    }}
+                    className="size-4 accent-indigo-600"
+                  />
+                  Squash commits when merge request is accepted
+                </label>
+              )}
+              {forcedSquash && (
+                <p id="squash-required" className="text-sm text-muted">
+                  Required in this project.
+                </p>
+              )}
             </fieldset>
             {error && <Alert>{error}</Alert>}
             <div className="flex flex-wrap gap-2 border-t border-line pt-5">

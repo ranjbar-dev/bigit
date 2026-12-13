@@ -1,8 +1,7 @@
-import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
 import type { Account } from "./account";
@@ -33,34 +32,18 @@ let root: string;
 let git: ReturnType<typeof gitClient>;
 const errors: string[] = [];
 
-/** Sets a project's merge method; the API has no setting for it yet (see the report). */
-function setMergeMethod(id: number, method: "merge" | "squash" | "ff") {
-  const result = spawnSync(
-    "docker",
-    [
-      "compose",
-      "-f",
-      resolve(__dirname, "../deploy/docker-compose.dev.yml"),
-      "exec",
-      "-T",
-      "postgres",
-      "psql",
-      "-q",
-      "-U",
-      "bigit_owner",
-      "-d",
-      "bigit",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-c",
-      "UPDATE projects SET merge_method = '" +
-        method +
-        "' WHERE id = " +
-        String(Math.trunc(id)),
-    ],
-    { encoding: "utf8", timeout: 20000 },
-  );
-  expect(result.status, "Set the merge method").toBe(0);
+/** Sets the merge method on the project's Settings > Merge requests page. */
+async function setMergeMethod(label: "Merge commit" | "Fast-forward merge") {
+  await page.goto(base + "/-/settings/merge_requests");
+  const form = page.getByRole("form", { name: "Merge request settings" });
+  const choice = form.getByRole("radio", { name: label });
+  if (await choice.isChecked()) return;
+  await choice.check();
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Merge request settings saved.")).toBeVisible();
+  await expect(
+    form.getByRole("button", { name: "Save changes" }),
+  ).toBeDisabled();
 }
 
 function write(file: string, text: string) {
@@ -130,7 +113,8 @@ async function noHorizontalOverflow(p: Page) {
 
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(120000);
-  if (baseURL !== origin) throw new Error("Merge request tests need local Compose");
+  if (baseURL !== origin)
+    throw new Error("Merge request tests need local Compose");
   [author, reviewer] = pool();
   page = await signedIn(browser, baseURL, author, "light");
   reviewerPage = await signedIn(browser, baseURL, reviewer, "dark");
@@ -199,7 +183,8 @@ test("a merge request is opened from a pushed branch", async () => {
     page.getByRole("heading", { name: "There are no open merge requests" }),
   ).toBeVisible();
   await page.goto(
-    base + "/-/merge_requests/new?merge_request%5Bsource_branch%5D=add-greeting",
+    base +
+      "/-/merge_requests/new?merge_request%5Bsource_branch%5D=add-greeting",
   );
   const summary = page.getByRole("region", { name: "Changes to merge" });
   await expect(summary).toContainText("1 commit");
@@ -208,7 +193,9 @@ test("a merge request is opened from a pushed branch", async () => {
     summary.getByRole("list", { name: "Changed files" }),
   ).toContainText("src/greet.ts");
   // GitLab names a one-commit merge request after the commit.
-  await expect(page.getByLabel("Title (required)")).toHaveValue("Add a greeting");
+  await expect(page.getByLabel("Title (required)")).toHaveValue(
+    "Add a greeting",
+  );
   await page
     .getByRole("textbox", { name: "Description" })
     .fill("Adds the greeting.\n\nCloses #1");
@@ -239,7 +226,9 @@ test("an inline comment and an applied suggestion on the diff", async () => {
   const file = page.getByRole("listitem", { name: "src/greet.ts" });
   await expect(file).toBeVisible();
   await file
-    .getByRole("button", { name: "Add a comment to new line 1 of src/greet.ts" })
+    .getByRole("button", {
+      name: "Add a comment to new line 1 of src/greet.ts",
+    })
     .click();
   const first = page.getByRole("form", { name: "Comment on line 1" });
   await first
@@ -254,7 +243,9 @@ test("an inline comment and an applied suggestion on the diff", async () => {
   ).toBeVisible();
 
   await file
-    .getByRole("button", { name: "Add a comment to new line 2 of src/greet.ts" })
+    .getByRole("button", {
+      name: "Add a comment to new line 2 of src/greet.ts",
+    })
     .click();
   const second = page.getByRole("form", { name: "Comment on line 2" });
   const editor = second.getByRole("textbox", { name: "Comment on line 2" });
@@ -262,7 +253,9 @@ test("an inline comment and an applied suggestion on the diff", async () => {
   await expect(editor).toHaveValue(
     "```suggestion:-0+0\n  let greeting = 'Hello';\n```\n",
   );
-  await editor.fill("Use a constant.\n\n```suggestion:-0+0\n  const greeting = 'Hello';\n```\n");
+  await editor.fill(
+    "Use a constant.\n\n```suggestion:-0+0\n  const greeting = 'Hello';\n```\n",
+  );
   await second.getByRole("button", { name: "Start a thread" }).click();
   const suggested = file.getByRole("figure", { name: "Suggested change" });
   await expect(suggested).toContainText("let greeting = 'Hello';");
@@ -284,15 +277,18 @@ test("an inline comment and an applied suggestion on the diff", async () => {
   // The suggestion is a new commit on the source branch and a new version.
   await expect.poll(() => remoteTip("add-greeting")).not.toBe(before);
   git("https", ["fetch", "origin"]);
-  expect(
-    git("https", ["show", "origin/add-greeting:src/greet.ts"]),
-  ).toContain("  const greeting = 'Hello';");
-  const versions = await get<Schema["MergeRequestVersion"][]>(page, api + "/merge_requests/1/versions");
+  expect(git("https", ["show", "origin/add-greeting:src/greet.ts"])).toContain(
+    "  const greeting = 'Hello';",
+  );
+  const versions = await get<Schema["MergeRequestVersion"][]>(
+    page,
+    api + "/merge_requests/1/versions",
+  );
   expect(versions).toHaveLength(2);
   await page.reload();
-  await expect(
-    page.getByRole("combobox", { name: "Version" }),
-  ).toContainText("version 1");
+  await expect(page.getByRole("combobox", { name: "Version" })).toContainText(
+    "version 1",
+  );
   // Deep links to a diff line scroll it into view.
   const row = page
     .getByRole("listitem", { name: "src/greet.ts" })
@@ -336,7 +332,10 @@ test("a second user approves and the merge commit closes the issue", async () =>
   await expect(
     status.getByRole("list", { name: "Closed issues" }),
   ).toContainText("#1");
-  const merged = await get<Schema["MergeRequest"]>(page, api + "/merge_requests/1");
+  const merged = await get<Schema["MergeRequest"]>(
+    page,
+    api + "/merge_requests/1",
+  );
   expect(merged.state).toBe("merged");
   expect(merged.merge_commit_sha).toBe(remoteTip("main"));
   expect(parents(String(merged.merge_commit_sha))).toHaveLength(2);
@@ -386,8 +385,29 @@ test("a conflicting merge request is blocked", async () => {
   ).toBeDisabled();
 });
 
+test("the new merge request page compares against the merge base", async () => {
+  branch("diverged");
+  write("docs/guide.md", "# Guide\n");
+  commit("Add a guide");
+  push("diverged");
+  branch("main-moves");
+  write("MAIN.md", "Moved on.\n");
+  commit("Move main on");
+  git("https", ["push", "origin", "main-moves:main"]);
+  await page.goto(
+    base + "/-/merge_requests/new?merge_request%5Bsource_branch%5D=diverged",
+  );
+  const summary = page.getByRole("region", { name: "Changes to merge" });
+  await expect(summary).toContainText("1 commit");
+  await expect(summary).toContainText("1 changed file");
+  const files = summary.getByRole("list", { name: "Changed files" });
+  await expect(files).toContainText("docs/guide.md");
+  // A two-dot diff would also show main's new file as removed.
+  await expect(files).not.toContainText("MAIN.md");
+});
+
 test("fast-forward merge", async () => {
-  setMergeMethod(project.id, "ff");
+  await setMergeMethod("Fast-forward merge");
   branch("ff-change");
   write("CHANGELOG.md", "## 1.0\n");
   const head = commit("Start a changelog");
@@ -402,7 +422,7 @@ test("fast-forward merge", async () => {
 });
 
 test("a protected branch blocks merging until approved", async () => {
-  setMergeMethod(project.id, "merge");
+  await setMergeMethod("Merge commit");
   await mutate(page, api + "/protected_refs", {
     kind: "branch",
     pattern: "main",
@@ -436,6 +456,18 @@ test("a protected branch blocks merging until approved", async () => {
   await expect(merge).toBeEnabled();
   await merge.click();
   await expect(status).toContainText("Merged");
+
+  // Merged: !1, squash, fast-forward and this one; open: the conflict.
+  await page.goto(base + "/-/merge_requests");
+  const tabs = page.getByRole("navigation", { name: "Merge request state" });
+  await expect(tabs.getByRole("link", { name: /Open\s*1/ })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: /Merged\s*4/ })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: /All\s*5/ })).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Merge requests (1 open)" }),
+  ).toBeVisible();
 });
 
 test("merge request pages fit a 375 px screen", async () => {
@@ -446,6 +478,7 @@ test("merge request pages fit a 375 px screen", async () => {
     "/-/merge_requests/1/diffs",
     "/-/merge_requests/1/commits",
     "/-/merge_requests/3",
+    "/-/settings/merge_requests",
   ]) {
     await page.goto(base + path);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();

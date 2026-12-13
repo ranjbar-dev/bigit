@@ -24,10 +24,10 @@ export function planningRoute(route: string[], group = false) {
       (route.length === 2 && (argument === "new" || id(argument))) ||
       (route.length === 3 && id(argument) && action === "edit")
     );
-  if (view === "issues" && !group)
+  if (view === "issues")
     return (
       route.length === 1 ||
-      (route.length === 2 && (argument === "new" || id(argument)))
+      (!group && route.length === 2 && (argument === "new" || id(argument)))
     );
   return false;
 }
@@ -43,6 +43,11 @@ export function projectLink(
     parts.map((part) => encodeURIComponent(part)).join("/")
   );
 }
+/** The project of a full reference such as `group/project#12` or `group/project!3`. */
+export function referenceProject(full: string) {
+  return { full_path: full.replace(/[#!]\d+$/, "") };
+}
+
 export const issueLink = (project: { full_path: string }, iid: number) =>
   projectLink(project, "issues", String(iid));
 

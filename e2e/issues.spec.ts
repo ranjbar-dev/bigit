@@ -45,6 +45,7 @@ let page: Page;
 let guestPage: Page;
 let project: Schema["Project"];
 let base: string;
+let groupBase: string;
 let secret: Schema["Issue"];
 const errors: string[] = [];
 
@@ -71,6 +72,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     namespace_id: group.namespace_id,
   } satisfies Schema["CreateProject"]);
   base = "/" + project.full_path;
+  groupBase = "/" + group.full_path;
   const me = await call<Schema["User"]>(guestPage, "GET", "/user");
   await call(page, "POST", "/projects/" + String(project.id) + "/members", {
     user_id: me.id,
@@ -259,6 +261,35 @@ test("the issue list filters, sorts and keeps its state in the URL", async () =>
   await expect(
     page.getByRole("heading", { name: "No results found" }),
   ).toBeVisible();
+});
+
+test("the group lists the issues and merge requests of its projects", async () => {
+  await page.goto(groupBase);
+  const main = page.getByRole("navigation", { name: "Main" });
+  await main.getByRole("link", { name: "Issues", exact: true }).click();
+  await page.waitForURL(groupBase + "/-/issues");
+  await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
+  const list = page.getByRole("list", { name: "Issues" });
+  const rows = list.locator(":scope > li");
+  await expect(rows).toHaveCount(3);
+  // Group lists show the full reference and link into the project.
+  await expect(list).toContainText(project.full_path + "#2");
+  await page.getByLabel("Search issues").fill("search");
+  await page.getByLabel("Search issues").press("Enter");
+  await page.waitForURL(/search=search/);
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole("link", { name: "Second issue about search" }).click();
+  await page.waitForURL(base + "/-/issues/2");
+
+  await page.goto(groupBase + "/-/merge_requests");
+  await expect(
+    page.getByRole("heading", { name: "There are no open merge requests" }),
+  ).toBeVisible();
+  // The project guest is not a group member: the group stays hidden.
+  const hidden = await guestPage.request.get(
+    "/api/v1/groups/" + encodeURIComponent(groupBase.slice(1)) + "/issues",
+  );
+  expect(hidden.status()).toBe(404);
 });
 
 test("sidebar edits, comments, threads, reactions and state changes", async () => {

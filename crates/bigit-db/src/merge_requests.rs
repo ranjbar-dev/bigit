@@ -136,9 +136,10 @@ pub struct Filter<'a> {
     pub search: Option<&'a str>,
 }
 
+// The filter text is shared by the list (`select`) and the tab counts (`counted`).
 macro_rules! filtered {
-    ($tail:literal, $f:expr $(, $arg:expr)*) => {
-        select!(
+    ($mac:ident, $tail:literal, $f:expr $(, $arg:expr)*) => {
+        $mac!(
             ["WHERE m.project_id=$1
             AND ($2::text IS NULL OR m.state=$2 OR ($2='opened' AND m.state='locked'))
             AND ($3::bigint IS NULL OR m.author_id=$3)
@@ -192,6 +193,7 @@ pub async fn list(
     match order {
         Order::CreatedDesc => {
             filtered!(
+                select,
                 "AND ($17::bigint IS NULL OR m.iid<$17) ORDER BY m.iid DESC LIMIT $18",
                 f,
                 key,
@@ -202,6 +204,7 @@ pub async fn list(
         }
         Order::CreatedAsc => {
             filtered!(
+                select,
                 "AND ($17::bigint IS NULL OR m.iid>$17) ORDER BY m.iid ASC LIMIT $18",
                 f,
                 key,
@@ -212,6 +215,7 @@ pub async fn list(
         }
         Order::UpdatedDesc => {
             filtered!(
+                select,
                 "AND ($17::bigint IS NULL OR (m.updated_at,m.id)<('epoch'::timestamptz+$17*interval '1 microsecond',$18))
                 ORDER BY m.updated_at DESC,m.id DESC LIMIT $19",
                 f,
@@ -224,6 +228,7 @@ pub async fn list(
         }
         Order::UpdatedAsc => {
             filtered!(
+                select,
                 "AND ($17::bigint IS NULL OR (m.updated_at,m.id)>('epoch'::timestamptz+$17*interval '1 microsecond',$18))
                 ORDER BY m.updated_at ASC,m.id ASC LIMIT $19",
                 f,
@@ -235,6 +240,31 @@ pub async fn list(
             .await
         }
     }
+}
+
+pub struct Statistics {
+    pub opened: i64,
+    pub merged: i64,
+    pub closed: i64,
+}
+
+macro_rules! counted {
+    ([$($tail:tt)+] $(, $arg:expr)*) => {
+        sqlx::query_as!(
+            Statistics,
+            r#"SELECT count(*) FILTER (WHERE m.state IN ('opened','locked')) AS "opened!",
+            count(*) FILTER (WHERE m.state='merged') AS "merged!",
+            count(*) FILTER (WHERE m.state='closed') AS "closed!"
+            FROM merge_requests m "# + $($tail)+
+            $(, $arg)*
+        )
+    };
+}
+
+/// Counts for the list tabs under the same filters (the state filter is ignored).
+pub async fn statistics(pool: &PgPool, f: &Filter<'_>) -> Result<Statistics> {
+    let f = Filter { state: None, ..*f };
+    filtered!(counted, "", f).fetch_one(pool).await
 }
 
 pub async fn get(pool: &PgPool, project_id: i64, iid: i64) -> Result<Option<MergeRequest>> {

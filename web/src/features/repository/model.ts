@@ -2,7 +2,7 @@ import type { Models } from "@/lib/api/client";
 export type Project = Models["Project"];
 export type Browse = { project: Project; revision: string; path: string };
 export function link(
-  project: Project,
+  project: Pick<Project, "full_path">,
   view: string,
   revision?: string,
   path?: string,
@@ -33,7 +33,13 @@ export function repositoryRoute(route: string[]) {
   if (view === "settings")
     return (
       route.length === 2 &&
-      ["members", "general", "repository", "access_tokens"].includes(revision)
+      [
+        "members",
+        "general",
+        "repository",
+        "merge_requests",
+        "access_tokens",
+      ].includes(revision)
     );
   if (["branches", "tags"].includes(view)) return route.length === 1;
   if (view === "compare")

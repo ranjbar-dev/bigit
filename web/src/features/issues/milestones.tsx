@@ -35,6 +35,7 @@ import {
   filterSearch,
   isNotFound,
   issueLink,
+  referenceProject,
   parseFilters,
   projectLink,
   REPORTER,
@@ -709,12 +710,10 @@ export function MilestoneDetail({ owner, id }: { owner: Owner; id: number }) {
           <p className="text-muted">No description.</p>
         )}
       </Panel>
-      {owner.kind === "project" && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <MilestoneIssues owner={owner} milestone={item} state="opened" />
-          <MilestoneIssues owner={owner} milestone={item} state="closed" />
-        </div>
-      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        <MilestoneIssues owner={owner} milestone={item} state="opened" />
+        <MilestoneIssues owner={owner} milestone={item} state="closed" />
+      </div>
     </div>
   );
 }
@@ -724,21 +723,25 @@ function MilestoneIssues({
   milestone,
   state,
 }: {
-  owner: Extract<Owner, { kind: "project" }>;
+  owner: Owner;
   milestone: Milestone;
   state: "opened" | "closed";
 }) {
-  const project = owner.item;
   const query = { milestone: milestone.title, state, per_page: 20 };
+  const params = { path: { id: String(owner.item.id) }, query };
   const list = useQuery({
-    queryKey: [...keys.issues(project.id), "list", query],
+    queryKey:
+      owner.kind === "project"
+        ? [...keys.issues(owner.item.id), "list", query]
+        : ["group_issues", owner.item.id, query],
     queryFn: () =>
       read(
-        api.GET("/api/v1/projects/{id}/issues", {
-          params: { path: { id: String(project.id) }, query },
-        }),
+        owner.kind === "project"
+          ? api.GET("/api/v1/projects/{id}/issues", { params })
+          : api.GET("/api/v1/groups/{id}/issues", { params }),
       ),
   });
+  const group = owner.kind === "group";
   const title = state === "opened" ? "Open issues" : "Closed issues";
   const count =
     state === "opened"
@@ -768,13 +771,16 @@ function MilestoneIssues({
               className="flex min-w-0 items-baseline gap-2 px-4 py-3"
             >
               <span className="shrink-0 text-xs text-muted">
-                {issue.references.short}
+                {group ? issue.references.full : issue.references.short}
               </span>
               <Link
                 className={cn(
                   "min-w-0 wrap-anywhere hover:text-accent hover:underline",
                 )}
-                href={issueLink(project, issue.iid)}
+                href={issueLink(
+                  referenceProject(issue.references.full),
+                  issue.iid,
+                )}
               >
                 {issue.title}
               </Link>
@@ -785,7 +791,7 @@ function MilestoneIssues({
               <Link
                 className="text-sm text-accent hover:underline"
                 href={
-                  projectLink(project, "issues") +
+                  projectLink(owner.item, "issues") +
                   filterSearch({
                     ...parseFilters(new URLSearchParams()),
                     state,

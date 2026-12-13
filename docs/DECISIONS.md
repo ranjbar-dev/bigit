@@ -273,3 +273,14 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Service containers keep their image's user, because typical service images need it.
   - `after_script` runs after a cancel and after a timeout, capped at 300 seconds. GitLab does not run it after a timeout by default. It does not run on a forced runner shutdown.
 - **Consequences:** job scripts that install system packages fail unless the runner operator opts out for that runner. The server keeps accepting trace uploads while a job is being cancelled.
+
+## 2026-12-14 - M3 follow-ups: merge settings, group lists, compare and form hydration
+
+- **Context:** gaps left after the M3 gate.
+- **Decision:**
+  - Project merge request settings use GitLab's field names on `PATCH /projects/{id}`. Changing only these needs Maintainer; combined with name, path or visibility it needs Owner. Changes are audited as `project.merge_settings`.
+  - `GET …/repository/compare` defaults to `straight=false` and diffs from the merge base. Refs with no shared history fall back to a straight diff with `merge_base_sha: null`.
+  - Group issue and merge request lists check every item against the viewer's access to its project and the per-issue confidentiality rule. They have no statistics endpoint, so group tabs show no counts.
+  - Merge request list filters take usernames (`assignee_username`, `reviewer_username`). This replaces the earlier decision to filter by user id.
+  - Every form that carries a secret renders its submit button disabled on the server and enables it after hydration, so a form cannot be submitted natively before the client handler is attached. Browser test helpers wait for that state before typing.
+- **Consequences:** `only_allow_merge_if_pipeline_succeeds` arrives with CI in M4.

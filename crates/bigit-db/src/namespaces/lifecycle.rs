@@ -1,5 +1,5 @@
 //! Project lifecycle transitions, including owner rechecks after row locks.
-use super::Project;
+use super::{MergeSettings, Project};
 use sqlx::{PgPool, Result};
 
 pub enum Change {
@@ -7,6 +7,7 @@ pub enum Change {
         name: Option<String>,
         path: Option<String>,
         visibility: Option<String>,
+        merge: MergeSettings,
     },
     Transfer(i64),
     Archive(bool),
@@ -49,7 +50,8 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
     let deleting = matches!(change, Change::Delete);
     let Some(before) = sqlx::query!(
         r#"SELECT namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",visibility,default_branch,
-        (archived_at IS NOT NULL) AS "archived!" FROM projects WHERE id=$1 AND
+        (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
+        reset_approvals_on_push,remove_source_branch_default FROM projects WHERE id=$1 AND
         (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)
         FOR UPDATE"#,
         id,restoring
@@ -87,14 +89,25 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         visibility: before.visibility.clone(),
         archived: before.archived,
         level: 50,
+        merge_method: before.merge_method.clone(),
+        squash_option: before.squash_option.clone(),
+        only_merge_if_threads_resolved: before.only_merge_if_threads_resolved,
+        reset_approvals_on_push: before.reset_approvals_on_push,
+        remove_source_branch_default: before.remove_source_branch_default,
     };
+    let mut merge_changes = None;
     let mut segment = before.path;
     let action = match change {
         Change::Update {
             name,
             path,
             visibility,
+            merge,
         } => {
+            if !merge.is_empty() {
+                merge_changes = Some(merge_details(&next, &merge));
+                apply_merge(&mut next, merge);
+            }
             if let Some(name) = name {
                 next.name = name
             }
@@ -141,17 +154,156 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
     }
     sqlx::query!("UPDATE projects SET namespace_id=$2,name=$3,path=$4::text,full_path=$5::text,visibility=$6,
          archived_at=CASE WHEN $7 THEN coalesce(archived_at,now()) END,
-         deleted_at=CASE WHEN $8 THEN now() END,updated_at=now() WHERE id=$1",
-         id,destination,&next.name,&segment,&next.full_path,&next.visibility,next.archived,deleting)
+         deleted_at=CASE WHEN $8 THEN now() END,merge_method=$9,squash_option=$10,
+         only_merge_if_threads_resolved=$11,reset_approvals_on_push=$12,remove_source_branch_default=$13,
+         updated_at=now() WHERE id=$1",
+         id,destination,&next.name,&segment,&next.full_path,&next.visibility,next.archived,deleting,
+         &next.merge_method,&next.squash_option,next.only_merge_if_threads_resolved,
+         next.reset_approvals_on_push,next.remove_source_branch_default)
          .execute(&mut *tx).await?;
-    let details = serde_json::json!({
+    let mut details = serde_json::json!({
         "old_path":before.full_path,"new_path":next.full_path,
         "old_name":before.name,"new_name":next.name,
         "old_visibility":before.visibility,"new_visibility":next.visibility,
         "old_namespace_id":before.namespace_id,"new_namespace_id":destination
     });
+    if let Some(merge) = merge_changes {
+        details["merge_settings"] = merge;
+    }
     sqlx::query!("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details) VALUES ($1,$2,'project',$3,$4)",
         viewer,action,id,details).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Outcome::Applied(next))
+}
+
+/// Old and new values of the merge request settings that `change` touches.
+fn merge_details(current: &Project, change: &MergeSettings) -> serde_json::Value {
+    let mut details = serde_json::Map::new();
+    let mut put = |key: &str, old: serde_json::Value, new: serde_json::Value| {
+        details.insert(key.to_owned(), serde_json::json!({"old": old, "new": new}));
+    };
+    if let Some(v) = &change.merge_method {
+        put(
+            "merge_method",
+            current.merge_method.clone().into(),
+            v.clone().into(),
+        );
+    }
+    if let Some(v) = &change.squash_option {
+        put(
+            "squash_option",
+            current.squash_option.clone().into(),
+            v.clone().into(),
+        );
+    }
+    if let Some(v) = change.only_merge_if_threads_resolved {
+        put(
+            "only_merge_if_threads_resolved",
+            current.only_merge_if_threads_resolved.into(),
+            v.into(),
+        );
+    }
+    if let Some(v) = change.reset_approvals_on_push {
+        put(
+            "reset_approvals_on_push",
+            current.reset_approvals_on_push.into(),
+            v.into(),
+        );
+    }
+    if let Some(v) = change.remove_source_branch_default {
+        put(
+            "remove_source_branch_default",
+            current.remove_source_branch_default.into(),
+            v.into(),
+        );
+    }
+    serde_json::Value::Object(details)
+}
+
+fn apply_merge(project: &mut Project, change: MergeSettings) {
+    if let Some(v) = change.merge_method {
+        project.merge_method = v;
+    }
+    if let Some(v) = change.squash_option {
+        project.squash_option = v;
+    }
+    if let Some(v) = change.only_merge_if_threads_resolved {
+        project.only_merge_if_threads_resolved = v;
+    }
+    if let Some(v) = change.reset_approvals_on_push {
+        project.reset_approvals_on_push = v;
+    }
+    if let Some(v) = change.remove_source_branch_default {
+        project.remove_source_branch_default = v;
+    }
+}
+
+/// Change only the merge request settings, as a Maintainer or Owner (rechecked under the
+/// row lock), with an audit event naming the old and new values.
+pub async fn merge_settings(
+    pool: &PgPool,
+    viewer: i64,
+    id: i64,
+    change: MergeSettings,
+) -> Result<Outcome> {
+    let mut tx = pool.begin().await?;
+    let Some(row) = sqlx::query!(
+        r#"SELECT namespace_id,name,full_path::text AS "full_path!",visibility,default_branch,
+        (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
+        reset_approvals_on_push,remove_source_branch_default,effective_level($2,namespace_id,id) AS "level!"
+        FROM projects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE"#,
+        id,
+        viewer
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(Outcome::Hidden);
+    };
+    if row.level < 40 {
+        return Ok(Outcome::Hidden);
+    }
+    if row.archived {
+        return Ok(Outcome::Conflict);
+    }
+    let mut next = Project {
+        default_branch: row.default_branch,
+        archived: false,
+        id,
+        namespace_id: row.namespace_id,
+        name: row.name,
+        full_path: row.full_path,
+        visibility: row.visibility,
+        level: row.level,
+        merge_method: row.merge_method,
+        squash_option: row.squash_option,
+        only_merge_if_threads_resolved: row.only_merge_if_threads_resolved,
+        reset_approvals_on_push: row.reset_approvals_on_push,
+        remove_source_branch_default: row.remove_source_branch_default,
+    };
+    let details = serde_json::json!({ "merge_settings": merge_details(&next, &change) });
+    apply_merge(&mut next, change);
+    sqlx::query!(
+        "UPDATE projects SET merge_method=$2,squash_option=$3,only_merge_if_threads_resolved=$4,
+        reset_approvals_on_push=$5,remove_source_branch_default=$6,updated_at=now() WHERE id=$1",
+        id,
+        &next.merge_method,
+        &next.squash_option,
+        next.only_merge_if_threads_resolved,
+        next.reset_approvals_on_push,
+        next.remove_source_branch_default
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)
+        VALUES ($1,'project.merge_settings','project',$2,$3)",
+        viewer,
+        id,
+        details
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Outcome::Applied(next))
 }
