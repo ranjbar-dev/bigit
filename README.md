@@ -15,4 +15,22 @@ A secure, lean, self-hosted Git platform: repositories, merge requests, issues a
 - [CODEX_PROMPT.md](CODEX_PROMPT.md): the kickoff prompt for Codex CLI
 
 ## Status
-Pre-implementation. See [docs/ROADMAP.md](docs/ROADMAP.md).
+M0 scaffolding is in progress. See [the progress log](docs/PROGRESS.md) for verification results. Authentication and repository hosting are unavailable in this build.
+
+## Local smoke test
+
+With Docker Engine 27+, Compose, Node 24, and pnpm 10.34.10, run from the repository root
+
+```sh
+docker compose -f deploy/docker-compose.dev.yml up -d --build
+curl --fail --retry 30 --retry-all-errors http://127.0.0.1:8080/-/health
+pnpm -C e2e install --frozen-lockfile
+pnpm -C e2e exec playwright install chromium
+pnpm -C e2e exec playwright test
+```
+
+Open [the sign-in shell](http://127.0.0.1:3000/login). Ctrl+K or ⌘K opens theme commands. Dev ports bind to loopback. PostgreSQL data and generated credentials live in separate named volumes. Preserve them together when stopping or moving the stack.
+
+For a native build, use stable Rust and PostgreSQL 16. Set `DATABASE_URL` to a disposable migrated database with permission to create test databases. Use `cargo sqlx migrate run --source crates/bigit-db/migrations` on an empty database. Refresh checked query metadata with `cargo sqlx prepare --workspace -- --all-targets`. The server takes separate `BIGIT__OWNER_URL_FILE` and `BIGIT__DATABASE_URL_FILE` values. The worker needs only the latter. See [deployment notes](docs/DEPLOYMENT.md).
+
+Install web dependencies with `pnpm -C web install --frozen-lockfile`. Run `pnpm -C web gen:api` to regenerate the schema and client from the Rust binary. The committed SQLx metadata supports offline compilation.

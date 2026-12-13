@@ -1,5 +1,13 @@
 # BiGit — Deployment (Docker Compose + Caddy)
 
+## M0 implementation status
+
+The deployment below describes the target release. The current Compose files build the server, worker and web shell from source. The registry, Git transport, administrator CLI and runner are unavailable until their milestones. Do not expose the M0 stack publicly.
+
+Compose generates random database credentials in two persistent volumes on first launch. The server uses the owner URL for migrations and a separate application URL for its runtime pool. The worker only receives the application volume. PostgreSQL provisions the login before migrations grant table permissions. Preserve both volumes with the database. The remaining release secrets belong to the M1 admin initializer.
+
+Native services read `BIGIT_CONFIG` (default `/etc/bigit/bigit.toml`). M0 recognizes `listen`, `owner_url_file` and `database_url_file`. Environment equivalents use the `BIGIT__` prefix and uppercase names. A direct URL can be supplied through the environment without the `_FILE` suffix. Configuring both sources for one secret is an error. Never put a database URL in TOML.
+
 ## 1. Prerequisites
 - One Linux VPS (Ubuntu 24.04 / Debian 12) with at least 4 vCPU, 8 GB RAM, and an SSD sized for repos, registry, and artifacts (≥ 200 GB recommended).
 - Docker Engine 27+ and the Compose plugin.

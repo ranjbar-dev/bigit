@@ -18,3 +18,19 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - AI: Claude Code CLI and Codex CLI, selectable per project, with all features (MR review, `@bigit-bot`, fix pipeline, writing helpers).
 - Git SSH listens on host port 22, and the host's admin sshd moves to port 2200.
 **Consequences:** See PRD.md non-goals. Anything outside this list needs a new ADR.
+
+## 002 — M0 startup and public routes (2026-12-13)
+
+**Context** The stack needs a working pool before the M1 admin initializer exists. The UI and API both use paths starting with `/-/`.
+
+**Decision** Generate independent random database credentials once in scoped volumes. Keep runtime and migration connections separate. Route Git, API, and explicit backend paths through Caddy while preserving web profile and admin routes. Liveness and schema metadata are public through the policy extractor. Sign-in controls stay disabled until M1.
+
+**Consequences** The dev stack can bootstrap without checked-in passwords. Operators must retain the credential volumes. API documentation UI access still requires authentication. The worker claims only registered kinds, with no handlers registered in M0.
+
+## 003 — Local tooling and verification (2026-12-13)
+
+**Context** This Windows host has no Docker daemon, usable WSL installation, MSVC linker or permission to create the symlinks required by the default pnpm layout during standalone packaging.
+
+**Decision** Use native GNU Rust, local PostgreSQL 16, a hoisted pnpm layout and Chrome for independent verification. Use a repository-local Codex author because Git had no identity or upstream. Keep unpublished workspace crates private pending a project license. Cargo Deny checks third-party licenses. Pin a patched PostCSS dependency for Next.js 15 and use SQLx 0.9.1.
+
+**Consequences** Native checks do not establish container readiness. The Compose gate remains mandatory before M1. No vulnerability advisory is suppressed.
