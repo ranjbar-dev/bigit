@@ -1,4 +1,5 @@
 "use client";
+import { useFormat } from "@/features/shared/format";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, GitCommitHorizontal } from "lucide-react";
@@ -54,6 +55,7 @@ function CommitRow({
   commit: Commit;
   signature?: boolean;
 }) {
+  const format = useFormat();
   const href = link(project, "commit", commit.id);
   return (
     <div className="flex flex-wrap items-center gap-3 p-4">
@@ -65,7 +67,7 @@ function CommitRow({
         <p className="text-xs text-muted">
           {commit.author_name} ·{" "}
           <time dateTime={commit.authored_at}>
-            {new Date(commit.authored_at).toLocaleString()}
+            {format.dateTime(commit.authored_at)}
           </time>
         </p>
       </div>
@@ -183,6 +185,7 @@ export function CommitView({
   sha: string;
 }) {
   const params = commitPath(project, sha);
+  const format = useFormat();
   const commit = useQuery({
     queryKey: ["commit", project.id, sha],
     queryFn: () =>
@@ -211,7 +214,7 @@ export function CommitView({
           <Signature project={project} sha={data.id} />
         </div>
         <span className="wrap-anywhere">
-          {data.author_name} · {new Date(data.authored_at).toLocaleString()}
+          {data.author_name} · {format.dateTime(data.authored_at)}
         </span>
         <code className="wrap-anywhere">{data.id}</code>
         {data.message.includes("\n") && (

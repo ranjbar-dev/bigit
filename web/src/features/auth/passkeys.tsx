@@ -1,4 +1,5 @@
 "use client";
+import { useFormat } from "@/features/shared/format";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -86,6 +87,7 @@ export function PasskeyLogin({
   );
 }
 export function Passkeys() {
+  const format = useFormat();
   const client = useQueryClient();
   const keys = usePages<Models["Passkey"]>(["passkeys"], (query) =>
     api.GET("/api/v1/user/webauthn", { params: { query } }),
@@ -121,8 +123,7 @@ export function Passkeys() {
                   <strong>{key.name}</strong>
                   <p className="text-sm text-muted">
                     {key.last_used_at
-                      ? "Last used " +
-                        new Date(key.last_used_at).toLocaleString()
+                      ? "Last used " + format.dateTime(key.last_used_at)
                       : "Never used"}
                   </p>
                 </div>

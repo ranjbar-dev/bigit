@@ -14,14 +14,11 @@ import {
   Monitor,
   Users,
   ShieldCheck,
-  KeyRound,
-  Fingerprint,
   Ticket,
   Folders,
   UserPlus,
   Settings,
   ScrollText,
-  Laptop,
   Plus,
   Menu,
   X,
@@ -47,6 +44,15 @@ import {
 } from "@/features/shared/form";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
+import { UserMenu } from "@/features/profile/user-menu";
+import { profileLinks } from "@/features/profile/links";
+import {
+  ThemeSync,
+  usePersistTheme,
+  type Theme,
+} from "@/features/profile/theme";
 
 export function Shell({ children }: { children: ReactNode }) {
   const [client] = useState(
@@ -72,7 +78,13 @@ function Workspace({ children }: { children: ReactNode }) {
   const [compact, setCompact] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme } = useTheme();
+  const persistTheme = usePersistTheme();
+  function chooseTheme(theme: Theme) {
+    void persistTheme(theme).catch(() => {
+      toast.error("Your theme couldn’t be saved to your profile.");
+    });
+  }
   const impersonating = user?.impersonator_id != null;
   const needsEnrollment =
     !impersonating &&
@@ -179,11 +191,6 @@ function Workspace({ children }: { children: ReactNode }) {
         ...projectLinks,
         { href: "/", label: "Projects", icon: Folders },
         { href: "/explore", label: "Groups", icon: Users },
-        { href: "/-/profile/security", label: "Security", icon: ShieldCheck },
-        { href: "/-/profile/tokens", label: "Access tokens", icon: Ticket },
-        { href: "/-/profile/ssh-keys", label: "SSH keys", icon: KeyRound },
-        { href: "/-/profile/gpg-keys", label: "GPG keys", icon: Fingerprint },
-        { href: "/-/profile/sessions", label: "Sessions", icon: Laptop },
         ...(user.is_admin
           ? [
               {
@@ -205,9 +212,17 @@ function Workspace({ children }: { children: ReactNode }) {
           : []),
       ]
     : [{ href: "/login", label: "Sign in", icon: LogIn }];
+  const settingsLinks =
+    user && (impersonating || !user.enrollment_required)
+      ? profileLinks(user).map(({ href, label, icon }) => ({
+          href,
+          label: "User settings · " + label,
+          icon,
+        }))
+      : [];
   const links =
     !impersonating && user?.enrollment_required
-      ? availableLinks.filter((link) => link.href === "/-/profile/security")
+      ? [{ href: "/-/profile/security", label: "Security", icon: ShieldCheck }]
       : availableLinks;
   const createLinks =
     impersonating || user?.enrollment_required
@@ -219,7 +234,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const commands = user
     ? creating
       ? createLinks
-      : [...links, ...createLinks]
+      : [...links, ...settingsLinks, ...createLinks]
     : links;
   function signOut() {
     setFailed(false);
@@ -229,25 +244,11 @@ function Workspace({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         setFailed(true);
+        if (!impersonating) toast.error("Sign out failed. Try again.");
       });
   }
   const nav = (collapsed: boolean) => (
-    <nav aria-label="Account" className="grid gap-1">
-      {user && (
-        <div className="mb-3 flex items-center gap-2 border-b border-line pb-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-100 font-semibold text-indigo-900 dark:bg-indigo-400/20 dark:text-indigo-200">
-            {user.username.slice(0, 1).toUpperCase()}
-          </span>
-          {!collapsed && (
-            <div className="grid min-w-0">
-              <strong className="truncate font-semibold">{user.name}</strong>
-              <span className="truncate text-xs text-muted">
-                @{user.username}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+    <nav aria-label="Main" className="grid gap-1">
       {links.map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
@@ -270,19 +271,6 @@ function Workspace({ children }: { children: ReactNode }) {
           {!collapsed && label}
         </Link>
       ))}
-      {user && (
-        <Button
-          variant="ghost"
-          className="mt-4 justify-start gap-3 px-3 text-muted"
-          aria-label="Sign out"
-          title="Sign out"
-          onClick={signOut}
-        >
-          <LogOut />
-          {!collapsed && "Sign out"}
-        </Button>
-      )}
-      {failed && !impersonating && <Alert>Sign out failed. Try again.</Alert>}
     </nav>
   );
   return (
@@ -360,7 +348,7 @@ function Workspace({ children }: { children: ReactNode }) {
         >
           <Search />
           <span className="hidden sm:inline">Commands</span>
-          <kbd className="font-mono text-xs">⌘ K</kbd>
+          <kbd className="hidden font-mono text-xs sm:inline">⌘ K</kbd>
         </Button>
         {user && !impersonating && !user.enrollment_required && (
           <Button
@@ -380,13 +368,15 @@ function Workspace({ children }: { children: ReactNode }) {
           size="icon"
           variant="ghost"
           aria-label="Toggle theme"
+          className={cn(user && "hidden sm:flex")}
           onClick={() => {
-            setTheme(resolvedTheme === "dark" ? "light" : "dark");
+            chooseTheme(resolvedTheme === "dark" ? "light" : "dark");
           }}
         >
           <Sun className="hidden dark:block" />
           <Moon className="dark:hidden" />
         </Button>
+        {user && <UserMenu user={user} onSignOut={signOut} />}
       </header>
       {mobile && (
         <div className="border-b border-line bg-panel p-4 md:hidden">
@@ -464,7 +454,7 @@ function Workspace({ children }: { children: ReactNode }) {
                 <Command.Item
                   key={theme}
                   onSelect={() => {
-                    setTheme(theme);
+                    chooseTheme(theme);
                     setOpen(false);
                   }}
                 >
@@ -475,6 +465,8 @@ function Workspace({ children }: { children: ReactNode }) {
             })}
         </Command.List>
       </Command.Dialog>
+      <ThemeSync user={user} />
+      <Toaster />
     </div>
   );
 }

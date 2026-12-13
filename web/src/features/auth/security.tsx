@@ -1,4 +1,5 @@
 "use client";
+import { useFormat } from "@/features/shared/format";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePages, LoadMore } from "@/features/shared/pages";
@@ -233,6 +234,7 @@ export function AdminUsers() {
 }
 
 export function Sessions() {
+  const format = useFormat();
   const sessions = usePages<Models["Session"]>(["sessions"], (query) =>
     api.GET("/api/v1/user/sessions", { params: { query } }),
   );
@@ -264,12 +266,11 @@ export function Sessions() {
                     <span className="font-medium text-amber-800 dark:text-amber-300">
                       Read-only impersonation by administrator #
                       {session.impersonator_id} · Expires{" "}
-                      {new Date(session.expires_at).toLocaleString()}
+                      {format.dateTime(session.expires_at)}
                     </span>
                   )}
                   <span className="text-xs text-muted">
-                    Last active{" "}
-                    {new Date(session.last_seen_at).toLocaleString()}
+                    Last active {format.dateTime(session.last_seen_at)}
                   </span>
                 </div>
                 {session.current ? (

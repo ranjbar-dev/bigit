@@ -1,4 +1,5 @@
 "use client";
+import { useFormat } from "@/features/shared/format";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -212,6 +213,7 @@ export function FileView({
   raw?: boolean;
 }) {
   const { project, path, revision } = browse;
+  const format = useFormat();
   const file = useQuery({
     queryKey: ["file", project.id, revision, path],
     queryFn: () =>
@@ -237,7 +239,7 @@ export function FileView({
           {path.split("/").at(-1)}
         </Link>
         <span className="mr-auto text-xs text-muted">
-          {file.data.size.toLocaleString()} bytes
+          {format.number(file.data.size)} bytes
         </span>
         {!preview && (
           <>

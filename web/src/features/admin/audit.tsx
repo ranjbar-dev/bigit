@@ -1,4 +1,5 @@
 "use client";
+import { useFormat } from "@/features/shared/format";
 import { useState } from "react";
 import { z } from "zod";
 import { api, read, type Models } from "@/lib/api/client";
@@ -32,6 +33,7 @@ export const auditFilter = z
   );
 type Filters = Partial<z.infer<typeof auditFilter>>;
 function Events({ filters }: { filters: Filters }) {
+  const format = useFormat();
   const events = usePages<Models["AuditEvent"]>(
     ["admin", "events", filters],
     (query) =>
@@ -51,7 +53,7 @@ function Events({ filters }: { filters: Filters }) {
             <div className="flex flex-wrap justify-between gap-2">
               <strong>{event.action}</strong>
               <time className="text-muted" dateTime={event.occurred_at}>
-                {new Date(event.occurred_at).toLocaleString()}
+                {format.dateTime(event.occurred_at)}
               </time>
             </div>
             <span>

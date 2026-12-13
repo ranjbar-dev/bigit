@@ -1,4 +1,5 @@
 "use client";
+import { useFormat } from "@/features/shared/format";
 import { useState } from "react";
 import Link from "next/link";
 import { z } from "zod";
@@ -225,6 +226,7 @@ export function CredentialRow({
   refresh: () => Promise<unknown>;
   revokeScopedToken?: (tokenId: number) => Promise<void>;
 }) {
+  const format = useFormat();
   const [confirm, setConfirm] = useState(false);
   const primary =
     "name" in item ? item.name : "title" in item ? item.title : item.key_id;
@@ -243,13 +245,13 @@ export function CredentialRow({
           {"scopes" in item && (
             <span className="text-xs text-muted">
               {item.last_used_at
-                ? "Last used " + new Date(item.last_used_at).toLocaleString()
+                ? "Last used " + format.dateTime(item.last_used_at)
                 : "Never used"}
             </span>
           )}
           {"expires_at" in item && item.expires_at && (
             <span className="text-xs text-muted">
-              Expires {new Date(item.expires_at).toLocaleString()}
+              Expires {format.dateTime(item.expires_at)}
             </span>
           )}
         </div>
