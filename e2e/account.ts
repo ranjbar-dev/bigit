@@ -1,0 +1,130 @@
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import { expect, type Page } from "@playwright/test";
+
+export function account(role: string) {
+  const username = role + "_" + randomBytes(6).toString("hex");
+  return {
+    username,
+    email: username + "@example.test",
+    password: randomBytes(24).toString("base64url"),
+  };
+}
+export type Account = ReturnType<typeof account>;
+
+export function setupLink(body: string, origin: string) {
+  const match = body.match(/https?:\/\/[^\s<>"]+\/invite\/[A-Za-z0-9_~-]+/);
+  if (!match || !match[0].startsWith(origin + "/invite/")) {
+    throw new Error("The invitation must point to this development instance");
+  }
+  return match[0];
+}
+
+export function provisionAdmin(admin: Account, origin: string | undefined) {
+  if (origin !== "http://localhost:3000")
+    throw new Error("Provision accounts only on the local Compose stack");
+  const result = spawnSync(
+    "docker",
+    [
+      "compose",
+      "-f",
+      resolve(__dirname, "../deploy/docker-compose.dev.yml"),
+      "exec",
+      "-T",
+      "server",
+      "/usr/local/bin/bigit-admin",
+      "create-admin",
+      "--username",
+      admin.username,
+      "--email",
+      admin.email,
+    ],
+    { encoding: "utf8", timeout: 20000 },
+  );
+  if (result.status !== 0)
+    throw new Error("Unable to provision a local BiGit administrator");
+  return setupLink(result.stdout, origin);
+}
+
+export const field = (page: Page, name: string) =>
+  page.getByLabel(name, { exact: true });
+export const submit = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).click();
+
+// Browser action diagnostics can include an invitation URL, a password or a one-time code.
+export async function confidential<T>(
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch {
+    throw new Error(name + " failed (sensitive details redacted)");
+  }
+}
+
+export async function accept(page: Page, link: string, person: Account) {
+  await confidential("Invitation acceptance", async () => {
+    await page.goto(link);
+    await field(page, "New password").fill(person.password);
+    await field(page, "Confirm password").fill(person.password);
+    await submit(page, "Accept invitation");
+    await page.waitForURL("/", { timeout: 10000 });
+  });
+  await expectSession(page);
+}
+
+export async function expectSession(page: Page) {
+  const session = (await page.context().cookies()).find(
+    (cookie) => cookie.name === "__Host-bigit_session",
+  );
+  expect(session?.httpOnly).toBe(true);
+  expect(session?.secure).toBe(true);
+  expect(session?.path).toBe("/");
+  expect(session?.sameSite).toBe("Lax");
+  return session?.value;
+}
+
+// Run probes in the browser so Secure cookies and the real Origin policy apply.
+export async function status(
+  page: Page,
+  path: string,
+  method: "GET" | "POST" = "GET",
+) {
+  return page.evaluate(
+    async ({ path, method }) =>
+      (await fetch(path, { method, redirect: "manual" })).status,
+    { path, method },
+  );
+}
+
+export async function signOut(page: Page) {
+  await submit(page, "Sign out");
+  await page.waitForURL("/login");
+  expect(await status(page, "/api/v1/user")).toBe(401);
+}
+
+export async function beginSecondFactor(page: Page, person: Account) {
+  await field(page, "Username or email").fill(person.username);
+  await confidential("Password sign-in", () =>
+    field(page, "Password").fill(person.password),
+  );
+  await submit(page, "Sign in");
+  await page.waitForURL((url) => url.pathname === "/login/2fa");
+  expect(await status(page, "/api/v1/user")).toBe(401);
+  return expectSession(page);
+}
+
+export async function authorizeForm(
+  page: Page,
+  action: string,
+  password: string,
+) {
+  const form = page
+    .locator("form")
+    .filter({ has: page.getByRole("button", { name: action, exact: true }) });
+  await confidential("Reauthentication", () =>
+    form.getByLabel("Current password", { exact: true }).fill(password),
+  );
+}

@@ -2,9 +2,13 @@
   "name": "bigit-e2e",
   "private": true,
   "packageManager": "pnpm@10.34.10",
-  "scripts": {},
-  "dependencies": {},
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
   "devDependencies": {
-    "@playwright/test": "^1.58.0"
+    "@playwright/test": "^1.58.0",
+    "@types/node": "^24.19.5",
+    "otpauth": "^9.6.0",
+    "typescript": "5.9.3"
   }
 }
