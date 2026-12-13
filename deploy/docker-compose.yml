@@ -1,0 +1,103 @@
+name: bigit
+x-app: &app
+  build:
+    context: ..
+    dockerfile: deploy/docker/bigit.Dockerfile
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [internal, public]
+
+services:
+  credentials:
+    image: node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./docker/bootstrap.mjs:/init.mjs:ro
+      - owner:/owner-secret
+      - app:/app-secret
+    command: ["node", "/init.mjs"]
+  postgres:
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    restart: unless-stopped
+    depends_on:
+      credentials: {condition: service_completed_successfully}
+    networks: [internal]
+    environment:
+      POSTGRES_DB: bigit
+      POSTGRES_USER: bigit_owner
+      POSTGRES_PASSWORD_FILE: /owner-secret/password
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - owner:/owner-secret:ro
+      - app:/app-secret:ro
+      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bigit_owner", "-d", "bigit"]
+      interval: 3s
+      retries: 30
+  server:
+    <<: *app
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      BIGIT__LISTEN: 0.0.0.0:8080
+      BIGIT__DATABASE_URL_FILE: /app-secret/url
+      BIGIT__OWNER_URL_FILE: /owner-secret/url
+    volumes:
+      - app:/app-secret:ro
+      - owner:/owner-secret:ro
+  worker:
+    <<: *app
+    entrypoint: ["/usr/local/bin/bigit-worker"]
+    depends_on:
+      server: {condition: service_started}
+    environment:
+      BIGIT__DATABASE_URL_FILE: /app-secret/url
+    volumes:
+      - app:/app-secret:ro
+  web:
+    build:
+      context: ../web
+      dockerfile: ../deploy/docker/web.Dockerfile
+    networks: [internal]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp, /app/.next/cache]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      INTERNAL_API_URL: http://server:8080/api/v1
+  trivy:
+    image: aquasec/trivy:latest@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    command: ["server", "--listen", "0.0.0.0:4954", "--cache-dir", "/cache"]
+    volumes: [trivy:/cache]
+    networks: [internal, public]
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    networks: [internal, public]
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports: ["80:80", "443:443", "443:443/udp"]
+
+networks:
+  internal: {internal: true}
+  public: {}
+volumes:
+  pg: {}
+  app: {}
+  owner: {}
+  trivy: {}
+  caddy_data: {}
+  caddy_config: {}

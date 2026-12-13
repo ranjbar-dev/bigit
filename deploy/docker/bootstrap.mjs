@@ -1,0 +1,23 @@
+import { randomBytes } from "node:crypto";
+import { chownSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+
+// Root owns these volumes. Only the designated service group can read each file.
+function provision(path, value, group) {
+  if (!existsSync(path)) {
+    writeFileSync(path, value, { flag: "wx", mode: 0o440 });
+  }
+  chownSync(path, 0, group);
+}
+
+for (const role of ["owner", "app"]) {
+  const dir = "/" + role + "-secret/";
+  const password = dir + "password";
+  provision(password, randomBytes(32).toString("hex"), 70); // postgres:16-alpine
+  const key = readFileSync(password, "utf8");
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new Error("invalid database secret");
+  const url = "postgres://bigit_" + role + ":" + key + "@postgres/bigit";
+  provision(dir + "url", url, 10001);
+  if (readFileSync(dir + "url", "utf8") !== url) {
+    throw new Error("inconsistent database credentials");
+  }
+}

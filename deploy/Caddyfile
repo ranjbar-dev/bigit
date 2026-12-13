@@ -1,0 +1,64 @@
+{
+	email admin@nshub.net
+	servers {
+		timeouts {
+			read_body 0
+			write 0
+			idle 5m
+		}
+	}
+}
+
+bigit.nshub.net {
+	encode zstd gzip
+	request_body {
+		max_size 5GB
+	}
+
+	@backend {
+		path /api/* /-/health /-/events/* /-/registry/token /-/uploads/* /-/avatars/* /-/raw/* /-/archives/*
+	}
+	@git path_regexp git ^/.+\.git(/.*)?$
+
+	handle @git {
+		reverse_proxy server:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+	handle @backend {
+		reverse_proxy server:8080 {
+			flush_interval -1 # SSE + log streaming
+		}
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		-Server
+	}
+}
+
+bigit-docker.nshub.net {
+	request_body {
+		max_size 0
+	}
+	handle /v2/* {
+		reverse_proxy registry:5000 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+	handle {
+		redir https://bigit.nshub.net/-/registry-help 302
+	}
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+}

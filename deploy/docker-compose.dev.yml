@@ -1,0 +1,31 @@
+name: bigit-dev
+services:
+  credentials:
+    extends: {file: docker-compose.yml, service: credentials}
+  postgres:
+    extends: {file: docker-compose.yml, service: postgres}
+    ports: ["127.0.0.1:5432:5432"]
+    networks: [internal, public]
+  server:
+    extends: {file: docker-compose.yml, service: server}
+    ports: ["127.0.0.1:8080:8080"]
+  worker:
+    extends: {file: docker-compose.yml, service: worker}
+  web:
+    extends: {file: docker-compose.yml, service: web}
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [internal, public]
+  trivy:
+    extends: {file: docker-compose.yml, service: trivy}
+  mailpit:
+    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+    networks: [internal, public]
+networks:
+  internal: {internal: true}
+  public: {}
+volumes:
+  pg: {}
+  owner: {}
+  app: {}
+  trivy: {}
