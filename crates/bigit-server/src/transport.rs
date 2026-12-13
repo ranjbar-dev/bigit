@@ -307,9 +307,14 @@ impl Pack {
     ) -> anyhow::Result<()> {
         let mut stdin = self.child.stdin.take().context("missing git stdin")?;
         let mut stdout = self.child.stdout.take().context("missing git stdout")?;
-        // SSH clients may wait for the process exit before closing their input.
+        // SSH clients may wait for the process exit before closing their input,
+        // and may still send bytes (such as a final flush) after Git has read its
+        // request and closed stdin. A failed feed is therefore not an error by
+        // itself: Git's exit status decides, and a truncated request makes Git fail.
         let feed = async move {
-            tokio::io::copy(&mut input, &mut stdin).await?;
+            if let Err(error) = tokio::io::copy(&mut input, &mut stdin).await {
+                tracing::debug!(%error, "git input closed early");
+            }
             drop(stdin);
             std::future::pending::<io::Result<()>>().await
         };

@@ -460,3 +460,39 @@ async fn real_git_job_scope_revocation_and_expiry(pool: PgPool) {
     expire(&pool, id).await;
     server.read(&auth, Status::UNAUTHORIZED).await;
 }
+
+fn git_service(args: &[&str]) -> Pack {
+    let child = Command::new("git")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    Pack {
+        child,
+        _slot: SLOTS.try_acquire().unwrap(),
+        #[cfg(unix)]
+        _hooks: None,
+    }
+}
+
+#[tokio::test]
+async fn exchange_outcome_follows_the_git_exit_status() {
+    // An SSH client can keep its input open, and keep writing, after Git has
+    // answered and exited. That must not turn a successful push into a failure.
+    let mut out = Vec::new();
+    git_service(&["version"])
+        .exchange(tokio::io::repeat(b'0'), &mut out)
+        .await
+        .unwrap();
+    assert!(out.starts_with(b"git version"));
+    let mut out = Vec::new();
+    assert!(
+        git_service(&["no-such-service"])
+            .exchange(tokio::io::empty(), &mut out)
+            .await
+            .is_err()
+    );
+}

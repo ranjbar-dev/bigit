@@ -194,11 +194,19 @@ impl server::Handler for Connection {
         session.channel_success(id)?;
         let handle = session.handle();
         tokio::spawn(async move {
-            let (input, output) = tokio::io::split(channel.into_stream());
-            let status = u32::from(pack.exchange(input, output).await.is_err());
+            // Dropping the stream makes russh queue a channel close from a detached
+            // task, which can overtake the exit status and make the client report a
+            // failed command. Keep both halves alive until the status has been sent.
+            let (mut input, mut output) = tokio::io::split(channel.into_stream());
+            let result = pack.exchange(&mut input, &mut output).await;
+            if let Err(error) = &result {
+                tracing::warn!(error = %error, "SSH git service failed");
+            }
+            let status = u32::from(result.is_err());
             let _ = handle.exit_status_request(id, status).await;
             let _ = handle.eof(id).await;
             let _ = handle.close(id).await;
+            drop((input, output));
         });
         Ok(())
     }
