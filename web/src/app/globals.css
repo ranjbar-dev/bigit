@@ -1,0 +1,33 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+  --font-sans: "Inter Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", monospace;
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+}
+:root {
+  --panel: white;
+  --line: #e4e4e7;
+  --muted: #52525b;
+  --accent: #4f39f6;
+}
+.dark {
+  --panel: #18181b;
+  --line: #3f3f46;
+  --muted: #a1a1aa;
+  --accent: #a3a2ff;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.canvas {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--muted) 16%, transparent) 0.75px,
+    transparent 0.85px
+  );
+  background-size: 18px 18px;
+}
