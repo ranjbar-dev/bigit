@@ -20,6 +20,7 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 ## Endpoint catalog
 
 ### Auth and user
+SSH key creation takes `{title,public_key,expires_at?}` and GPG key creation takes `{public_key}`. Token creation takes `{name,scopes,expires_at}` and returns `{token,info}` once. All timestamps use RFC 3339. These lists accept cursor and per_page. Deletion returns 204. All credential management mutations require sudo.
 The M1 contract uses `AuthState` after login, invitation acceptance and MFA verification. It contains `mfa_required`, `mfa_methods`, and `user` (null before verification). POST /admin/users takes `{username,email,name}` and queues an email invitation. POST /auth/invitations/:token/accept takes `{password}`. POST /auth/sudo takes `{password}` to reauthenticate. Logout, sudo and session revocation return 204. Other successful operations return 200. See web/openapi.json for the generated request and response schemas.
 ```
 POST   /auth/login                      {login,password} → {mfa_required, mfa_methods} | session
@@ -45,6 +46,7 @@ GET    /users?search= ; GET /users/:username
 ```
 
 ### Groups and projects
+Group and project responses include the requester's effective `access_level` (0 for a visible internal project without membership). Maintainers can create children and Owners can grant membership. Group, project, session and direct membership lists take a positive numeric cursor and per_page (1–100). Direct membership lists use the user ID as the cursor.
 Group creation takes `{name,path,parent_id?}` where parent_id identifies a group. Project creation takes `{name,path,namespace_id,visibility}`. Supply the namespace_id from the group response. Membership creation takes `{user_id,access_level}` using 10 Guest, 20 Reporter, 30 Developer, 40 Maintainer or 50 Owner.
 ```
 GET|POST /groups ; GET|PATCH|DELETE /groups/:id ; POST /groups/:id/transfer

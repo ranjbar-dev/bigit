@@ -82,6 +82,7 @@ pub struct CreateGroup {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
+    pub access_level: i16,
     pub id: i64,
     pub namespace_id: i64,
     pub name: String,
@@ -101,6 +102,7 @@ pub struct CreateProject {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
+    pub access_level: i16,
     pub id: i64,
     pub namespace_id: i64,
     pub name: String,
@@ -305,7 +307,7 @@ endpoint!(
     sessions,
     get,
     "/api/v1/user/sessions",
-    responses(
+    params(("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)), responses(
         (status = 200, body = [Session]),
         (status = 400, description = "Invalid input"),
         (status = 401, description = "Authentication required"),
@@ -360,7 +362,7 @@ endpoint!(
     groups,
     get,
     "/api/v1/groups",
-    responses(
+    params(("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)), responses(
         (status = 200, body = [Group]),
         (status = 400, description = "Invalid input"),
         (status = 401, description = "Authentication required"),
@@ -401,7 +403,7 @@ endpoint!(
     projects,
     get,
     "/api/v1/projects",
-    responses(
+    params(("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)), responses(
         (status = 200, body = [Project]),
         (status = 400, description = "Invalid input"),
         (status = 401, description = "Authentication required"),
@@ -444,7 +446,7 @@ endpoint!(
     group_members,
     get,
     "/api/v1/groups/{id}/members",
-    params(("id" = String, Path)),
+    params(("id" = String, Path),("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)),
     responses(
         (status = 200, body = [Member]),
         (status = 400, description = "Invalid input"),
@@ -458,7 +460,7 @@ endpoint!(
     project_members,
     get,
     "/api/v1/projects/{id}/members",
-    params(("id" = String, Path)),
+    params(("id" = String, Path),("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)),
     responses(
         (status = 200, body = [Member]),
         (status = 400, description = "Invalid input"),
@@ -468,9 +470,161 @@ endpoint!(
         (status = 429, description = "Rate limited")
     )
 );
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddSshKey {
+    pub title: String,
+    pub public_key: String,
+    pub expires_at: Option<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct SshKey {
+    pub id: i64,
+    pub title: String,
+    pub key_type: String,
+    pub public_key: String,
+    pub fingerprint_sha256: String,
+    pub expires_at: Option<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddGpgKey {
+    pub public_key: String,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct GpgKey {
+    pub id: i64,
+    pub key_id: String,
+    pub fingerprint: String,
+    pub public_key: String,
+    pub emails: Vec<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateToken {
+    pub name: String,
+    pub scopes: Vec<String>,
+    pub expires_at: String,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct TokenInfo {
+    pub id: i64,
+    pub name: String,
+    pub scopes: Vec<String>,
+    pub token_prefix: String,
+    pub expires_at: String,
+    pub last_used_at: Option<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct IssuedToken {
+    pub token: String,
+    pub info: TokenInfo,
+}
+endpoint!(ssh_keys,get,"/api/v1/user/ssh_keys",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[SshKey]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=409,description="Conflict"),(status=429,description="Rate limited")));
+endpoint!(
+    create_ssh_keys,
+    post,
+    "/api/v1/user/ssh_keys",
+    request_body = AddSshKey,
+    responses(
+        (status = 200, body = SshKey),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    delete_ssh_keys,
+    delete,
+    "/api/v1/user/ssh_keys/{id}",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(gpg_keys,get,"/api/v1/user/gpg_keys",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[GpgKey]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=409,description="Conflict"),(status=429,description="Rate limited")));
+endpoint!(
+    create_gpg_keys,
+    post,
+    "/api/v1/user/gpg_keys",
+    request_body = AddGpgKey,
+    responses(
+        (status = 200, body = GpgKey),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    delete_gpg_keys,
+    delete,
+    "/api/v1/user/gpg_keys/{id}",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(tokens,get,"/api/v1/user/tokens",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[TokenInfo]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=409,description="Conflict"),(status=429,description="Rate limited")));
+endpoint!(
+    create_tokens,
+    post,
+    "/api/v1/user/tokens",
+    request_body = CreateToken,
+    responses(
+        (status = 200, body = IssuedToken),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    delete_tokens,
+    delete,
+    "/api/v1/user/tokens/{id}",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 429, description = "Rate limited")
+    )
+);
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        ssh_keys,
+        create_ssh_keys,
+        delete_ssh_keys,
+        gpg_keys,
+        create_gpg_keys,
+        delete_gpg_keys,
+        tokens,
+        create_tokens,
+        delete_tokens,
         login,
         logout,
         csrf,
@@ -496,6 +650,13 @@ endpoint!(
         project_members
     ),
     components(schemas(
+        AddSshKey,
+        SshKey,
+        AddGpgKey,
+        GpgKey,
+        CreateToken,
+        TokenInfo,
+        IssuedToken,
         Login,
         Code,
         AcceptInvite,
