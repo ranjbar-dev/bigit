@@ -82,3 +82,22 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - The RustCrypto provider in Sequoia pulls in rsa 0.9, which fails advisory policy. The Linux image uses Sequoia's sqv verifier with its system cryptography provider and a temporary keyring containing one candidate public certificate. This leaves the pure-Rust provider requirement open. No RustSec advisory is suppressed. Signature checks revalidate keys after removal.
 - The gix dependency finl_unicode 1.5.1 includes data licensed under Unicode-DFS-2016 in addition to its code license. Allow that data license only for this package version. Git for Windows uses OpenSSL with the ephemeral Compose CA in the HTTPS tests.
 - Project and deploy credentials use separate bot identities and project-scoped hashes. Git accepts read-only job credentials with the gitlab-ci-token username. The M4 scheduler will own job issuance and revocation.
+
+## 2026-12-13 - Completion assignment: operator decisions
+
+**Context** The product owner answered the consolidated clarification questions before the remaining milestones (profile completion, M2 signature blocker, M3 through M9, production release).
+
+**Decision**
+- Orchestration runs on Claude Fable 5.2. Every sub-agent runs on Claude Opus 5.5.
+- SMTP: the operator supplies no external relay. BiGit generates and owns its mail configuration and credentials on the server. The worker stays disabled in production until outbound delivery is verified.
+- DNS: the registry record `bigit-docker.nshub.net` is created through the Cloudflare API with an operator-supplied token kept only in a protected file on the operator workstation. Records stay DNS-only. No unrelated record is changed.
+- Exposure: production stays restricted to the operator's single source IP, including after 1.0. Additional addresses are added only on the operator's explicit request. Git SSH is published on host port 22 with the same restriction.
+- Backups: the host provider's snapshot backups are the production backup mechanism. BiGit does not schedule its own production backups or off-site copies. `bigit admin backup|restore` (ADM-5) is still implemented and tested as a product feature, and a database dump is taken before each deployment.
+- Runners: CI runners and the AI agent runner run on the BiGit server itself, under a dedicated `bigit-runner` user with a rootless Docker daemon separate from the daemon that runs BiGit. Production registers the Docker executor only. Jobs never receive the production Docker socket, credentials or volumes.
+- AI: the `claude` and `codex` CLIs are installed on the server for the `bigit-runner` user. The operator authenticates them personally. `ai.enabled` stays false until then. Automated tests use the fake-agent backend.
+- Registry: blobs on the server's local disk, Trivy sidecar, cosign public-key verification, release images tagged by commit SHA.
+- OpenPGP: if Sequoia's RustCrypto backend still resolves advisory-flagged crates, signature verification moves to rPGP (`pgp`), provided `cargo audit` and `cargo deny` pass without suppressions. SECURITY.md then reads "pure-Rust OpenPGP".
+- P2 requirements (REPO-9, REPO-10, ISS-6, CI-12, AI-4) are in scope after every P0 and P1 requirement is verified.
+- Standing permissions: push to `origin/master`, redeploy the private instance after each milestone gate, install small host packages and timers, and move `/opt/bigit` to commit-tagged releases.
+
+**Consequences** Running runners on the application host departs from the separate-host recommendation in DEPLOYMENT.md, so daemon and user isolation is mandatory. With provider snapshots as the only backup, recovery granularity is the snapshot interval.
