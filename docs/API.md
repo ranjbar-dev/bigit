@@ -206,3 +206,11 @@ Project creation supports optional initialize_with_readme, gitignore (Rust, Node
 GET and POST /projects/:id/access_tokens and /projects/:id/deploy_tokens use the personal token request and response schema with a 100-character name limit and repository, registry or package scopes. DELETE appends /:token_id. All require an Owner in sudo mode. Project and deploy credentials are scoped to the issuing project and independent of the issuer's memberships.
 
 GET /api/v1/ssh_host_key is public. It returns `{fingerprint}` with the SHA256 fingerprint of the active Ed25519 host key for `/-/ssh-help`.
+
+## Personal profile
+
+GET /user also returns theme, locale and avatar_path. PATCH /user accepts any subset of name, theme (system, light, dark), locale (BCP 47 formatting preference), avatar_png (base64 PNG up to 512 KiB, 512 px per side) or remove_avatar. It returns User. An authenticated owner can fetch their re-encoded PNG at /-/avatars/:id.
+
+POST /user/email accepts {email} in sudo mode. POST /user/email/confirm accepts {token} from the emailed link in the requesting user's authenticated session. Both return 204 on acceptance. Confirmation expires in 30 minutes. The link uses /-/profile/account#confirm_email=TOKEN.
+
+GET /user/notification_settings takes optional source_type (project or group) and source_id. PUT takes the same optional fields and level (watch, participating, mention, disabled, or global for inheritance on a specific resource). Both return Notifications. The account default is participating. Security messages always remain enabled.

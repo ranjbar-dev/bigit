@@ -28,6 +28,9 @@ pub struct AcceptInvite {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct User {
+    pub avatar_path: Option<String>,
+    pub theme: Option<String>,
+    pub locale: Option<String>,
     pub impersonator_id: Option<i64>,
     pub default_visibility: String,
     pub enrollment_required: bool,
@@ -196,6 +199,90 @@ endpoint!(
     "/api/v1/csrf",
     responses(
         (status = 200, body = Csrf),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateProfile {
+    pub name: Option<String>,
+    pub theme: Option<String>,
+    pub locale: Option<String>,
+    pub avatar_png: Option<String>,
+    pub remove_avatar: Option<bool>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EmailChange {
+    pub email: String,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EmailConfirmation {
+    pub token: String,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Notifications {
+    pub level: String,
+    pub source_type: Option<String>,
+    pub source_id: Option<i64>,
+}
+endpoint!(
+    update_profile,
+    patch,
+    "/api/v1/user",
+    request_body = UpdateProfile,
+    responses(
+        (status = 200, body = User),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(avatar,get,"/-/avatars/{id}",params(("id"=i64,Path)),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    change_email,
+    post,
+    "/api/v1/user/email",
+    request_body = EmailChange,
+    responses(
+        (status = 204, description = "Accepted"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    confirm_email,
+    post,
+    "/api/v1/user/email/confirm",
+    request_body = EmailConfirmation,
+    responses(
+        (status = 204, description = "Accepted"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(notifications,get,"/api/v1/user/notification_settings",params(("source_type"=Option<String>,Query),("source_id"=Option<i64>,Query)),responses((status=200,body=Notifications),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    set_notifications,
+    put,
+    "/api/v1/user/notification_settings",
+    request_body = Notifications,
+    responses(
+        (status = 200, body = Notifications),
         (status = 400, description = "Invalid input"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
@@ -915,6 +1002,12 @@ endpoint!(
         logout,
         csrf,
         current_user,
+        update_profile,
+        avatar,
+        change_email,
+        confirm_email,
+        notifications,
+        set_notifications,
         accept_invite,
         invite,
         totp_setup,
@@ -967,6 +1060,10 @@ endpoint!(
         Code,
         AcceptInvite,
         User,
+        UpdateProfile,
+        EmailChange,
+        EmailConfirmation,
+        Notifications,
         AuthState,
         Csrf,
         TotpSetup,

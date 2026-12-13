@@ -278,6 +278,9 @@ impl Cookies {
 
 fn user(row: db::Account) -> User {
     User {
+        avatar_path: None,
+        theme: None,
+        locale: None,
         impersonator_id: None,
         id: row.id,
         username: row.username,
