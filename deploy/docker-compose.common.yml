@@ -1,0 +1,56 @@
+x-runtime: &runtime
+  BIGIT__DATABASE_URL_FILE: /app-secret/url
+  BIGIT__SECRET_KEY_FILE: /keys/master
+  BIGIT__EXTERNAL_URL: ${BIGIT__EXTERNAL_URL:-https://bigit.nshub.net}
+  BIGIT__SESSION_IDLE_DAYS: ${BIGIT__SESSION_IDLE_DAYS:-7}
+x-app: &app
+  build:
+    context: ..
+    dockerfile: deploy/docker/bigit.Dockerfile
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [internal, public]
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      POSTGRES_DB: bigit
+      POSTGRES_USER: bigit_owner
+      POSTGRES_PASSWORD_FILE: /owner-secret/password
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bigit_owner", "-d", "bigit"]
+      interval: 3s
+      retries: 30
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["migrate"]
+    networks: [internal]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      BIGIT__OWNER_URL_FILE: /owner-secret/url
+  server:
+    <<: *app
+    command: ["serve"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *runtime
+      BIGIT__LISTEN: 0.0.0.0:8080
+  worker:
+    <<: *app
+    entrypoint: ["/usr/local/bin/bigit-worker"]
+    depends_on:
+      server: {condition: service_started}
+    environment: *runtime

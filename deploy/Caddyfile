@@ -22,6 +22,7 @@ bigit.nshub.net {
 
 	handle @git {
 		reverse_proxy server:8080 {
+			header_up X-BiGit-Client-IP {http.request.remote.host}
 			flush_interval -1
 			transport http {
 				read_timeout 0
@@ -31,6 +32,7 @@ bigit.nshub.net {
 	}
 	handle @backend {
 		reverse_proxy server:8080 {
+			header_up X-BiGit-Client-IP {http.request.remote.host}
 			flush_interval -1 # SSE + log streaming
 		}
 	}

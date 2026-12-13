@@ -1,78 +1,52 @@
 name: bigit
-x-app: &app
-  build:
-    context: ..
-    dockerfile: deploy/docker/bigit.Dockerfile
-  restart: unless-stopped
-  user: "10001:10001"
-  read_only: true
-  tmpfs: [/tmp]
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
-  networks: [internal, public]
-
 services:
-  credentials:
-    image: node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
+  init:
+    profiles: [setup]
+    build:
+      context: ..
+      dockerfile: deploy/docker/bigit.Dockerfile
     network_mode: none
+    user: "10001:10001"
     read_only: true
     cap_drop: [ALL]
-    cap_add: [CHOWN]
     security_opt: ["no-new-privileges:true"]
+    working_dir: /bootstrap
+    entrypoint: ["/usr/local/bin/bigit", "admin", "init"]
     volumes:
-      - ./docker/bootstrap.mjs:/init.mjs:ro
-      - owner:/owner-secret
-      - app:/app-secret
-    command: ["node", "/init.mjs"]
+      - type: bind
+        source: ./secrets
+        target: /bootstrap/secrets
+        bind: {create_host_path: false}
   postgres:
-    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
-    restart: unless-stopped
-    depends_on:
-      credentials: {condition: service_completed_successfully}
-    networks: [internal]
-    environment:
-      POSTGRES_DB: bigit
-      POSTGRES_USER: bigit_owner
-      POSTGRES_PASSWORD_FILE: /owner-secret/password
-    volumes:
-      - pg:/var/lib/postgresql/data
-      - owner:/owner-secret:ro
-      - app:/app-secret:ro
-      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bigit_owner", "-d", "bigit"]
-      interval: 3s
-      retries: 30
+    extends: {file: docker-compose.common.yml, service: postgres}
+    secrets:
+      - {source: db_password, target: /owner-secret/password}
+      - {source: app_password, target: /app-secret/password}
   migrate:
-    <<: *app
-    restart: "no"
-    command: ["migrate"]
-    networks: [internal]
-    depends_on:
-      postgres: {condition: service_healthy}
-    environment:
-      BIGIT__OWNER_URL_FILE: /owner-secret/url
-    volumes:
-      - owner:/owner-secret:ro
+    extends: {file: docker-compose.common.yml, service: migrate}
+    secrets:
+      - {source: owner_url, target: /owner-secret/url}
   server:
-    <<: *app
-    command: ["serve"]
-    depends_on:
-      migrate: {condition: service_completed_successfully}
+    extends: {file: docker-compose.common.yml, service: server}
     environment:
-      BIGIT__LISTEN: 0.0.0.0:8080
-      BIGIT__DATABASE_URL_FILE: /app-secret/url
-    volumes:
-      - app:/app-secret:ro
+      BIGIT__TRUSTED_PROXY_IP: 172.29.244.254
+      BIGIT__SECRET_KEY_FILE: /run/secrets/bigit_secret_key
+    secrets:
+      - {source: app_url, target: /app-secret/url}
+      - {source: secret_key, target: bigit_secret_key}
   worker:
-    <<: *app
-    entrypoint: ["/usr/local/bin/bigit-worker"]
-    depends_on:
-      server: {condition: service_started}
+    extends: {file: docker-compose.common.yml, service: worker}
     environment:
-      BIGIT__DATABASE_URL_FILE: /app-secret/url
-    volumes:
-      - app:/app-secret:ro
+      BIGIT__SECRET_KEY_FILE: /run/secrets/bigit_secret_key
+      BIGIT__SMTP__HOST: ${BIGIT__SMTP__HOST:-}
+      BIGIT__SMTP__PORT: ${BIGIT__SMTP__PORT:-587}
+      BIGIT__SMTP__FROM: ${BIGIT__SMTP__FROM:-bigit@nshub.net}
+      BIGIT__SMTP__USERNAME: ${BIGIT__SMTP__USERNAME:-bigit@nshub.net}
+      BIGIT__SMTP__PASSWORD_FILE: /run/secrets/smtp_password
+    secrets:
+      - {source: app_url, target: /app-secret/url}
+      - {source: secret_key, target: bigit_secret_key}
+      - smtp_password
   web:
     build:
       context: ../web
@@ -86,6 +60,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     environment:
       INTERNAL_API_URL: http://server:8080/api/v1
+      BIGIT__EXTERNAL_URL: ${BIGIT__EXTERNAL_URL:-https://bigit.nshub.net}
   trivy:
     image: aquasec/trivy:latest@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     command: ["server", "--listen", "0.0.0.0:4954", "--cache-dir", "/cache"]
@@ -93,7 +68,9 @@ services:
     networks: [internal, public]
   caddy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-    networks: [internal, public]
+    networks:
+      internal: {ipv4_address: 172.29.244.254}
+      edge: {}
     restart: unless-stopped
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -102,12 +79,21 @@ services:
     ports: ["80:80", "443:443", "443:443/udp"]
 
 networks:
-  internal: {internal: true}
+  internal:
+    internal: true
+    ipam:
+      config: [{subnet: 172.29.244.0/24}]
+  edge: {}
   public: {}
 volumes:
   pg: {}
-  app: {}
-  owner: {}
   trivy: {}
   caddy_data: {}
   caddy_config: {}
+secrets:
+  db_password: {file: ./secrets/db_password}
+  app_password: {file: ./secrets/app_password}
+  owner_url: {file: ./secrets/owner_url}
+  app_url: {file: ./secrets/app_url}
+  secret_key: {file: ./secrets/secret_key}
+  smtp_password: {file: ./secrets/smtp_password}

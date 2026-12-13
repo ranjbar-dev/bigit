@@ -5,3 +5,5 @@
 !.sqlx/**
 !crates/
 !crates/**
+/secrets/
+/deploy/secrets/

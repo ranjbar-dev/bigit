@@ -4,6 +4,7 @@
 .env.*
 !.env.example
 /deploy/secrets/
+/secrets/
 /deploy/data/
 node_modules/
 .next/

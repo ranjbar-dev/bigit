@@ -1,12 +1,17 @@
 # BiGit — Deployment (Docker Compose + Caddy)
 
-## M0 implementation status
+## M1 implementation status
 
-The deployment below describes the target release. The current Compose files build the server, worker and web shell from source. The registry, Git transport, administrator CLI and runner are unavailable until their milestones. Do not expose the M0 stack publicly.
+The current stack builds the server, worker, admin CLI and web app from source. Keep it private during development. Git transport, registry, runners, automated backups and release operations in §§7–10 are later milestones.
 
-Compose generates random database credentials in two persistent volumes on first launch. PostgreSQL provisions the login before migrations grant table permissions. A one-shot `bigit-server migrate` container receives the owner URL on the internal network. Compose starts `bigit-server serve` only after migration succeeds. The API and worker receive only the application volume. Preserve both volumes with the database. The remaining release secrets belong to the M1 admin initializer.
+For local development, run these commands from the repository root in a private terminal.
 
-Native services read `BIGIT_CONFIG` (default `/etc/bigit/bigit.toml`). M0 recognizes `listen`, `owner_url_file` and `database_url_file`. Environment equivalents use the `BIGIT__` prefix and uppercase names. A direct URL can be supplied through the environment without the `_FILE` suffix. Configuring both sources for one secret is an error. Never put a database URL in TOML.
+```bash
+docker compose -f deploy/docker-compose.dev.yml up -d --build
+docker compose -f deploy/docker-compose.dev.yml exec server bigit admin create-admin --username admin --email admin@example.test
+```
+
+Open the one-time link printed by the second command. The local site runs at http://localhost:3000 and Mailpit at http://localhost:8025 receives subsequent invitations. Development generates credentials automatically. Preserve the `owner`, `app` and `keys` volumes alongside `pg`.
 
 ## 1. Prerequisites
 - One Linux VPS (Ubuntu 24.04 / Debian 12) with at least 4 vCPU, 8 GB RAM, and an SSD sized for repos, registry, and artifacts (≥ 200 GB recommended).
@@ -19,208 +24,49 @@ Native services read `BIGIT_CONFIG` (default `/etc/bigit/bigit.toml`). M0 recogn
 - CI runners and the AI agent runner run on **separate hosts** (recommended) with Docker installed.
 
 ## 2. Layout on the server
-```
-/opt/bigit/
-├── docker-compose.yml
-├── Caddyfile
-├── .env                     # non-secret config
-├── secrets/                 # chmod 700; files chmod 600
-│   ├── secret_key           # 32 random bytes (openssl rand -out secret_key 32)
-│   ├── jwt_signing_key.pem  # openssl ecparam -name prime256v1 -genkey -noout
-│   ├── ssh_host_ed25519_key # ssh-keygen -t ed25519 -N "" -f ...
-│   ├── db_password
-│   ├── smtp_password
-│   └── backup_age_pubkey
-└── data/                    # bind-mounted /data (or a named volume)
-```
-`bigit-admin init` generates all of these secrets.
 
-## 3. docker-compose.yml (reference)
-```yaml
-name: bigit
-x-app: &app
-  image: ghcr.io/<you>/bigit:${BIGIT_VERSION:-latest}
-  restart: unless-stopped
-  env_file: .env
-  read_only: true
-  security_opt: ["no-new-privileges:true"]
-  cap_drop: [ALL]
-  user: "10001:10001"
-  tmpfs: [/tmp]
-  volumes:
-    - ./data:/data
-  secrets: [secret_key, jwt_signing_key, db_password, smtp_password, ssh_host_key]
-  networks: [internal]
-  depends_on:
-    postgres: {condition: service_healthy}
+Check out the repository under `/opt/bigit`. Run the production Compose commands from `/opt/bigit/deploy`. Keep `.env` and `secrets/` out of version control and image builds. Reserve persistent storage for PostgreSQL, Caddy, Trivy and the future shared `/data` mount.
 
-services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports: ["80:80", "443:443", "443:443/udp"]
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    networks: [internal, public]
+## 3. Service isolation
 
-  server:
-    <<: *app
-    command: ["bigit", "server"]
-    ports: ["22:2222"]              # Git over SSH
-    healthcheck: {test: ["CMD", "bigit", "healthcheck"], interval: 10s}
+[Production Compose](../deploy/docker-compose.yml) and [development Compose](../deploy/docker-compose.dev.yml) share [service definitions](../deploy/docker-compose.common.yml). Only Caddy publishes ports in the production configuration. The release will also map Git SSH port 22 to the server on 2222.
 
-  worker:
-    <<: *app
-    command: ["bigit", "worker"]
+* PostgreSQL provisions `bigit_app` on a fresh database using the generated app password. Only the one-shot migration container receives the owner URL. It runs on the internal network and must succeed before the API starts.
+* The API and worker use `app_url` and the 32-byte master key mounted at `/run/secrets/bigit_secret_key` in production. Only the worker receives SMTP credentials. Both services have egress for integrations. Outbound HTTP must use SafeClient.
+* Native services read `BIGIT_CONFIG` (default `/etc/bigit/bigit.toml`). Use `owner_url_file` for migrations and `database_url_file` for runtime. Environment equivalents have uppercase names prefixed with `BIGIT__`. Configuring a URL and its file simultaneously fails. Never write a database URL to TOML.
 
-  registry:
-    <<: *app
-    command: ["bigit", "registry"]
+## 4. Caddy
 
-  web:
-    image: ghcr.io/<you>/bigit-web:${BIGIT_VERSION:-latest}
-    restart: unless-stopped
-    read_only: true
-    user: "10001:10001"
-    tmpfs: [/tmp, /app/.next/cache]
-    environment:
-      INTERNAL_API_URL: http://server:8080/api/v1
-      NEXT_PUBLIC_EXTERNAL_URL: https://bigit.nshub.net
-      NEXT_PUBLIC_REGISTRY_HOST: bigit-docker.nshub.net
-    networks: [internal]
+[The Caddyfile](../deploy/Caddyfile) routes API, streaming and Git requests to the server and page requests to Next.js. The registry hostname reserves `/v2/*` for the future registry service on port 5000. Preserve streaming and long push timeouts. Caddy adds HSTS and the app supplies CSP and other response headers.
 
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: bigit
-      POSTGRES_USER: bigit_owner
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-    secrets: [db_password]
-    volumes: [pg_data:/var/lib/postgresql/data]
-    healthcheck: {test: ["CMD-SHELL", "pg_isready -U bigit_owner"], interval: 5s}
-    networks: [internal]
+## 5. First-time secret generation and SMTP
 
-  trivy:
-    image: aquasec/trivy:latest
-    command: ["server", "--listen", "0.0.0.0:4954", "--cache-dir", "/cache"]
-    restart: unless-stopped
-    volumes: [trivy_cache:/cache]
-    networks: [internal, public]    # needs egress to download vuln DB
+On a fresh Linux host with rootful Docker and standard UID mappings, use a trusted operator account. The setup profile invokes `bigit admin init` offline with a read-only root filesystem and an empty writable directory. The standalone binary also accepts `bigit-admin init` in the deployment directory.
 
-networks:
-  internal: {internal: true}
-  public: {}
-volumes: {pg_data: {}, caddy_data: {}, caddy_config: {}, trivy_cache: {}}
-secrets:
-  secret_key: {file: ./secrets/secret_key}
-  jwt_signing_key: {file: ./secrets/jwt_signing_key.pem}
-  db_password: {file: ./secrets/db_password}
-  smtp_password: {file: ./secrets/smtp_password}
-  ssh_host_key: {file: ./secrets/ssh_host_ed25519_key}
-```
-Notes:
-- The `server` and `worker` containers also need outbound access (SMTP, webhooks, mirrors, imports). Attach them to `public` as well. All outbound HTTP goes through SafeClient, which applies SSRF rules.
-- On first start, `server` runs migrations using the owner role and then drops to the app role (`bigit_app`). It creates that role if it is missing.
-
-## 4. Caddyfile
-```caddy
-{
-	email admin@nshub.net
-	servers {
-		timeouts {
-			read_body 0
-			write 0
-			idle 5m
-		}
-	}
-}
-
-bigit.nshub.net {
-	encode zstd gzip
-	request_body {
-		max_size 5GB
-	}
-
-	@backend {
-		path /api/* /-/*
-	}
-	@git path_regexp git ^/.+\.git(/.*)?$
-
-	handle @git {
-		reverse_proxy server:8080 {
-			flush_interval -1
-			transport http {
-				read_timeout 0
-				write_timeout 0
-			}
-		}
-	}
-	handle @backend {
-		reverse_proxy server:8080 {
-			flush_interval -1        # SSE + log streaming
-		}
-	}
-	handle {
-		reverse_proxy web:3000
-	}
-
-	header {
-		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
-		-Server
-	}
-}
-
-bigit-docker.nshub.net {
-	request_body {
-		max_size 0
-	}
-	handle /v2/* {
-		reverse_proxy registry:5000 {
-			flush_interval -1
-			transport http {
-				read_timeout 0
-				write_timeout 0
-			}
-		}
-	}
-	handle {
-		redir https://bigit.nshub.net/-/registry-help 302
-	}
-	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
-}
-```
-The app sets its own CSP and other security headers. Caddy only adds HSTS as a safety net.
-
-## 5. .env (non-secret)
-```
-BIGIT_VERSION=1.0.0
-BIGIT__EXTERNAL_URL=https://bigit.nshub.net
-BIGIT__REGISTRY_URL=https://bigit-docker.nshub.net
-BIGIT__SSH__PORT=2222
-BIGIT__SSH__PUBLIC_PORT=22
-BIGIT__DATA_DIR=/data
-BIGIT__DATABASE__HOST=postgres
-BIGIT__DATABASE__NAME=bigit
-BIGIT__SMTP__HOST=smtp.example.com
-BIGIT__SMTP__PORT=587
-BIGIT__SMTP__USERNAME=bigit@nshub.net
-BIGIT__SMTP__FROM="BiGit <bigit@nshub.net>"
-BIGIT__TRIVY__URL=http://trivy:4954
-BIGIT__AI__ENABLED=true
-RUST_LOG=info
-```
-
-## 6. First run
 ```bash
-cd /opt/bigit
-docker compose run --rm server bigit admin init          # generate secrets (if not done)
-docker compose up -d
-docker compose exec server bigit admin create-admin --username admin --email you@nshub.net
-# → prints a one-time setup link for password + 2FA enrollment
+cd /opt/bigit/deploy
+cp .env.example .env
+sudo install -d -m 0700 -o 10001 -g 10001 secrets
+docker compose --profile setup run --rm --no-deps --build init
+sudo chown 70:70 secrets/db_password secrets/app_password
 ```
+
+The initializer refuses existing files, symlink directories and insecure Unix permissions. Keep every file mode 0600. The pinned PostgreSQL Alpine image reads both password files as UID 70. Leave all other files owned by UID 10001 for the non-root BiGit processes. Compose binds individual files read-only and preserves host ownership. If Docker remaps UIDs, use the corresponding host IDs.
+
+* Store `backup_age_identity` in secure offline storage, verify recovery and remove the private identity from the host. Keep `backup_age_pubkey` for age encryption. Reserve `jwt_signing_key.pem` (P-256) and `ssh_host_ed25519_key` for the registry and SSH services.
+* Securely back up the remaining credentials separately from the database. Preserve the master key across upgrades. Regeneration would prevent decryption of existing records. If initialization fails partway through, secure the incomplete directory and retry with a fresh empty directory before the first database startup.
+* Set `BIGIT__EXTERNAL_URL`, `BIGIT__SMTP__HOST`, `BIGIT__SMTP__PORT` (default 587), `BIGIT__SMTP__USERNAME` and `BIGIT__SMTP__FROM` in `.env`. Configure the generated password on the relay or use a secret manager to replace `secrets/smtp_password` with the relay credential before startup. Preserve mode 0600 and UID 10001. Keep passwords out of shell arguments, logs and `.env`. Production submission requires STARTTLS.
+
+## 6. First administrator
+
+Run these commands in a private terminal. Substitute the administrator's mailbox.
+
+```bash
+docker compose up -d --build
+docker compose exec server bigit admin create-admin --username admin --email you@nshub.net
+```
+
+The command creates a pending administrator and prints a single-use setup URL valid for 24 hours. Deliver it privately. Open the link, set a password and enroll a second factor under profile security. Invite other users from the admin area and verify delivery through the configured relay.
 
 ## 7. Runners
 On each runner host:
@@ -245,3 +91,7 @@ For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
 - Each binary exposes `/metrics` on the internal network only. An optional Prometheus and Grafana compose profile (`--profile monitoring`) is available.
 - Logs are JSON on stdout, viewed with `docker compose logs -f server`.
 - Health: `GET https://bigit.nshub.net/-/health` returns liveness. The admin page shows deep health.
+
+### Proxy and session configuration
+
+The production Compose file reserves 172.29.244.0/24 for the internal network. Caddy has a separate edge network and overwrites X-BiGit-Client-IP with its TCP peer. The API accepts a single literal client address only from BIGIT__TRUSTED_PROXY_IP (172.29.244.254). If that subnet overlaps a local route, change the subnet, Caddy address and trusted peer together. Leave this setting unset for direct connections. BIGIT__SESSION_IDLE_DAYS defaults to 7 and accepts 1 through 30. The absolute session lifetime is 30 days.

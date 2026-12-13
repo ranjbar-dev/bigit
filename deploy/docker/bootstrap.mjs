@@ -9,6 +9,9 @@ function provision(path, value, group) {
   chownSync(path, 0, group);
 }
 
+provision("/keys/master", randomBytes(32), 10001);
+if (readFileSync("/keys/master").length !== 32) throw new Error("invalid master key");
+
 for (const role of ["owner", "app"]) {
   const dir = "/" + role + "-secret/";
   const password = dir + "password";
