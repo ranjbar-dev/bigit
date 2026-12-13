@@ -1,0 +1,70 @@
+name: BiGit checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      COMPOSE_FILE: deploy/docker-compose.dev.yml
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - name: Install tools
+        run: |
+          npm install -g pnpm@10.34.10
+          rustup show active-toolchain
+          cargo install cargo-deny --version 0.22.3 --locked
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo install sqlx-cli --version 0.9.1 --locked --no-default-features --features postgres
+      - name: Check Rust dependencies and formatting
+        run: |
+          cargo fmt --all --check
+          cargo deny check
+          cargo audit
+      - name: Verify web dependencies and API contract
+        run: |
+          pnpm -C web install --frozen-lockfile
+          pnpm -C e2e install --frozen-lockfile
+          pnpm -C web audit --audit-level moderate
+          pnpm -C e2e audit --audit-level moderate
+          SQLX_OFFLINE=true pnpm -C web gen:api
+          git diff --exit-code -- web/openapi.json web/src/lib/api/schema.ts
+      - name: Check web
+        run: |
+          pnpm -C web lint
+          pnpm -C web typecheck
+          pnpm -C web test
+          pnpm -C web build 2>&1 | tee "$RUNNER_TEMP/build.log"
+          if grep -Eiq 'warning|⚠' "$RUNNER_TEMP/build.log"; then exit 1; fi
+        shell: bash
+      - name: Validate production configuration and build images
+        run: |
+          docker compose -f deploy/docker-compose.yml config --quiet
+          docker compose -f deploy/docker-compose.yml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+          docker build -f deploy/docker/runner.Dockerfile --target runner -t bigit-runner .
+          docker build -f deploy/docker/runner.Dockerfile --target helper -t bigit-runner-helper .
+          docker compose up -d --build
+          curl -fsS --retry 60 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/-/health
+          curl -fsS --retry 60 --retry-all-errors --retry-delay 2 http://127.0.0.1:3000/login -o /dev/null
+      - name: Verify SQL against migrated PostgreSQL and run Rust tests
+        run: |
+          password=$(docker compose exec -T postgres cat /owner-secret/password)
+          echo "::add-mask::$password"
+          export DATABASE_URL="postgres://bigit_owner:$password@127.0.0.1:5432/bigit"
+          cargo sqlx prepare --workspace --check -- --all-targets
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+      - name: Test browser flows
+        run: |
+          pnpm -C e2e exec playwright install --with-deps chromium
+          pnpm -C e2e exec playwright test
+      - if: always()
+        run: docker compose down --volumes
