@@ -1,0 +1,20 @@
+import { z } from "zod";
+const slug = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9_-]{0,62}$/,
+    "Use a lowercase path starting with a letter or number, followed by lowercase letters, numbers, underscores or hyphens.",
+  );
+export const id = z.coerce
+  .number()
+  .int()
+  .positive()
+  .max(Number.MAX_SAFE_INTEGER);
+const common = z.object({
+  name: z.string().trim().min(1).max(128),
+  path: slug,
+});
+export const projectSchema = common.extend({
+  namespace_id: id,
+  visibility: z.enum(["private", "internal"]),
+});

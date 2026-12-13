@@ -1,0 +1,608 @@
+"use client";
+import { GroupSecurity } from "@/features/admin/group-security";
+import { useState, useEffect } from "react";
+import { useAccount } from "@/features/auth/account";
+import { Settings } from "./settings";
+import { projectSchema, id } from "./validation";
+import { useQuery } from "@tanstack/react-query";
+import {
+  BookMarked,
+  ChevronRight,
+  FolderPlus,
+  Lock,
+  Plus,
+  Users,
+  UsersRound,
+} from "lucide-react";
+import Link from "next/link";
+import { z } from "zod";
+import { api, ApiFailure, read, complete, type Models } from "@/lib/api/client";
+import { Button } from "@/components/ui/button";
+import { Select, Input } from "@/components/ui/input";
+import {
+  Field,
+  Form,
+  Section,
+  Panel,
+  Retry,
+  Skeleton,
+} from "@/features/shared/form";
+import { usePages, LoadMore } from "@/features/shared/pages";
+
+type Resource = Models["Project"] | Models["Group"];
+type Kind = "project" | "group";
+const newRoute = { project: "/projects/new", group: "/groups/new" };
+const groupSchema = projectSchema.pick({ name: true, path: true }).extend({
+  parent_id: z.union([z.literal("").transform(() => null), id]),
+});
+const membership = z.object({
+  user_id: id,
+  access_level: z.coerce.number().pipe(z.literal([10, 20, 30, 40, 50])),
+});
+const roles = new Map([
+  [10, "Guest"],
+  [20, "Reporter"],
+  [30, "Developer"],
+  [40, "Maintainer"],
+  [50, "Owner"],
+]);
+
+function ResourceList({ items }: { items: Resource[] }) {
+  return (
+    <Panel className="p-0 sm:p-0">
+      <ul className="divide-y divide-line">
+        {items.map((item) => {
+          const Icon = "visibility" in item ? BookMarked : UsersRound;
+          return (
+            <li key={item.id}>
+              <Link
+                href={"/" + item.full_path}
+                className="flex items-center gap-4 rounded-lg p-4 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-accent dark:bg-indigo-400/10">
+                  <Icon size={19} />
+                </span>
+                <div className="grid min-w-0 flex-1 gap-0.5">
+                  <strong className="font-semibold wrap-anywhere">
+                    {item.name}
+                  </strong>
+                  <span className="text-xs text-muted wrap-anywhere">
+                    {item.full_path}
+                  </span>
+                </div>
+                {"archived" in item && item.archived && (
+                  <span className="text-xs text-muted">Archived</span>
+                )}
+                {"visibility" in item && (
+                  <span className="flex items-center gap-1 text-xs text-muted capitalize">
+                    {item.visibility === "private" && <Lock size={13} />}
+                    {item.visibility}
+                  </span>
+                )}
+                <ChevronRight className="text-muted" size={16} />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+export function Dashboard({ kind }: { kind: Kind }) {
+  const isGroup = kind === "group";
+  const data = usePages<Resource>([kind, "list"], (query) =>
+    api.GET(isGroup ? "/api/v1/groups" : "/api/v1/projects", {
+      params: { query },
+    }),
+  );
+  const create = (
+    <Button asChild>
+      <Link href={newRoute[kind]}>
+        <Plus />
+        New {kind}
+      </Link>
+    </Button>
+  );
+  return (
+    <Section
+      title={isGroup ? "Groups" : "Projects"}
+      description={
+        isGroup
+          ? "Organize projects and share access across a team."
+          : "Projects you can access on this instance."
+      }
+      actions={
+        <div className="flex flex-wrap gap-2">
+          {!isGroup && (
+            <Button asChild variant="outline">
+              <Link href="/projects/restore">Restore project</Link>
+            </Button>
+          )}
+          {create}
+        </div>
+      }
+    >
+      {data.isPending ? (
+        <Skeleton />
+      ) : data.isError ? (
+        <Retry error={data.error} refetch={data.refetch} />
+      ) : data.items.length ? (
+        <>
+          <ResourceList items={data.items} />
+          <LoadMore list={data} />
+        </>
+      ) : (
+        <Panel className="grid justify-items-center gap-3 py-14 text-center sm:py-16">
+          <FolderPlus className="text-accent" size={36} />
+          <h2 className="text-lg font-semibold">No {kind}s yet</h2>
+          <p className="max-w-sm text-muted">
+            {isGroup
+              ? "Create a group to bring your team and projects together."
+              : "Create a project in a group or ask a team member to grant access."}
+          </p>
+          <Button asChild variant="outline">
+            <Link href="/groups/new">Create a group</Link>
+          </Button>
+        </Panel>
+      )}
+    </Section>
+  );
+}
+
+export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
+  const user = useAccount();
+  const list = usePages<Models["Group"]>(["group", "list"], (query) =>
+    api.GET("/api/v1/groups", { params: { query } }),
+  );
+  const isGroup = kind === "group";
+  const available = list.items.filter(
+    (group) =>
+      group.access_level >= 40 &&
+      (!isGroup || group.full_path.split("/").length < 10),
+  );
+  const title = isGroup ? "Group" : "Project";
+  return (
+    <Section
+      title={"New " + kind}
+      description={
+        isGroup
+          ? "A subgroup inherits access from its parent group."
+          : "Choose where this project belongs and who can see it."
+      }
+    >
+      {list.isPending ? (
+        <Skeleton />
+      ) : list.isError ? (
+        <Retry error={list.error} refetch={list.refetch} />
+      ) : !isGroup && !available.length ? (
+        <Panel className="grid max-w-xl justify-items-start gap-4">
+          <LoadMore list={list} />
+          <p>Create a group before starting your first project.</p>
+          <Button asChild>
+            <Link href="/groups/new">New group</Link>
+          </Button>
+        </Panel>
+      ) : (
+        <Panel className="max-w-xl">
+          <Form
+            submit={"Create " + kind}
+            onSave={async (fields) => {
+              const created = isGroup
+                ? await read(
+                    api.POST("/api/v1/groups", {
+                      body: groupSchema.parse(fields),
+                    }),
+                  )
+                : await read(
+                    api.POST("/api/v1/projects", {
+                      body: projectSchema.parse(fields),
+                    }),
+                  );
+              location.assign("/" + created.full_path);
+            }}
+          >
+            <Field label={title + " name"}>
+              <Input name="name" autoComplete="off" required maxLength={128} />
+            </Field>
+            <Field label={isGroup ? "Parent group" : "Project namespace"}>
+              <Select
+                name={isGroup ? "parent_id" : "namespace_id"}
+                defaultValue={parent ?? ""}
+                required={!isGroup}
+              >
+                <option value="" disabled={!isGroup}>
+                  {isGroup ? "No parent group" : "Select a group"}
+                </option>
+                {available.map((group) => (
+                  <option
+                    key={group.id}
+                    value={isGroup ? group.id : group.namespace_id}
+                  >
+                    {group.full_path}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <LoadMore list={list} />
+            <Field
+              label={title + " path"}
+              hint="Use lowercase letters, numbers, hyphens and underscores."
+            >
+              <Input
+                name="path"
+                autoComplete="off"
+                required
+                spellCheck={false}
+                className="font-mono"
+                maxLength={63}
+              />
+            </Field>
+            {!isGroup && (
+              <Field
+                label="Visibility"
+                hint="Private projects are visible to members only. Everyone signed in can view internal projects."
+              >
+                <Select
+                  name="visibility"
+                  defaultValue={
+                    user.data?.default_visibility === "internal"
+                      ? "internal"
+                      : "private"
+                  }
+                >
+                  <option value="private">Private</option>
+                  <option value="internal">Internal</option>
+                </Select>
+              </Field>
+            )}
+          </Form>
+        </Panel>
+      )}
+    </Section>
+  );
+}
+
+async function resolve(path: string): Promise<Resource> {
+  const params = { path: { id: path } };
+  if (path.includes("/")) {
+    const project = await api.GET("/api/v1/projects/{id}", { params });
+    if (project.data) return project.data;
+    if (project.response.status !== 404)
+      throw new ApiFailure(project.response.status);
+  }
+  return read(api.GET("/api/v1/groups/{id}", { params }));
+}
+
+function Members({ item }: { item: Resource }) {
+  const isGroup = !("visibility" in item);
+  const params = { path: { id: String(item.id) } };
+  const endpoint = isGroup
+    ? "/api/v1/groups/{id}/members"
+    : "/api/v1/projects/{id}/members";
+  const list = usePages<Models["Member"]>(
+    ["members", endpoint, item.id],
+    (query) => api.GET(endpoint, { params: { ...params, query } }),
+  );
+  const user = useAccount();
+  const [edit, setEdit] = useState<{ id: number; remove: boolean }>();
+  const [added, setAdded] = useState<Models["Member"]>();
+  if (list.isPending) return <Skeleton />;
+  if (list.isError) return <Retry error={list.error} refetch={list.refetch} />;
+  const canAdd =
+    item.access_level === 50 && !("archived" in item && item.archived);
+  const change = isGroup
+    ? "/api/v1/groups/{id}/members/{user_id}"
+    : "/api/v1/projects/{id}/members/{user_id}";
+  const ownerCount = list.items.filter(
+    (member) => member.access_level === 50,
+  ).length;
+  function canChange(member: Models["Member"]) {
+    return (
+      canAdd &&
+      user.data &&
+      member.user_id !== user.data.id &&
+      (member.access_level !== 50 || ownerCount > 1)
+    );
+  }
+  return (
+    <div className="grid gap-5">
+      {canAdd && (
+        <Panel>
+          <Form
+            submit="Add member"
+            className="items-end sm:grid-cols-[1fr_1fr_auto]"
+            onSave={async (fields) => {
+              const body = membership
+                .refine(
+                  (value) => value.user_id !== user.data?.id,
+                  "You cannot edit your own membership.",
+                )
+                .parse(fields);
+              const member = await read(api.POST(endpoint, { params, body }));
+              setAdded(member);
+              await list.refetch();
+            }}
+          >
+            <Field label="User ID">
+              <Input name="user_id" required type="number" min={1} step={1} />
+            </Field>
+            <Field label="Access level">
+              <Select name="access_level" defaultValue="10">
+                {Array.from(roles, ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </Form>
+        </Panel>
+      )}
+      {added && !list.items.some((m) => m.user_id === added.user_id) && (
+        <p role="status">@{added.username} added</p>
+      )}
+      <Panel className="p-0 sm:p-0">
+        <h2 className="border-b border-line p-4 font-semibold">Members</h2>
+        {list.items.length ? (
+          <ul className="divide-y divide-line" aria-label="Members">
+            {list.items.map((member) => (
+              <li
+                className="flex flex-wrap items-center gap-3 p-4"
+                key={member.user_id}
+              >
+                <span className="mr-auto font-medium wrap-anywhere">
+                  @{member.username}
+                </span>
+                <span className="rounded-full border border-line px-3 py-1 text-xs">
+                  {roles.get(member.access_level)}
+                </span>
+                {canChange(member) && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      aria-label={"Edit role for @" + member.username}
+                      onClick={() => {
+                        setEdit({ id: member.user_id, remove: false });
+                      }}
+                    >
+                      Edit role
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      aria-label={"Remove @" + member.username}
+                      onClick={() => {
+                        setEdit({ id: member.user_id, remove: true });
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                )}
+                {canChange(member) && edit?.id === member.user_id && (
+                  <div className="w-full rounded-lg border border-line p-4">
+                    <Form
+                      key={String(edit.remove)}
+                      className="items-end sm:grid-cols-[1fr_auto_auto]"
+                      submit={edit.remove ? "Confirm removal" : "Save role"}
+                      onSave={async (fields) => {
+                        const params = {
+                          path: { id: item.id, user_id: member.user_id },
+                        };
+                        if (edit.remove)
+                          await complete(api.DELETE(change, { params }));
+                        else
+                          await read(
+                            api.PATCH(change, {
+                              params,
+                              body: membership
+                                .pick({ access_level: true })
+                                .parse(fields),
+                            }),
+                          );
+                        setAdded(undefined);
+                        setEdit(undefined);
+                        await list.refetch();
+                      }}
+                    >
+                      {edit.remove ? (
+                        <p>
+                          Remove @{member.username} from {item.name}? Any
+                          inherited access remains.
+                        </p>
+                      ) : (
+                        <Field label={"Role for @" + member.username}>
+                          <Select
+                            name="access_level"
+                            defaultValue={member.access_level}
+                          >
+                            {Array.from(roles, ([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => {
+                          setEdit(undefined);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </Form>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="p-4 text-muted">No direct members.</p>
+        )}
+      </Panel>
+      <LoadMore list={list} />
+    </div>
+  );
+}
+
+export function Overview({
+  path,
+  members,
+  settings = false,
+}: {
+  path: string;
+  members: boolean;
+  settings?: boolean;
+}) {
+  const result = useQuery({
+    queryKey: ["resource", path],
+    queryFn: () => resolve(path),
+  });
+  const canonical = result.data?.full_path;
+  useEffect(() => {
+    if (canonical && canonical !== path)
+      location.replace(
+        "/" +
+          canonical +
+          (members
+            ? "/-/settings/members"
+            : settings
+              ? "/-/settings/general"
+              : ""),
+      );
+  }, [canonical, path, members, settings]);
+  if (result.isPending) return <Skeleton />;
+  if (result.isError)
+    return <Retry error={result.error} refetch={result.refetch} />;
+  const item = result.data;
+  if (settings && (!("visibility" in item) || item.access_level !== 50))
+    return <p>Page unavailable</p>;
+  const full = "/" + item.full_path;
+  const segments = item.full_path.split("/");
+  return (
+    <div className="grid min-w-0 gap-5">
+      <nav aria-label="Breadcrumb">
+        <ol className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <li>
+            <Link
+              className="hover:underline"
+              href={"visibility" in item ? "/" : "/explore"}
+            >
+              {"visibility" in item ? "Projects" : "Groups"}
+            </Link>
+          </li>
+          {segments.map((name, index) => {
+            const href = "/" + segments.slice(0, index + 1).join("/");
+            return (
+              <li key={href} className="flex min-w-0 items-center gap-2">
+                <ChevronRight aria-hidden size={12} />
+                <Link
+                  href={href}
+                  aria-current={
+                    href === full && !members && !settings ? "page" : undefined
+                  }
+                  className="wrap-anywhere hover:underline"
+                >
+                  {name}
+                </Link>
+              </li>
+            );
+          })}
+          {(members || settings) && (
+            <li className="flex gap-2" aria-current="page">
+              <ChevronRight aria-hidden size={12} />
+              {settings ? "General settings" : "Members"}
+            </li>
+          )}
+        </ol>
+      </nav>
+      <Section
+        title={item.name}
+        description={
+          "archived" in item && item.archived
+            ? "Archived · This project is read-only."
+            : members
+              ? "Manage direct members and their access levels."
+              : undefined
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {"visibility" in item && !settings && item.access_level === 50 && (
+              <Button variant="outline" asChild>
+                <Link href={full + "/-/settings/general"}>Settings</Link>
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <Link
+                href={members || settings ? full : full + "/-/settings/members"}
+              >
+                <Users />
+                {members || settings ? "Overview" : "Members"}
+              </Link>
+            </Button>
+          </div>
+        }
+      >
+        {settings && "visibility" in item ? (
+          <Settings project={item} />
+        ) : members ? (
+          <Members item={item} />
+        ) : "visibility" in item ? (
+          <Panel className="grid gap-4">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <BookMarked size={18} />
+              Project overview
+            </h2>
+            <dl className="flex flex-wrap gap-10">
+              <div>
+                <dt className="text-sm text-muted">Project ID</dt>
+                <dd className="mt-1 font-mono">{item.id}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted">Visibility</dt>
+                <dd className="mt-1 capitalize">{item.visibility}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted">Your access level</dt>
+                <dd className="mt-1">
+                  {roles.get(item.access_level) ?? "Internal access"}
+                </dd>
+              </div>
+            </dl>
+          </Panel>
+        ) : (
+          <Panel className="grid gap-4">
+            <h2 className="font-semibold">Group overview</h2>
+            <p className="text-muted">
+              Your access level · {roles.get(item.access_level)}
+            </p>
+            {item.access_level === 50 && <GroupSecurity group={item} />}
+            {item.access_level >= 40 && (
+              <div className="flex flex-wrap gap-2">
+                <Button asChild>
+                  <Link
+                    href={
+                      "/projects/new?namespace=" + String(item.namespace_id)
+                    }
+                  >
+                    <Plus />
+                    New project
+                  </Link>
+                </Button>
+                {item.full_path.split("/").length < 10 && (
+                  <Button asChild variant="outline">
+                    <Link href={"/groups/new?parent=" + String(item.id)}>
+                      New subgroup
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+          </Panel>
+        )}
+      </Section>
+    </div>
+  );
+}

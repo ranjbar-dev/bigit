@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { Dashboard } from "@/features/namespaces/resources";
 export default function Home() {
-  redirect("/login");
+  return <Dashboard kind="project" />;
 }
