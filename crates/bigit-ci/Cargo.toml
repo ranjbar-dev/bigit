@@ -3,6 +3,19 @@ name = "bigit-ci"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+description = "BiGit CI: .bigit-ci.yml parser, validator, rules engine, pipeline planner and job state machine"
 
 [lints]
 workspace = true
+
+[dependencies]
+# Event-level YAML 1.2 parser (pure Rust, no unsafe in our use, maintained). We build our own
+# tree on top of its events so that alias expansion, depth and size are bounded.
+saphyr-parser = "0.4.1"
+# Linear-time regular expressions (no backtracking) for `rules:if`, `coverage` and globs.
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-perl", "unicode-case"] }
+serde.workspace = true
+thiserror = "2"
+
+[dev-dependencies]
+serde_json.workspace = true

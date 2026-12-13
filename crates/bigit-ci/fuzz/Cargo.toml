@@ -1,0 +1,53 @@
+# cargo-fuzz targets for bigit-ci. Not a workspace member: build with
+#   cargo +nightly fuzz run <target>
+# from crates/bigit-ci (needs nightly and `cargo install cargo-fuzz`).
+[package]
+name = "bigit-ci-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# `cargo fuzz` builds with default features (links libFuzzer). On toolchains that cannot
+# build libFuzzer (e.g. windows-gnu) `cargo check --no-default-features` still type-checks.
+default = ["libfuzzer"]
+libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
+
+[dependencies]
+libfuzzer-sys = { version = "0.4", default-features = false }
+bigit-ci = { path = ".." }
+
+# Keep this crate out of the main workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "yaml_config"
+path = "fuzz_targets/yaml_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "expr"
+path = "fuzz_targets/expr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "expand"
+path = "fuzz_targets/expand.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "glob"
+path = "fuzz_targets/glob.rs"
+test = false
+doc = false
+bench = false
