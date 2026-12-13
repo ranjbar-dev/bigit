@@ -1,8 +1,8 @@
 # BiGit — Deployment (Docker Compose + Caddy)
 
-## M2 development status
+## Local development
 
-The current stack builds the server, worker, admin CLI and web app from source. Keep it private during development. The registry, runners, automated backups and release operations in §§7–10 are later milestones.
+The stack builds the server, worker, admin CLI, web app and mail relay from source. Production is deployed with `deploy/release.sh` (§9). The registry and runners in §7 are later milestones.
 
 For local development, run these commands from the repository root in a private terminal.
 
@@ -11,7 +11,7 @@ docker compose -f deploy/docker-compose.dev.yml up -d --build
 docker compose -f deploy/docker-compose.dev.yml exec server bigit admin create-admin --username admin --email admin@example.test
 ```
 
-Open the one-time link printed by the second command. The local site runs at http://localhost:3000 and Mailpit at http://localhost:8025 receives subsequent invitations. Development generates credentials automatically. Preserve the `owner`, `app`, `keys`, `repos` and `ssh` volumes alongside `pg`.
+Open the one-time link printed by the second command. The local site runs at http://localhost:3000 and Mailpit at http://localhost:8025 receives subsequent invitations. Development does not run the production mail relay. Development generates credentials automatically. Preserve the `owner`, `app`, `keys`, `repos` and `ssh` volumes alongside `pg`.
 
 The dev proxy serves Git at `https://localhost:8443/group/project.git`. Export the public local CA with `docker compose -f deploy/docker-compose.dev.yml exec -T proxy cat /data/caddy/pki/authorities/local/root.crt` and point `GIT_SSL_CAINFO` at the PEM file for local Git commands. Use `git -c http.sslBackend=openssl` on Git for Windows. Keep TLS verification enabled. Supply a repository-scoped token through the credential prompt.
 
@@ -24,19 +24,27 @@ For SSH use `ssh://git@localhost:2222/group/project.git`. Compare the Ed25519 fi
   - `bigit.nshub.net` → VPS IP
   - `bigit-docker.nshub.net` → VPS IP
   - If you use Cloudflare, set both to **DNS only (grey cloud)**. Caddy needs to obtain its own certificates, and both Git SSH and large pushes need direct access.
-- Firewall: allow 80 and 443 (Caddy) and 22 (Git SSH, BiGit). Move host admin SSH to **2200** first (`/etc/ssh/sshd_config: Port 2200`) and allow it.
-- CI runners and the AI agent runner run on **separate hosts** (recommended) with Docker installed.
+- Firewall: allow 80 and 443 (Caddy) and 22 (Git SSH, BiGit) inbound, and TCP 25 outbound (mail, §5.1). Move host admin SSH to **2200** first (`/etc/ssh/sshd_config: Port 2200`) and allow it.
+- CI runners and the AI agent runner run on the BiGit server under a dedicated `bigit-runner` user with a separate rootless Docker daemon (DECISIONS.md, completion assignment).
 
 ## 2. Layout on the server
 
-Check out the repository under `/opt/bigit`. Run the production Compose commands from `/opt/bigit/deploy`. Keep `.env` and `secrets/` out of version control and image builds. Reserve persistent storage for PostgreSQL, Caddy, Trivy and the future shared `/data` mount.
+`/opt/bigit` is a git checkout of the exact commit that is deployed. Run Compose commands through `deploy/release.sh compose …` so that the deployed `BIGIT_VERSION` is used. These host-specific files live in `deploy/`, are ignored by git and are never overwritten by a release:
+
+* `.env`, `secrets/`
+* `docker-compose.override.yml` (loaded automatically when present), `Caddyfile.private`, `private-access`
+
+Release state is kept in `deploy/.release` and `deploy/.release.previous`. Pre-deploy database dumps go to `/var/backups/bigit` (root only, mode 0700). Reserve persistent storage for PostgreSQL, Caddy, Trivy, the mail queue and the future shared `/data` mount.
+
+To convert a file-copy install, stop nothing: move `/opt/bigit` aside, clone the repository to `/opt/bigit`, check out the commit to deploy, copy the files above (preserving owners and modes) into the new `deploy/`, then run `release.sh`. The first release records the running `latest` images as version `legacy` for rollback.
 
 ## 3. Service isolation
 
-[Production Compose](../deploy/docker-compose.yml) and [development Compose](../deploy/docker-compose.dev.yml) share [service definitions](../deploy/docker-compose.common.yml). Only Caddy publishes ports in the production configuration. The release will also map Git SSH port 22 to the server on 2222.
+[Production Compose](../deploy/docker-compose.yml) and [development Compose](../deploy/docker-compose.dev.yml) share [service definitions](../deploy/docker-compose.common.yml). In production Caddy publishes 80 and 443, and the server publishes Git SSH (host port 22 to 2222). Nothing else publishes ports.
 
 * PostgreSQL provisions `bigit_app` on a fresh database using the generated app password. Only the one-shot migration container receives the owner URL. It runs on the internal network and must succeed before the API starts.
 * The API and worker use `app_url` and the 32-byte master key mounted at `/run/secrets/bigit_secret_key` in production. Only the worker receives SMTP credentials. Both services have egress for integrations. Outbound HTTP must use SafeClient.
+* The `mail` relay (§5.1) runs as UID 10025 with a read-only root filesystem, no capabilities and no published ports. Only the worker shares its internal `mail` network. Its second network, `mail_egress`, is its only route to the internet.
 * Native services read `BIGIT_CONFIG` (default `/etc/bigit/bigit.toml`). Use `owner_url_file` for migrations and `database_url_file` for runtime. Environment equivalents have uppercase names prefixed with `BIGIT__`. Configuring a URL and its file simultaneously fails. Never write a database URL to TOML.
 
 ## 4. Caddy
@@ -53,24 +61,47 @@ cp .env.example .env
 sudo install -d -m 0700 -o 10001 -g 10001 secrets
 docker compose --profile setup run --rm --no-deps --build init
 sudo chown 70:70 secrets/db_password secrets/app_password
+docker compose --profile setup run --rm --no-deps --build mail-setup
 ```
 
 The initializer refuses existing files, symlink directories and insecure Unix permissions. Keep every file mode 0600. The pinned PostgreSQL Alpine image reads both password files as UID 70. Leave all other files owned by UID 10001 for the non-root BiGit processes. Compose binds individual files read-only and preserves host ownership. If Docker remaps UIDs, use the corresponding host IDs.
 
 * Store `backup_age_identity` in secure offline storage, verify recovery and remove the private identity from the host. Keep `backup_age_pubkey` for age encryption. Reserve `jwt_signing_key.pem` (P-256) and `ssh_host_ed25519_key` for the registry and SSH services.
 * Securely back up the remaining credentials separately from the database. Preserve the master key across upgrades. Regeneration would prevent decryption of existing records. If initialization fails partway through, secure the incomplete directory and retry with a fresh empty directory before the first database startup.
-* Set `BIGIT__EXTERNAL_URL`, `BIGIT__SMTP__HOST`, `BIGIT__SMTP__PORT` (default 587), `BIGIT__SMTP__USERNAME` and `BIGIT__SMTP__FROM` in `.env`. Configure the generated password on the relay or use a secret manager to replace `secrets/smtp_password` with the relay credential before startup. Preserve mode 0600 and UID 10001. Keep passwords out of shell arguments, logs and `.env`. Production submission requires STARTTLS.
+* Set `BIGIT__EXTERNAL_URL` in `.env`. SMTP settings are fixed in the Compose file and point at the bundled relay.
+
+### 5.1 Outbound mail
+
+BiGit sends its own mail; there is no external relay. The `mail` service is Exim from the pinned Wolfi base ([mail.Dockerfile](../deploy/docker/mail.Dockerfile), [exim.conf](../deploy/docker/mail/exim.conf)). It is send-only:
+
+* It listens on 587 on the internal `mail` network. It requires STARTTLS (TLS 1.2+) before AUTH, accepts only the user `bigit` with `secrets/smtp_password`, and only the envelope and `From:` sender `noreply@bigit.nshub.net`. Anything else is refused. It keeps only a SHA-256 hash of the password (`secrets/smtp_auth`).
+* It delivers directly to recipient MX hosts on port 25 with opportunistic TLS (DANE where DNSSEC allows), and signs with DKIM (RSA 2048, selector `bigit1`, `d=bigit.nshub.net`). It refuses MX targets in private address ranges.
+* Limits: 300 recipients per hour and 2,000 per day, 10 recipients and 1 MB per message. Retries run for 2 days. Bounces to the no-reply address are discarded. Delivery results are logged without message bodies (`release.sh compose logs mail`).
+
+`mail-setup` is idempotent. It runs offline and generates any missing files: `dkim_private_key`, an internal CA (`mail_ca.pem`, `mail_ca_key`) and the relay certificate for `DNS:mail` (`mail_tls_cert`, `mail_tls_key`, valid 825 days and reissued within 30 days of expiry). It also refreshes `smtp_auth` and sets owners and modes. Every run prints the DNS records. Restart `mail` after it issues a certificate. It never prints private keys.
+
+Create these records in the `nshub.net` zone (DNS only). Set the server's reverse DNS (PTR, at the host provider) to `bigit.nshub.net`.
+
+| Name | Type | Value |
+|---|---|---|
+| `bigit.nshub.net` | TXT | `v=spf1 a -all` |
+| `bigit1._domainkey.bigit.nshub.net` | TXT | `v=DKIM1; k=rsa; p=…` (printed by `mail-setup`) |
+| `_dmarc.bigit.nshub.net` | TXT | `v=DMARC1; p=quarantine; adkim=s; aspf=s` |
+
+Do not publish an MX or null MX record. BiGit receives no mail, and a null MX would make receivers reject the sender domain. The host firewall must allow outbound TCP 25. Docker cannot restrict the relay's egress by port; add a `DOCKER-USER` rule if required.
+
+The worker cannot use the relay yet. Its mail client trusts only the public web PKI roots, so it rejects the relay's internal certificate (`UnknownIssuer`). It needs support for a trusted CA file before it is enabled. The worker stays disabled in production until delivery is verified.
 
 ## 6. First administrator
 
 Run these commands in a private terminal. Substitute the administrator's mailbox.
 
 ```bash
-docker compose up -d --build
-docker compose exec server bigit admin create-admin --username admin --email you@nshub.net
+sudo /opt/bigit/deploy/release.sh
+sudo /opt/bigit/deploy/release.sh compose exec server bigit admin create-admin --username admin --email you@nshub.net
 ```
 
-The command creates a pending administrator and prints a single-use setup URL valid for 24 hours. Deliver it privately. Open the link, set a password and enroll a second factor under profile security. Invite other users from the admin area and verify delivery through the configured relay.
+The command creates a pending administrator and prints a single-use setup URL valid for 24 hours. Deliver it privately. Open the link, set a password and enroll a second factor under profile security. Invite other users from the admin area after outbound mail is verified (§5.1).
 
 ## 7. Runners
 On each runner host:
@@ -83,13 +114,34 @@ sudo systemctl enable --now bigit-runner
 For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
 
 ## 8. Backups and restore
-- The nightly worker job `backup` (default 02:00) runs `pg_dump -Fc`, then tars `data/` (excluding `cache/` and the `search/` indexes, which can be rebuilt), encrypts with age, writes to `data/backups/`, and keeps 7 daily and 4 weekly backups.
-- Copy backups off the server (rsync or rclone) with a cron job on the host.
-- Restore: `bigit admin restore --file backup-2026-12-13.tar.age --identity key.txt` restores the DB and data, then rebuilds the search indexes and verifies the audit chain.
-- CI runs a restore test against a fresh compose stack.
+- Production backups are the host provider's snapshots plus the dump `release.sh` takes before every deployment and rollback (`/var/backups/bigit/bigit-<time>-<label>.dump`, `pg_dump -Fc`, checked with `pg_restore --list`). Recovery granularity is the snapshot interval. BiGit schedules no production backups or off-site copies. Prune old dumps by hand.
+- Product feature (ADM-5): `bigit admin backup` runs `pg_dump -Fc`, tars `data/` (excluding `cache/` and the rebuildable `search/` indexes) and encrypts with age. `bigit admin restore --file backup.tar.age --identity key.txt` restores the DB and data, rebuilds the search indexes and verifies the audit chain. CI runs a restore test against a fresh compose stack.
+- Restore a pre-deploy dump with the API and worker stopped: `release.sh compose stop server worker`, then `release.sh compose exec -T postgres pg_restore -U bigit_owner -d bigit --clean --if-exists < FILE`, then `release.sh rollback` or `release.sh`. Restore repository volumes from the same snapshot point if pushes happened after the dump.
 
-## 9. Upgrades
-`docker compose pull && docker compose up -d`. Migrations only move forward and run at startup inside a transaction, and the release notes flag any migration that needs downtime. Pin `BIGIT_VERSION`.
+## 9. Releases and rollback
+
+Images are built on the server and tagged with the full commit SHA: `bigit-server:<sha>` (server, worker, migrate, admin), `bigit-web:<sha>` and `bigit-mail:<sha>`. Each image carries the OCI labels `org.opencontainers.image.revision`, `source` and `created` (commit time).
+
+```bash
+cd /opt/bigit && sudo git fetch origin && sudo git checkout --detach <sha>
+sudo deploy/release.sh            # deploy HEAD
+sudo deploy/release.sh status     # deployed and previous versions
+sudo deploy/release.sh rollback   # back to the previous images
+```
+
+`release.sh` stops at the first failure. In order, it:
+
+1. Refuses a checkout with modified or untracked files. Ignored host files (§2) are allowed.
+2. Runs `docker compose config` (with `docker-compose.override.yml` when present), checks that every secret file exists and validates every Caddyfile (the mounted one, `Caddyfile` and `Caddyfile.private`) with Caddy using the same bind mounts.
+3. Builds the commit-tagged images while the old containers keep serving.
+4. Dumps the database to `/var/backups/bigit` and verifies the dump.
+5. Runs the one-shot `migrate` container. If it fails, the release stops and the old containers keep running. Migrations already committed before the failure stay applied; the dump covers that case.
+6. Records the previous version and image IDs in `.release.previous`, recreates changed services, recreates Caddy only if a mounted file changed, and waits for healthy containers, the API health endpoint and the login page, with stable restart counts.
+7. Writes the commit to `.release`.
+
+`rollback` re-tags the recorded image IDs, takes a fresh dump and recreates the services with the previous images without running `migrate`. Migrations only move forward, so the newer schema stays in place. That is safe when the release's migrations were additive. If the previous version cannot run on the newer schema, also restore the dump taken before the release being rolled back (the `BACKUP` line of `.release`, read it before rolling back) as described in §8. Writes made after that dump are lost. Rollback uses the current checkout's Compose file. A second rollback returns to the newer release. Redeploying an older commit with `release.sh` fails at `migrate` (an older migrator refuses a schema with unknown migrations) and leaves the stack running.
+
+The script never runs `down`, never removes volumes or images and never writes to `secrets/`. Prune unused images by hand, keeping the current and previous tags.
 
 ## 10. Monitoring
 - Each binary exposes `/metrics` on the internal network only. An optional Prometheus and Grafana compose profile (`--profile monitoring`) is available.

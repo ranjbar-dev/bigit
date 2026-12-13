@@ -1,0 +1,10 @@
+# Host-specific files kept on the server across releases (never committed).
+/.env
+/secrets/
+/docker-compose.override.yml
+/Caddyfile.private
+/private-access
+# Release state written by release.sh.
+/.release
+/.release.previous
+/.release.lock/

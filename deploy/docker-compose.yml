@@ -1,10 +1,23 @@
 name: bigit
+# Images are tagged with BIGIT_VERSION (the full commit SHA when built by release.sh).
+x-labels: &labels
+  org.opencontainers.image.revision: ${BIGIT_VERSION:-dev}
+  org.opencontainers.image.version: ${BIGIT_VERSION:-dev}
+  org.opencontainers.image.source: ${BIGIT_SOURCE:-https://github.com/ranjbar-dev/bigit}
+  org.opencontainers.image.created: ${BIGIT_BUILD_DATE:-}
+x-server-build: &server-build
+  context: ..
+  dockerfile: deploy/docker/bigit.Dockerfile
+  labels: *labels
+x-mail-build: &mail-build
+  context: ./docker/mail
+  dockerfile: ../mail.Dockerfile
+  labels: *labels
 services:
   init:
     profiles: [setup]
-    build:
-      context: ..
-      dockerfile: deploy/docker/bigit.Dockerfile
+    image: bigit-server:${BIGIT_VERSION:-dev}
+    build: *server-build
     network_mode: none
     user: "10001:10001"
     read_only: true
@@ -17,6 +30,23 @@ services:
         source: ./secrets
         target: /bootstrap/secrets
         bind: {create_host_path: false}
+  mail-setup:
+    profiles: [setup]
+    image: bigit-mail:${BIGIT_VERSION:-dev}
+    build: *mail-build
+    network_mode: none
+    user: "0:0"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/mail-setup"]
+    volumes:
+      - type: bind
+        source: ./secrets
+        target: /secrets
+        bind: {create_host_path: false}
   postgres:
     extends: {file: docker-compose.common.yml, service: postgres}
     secrets:
@@ -24,10 +54,14 @@ services:
       - {source: app_password, target: /app-secret/password}
   migrate:
     extends: {file: docker-compose.common.yml, service: migrate}
+    image: bigit-server:${BIGIT_VERSION:-dev}
+    build: *server-build
     secrets:
       - {source: owner_url, target: /owner-secret/url}
   server:
     extends: {file: docker-compose.common.yml, service: server}
+    image: bigit-server:${BIGIT_VERSION:-dev}
+    build: *server-build
     ports: ["${BIGIT__SSH__PUBLIC_PORT:-22}:2222"]
     environment:
       BIGIT__TRUSTED_PROXY_IP: 172.29.244.254
@@ -38,21 +72,49 @@ services:
       - {source: secret_key, target: bigit_secret_key}
   worker:
     extends: {file: docker-compose.common.yml, service: worker}
+    image: bigit-server:${BIGIT_VERSION:-dev}
+    build: *server-build
+    networks: [internal, public, mail]
     environment:
       BIGIT__SECRET_KEY_FILE: /run/secrets/bigit_secret_key
-      BIGIT__SMTP__HOST: ${BIGIT__SMTP__HOST:-}
-      BIGIT__SMTP__PORT: ${BIGIT__SMTP__PORT:-587}
-      BIGIT__SMTP__FROM: ${BIGIT__SMTP__FROM:-bigit@nshub.net}
-      BIGIT__SMTP__USERNAME: ${BIGIT__SMTP__USERNAME:-bigit@nshub.net}
+      # BiGit's own relay (service "mail"); see docs/DEPLOYMENT.md §5.
+      BIGIT__SMTP__HOST: mail
+      BIGIT__SMTP__PORT: 587
+      BIGIT__SMTP__FROM: "BiGit <noreply@bigit.nshub.net>"
+      BIGIT__SMTP__USERNAME: bigit
       BIGIT__SMTP__PASSWORD_FILE: /run/secrets/smtp_password
     secrets:
       - {source: app_url, target: /app-secret/url}
       - {source: secret_key, target: bigit_secret_key}
       - smtp_password
+  mail:
+    image: bigit-mail:${BIGIT_VERSION:-dev}
+    build: *mail-build
+    restart: unless-stopped
+    user: "10025:10025"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # "mail" is internal (worker only); "mail_egress" gives outbound SMTP to recipient MX hosts.
+    networks: [mail, mail_egress]
+    volumes:
+      - mail_spool:/var/spool/exim
+    secrets:
+      - mail_tls_cert
+      - mail_tls_key
+      - dkim_private_key
+      - smtp_auth
+    healthcheck:
+      test: ["CMD-SHELL", "netstat -ltn | grep -q ':587 '"]
+      interval: 10s
+      retries: 6
   web:
+    image: bigit-web:${BIGIT_VERSION:-dev}
     build:
       context: ../web
       dockerfile: ../deploy/docker/web.Dockerfile
+      labels: *labels
     networks: [internal]
     restart: unless-stopped
     user: "10001:10001"
@@ -87,12 +149,16 @@ networks:
       config: [{subnet: 172.29.244.0/24}]
   edge: {}
   public: {}
+  mail:
+    internal: true
+  mail_egress: {}
 volumes:
   repos: {}
   pg: {}
   trivy: {}
   caddy_data: {}
   caddy_config: {}
+  mail_spool: {}
 secrets:
   ssh_host_key: {file: ./secrets/ssh_host_ed25519_key}
   db_password: {file: ./secrets/db_password}
@@ -101,3 +167,7 @@ secrets:
   app_url: {file: ./secrets/app_url}
   secret_key: {file: ./secrets/secret_key}
   smtp_password: {file: ./secrets/smtp_password}
+  smtp_auth: {file: ./secrets/smtp_auth}
+  mail_tls_cert: {file: ./secrets/mail_tls_cert}
+  mail_tls_key: {file: ./secrets/mail_tls_key}
+  dkim_private_key: {file: ./secrets/dkim_private_key}
