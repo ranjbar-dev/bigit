@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 pub(super) fn register(mut app: axum::Router) -> axum::Router {
     app = api::todos(app, list);
+    app = api::todo_count(app, count);
     app = api::todos_done(app, all_done);
     api::todo_done(app, done)
 }
@@ -71,4 +72,12 @@ async fn done(a: Authorized, Path(id): Path<i64>) -> Result<Status> {
 async fn all_done(a: Authorized) -> Result<Status> {
     store::all_done(&a.pool, a.viewer).await.map_err(internal)?;
     Ok(Status::NO_CONTENT)
+}
+
+/// The badge count: pending to-dos the user can still read, capped at 1000.
+async fn count(a: Authorized) -> Result<Json<api::TodoCount>> {
+    let pending = store::pending_count(&a.pool, a.viewer, 1000)
+        .await
+        .map_err(internal)?;
+    Ok(Json(api::TodoCount { pending }))
 }

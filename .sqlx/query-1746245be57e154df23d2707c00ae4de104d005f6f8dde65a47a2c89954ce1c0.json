@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.id,d.individual_note,d.resolvable,(d.resolved_at IS NOT NULL) AS \"resolved!\",d.resolved_by_id,\n        to_char(d.resolved_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS resolved_at\n        FROM discussions d WHERE d.noteable_type=$1 AND d.noteable_id=$2 AND d.id>$4\n        AND NOT EXISTS(SELECT 1 FROM notes n WHERE n.discussion_id=d.id AND n.source_type IS NOT NULL\n            AND NOT noteable_visible($3,n.source_type,n.source_id))\n        ORDER BY d.id LIMIT $5",
+  "query": "UPDATE discussions SET\n        resolved_at=CASE WHEN NOT $2 THEN NULL WHEN resolved_at IS NULL THEN now() ELSE resolved_at END,\n        resolved_by_id=CASE WHEN NOT $2 THEN NULL WHEN resolved_at IS NULL THEN $3 ELSE resolved_by_id END,\n        updated_at=now() WHERE id=$1\n        RETURNING id,individual_note,outdated,resolvable,(resolved_at IS NOT NULL) AS \"resolved!\",resolved_by_id,\n        to_char(resolved_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS resolved_at",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "outdated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "outdated"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "resolvable",
         "type_info": "Bool",
         "origin": {
@@ -37,13 +48,13 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "resolved!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "resolved_by_id",
         "type_info": "Int8",
         "origin": {
@@ -54,7 +65,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "resolved_at",
         "type_info": "Text",
         "origin": "Expression"
@@ -62,14 +73,13 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Int8",
-        "Int8",
-        "Int8",
+        "Bool",
         "Int8"
       ]
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -78,5 +88,5 @@
       null
     ]
   },
-  "hash": "d85e031e2631daa59f3209ad50b9ace06c6c58f708fe33bfbd67850544ecdac4"
+  "hash": "1746245be57e154df23d2707c00ae4de104d005f6f8dde65a47a2c89954ce1c0"
 }

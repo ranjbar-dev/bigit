@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)\n        VALUES($1,'merge_request.merge','project',$2,$3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a38df79d595e47a62a95c940aacc1c3de12e577f3349b556daebdfce0258310a"
+}

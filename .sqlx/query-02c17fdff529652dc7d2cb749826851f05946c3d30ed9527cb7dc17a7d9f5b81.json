@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET head_sha=$2,base_sha=$3,merge_status='unchecked',updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "02c17fdff529652dc7d2cb749826851f05946c3d30ed9527cb7dc17a7d9f5b81"
+}

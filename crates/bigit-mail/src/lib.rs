@@ -37,6 +37,7 @@ pub fn valid_account(username: &str, email: &str, name: &str) -> bool {
         && !matches!(
             username.to_ascii_lowercase().as_str(),
             "api"
+                | "dashboard"
                 | "login"
                 | "groups"
                 | "projects"
@@ -173,6 +174,7 @@ mod tests {
             "User"
         ));
         assert!(!valid_account("Login", "user@example.test", "User"));
+        assert!(!valid_account("dashboard", "user@example.test", "User"));
         assert!(valid_email("new@example.test"));
         assert!(!valid_email("new@example.test\r\nBcc:x@example.test"));
         assert!(!valid_email(&format!("{}@example.test", "a".repeat(250))));

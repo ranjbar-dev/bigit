@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO mr_file_views(mr_id,user_id,path,head_sha,blob_sha)\n        SELECT $1,$2,t.path,$3,t.blob FROM unnest($4::text[],$5::text[]) AS t(path,blob) WHERE t.blob IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f10a875bb8eea875651f22cbf87841294ea448dfd670f6d256706e2a7e8a6f5"
+}

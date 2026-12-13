@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT n.id,n.discussion_id,n.author_id,n.body_md AS body,n.system,n.system_action,\n        to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        to_char(n.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n        to_char(n.edited_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS edited_at\n        FROM notes n JOIN discussions d ON d.id=n.discussion_id\n        WHERE n.id=$3 AND d.noteable_type=$1 AND d.noteable_id=$2\n        AND (n.source_type IS NULL)",
+  "query": "SELECT n.id,n.discussion_id,n.author_id,n.body_md AS body,f.position,f.original_position,\n        (n.suggestion_applied_at IS NOT NULL) AS \"applied!\",d.outdated\n        FROM notes n JOIN discussions d ON d.id=n.discussion_id\n        CROSS JOIN LATERAL (SELECT position,original_position FROM notes\n            WHERE discussion_id=d.id ORDER BY id LIMIT 1) f\n        WHERE n.id=ANY($2) AND d.noteable_type='mr' AND d.noteable_id=$1 AND NOT n.system\n        ORDER BY n.id",
   "describe": {
     "columns": [
       {
@@ -49,50 +49,48 @@
       },
       {
         "ordinal": 4,
-        "name": "system",
-        "type_info": "Bool",
+        "name": "position",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "notes",
-            "name": "system"
+            "name": "position"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "system_action",
-        "type_info": "Text",
+        "name": "original_position",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "notes",
-            "name": "system_action"
+            "name": "original_position"
           }
         }
       },
       {
         "ordinal": 6,
-        "name": "created_at!",
-        "type_info": "Text",
+        "name": "applied!",
+        "type_info": "Bool",
         "origin": "Expression"
       },
       {
         "ordinal": 7,
-        "name": "updated_at!",
-        "type_info": "Text",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 8,
-        "name": "edited_at",
-        "type_info": "Text",
-        "origin": "Expression"
+        "name": "outdated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "outdated"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Int8",
-        "Int8"
+        "Int8Array"
       ]
     },
     "nullable": [
@@ -100,12 +98,11 @@
       false,
       false,
       false,
-      false,
+      true,
       true,
       null,
-      null,
-      null
+      false
     ]
   },
-  "hash": "36236126d6eb67fe244feeaf8b73fae1407c2443d04a6ca2fac6a7a8b3bdf120"
+  "hash": "a890eaa2248145fc70794f81179f040767745eef520ea00be87625025a4299bb"
 }

@@ -194,3 +194,21 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - The Markdown editor ships without preview and uploads until those endpoints exist; task checkboxes in rendered text are read-only until the toggle endpoint exists.
   - The UI only ever injects the server-sanitised `*_html` fields.
 - **Consequences:** preview, uploads, task toggling, the to-do badge count and per-note reaction summaries are added to the UI once the merge request backend lands their endpoints.
+
+## 2026-12-13 - Merge request backend, uploads and rate limits
+
+- **Context:** M3 merge requests, upload endpoints, reference linking and the rate limiter.
+- **Decision:**
+  - Only same-project merge requests exist; forks are out of scope for 1.0 planning in M3.
+  - Policy for ref moves BiGit performs: a merge uses the protected branch's merge access level, counts the merge request's approvals towards `required_approvals` and requires every source commit to be verified where signed commits are required (the commit BiGit creates is exempt). Applying a suggestion uses the push level with the created commit exempt. Rebase uses the normal push policy.
+  - Approvals name the head SHA they were given for and reset when the source branch is pushed.
+  - Merges take a row lock (stale after 5 minutes) and a compare-and-swap ref update, so of two simultaneous merges one succeeds and the other gets 409.
+  - Squash creates a single commit on the target with no extra merge commit. `Closes #` applies on merges into the default branch and only closes issues the merging user may close.
+  - Merge request refresh on push (new version, re-traced discussion positions) runs inline in post-receive, because the worker has no repository access.
+  - Pipeline-based merge checks are left to M4. A rule that requires code-owner approval blocks merging until code owners are implemented.
+  - Uploads take a raw request body with a `filename` query parameter (no multipart parser), capped at 10 MiB, stored under `BIGIT__STORAGE_ROOT` (a dedicated volume).
+  - Rate-limit buckets declare their own limit and window. Security buckets stay at 10 per 15 minutes. Hourly write limits per user: issues 300, notes 600, merge requests 120, uploads 200, reactions 600, previews and task toggles 1200.
+  - Task toggles compare against the full stored text and return 409 when it changed.
+  - `dashboard` is a reserved namespace path and username.
+  - Instance administrators do not get implicit access to projects they are not members of; the docs grant them only the admin area, user management and audited impersonation.
+- **Consequences:** commit references link only for full 40-character SHAs; the group issue list is not implemented.

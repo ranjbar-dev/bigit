@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discussions SET outdated=true,updated_at=now() WHERE id=ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "47861d37ebefcf96408dd0107f41b8f7642b374cbcc092e2c934becc8056df27"
+}

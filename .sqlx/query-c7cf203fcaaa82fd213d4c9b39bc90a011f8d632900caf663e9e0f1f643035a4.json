@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET\n        state=CASE WHEN $3 THEN 'closed' ELSE 'opened' END,\n        closed_at=CASE WHEN $3 THEN now() END,closed_by_id=CASE WHEN $3 THEN $2::bigint END,\n        merge_status='unchecked',updated_at=now()\n        WHERE id=$1 AND state=CASE WHEN $3 THEN 'opened' ELSE 'closed' END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7cf203fcaaa82fd213d4c9b39bc90a011f8d632900caf663e9e0f1f643035a4"
+}

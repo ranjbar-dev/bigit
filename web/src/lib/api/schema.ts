@@ -719,6 +719,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["toggle_issue_note_task"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/issues/{iid}/reactions": {
         parameters: {
             query?: never;
@@ -730,6 +746,22 @@ export interface paths {
         put?: never;
         post: operations["add_issue_reaction"];
         delete: operations["remove_issue_reaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/issues/{iid}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["toggle_issue_task"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -815,6 +847,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/members/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_members_all"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -829,6 +877,422 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_project_member"];
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_requests"];
+        put?: never;
+        post: operations["create_merge_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_merge_request"];
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_approvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approve_merge_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/changes/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_diff_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/closes_issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_closes_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/commits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_commits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/discussions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_discussions"];
+        put?: never;
+        post: operations["create_merge_request_discussion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/discussions/{discussion_id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reply_merge_request_discussion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/discussions/{discussion_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["resolve_merge_request_discussion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/files_viewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["merge_request_files_viewed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["merge_merge_request"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/mergeability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_mergeability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_merge_request_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_merge_request_note"];
+        options?: never;
+        head?: never;
+        patch: operations["update_merge_request_note"];
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes/{note_id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_note_reactions"];
+        put?: never;
+        post: operations["add_merge_request_note_reaction"];
+        delete: operations["remove_merge_request_note_reaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes/{note_id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["toggle_merge_request_note_task"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/raw_diffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_raw_diffs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_reactions"];
+        put?: never;
+        post: operations["add_merge_request_reaction"];
+        delete: operations["remove_merge_request_reaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/rebase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rebase_merge_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/suggestions/batch_apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["apply_suggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/suggestions/{note_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["apply_suggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["toggle_merge_request_task"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/unapprove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unapprove_merge_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/merge_requests/{iid}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{id}/milestones": {
@@ -861,6 +1325,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_project_milestone"];
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/preview_markdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview_markdown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{id}/protected_refs": {
@@ -1183,6 +1663,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ssh_host_key": {
         parameters: {
             query?: never;
@@ -1207,6 +1703,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["todos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todos/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["todo_count"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1582,6 +2094,38 @@ export interface components {
             totp_enabled: boolean;
             username: string;
         };
+        AppliedSuggestions: {
+            note_ids: number[];
+            /** @description The commit created on the source branch. */
+            sha: string;
+        };
+        ApplySuggestion: {
+            commit_message?: string | null;
+        };
+        ApplySuggestions: {
+            commit_message?: string | null;
+            /** @description Diff notes whose suggestions to apply together (at most 100). */
+            note_ids: number[];
+        };
+        Approvals: {
+            /** Format: int64 */
+            approvals_left: number;
+            /**
+             * Format: int64
+             * @description The highest `required_approvals` of the rules protecting the target branch.
+             */
+            approvals_required: number;
+            /** @description Enough valid approvals for every protection rule of the target branch. */
+            approved: boolean;
+            approved_by: components["schemas"]["Approver"][];
+            /** @description The viewer may approve (Developer+, not the author, not approved yet). */
+            user_can_approve: boolean;
+            user_has_approved: boolean;
+        };
+        Approver: {
+            created_at: string;
+            user: components["schemas"]["UserRef"];
+        };
         AuditEvent: {
             action: string;
             /** Format: int64 */
@@ -1600,6 +2144,14 @@ export interface components {
             mfa_methods: string[];
             mfa_required: boolean;
             user?: null | components["schemas"]["User"];
+        };
+        /** @description Reactions with one emoji on an issue, merge request or note. */
+        AwardEmoji: {
+            /** Format: int64 */
+            count: number;
+            name: string;
+            /** @description The viewer reacted with this emoji. */
+            user_reacted: boolean;
         };
         BlameRange: {
             commit: components["schemas"]["Commit"];
@@ -1625,6 +2177,18 @@ export interface components {
         ChangePassword: {
             current_password: string;
             new_password: string;
+        };
+        /** @description An issue the merge request closes when merged into the default branch. */
+        ClosingIssue: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            iid: number;
+            /** Format: int64 */
+            project_id: number;
+            references: components["schemas"]["IssueReferences"];
+            state: string;
+            title: string;
         };
         Code: {
             code: string;
@@ -1674,6 +2238,27 @@ export interface components {
             description?: string | null;
             name: string;
         };
+        CreateMergeRequest: {
+            assignee_ids?: number[] | null;
+            description?: string | null;
+            /** @description Marks the merge request as a draft (adds the `Draft:` prefix). */
+            draft?: boolean | null;
+            /** @description Label names. Developer+. */
+            labels?: string[] | null;
+            /** Format: int64 */
+            milestone_id?: number | null;
+            remove_source_branch?: boolean | null;
+            reviewer_ids?: number[] | null;
+            source_branch: string;
+            squash?: boolean | null;
+            target_branch: string;
+            /** @description A `Draft:` prefix marks the merge request as a draft. */
+            title: string;
+        };
+        CreateMergeRequestDiscussion: {
+            body: string;
+            position?: null | components["schemas"]["DiffPosition"];
+        };
         CreateMilestone: {
             description?: string | null;
             due_date?: string | null;
@@ -1705,12 +2290,97 @@ export interface components {
         Csrf: {
             token: string;
         };
+        DiffFile: {
+            /** Format: int32 */
+            additions: number;
+            binary: boolean;
+            /** @description Over the response budget: fetch the file with the single-file endpoint. */
+            collapsed: boolean;
+            deleted_file: boolean;
+            /** Format: int32 */
+            deletions: number;
+            file_hash: string;
+            hunks: components["schemas"]["DiffHunk"][];
+            new_file: boolean;
+            new_id: string;
+            new_mode: string;
+            new_path: string;
+            old_id: string;
+            old_mode: string;
+            old_path: string;
+            renamed_file: boolean;
+            /** Format: int32 */
+            similarity?: number | null;
+            /** @description `added`, `deleted`, `modified`, `renamed`, `copied` or `type_changed` */
+            status: string;
+            submodule: boolean;
+            /** @description Over the per-file limits: no hunks are returned. */
+            too_large: boolean;
+            /** @description The viewer marked this file viewed and it has not changed since. */
+            viewed: boolean;
+        };
+        DiffHunk: {
+            /** @description `@@ -a,b +c,d @@ section` */
+            header: string;
+            lines: components["schemas"]["DiffLine"][];
+            /** Format: int32 */
+            new_lines: number;
+            /** Format: int32 */
+            new_start: number;
+            /** Format: int32 */
+            old_lines: number;
+            /** Format: int32 */
+            old_start: number;
+        };
+        DiffLine: {
+            /** @description `<sha1(path)>_<old>_<new>`, used by diff note positions. */
+            line_code: string;
+            /** Format: int32 */
+            new_line?: number | null;
+            /** @description The line has no trailing newline in its file. */
+            no_newline: boolean;
+            /** Format: int32 */
+            old_line?: number | null;
+            text: string;
+            /** @description `context`, `new` (added) or `old` (removed) */
+            type: string;
+        };
+        /**
+         * @description A line in a merge request diff version (GitLab's text position). `old_line` alone is
+         *     a removed line, `new_line` alone an added line, both an unchanged line.
+         */
+        DiffPosition: {
+            /** @description The version's merge base. */
+            base_sha: string;
+            /** @description The version's source head. */
+            head_sha: string;
+            /** @description `<sha1(path)>_<old>_<new>` of the line (ignored on input). */
+            line_code?: string | null;
+            /** Format: int32 */
+            new_line?: number | null;
+            new_path: string;
+            /** Format: int32 */
+            old_line?: number | null;
+            old_path: string;
+            /** @description `text` (the only supported kind). */
+            position_type?: string | null;
+            /** @description The target branch head the version was compared against. */
+            start_sha: string;
+        };
+        /** @description The commits a diff compares: `base_sha..head_sha`, against target head `start_sha`. */
+        DiffRefs: {
+            base_sha: string;
+            head_sha: string;
+            start_sha: string;
+        };
         Discussion: {
             /** Format: int64 */
             id: number;
             /** @description A plain comment or system note rather than a thread. */
             individual_note: boolean;
             notes: components["schemas"]["Note"][];
+            /** @description Merge request diff threads only: a push removed the line from the diff. */
+            outdated?: boolean | null;
             resolvable: boolean;
             resolved: boolean;
             resolved_at?: string | null;
@@ -1731,6 +2401,14 @@ export interface components {
             old_path: string;
             renamed_file: boolean;
             truncated: boolean;
+        };
+        FileViewed: {
+            path: string;
+            viewed: boolean;
+        };
+        FilesViewed: {
+            /** @description At most 100 files of the latest version. */
+            files: components["schemas"]["FileViewed"][];
         };
         ForgotPassword: {
             email: string;
@@ -1774,6 +2452,8 @@ export interface components {
         Issue: {
             assignees: components["schemas"]["UserRef"][];
             author: components["schemas"]["UserRef"];
+            /** @description Reactions grouped by emoji, in the order first used. */
+            award_emoji: components["schemas"]["AwardEmoji"][];
             closed_at?: string | null;
             closed_by?: null | components["schemas"]["UserRef"];
             confidential: boolean;
@@ -1856,6 +2536,143 @@ export interface components {
             user_id: number;
             username: string;
         };
+        MergeCheck: {
+            message: string;
+            /**
+             * @description `not_open`, `draft_status`, `commits_status`, `conflict`, `need_rebase`,
+             *     `discussions_not_resolved`, `not_approved` or `code_owner_approval`
+             */
+            name: string;
+            /** @description `success`, `failed` or `inactive` */
+            status: string;
+        };
+        MergeInput: {
+            merge_commit_message?: string | null;
+            /** @description Only merge if the source head is still this commit (409 otherwise). */
+            sha?: string | null;
+            should_remove_source_branch?: boolean | null;
+            /** @description Squash (allowed by the project's squash option). */
+            squash?: boolean | null;
+            squash_commit_message?: string | null;
+        };
+        MergeRequest: {
+            assignees: components["schemas"]["UserRef"][];
+            author: components["schemas"]["UserRef"];
+            /** @description Reactions grouped by emoji, in the order first used. */
+            award_emoji: components["schemas"]["AwardEmoji"][];
+            /** @description Every resolvable thread is resolved. */
+            blocking_discussions_resolved: boolean;
+            closed_at?: string | null;
+            closed_by?: null | components["schemas"]["UserRef"];
+            created_at: string;
+            description: string;
+            /** @description Sanitized HTML rendering of `description`. */
+            description_html: string;
+            diff_refs: components["schemas"]["DiffRefs"];
+            /** Format: int64 */
+            downvotes: number;
+            draft: boolean;
+            has_conflicts: boolean;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            iid: number;
+            labels: components["schemas"]["Label"][];
+            merge_commit_sha?: string | null;
+            /**
+             * @description Cached conflict check: `unchecked`, `checking`, `can_be_merged` or
+             *     `cannot_be_merged`. See the mergeability endpoint for every check.
+             */
+            merge_status: string;
+            merged_at?: string | null;
+            merged_by?: null | components["schemas"]["UserRef"];
+            milestone?: null | components["schemas"]["MilestoneRef"];
+            /** Format: int64 */
+            project_id: number;
+            references: components["schemas"]["IssueReferences"];
+            reviewers: components["schemas"]["Reviewer"][];
+            /** @description Source head of the latest version. */
+            sha: string;
+            should_remove_source_branch: boolean;
+            source_branch: string;
+            /** Format: int64 */
+            source_project_id: number;
+            squash: boolean;
+            /** @description `opened`, `closed`, `merged` or `locked` (a merge is in progress) */
+            state: string;
+            target_branch: string;
+            /** Format: int64 */
+            target_project_id: number;
+            title: string;
+            updated_at: string;
+            /** Format: int64 */
+            upvotes: number;
+            /** Format: int64 */
+            user_notes_count: number;
+        };
+        MergeRequestChanges: {
+            /** Format: int64 */
+            additions: number;
+            /** Format: int64 */
+            deletions: number;
+            diff_refs: components["schemas"]["DiffRefs"];
+            files: components["schemas"]["DiffFile"][];
+            /** @description More files changed than are listed. */
+            overflow: boolean;
+            /**
+             * Format: int64
+             * @description The version compared against (`start_version_id`), or `null` for the merge base.
+             */
+            start_version_id?: number | null;
+            total_files: number;
+            /**
+             * Format: int64
+             * @description The version shown (`version_id`, default the latest).
+             */
+            version_id: number;
+        };
+        MergeRequestCommit: {
+            author_email: string;
+            author_name: string;
+            authored_date: string;
+            committed_date: string;
+            committer_email: string;
+            committer_name: string;
+            id: string;
+            message: string;
+            parent_ids: string[];
+            short_id: string;
+            title: string;
+        };
+        /** @description One push to the source branch (and the state at creation). */
+        MergeRequestVersion: {
+            base_commit_sha: string;
+            /** Format: int32 */
+            commits_count: number;
+            created_at: string;
+            head_commit_sha: string;
+            /** Format: int64 */
+            id: number;
+            start_commit_sha: string;
+        };
+        Mergeability: {
+            checks: components["schemas"]["MergeCheck"][];
+            conflicts: string[];
+            default_merge_commit_message: string;
+            default_squash_commit_message: string;
+            /** @description `mergeable` or the name of the first failing check. */
+            detailed_merge_status: string;
+            /** @description `merge`, `squash` or `ff` */
+            merge_method: string;
+            /** @description Every active check passed. */
+            mergeable: boolean;
+            /** @description The source head the checks apply to; pass it as `sha` when merging. */
+            sha: string;
+            /** @description `never`, `always`, `default_on` or `default_off` */
+            squash_option: string;
+            /** @description The viewer has merge access to the target branch. */
+            user_can_merge: boolean;
+        };
         Milestone: {
             /** Format: int64 */
             closed_issues_count: number;
@@ -1899,6 +2716,8 @@ export interface components {
         };
         Note: {
             author: components["schemas"]["UserRef"];
+            /** @description Reactions grouped by emoji (system notes have none). */
+            award_emoji: components["schemas"]["AwardEmoji"][];
             body: string;
             /** @description Sanitized HTML rendering of `body`. */
             body_html: string;
@@ -1908,6 +2727,9 @@ export interface components {
             edited_at?: string | null;
             /** Format: int64 */
             id: number;
+            position?: null | components["schemas"]["DiffPosition"];
+            /** @description Merge request notes only: when the note's suggestions were applied. */
+            suggestion_applied_at?: string | null;
             /**
              * @description System notes record activity (label, milestone, assignee, title, description,
              *     closed, reopened, confidential, due_date, cross_reference).
@@ -1932,6 +2754,10 @@ export interface components {
             last_used_at?: string | null;
             name: string;
         };
+        /** @description Text to render as it would appear in this project. */
+        PreviewMarkdown: {
+            text: string;
+        };
         Project: {
             /** Format: int32 */
             access_level: number;
@@ -1944,6 +2770,19 @@ export interface components {
             /** Format: int64 */
             namespace_id: number;
             visibility: string;
+        };
+        /** @description A user who can be assigned or mentioned in a project. */
+        ProjectMember: {
+            /**
+             * Format: int32
+             * @description The highest of the direct and inherited access levels.
+             */
+            access_level: number;
+            avatar_path?: string | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            username: string;
         };
         ProtectedRef: {
             allow_delete: boolean;
@@ -1988,12 +2827,21 @@ export interface components {
         Reauthenticate: {
             password: string;
         };
+        RebaseResult: {
+            rebased: boolean;
+            /** @description The new source head (unchanged when the source already contains the target). */
+            sha: string;
+        };
         RecoveryCodes: {
             recovery_codes: string[];
         };
         RegisterPasskey: {
             credential: unknown;
             name: string;
+        };
+        RenderedMarkdown: {
+            /** @description Sanitized HTML; references resolve only to items the viewer can read. */
+            html: string;
         };
         RepositoryFile: {
             content?: string | null;
@@ -2016,6 +2864,11 @@ export interface components {
         };
         ResolveDiscussion: {
             resolved: boolean;
+        };
+        Reviewer: {
+            /** @description `pending`, `reviewed` or `requested_changes` */
+            state: string;
+            user: components["schemas"]["UserRef"];
         };
         Session: {
             current: boolean;
@@ -2061,8 +2914,15 @@ export interface components {
             /** @description `pending` or `done` */
             state: string;
             target: components["schemas"]["TodoTarget"];
-            /** @description `issue` (merge requests add `mr`) */
+            /** @description `issue` or `mr` */
             target_type: string;
+        };
+        TodoCount: {
+            /**
+             * Format: int64
+             * @description Pending to-dos the user can still read, at most 1000.
+             */
+            pending: number;
         };
         TodoProject: {
             full_path: string;
@@ -2076,6 +2936,14 @@ export interface components {
             iid: number;
             state: string;
             title: string;
+        };
+        /** @description Check or uncheck one task-list item of a description or note. */
+        ToggleTask: {
+            checked: boolean;
+            /** @description The full text the client toggled; 409 when the stored text differs. */
+            expected: string;
+            /** @description Zero-based index of the task item in document order. */
+            index: number;
         };
         TokenInfo: {
             expires_at: string;
@@ -2130,6 +2998,29 @@ export interface components {
             /** Format: int32 */
             access_level: number;
         };
+        UpdateMergeRequest: {
+            add_labels?: string[] | null;
+            /** @description `[]` removes every assignee. */
+            assignee_ids?: number[] | null;
+            description?: string | null;
+            draft?: boolean | null;
+            /** @description Replaces every label. Developer+ (as are labels, assignees, reviewers, milestone). */
+            labels?: string[] | null;
+            /**
+             * Format: int64
+             * @description `0` removes the milestone.
+             */
+            milestone_id?: number | null;
+            remove_labels?: string[] | null;
+            remove_source_branch?: boolean | null;
+            /** @description `[]` removes every reviewer. */
+            reviewer_ids?: number[] | null;
+            squash?: boolean | null;
+            /** @description `close` or `reopen` */
+            state_event?: string | null;
+            target_branch?: string | null;
+            title?: string | null;
+        };
         UpdateMilestone: {
             description?: string | null;
             /** @description `""` clears the date. */
@@ -2151,6 +3042,19 @@ export interface components {
             name?: string | null;
             path?: string | null;
             visibility?: string | null;
+        };
+        /** @description A stored attachment. Insert `markdown` into the text. */
+        Upload: {
+            /** @description File name after sanitizing. */
+            alt: string;
+            /** @description Where the file is served: `/-/uploads/<project_id>/<secret>/<name>`. */
+            full_path: string;
+            /** @description `![name](url)` for PNG, JPEG, GIF and WebP images, `[name](url)` otherwise. */
+            markdown: string;
+            /** Format: int64 */
+            size: number;
+            /** @description `/uploads/<secret>/<name>` as written in Markdown. */
+            url: string;
         };
         User: {
             avatar_path?: string | null;
@@ -5818,6 +6722,75 @@ export interface operations {
             };
         };
     };
+    toggle_issue_note_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToggleTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot edit this note */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The note changed, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No task item at this index */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     issue_reactions: {
         parameters: {
             query?: {
@@ -5962,6 +6935,74 @@ export interface operations {
             };
             /** @description Archived project */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    toggle_issue_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToggleTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot edit this issue */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The description changed, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No task item at this index */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6392,6 +7433,54 @@ export interface operations {
             };
         };
     };
+    project_members_all: {
+        parameters: {
+            query?: {
+                /** @description Matches username or name */
+                search?: string;
+                /** @description User ID to continue after */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMember"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     remove_project_member: {
         parameters: {
             query?: never;
@@ -6502,6 +7591,1825 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_requests: {
+        parameters: {
+            query?: {
+                /** @description opened, closed, merged, locked or all */
+                state?: string;
+                /** @description Comma-separated label names (all must match), None or Any */
+                labels?: string;
+                /** @description Milestone title, None or Any */
+                milestone?: string;
+                author_id?: number;
+                author_username?: string;
+                /** @description User ID, None or Any */
+                assignee_id?: string;
+                /** @description User ID, None or Any */
+                reviewer_id?: string;
+                draft?: boolean;
+                source_branch?: string;
+                target_branch?: string;
+                /** @description Matches title and description */
+                search?: string;
+                /** @description created_at (default) or updated_at */
+                order_by?: string;
+                /** @description desc (default) or asc */
+                sort?: string;
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequest"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMergeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequest"];
+                };
+            };
+            /** @description Invalid input or a branch does not exist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An open merge request exists for these branches, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many merge requests created */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequest"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMergeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequest"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflicting state, open merge request for the branches, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_approvals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approvals"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approve_merge_request: {
+        parameters: {
+            query?: {
+                /** @description Only approve this source head (409 otherwise) */
+                sha?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approvals"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not permitted (authors cannot approve) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already approved, head changed, merge request not open, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_changes: {
+        parameters: {
+            query?: {
+                /** @description Default: the latest version */
+                version_id?: number;
+                /** @description Compare with an older version instead of the merge base */
+                start_version_id?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestChanges"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Diff too large */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_diff_file: {
+        parameters: {
+            query: {
+                old_path: string;
+                new_path: string;
+                version_id?: number;
+                start_version_id?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiffFile"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_closes_issues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingIssue"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_commits: {
+        parameters: {
+            query?: {
+                /** @description X-Next-Cursor of the previous page */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestCommit"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_discussions: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discussion"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_merge_request_discussion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMergeRequestDiscussion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discussion"];
+                };
+            };
+            /** @description Invalid input or a position not in the version diff */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many notes created */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reply_merge_request_discussion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                discussion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many notes created */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resolve_merge_request_discussion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                discussion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveDiscussion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discussion"];
+                };
+            };
+            /** @description Not resolvable */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_files_viewed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesViewed"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequest"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No merge access to the target branch, or the protected-branch policy refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The source moved (sha mismatch), another merge is in progress, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not mergeable: see the mergeability checks */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_mergeability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mergeability"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_merge_request_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many notes created */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_merge_request_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_merge_request_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_note_reactions: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reaction"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_merge_request_note_reaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReaction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reaction"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already reacted, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many reactions */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_merge_request_note_reaction: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    toggle_merge_request_note_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToggleTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot edit this note */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The note changed, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No task item at this index */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_raw_diffs: {
+        parameters: {
+            query?: {
+                version_id?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Patch too large */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_reactions: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reaction"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_merge_request_reaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReaction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reaction"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already reacted, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many reactions */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_merge_request_reaction: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rebase_merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebaseResult"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No push access to the source branch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict, the source moved, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many commits or unrelated histories */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    apply_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplySuggestions"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedSuggestions"];
+                };
+            };
+            /** @description Invalid input or no suggestion */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No push access to the source branch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A suggestion is outdated or already applied, the source moved, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    apply_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplySuggestion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedSuggestions"];
+                };
+            };
+            /** @description Invalid input or no suggestion */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No push access to the source branch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Suggestion outdated or already applied, the source moved, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    toggle_merge_request_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToggleTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequest"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot edit this merge request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The description changed, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No task item at this index */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unapprove_merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approvals"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not approved */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Merge request not open, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    merge_request_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestVersion"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6758,6 +9666,59 @@ export interface operations {
             };
             /** @description Title taken or archived project */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    preview_markdown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewMarkdown"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderedMarkdown"];
+                };
+            };
+            /** @description Text over 100 KiB or invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many previews */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8320,6 +11281,76 @@ export interface operations {
             };
         };
     };
+    create_upload: {
+        parameters: {
+            query: {
+                /** @description Original file name (sanitized; the content type is sniffed) */
+                filename: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            /** @description Invalid input or empty file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 10 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many uploads */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     host_key: {
         parameters: {
             query?: never;
@@ -8367,6 +11398,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    todo_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoCount"];
+                };
             };
             /** @description Authentication required */
             401: {

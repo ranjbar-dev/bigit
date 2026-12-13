@@ -47,12 +47,14 @@ services:
     command: ["serve"]
     volumes:
       - repos:/data/repos
+      - storage:/data/storage
     depends_on:
       migrate: {condition: service_completed_successfully}
     environment:
       <<: *runtime
       BIGIT__LISTEN: 0.0.0.0:8080
       BIGIT__REPO_ROOT: /data/repos
+      BIGIT__STORAGE_ROOT: /data/storage
       BIGIT__SSH__LISTEN: 0.0.0.0:2222
       BIGIT__SSH__HOST_KEY_FILE: /ssh/ssh_host_ed25519_key
   worker:

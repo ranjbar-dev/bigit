@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT ceil(extract(epoch FROM updated_at + interval '15 minutes' - now()))::int AS seconds FROM rate_limit_buckets WHERE key=$1",
+  "query": "SELECT ceil(extract(epoch FROM updated_at + make_interval(secs=>$2) - now()))::int AS seconds\n            FROM rate_limit_buckets WHERE key=$1",
   "describe": {
     "columns": [
       {
@@ -12,12 +12,13 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "Float8"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "3e73969f2ab73043b52a6c5eab7c823c5080297eccbd2b4a973d9b0b354e8f35"
+  "hash": "feaf2c3535017ed2d7234b213030acbc133407842a37f55410bf5e01e8a88396"
 }

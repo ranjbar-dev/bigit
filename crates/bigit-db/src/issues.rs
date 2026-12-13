@@ -61,7 +61,7 @@ pub enum Presence {
     Any,
 }
 impl Presence {
-    fn param(self) -> Option<&'static str> {
+    pub(crate) fn param(self) -> Option<&'static str> {
         match self {
             Self::Ignore => None,
             Self::None => Some("none"),
@@ -661,3 +661,70 @@ pub async fn referenced(
 
 #[cfg(test)]
 mod tests;
+
+/// Replace an issue's description only if it is still `expected` (task-list toggles).
+pub async fn set_description_if(
+    db: &mut PgConnection,
+    id: i64,
+    expected: &str,
+    description: &str,
+) -> Result<bool> {
+    Ok(sqlx::query!(
+        "UPDATE issues SET description_md=$3,updated_at=now() WHERE id=$1 AND description_md=$2",
+        id,
+        expected,
+        description
+    )
+    .execute(db)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// A project member who can be assigned or mentioned: direct or inherited from an
+/// ancestor group, with the highest access level.
+pub struct AssignableMember {
+    pub id: i64,
+    pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    pub access_level: i16,
+}
+
+/// Active human members of a project including ancestor-group members, by user id after
+/// `after`. `pattern` is an ILIKE pattern on username or name.
+pub async fn assignable_members(
+    pool: &PgPool,
+    project_id: i64,
+    namespace_id: i64,
+    pattern: Option<&str>,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<AssignableMember>> {
+    sqlx::query_as!(
+        AssignableMember,
+        r#"WITH RECURSIVE ancestors(id,parent_id) AS (
+            SELECT id,parent_id FROM namespaces WHERE id=$2
+            UNION ALL
+            SELECT n.id,n.parent_id FROM ancestors a JOIN namespaces n ON n.id=a.parent_id
+        ), grants AS (
+            SELECT 'group'::text AS kind,g.id FROM ancestors a JOIN groups g ON g.namespace_id=a.id
+            WHERE g.deleted_at IS NULL
+            UNION ALL SELECT 'project',$1
+        )
+        SELECT u.id,u.username::text AS "username!",u.name,u.avatar_path,
+        max(m.access_level)::smallint AS "access_level!"
+        FROM grants s JOIN members m ON m.source_type=s.kind AND m.source_id=s.id
+        JOIN users u ON u.id=m.user_id
+        WHERE (m.expires_at IS NULL OR m.expires_at>now()) AND u.state='active' AND NOT u.is_bot
+        AND u.id>$4 AND ($3::text IS NULL OR u.username::text ILIKE $3 OR u.name ILIKE $3)
+        GROUP BY u.id ORDER BY u.id LIMIT $5"#,
+        project_id,
+        namespace_id,
+        pattern,
+        after,
+        limit
+    )
+    .fetch_all(pool)
+    .await
+}

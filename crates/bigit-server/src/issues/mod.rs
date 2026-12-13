@@ -18,10 +18,11 @@ use bigit_db::{
 use bigit_server::planning::{self as api, UserRef};
 use std::collections::HashMap;
 
+pub(crate) mod editing;
 mod labels;
-mod milestones;
-mod notes;
-mod service;
+pub(crate) mod milestones;
+pub(crate) mod notes;
+pub(crate) mod service;
 #[cfg(test)]
 mod tests;
 mod todos;
@@ -32,6 +33,7 @@ pub fn register(mut app: axum::Router) -> axum::Router {
     app = notes::register(app);
     app = labels::register(app);
     app = milestones::register(app);
+    app = editing::register(app);
     todos::register(app)
 }
 
@@ -54,7 +56,12 @@ fn conflict_or_error(e: bigit_db::Error) -> Status {
 
 /// Resolve a project the viewer can read. `write` refuses archived projects with 409.
 /// `need_issues` also hides projects whose issue tracker is disabled.
-async fn project(a: &Authorized, id: &str, write: bool, need_issues: bool) -> Result<Scope> {
+pub(crate) async fn project(
+    a: &Authorized,
+    id: &str,
+    write: bool,
+    need_issues: bool,
+) -> Result<Scope> {
     let (key_id, key_path) = match lookup(id)? {
         Lookup::Id(id) => (Some(id), None),
         Lookup::Path(path) => (None, Some(path)),
@@ -88,7 +95,11 @@ async fn group(a: &Authorized, id: &str) -> Result<ns::Group> {
 }
 
 /// An issue the viewer can read, and whether the viewer is its author or an assignee.
-async fn readable_issue(a: &Authorized, scope: &Scope, iid: i64) -> Result<(db::Issue, bool)> {
+pub(crate) async fn readable_issue(
+    a: &Authorized,
+    scope: &Scope,
+    iid: i64,
+) -> Result<(db::Issue, bool)> {
     let (issue, involved) = db::get(&a.pool, scope.id, iid, a.viewer)
         .await
         .map_err(internal)?
@@ -107,12 +118,12 @@ async fn readable_issue(a: &Authorized, scope: &Scope, iid: i64) -> Result<(db::
 // ---------------------------------------------------------------------------------------
 // Keyset pagination with Link and X-Next-Cursor headers that keep the other filters.
 
-fn page_size(per_page: Option<i64>) -> Result<i64> {
+pub(crate) fn page_size(per_page: Option<i64>) -> Result<i64> {
     let size = per_page.unwrap_or(20);
     (1..=100).contains(&size).then_some(size).ok_or(BAD)
 }
 
-fn paged<T: serde::Serialize>(
+pub(crate) fn paged<T: serde::Serialize>(
     mut rows: Vec<T>,
     size: i64,
     cursor: impl FnOnce(&T) -> String,
@@ -142,7 +153,7 @@ fn paged<T: serde::Serialize>(
 }
 
 /// An ILIKE pattern matching `text` anywhere, with wildcards escaped.
-fn contains_pattern(text: &str) -> Result<String> {
+pub(crate) fn contains_pattern(text: &str) -> Result<String> {
     let text = text.trim();
     if text.is_empty() || text.chars().count() > 255 || text.contains('\0') {
         return Err(BAD);
@@ -162,9 +173,9 @@ fn contains_pattern(text: &str) -> Result<String> {
 // ---------------------------------------------------------------------------------------
 // Response assembly. Related rows are fetched once per response, never per item.
 
-struct Users(HashMap<i64, UserRef>);
+pub(crate) struct Users(HashMap<i64, UserRef>);
 impl Users {
-    async fn load(pool: &PgPool, mut ids: Vec<i64>) -> Result<Self> {
+    pub(crate) async fn load(pool: &PgPool, mut ids: Vec<i64>) -> Result<Self> {
         ids.sort_unstable();
         ids.dedup();
         let rows = db::users(pool, &ids).await.map_err(internal)?;
@@ -184,12 +195,12 @@ impl Users {
                 .collect(),
         ))
     }
-    fn get(&self, id: i64) -> Result<UserRef> {
+    pub(crate) fn get(&self, id: i64) -> Result<UserRef> {
         self.0.get(&id).cloned().ok_or(ERROR)
     }
 }
 
-fn label_json(l: db::LabelLink) -> api::Label {
+pub(crate) fn label_json(l: db::LabelLink) -> api::Label {
     api::Label {
         text_color: rules::label_text_color(&l.color).into(),
         id: l.id,
@@ -201,9 +212,31 @@ fn label_json(l: db::LabelLink) -> api::Label {
     }
 }
 
+/// Reaction summaries for a page of targets of one kind, in one query.
+pub(crate) async fn awards(
+    pool: &PgPool,
+    kind: &str,
+    ids: &[i64],
+    viewer: i64,
+) -> Result<HashMap<i64, Vec<api::AwardEmoji>>> {
+    let rows = bigit_db::notes::award_summaries(pool, kind, ids, viewer)
+        .await
+        .map_err(internal)?;
+    let mut map: HashMap<i64, Vec<api::AwardEmoji>> = HashMap::new();
+    for r in rows {
+        map.entry(r.target_id).or_default().push(api::AwardEmoji {
+            name: r.emoji,
+            count: r.count,
+            user_reacted: r.user_reacted,
+        });
+    }
+    Ok(map)
+}
+
 /// Build full issue payloads for a page with a constant number of queries.
 async fn issue_views(
     pool: &PgPool,
+    viewer: i64,
     scope: &Scope,
     rows: Vec<db::Issue>,
 ) -> Result<Vec<api::Issue>> {
@@ -220,6 +253,7 @@ async fn issue_views(
         milestones::refs(pool, &milestone_ids),
     )
     .map_err(internal)?;
+    let mut award_map = awards(pool, "issue", &ids, viewer).await?;
     let mut people: Vec<i64> = assignees.iter().map(|a| a.user_id).collect();
     people.extend(rows.iter().map(|i| i.author_id));
     people.extend(rows.iter().filter_map(|i| i.closed_by_id));
@@ -243,8 +277,16 @@ async fn issue_views(
         .into_iter()
         .map(|v| (v.id, (v.upvotes, v.downvotes)))
         .collect();
-    let html =
-        crate::markdown::render(rows.iter().map(|i| i.description.clone()).collect()).await?;
+    let ctx = crate::markdown::Context {
+        viewer,
+        project: Some((scope.id, &scope.full_path)),
+    };
+    let html = crate::markdown::render(
+        pool,
+        &ctx,
+        rows.iter().map(|i| i.description.clone()).collect(),
+    )
+    .await?;
     rows.into_iter()
         .zip(html)
         .map(|(i, description_html)| {
@@ -258,6 +300,7 @@ async fn issue_views(
                 user_notes_count: notes.get(&i.id).copied().unwrap_or(0),
                 upvotes,
                 downvotes,
+                award_emoji: award_map.remove(&i.id).unwrap_or_default(),
                 references: api::IssueReferences {
                     short: format!("#{}", i.iid),
                     full: format!("{}#{}", scope.full_path, i.iid),
@@ -279,8 +322,13 @@ async fn issue_views(
         .collect()
 }
 
-async fn issue_view(pool: &PgPool, scope: &Scope, row: db::Issue) -> Result<Json<api::Issue>> {
-    issue_views(pool, scope, vec![row])
+pub(crate) async fn issue_view(
+    pool: &PgPool,
+    viewer: i64,
+    scope: &Scope,
+    row: db::Issue,
+) -> Result<Json<api::Issue>> {
+    issue_views(pool, viewer, scope, vec![row])
         .await?
         .pop()
         .map(Json)

@@ -73,6 +73,7 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::contract::IdentityApi::openapi());
     schema.merge(bigit_server::repository::RepositoryApi::openapi());
     schema.merge(bigit_server::planning::PlanningApi::openapi());
+    schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
     Json(schema)
 }
 
@@ -125,11 +126,8 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
     let h = response.headers_mut();
     h.insert("x-request-id", value);
     if let Some(rate) = window.get() {
-        h.insert("ratelimit-limit", HeaderValue::from_static("10"));
-        h.insert(
-            "ratelimit-remaining",
-            HeaderValue::from(u16::from(rate.remaining)),
-        );
+        h.insert("ratelimit-limit", HeaderValue::from(rate.limit));
+        h.insert("ratelimit-remaining", HeaderValue::from(rate.remaining));
         h.insert("ratelimit-reset", HeaderValue::from(rate.reset_seconds));
         if !rate.allowed {
             h.insert(header::RETRY_AFTER, HeaderValue::from(rate.reset_seconds));
@@ -180,6 +178,8 @@ pub fn app() -> Router {
     let router = crate::ssh_keys::register(router);
     let router = crate::refs::register(router);
     let router = crate::issues::register(router);
+    let router = crate::merge_requests::register(router);
+    let router = crate::uploads::register(router);
     let router = router
         .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))

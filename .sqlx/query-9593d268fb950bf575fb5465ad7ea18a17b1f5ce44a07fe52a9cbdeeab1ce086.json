@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.path AS \"path!\",p.id,p.full_path::text AS \"full_path!\"\n        FROM unnest($3::text[]) AS r(path)\n        JOIN projects p ON (r.path='' AND p.id=$2) OR (r.path<>'' AND p.full_path=r.path::citext)\n        WHERE p.deleted_at IS NULL\n        AND (effective_level($1,p.namespace_id,p.id)>=20 OR p.visibility='internal')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "9593d268fb950bf575fb5465ad7ea18a17b1f5ce44a07fe52a9cbdeeab1ce086"
+}

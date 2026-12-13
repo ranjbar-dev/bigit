@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET\n        merge_status=CASE WHEN $4 THEN 'can_be_merged' ELSE 'cannot_be_merged' END,\n        merge_status_target_sha=$2,merge_status_head_sha=$3,conflict_paths=$5,fast_forward=$6\n        WHERE id=$1 AND head_sha=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "TextArray",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca032fd2b01bdf27d15980756ccfdceab19b615546cd4a93c255898a09ba535b"
+}

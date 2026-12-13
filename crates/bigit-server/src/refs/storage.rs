@@ -124,7 +124,7 @@ fn rev(root: &std::path::Path, reference: &str) -> Result<String> {
     names::oid(id).then(|| id.to_owned()).ok_or(ERROR)
 }
 
-pub(super) fn resolve(id: i64, start: &str) -> Result<String> {
+pub(crate) fn resolve(id: i64, start: &str) -> Result<String> {
     let root = root(id)?;
     if names::oid(start) || names::parse(start).is_some() {
         return rev(&root, &format!("{start}^{{commit}}"));

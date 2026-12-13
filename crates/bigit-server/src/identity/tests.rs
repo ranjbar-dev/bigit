@@ -198,9 +198,19 @@ async fn throttling_lockout_and_session_expiry(pool: PgPool) {
     let actor = signed_in(&pool, false, false).await;
     let email = db::account(&pool, actor.user_id).await.unwrap().email;
     for _ in 0..10 {
-        assert!(db::throttle(&pool, &email).await.unwrap().allowed);
+        assert!(
+            db::throttle(&pool, &email, db::Limit::STRICT)
+                .await
+                .unwrap()
+                .allowed
+        );
     }
-    assert!(!db::throttle(&pool, &email).await.unwrap().allowed);
+    assert!(
+        !db::throttle(&pool, &email, db::Limit::STRICT)
+            .await
+            .unwrap()
+            .allowed
+    );
     sqlx::query!(
         "UPDATE rate_limit_buckets SET updated_at=now()-interval '15 minutes' WHERE key=$1",
         email
@@ -208,7 +218,12 @@ async fn throttling_lockout_and_session_expiry(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    assert!(db::throttle(&pool, &email).await.unwrap().allowed);
+    assert!(
+        db::throttle(&pool, &email, db::Limit::STRICT)
+            .await
+            .unwrap()
+            .allowed
+    );
     for _ in 0..20 {
         db::failed(&pool, Some(actor.user_id)).await.unwrap();
     }

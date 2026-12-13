@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM mr_closing_issues WHERE mr_id=$1 AND issue_id<>ALL($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c2d2ec0d42703bc8a868bbb4a1fcbd9a86bc96687cf43620eef45180f286abb"
+}

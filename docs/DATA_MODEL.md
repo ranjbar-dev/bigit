@@ -81,25 +81,39 @@ merge_requests(id, project_id, iid, title, description_md, author_id,
        source_project_id, source_branch, target_branch, state ('opened'|'closed'|'merged'|'locked'),
        draft bool, merge_status ('unchecked'|'checking'|'can_be_merged'|'cannot_be_merged'),
        head_sha, base_sha, merge_commit_sha, squash bool, remove_source_branch bool,
-       merge_when_pipeline_succeeds bool, merge_user_id, merged_at, closed_at, milestone_id)
-mr_versions(id, mr_id, head_sha, base_sha, start_sha, created_at)
+       merge_when_pipeline_succeeds bool, merge_user_id, merged_at, closed_at, closed_by_id, milestone_id,
+       locked_at,                                  -- merge in progress ('locked'); stale after 5 min
+       merge_status_target_sha, merge_status_head_sha, conflict_paths text[], fast_forward bool,
+                                                   -- conflict-check cache for (target head, source head)
+       unique(project_id, iid),
+       partial unique(project_id, source_project_id, source_branch, target_branch) where open)
+mr_versions(id, mr_id, head_sha, base_sha, start_sha, commits_count, created_at)
 mr_assignees(mr_id, user_id) / mr_reviewers(mr_id, user_id, state ('pending'|'reviewed'|'requested_changes'))
 mr_approvals(mr_id, user_id, head_sha, created_at)
 labels_links(label_id, target_type ('issue'|'mr'), target_id)
 discussions(id, project_id, noteable_type ('issue'|'mr'|'commit'|'snippet'), noteable_id,
-            individual_note bool, resolvable bool, resolved_at, resolved_by_id)
+            individual_note bool, resolvable bool, resolved_at, resolved_by_id,
+            outdated bool)  -- MR diff thread whose line left the latest version
 notes(id, discussion_id, author_id, body_md, system bool, -- system = activity entries
       system_action null,   -- e.g. 'title', 'label', 'cross_reference'
       source_type null, source_id null,  -- cross-reference origin; hidden if the source is unreadable
-      position jsonb null,  -- {old_path,new_path,old_line,new_line,line_range,base_sha,head_sha,start_sha}
+      position jsonb null,  -- {old_path,new_path,old_line,new_line,base_sha,head_sha,start_sha,line_code}
+                            -- traced to the latest MR version on every push
+      original_position jsonb null,  -- the position as written (MR diff notes)
       suggestion_applied_at, edited_at)  -- deleted notes are removed (no deleted_at)
 reactions(id, user_id, target_type, target_id, emoji, unique(user_id,target_type,target_id,emoji))
 issue_links(source_issue_id, target_type, target_id, kind ('closes'|'relates'|'mentions'))
 boards(id, project_id null, group_id null, name)
 board_lists(id, board_id, label_id null, kind ('backlog'|'label'|'closed'), position)
-mr_file_views(mr_id, user_id, path, head_sha)  -- "viewed" checkboxes
+mr_file_views(mr_id, user_id, path, head_sha, blob_sha)  -- "viewed" checkboxes; reset when the file's blob changes
+mr_closing_issues(mr_id, issue_id)   -- issues closed on merge into the default branch (description + commits)
+mr_links(source_mr_id, target_type ('issue'|'mr'), target_id)  -- MR-sourced mentions (dedupes cross-reference notes)
+uploads(id, project_id, uploader_id, secret (32 hex) unique, file_name, size, sha256,
+        kind ('png'|'jpeg'|'gif'|'webp'|'pdf'|'zip'|'gzip'|'markup'|'other'), created_at)
+        -- stored at uploads/<project_id>/<secret>; served at /-/uploads/<project_id>/<secret>/<file_name>
 todos(id, user_id, author_id, project_id, target_type, target_id, note_id null, action, state ('pending'|'done'))
--- SQL helpers: issue_visible(viewer, issue), noteable_visible(viewer, kind, id), ancestor_group_ids(ns)
+-- SQL helpers: issue_visible(viewer, issue), mr_visible(viewer, mr), noteable_visible(viewer, kind, id),
+--              ancestor_group_ids(ns)
 ```
 
 ## Wiki and snippets
@@ -191,6 +205,7 @@ ai_quotas(scope_type ('user'|'project'), scope_id, period ('day'), max_tasks int
 Query rules (see `ARCHITECTURE.md` §12): every hot query has a supporting index verified with `EXPLAIN`, lists use keyset pagination on an indexed `(sort_key, id)` pair, and per-project counters are stored, not counted on read.
 
 - `issues(project_id, state, updated_at desc)`, `merge_requests(project_id, state, updated_at desc)`, and `merge_requests(source_project_id, source_branch)`.
+- Merge requests: `(project_id, state, iid)` and `(project_id, state, updated_at, id)` / `(project_id, updated_at, id)` for keyset lists, open-only partial indexes on `(source_project_id, source_branch)` and `(project_id, target_branch)` for push refresh, trigram GIN on `title`, `mr_versions(mr_id, id)`, `mr_assignees(user_id, mr_id)`, `mr_reviewers(user_id, mr_id)`, `mr_closing_issues(issue_id)` and `uploads(project_id, id)`.
 - `ci_jobs(status, runner_id) where status='pending'` (partial) and `ci_pipelines(project_id, sha)`.
 - `notes(discussion_id)` and `discussions(noteable_type, noteable_id)`.
 - `audit_events(occurred_at desc)` and `audit_events(actor_id)`.

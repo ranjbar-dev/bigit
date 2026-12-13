@@ -164,7 +164,8 @@ async fn cross_references_are_recorded_once(pool: PgPool) {
     let (source, _) = issue(&pool, project, owner, "Source", false).await;
     let (target, _) = issue(&pool, project, owner, "Target", false).await;
     let r = CrossReference {
-        source_issue: source,
+        source_type: "issue",
+        source_id: source,
         source_project: project,
         author: owner,
         local_body: "mentioned in issue #1",
@@ -173,7 +174,7 @@ async fn cross_references_are_recorded_once(pool: PgPool) {
     for expected in [1, 0] {
         let mut tx = pool.begin().await.unwrap();
         assert_eq!(
-            notes::cross_reference(&mut tx, &r, &[(target, project)])
+            notes::cross_reference(&mut tx, &r, "issue", &[(target, project)])
                 .await
                 .unwrap(),
             expected

@@ -12,7 +12,7 @@ FROM cgr.dev/chainguard/wolfi-base:latest@sha256:bfabb3bc945076de490603cd5bd0592
 RUN apk add --no-cache ca-certificates git git-lfs openssh-keygen && \
     git --version && git-lfs version && command -v ssh-keygen
 RUN addgroup -S -g 10001 bigit && adduser -S -D -H -u 10001 -G bigit bigit && \
-    mkdir -p /data/repos /ssh && chown 10001:10001 /data/repos /ssh && chmod 0700 /data/repos /ssh
+    mkdir -p /data/repos /data/storage /ssh && chown 10001:10001 /data/repos /data/storage /ssh && chmod 0700 /data/repos /data/storage /ssh
 USER 10001:10001
 
 FROM runtime

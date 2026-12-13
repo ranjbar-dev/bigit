@@ -80,7 +80,19 @@ pub struct Issue {
     pub user_notes_count: i64,
     pub upvotes: i64,
     pub downvotes: i64,
+    /// Reactions grouped by emoji, in the order first used.
+    pub award_emoji: Vec<AwardEmoji>,
     pub references: IssueReferences,
+}
+
+/// Reactions with one emoji on an issue, merge request or note.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AwardEmoji {
+    pub name: String,
+    pub count: i64,
+    /// The viewer reacted with this emoji.
+    pub user_reacted: bool,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -163,6 +175,38 @@ pub struct Note {
     pub created_at: String,
     pub updated_at: String,
     pub edited_at: Option<String>,
+    /// Merge request diff notes only: the line the thread is on, traced to the latest
+    /// version (the original position while the thread is outdated).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<DiffPosition>,
+    /// Merge request notes only: when the note's suggestions were applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion_applied_at: Option<String>,
+    /// Reactions grouped by emoji (system notes have none).
+    pub award_emoji: Vec<AwardEmoji>,
+}
+
+/// A line in a merge request diff version (GitLab's text position). `old_line` alone is
+/// a removed line, `new_line` alone an added line, both an unchanged line.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DiffPosition {
+    /// The version's merge base.
+    pub base_sha: String,
+    /// The target branch head the version was compared against.
+    pub start_sha: String,
+    /// The version's source head.
+    pub head_sha: String,
+    pub old_path: String,
+    pub new_path: String,
+    pub old_line: Option<u32>,
+    pub new_line: Option<u32>,
+    /// `text` (the only supported kind).
+    #[serde(default)]
+    pub position_type: Option<String>,
+    /// `<sha1(path)>_<old>_<new>` of the line (ignored on input).
+    #[serde(default)]
+    pub line_code: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -171,6 +215,9 @@ pub struct Discussion {
     pub id: i64,
     /// A plain comment or system note rather than a thread.
     pub individual_note: bool,
+    /// Merge request diff threads only: a push removed the line from the diff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outdated: Option<bool>,
     pub resolvable: bool,
     pub resolved: bool,
     pub resolved_by: Option<UserRef>,
@@ -295,7 +342,7 @@ pub struct Todo {
     pub created_at: String,
     pub author: UserRef,
     pub project: TodoProject,
-    /// `issue` (merge requests add `mr`)
+    /// `issue` or `mr`
     pub target_type: String,
     pub target: TodoTarget,
     pub note_id: Option<i64>,
@@ -775,9 +822,125 @@ endpoint!(
     )
 );
 
+/// Text to render as it would appear in this project.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewMarkdown {
+    pub text: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RenderedMarkdown {
+    /// Sanitized HTML; references resolve only to items the viewer can read.
+    pub html: String,
+}
+
+/// Check or uncheck one task-list item of a description or note.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ToggleTask {
+    /// Zero-based index of the task item in document order.
+    pub index: usize,
+    pub checked: bool,
+    /// The full text the client toggled; 409 when the stored text differs.
+    pub expected: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TodoCount {
+    /// Pending to-dos the user can still read, at most 1000.
+    pub pending: i64,
+}
+
+/// A user who can be assigned or mentioned in a project.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectMember {
+    pub id: i64,
+    pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    /// The highest of the direct and inherited access levels.
+    pub access_level: i16,
+}
+
+endpoint!(
+    preview_markdown,
+    post,
+    "/api/v1/projects/{id}/preview_markdown",
+    params(("id" = String, Path)),
+    request_body = PreviewMarkdown,
+    responses(
+        (status = 200, body = RenderedMarkdown),
+        (status = 400, description = "Text over 100 KiB or invalid"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Too many previews")
+    )
+);
+endpoint!(
+    todo_count,
+    get,
+    "/api/v1/todos/count",
+    responses(
+        (status = 200, body = TodoCount),
+        (status = 401, description = "Authentication required")
+    )
+);
+endpoint!(project_members_all,get,"/api/v1/projects/{id}/members/all",params(("id"=String,Path),("search"=Option<String>,Query,description="Matches username or name"),("cursor"=Option<i64>,Query,description="User ID to continue after"),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[ProjectMember]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    toggle_issue_task,
+    put,
+    "/api/v1/projects/{id}/issues/{iid}/tasks",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    request_body = ToggleTask,
+    responses(
+        (status = 200, body = Issue),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Cannot edit this issue"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "The description changed, or archived project"
+        ),
+        (status = 422, description = "No task item at this index")
+    )
+);
+endpoint!(
+    toggle_issue_note_task,
+    put,
+    "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/tasks",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("note_id" = i64, Path)
+    ),
+    request_body = ToggleTask,
+    responses(
+        (status = 200, body = Note),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Cannot edit this note"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "The note changed, or archived project"
+        ),
+        (status = 422, description = "No task item at this index")
+    )
+);
+
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        preview_markdown,
+        todo_count,
+        project_members_all,
+        toggle_issue_task,
+        toggle_issue_note_task,
         issues,
         issue_statistics,
         create_issue,
@@ -831,6 +994,7 @@ endpoint!(
         BulkUpdated,
         IssueStatistics,
         Note,
+        DiffPosition,
         Discussion,
         NoteBody,
         ResolveDiscussion,
@@ -843,7 +1007,13 @@ endpoint!(
         UpdateMilestone,
         TodoProject,
         TodoTarget,
-        Todo
+        Todo,
+        AwardEmoji,
+        PreviewMarkdown,
+        RenderedMarkdown,
+        ToggleTask,
+        TodoCount,
+        ProjectMember
     ))
 )]
 pub struct PlanningApi;

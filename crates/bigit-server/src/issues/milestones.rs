@@ -22,7 +22,7 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
 }
 
 /// Milestone summaries embedded in issues, keyed by id.
-pub(super) async fn refs(
+pub(crate) async fn refs(
     pool: &PgPool,
     ids: &[i64],
 ) -> std::result::Result<HashMap<i64, api::MilestoneRef>, bigit_db::Error> {
@@ -67,8 +67,61 @@ async fn views(a: &Authorized, rows: Vec<store::Milestone>) -> Result<Vec<api::M
         .into_iter()
         .map(|p| (p.milestone_id, (p.opened, p.closed)))
         .collect();
-    let html =
-        crate::markdown::render(rows.iter().map(|m| m.description.clone()).collect()).await?;
+    // Project milestones resolve `#1` in their project; group milestones only link fully
+    // qualified references. A list holds one project's milestones and group milestones.
+    let project_path = match rows.iter().find_map(|m| m.project_id) {
+        Some(id) => bigit_db::issues::scope(&a.pool, a.viewer, Some(id), None)
+            .await
+            .map_err(internal)?
+            .map(|s| (id, s.full_path)),
+        None => None,
+    };
+    let project_ctx = crate::markdown::Context {
+        viewer: a.viewer,
+        project: project_path.as_ref().map(|(id, p)| (*id, p.as_str())),
+    };
+    let group_ctx = crate::markdown::Context {
+        viewer: a.viewer,
+        project: None,
+    };
+    let in_project = |m: &store::Milestone| m.project_id.is_some();
+    let mut project_html = crate::markdown::render(
+        &a.pool,
+        &project_ctx,
+        rows.iter()
+            .map(|m| {
+                if in_project(m) {
+                    m.description.clone()
+                } else {
+                    String::new()
+                }
+            })
+            .collect(),
+    )
+    .await?
+    .into_iter();
+    let mut group_html = crate::markdown::render(
+        &a.pool,
+        &group_ctx,
+        rows.iter()
+            .map(|m| {
+                if in_project(m) {
+                    String::new()
+                } else {
+                    m.description.clone()
+                }
+            })
+            .collect(),
+    )
+    .await?
+    .into_iter();
+    let html: Vec<String> = rows
+        .iter()
+        .map(|m| {
+            let (p, g) = (project_html.next(), group_html.next());
+            if in_project(m) { p } else { g }.unwrap_or_default()
+        })
+        .collect();
     Ok(rows
         .into_iter()
         .zip(html)

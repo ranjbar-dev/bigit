@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,mr_id,head_sha,base_sha,start_sha,commits_count,\n        to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\"\n        FROM mr_versions WHERE mr_id=$1 ORDER BY id DESC LIMIT 1000",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mr_versions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mr_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mr_versions",
+            "name": "mr_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "head_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_versions",
+            "name": "head_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "base_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_versions",
+            "name": "base_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "start_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_versions",
+            "name": "start_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "commits_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mr_versions",
+            "name": "commits_count"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "7887ee0cbdab18eeb722b1b8472ee8a97aed16ab36b9136f51da4750dc77c98d"
+}

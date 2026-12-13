@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM mr_approvals a JOIN users u ON u.id=a.user_id\n        JOIN merge_requests m ON m.id=a.mr_id\n        WHERE a.mr_id=$1 AND u.state='active' AND a.user_id<>m.author_id\n        AND effective_level(u.id,$3,$2)>=30",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "29931ffd61629a2740d7b39ee56e95af8a225ad1c205566169a04bdbc3d343ec"
+}

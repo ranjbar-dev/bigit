@@ -156,6 +156,7 @@ networks:
   mail_egress: {}
 volumes:
   repos: {}
+  storage: {}
   pg: {}
   trivy: {}
   caddy_data: {}

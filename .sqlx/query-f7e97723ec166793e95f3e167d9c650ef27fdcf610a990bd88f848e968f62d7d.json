@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id AS discussion_id,n.id AS note_id,n.position AS \"position!\"\n        FROM discussions d CROSS JOIN LATERAL (\n            SELECT id,position FROM notes WHERE discussion_id=d.id ORDER BY id LIMIT 1) n\n        WHERE d.noteable_type='mr' AND d.noteable_id=$1 AND NOT d.outdated AND n.position IS NOT NULL\n        ORDER BY d.id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "discussion_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "note_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "notes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notes",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f7e97723ec166793e95f3e167d9c650ef27fdcf610a990bd88f848e968f62d7d"
+}

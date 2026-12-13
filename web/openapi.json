@@ -3447,6 +3447,80 @@
         }
       }
     },
+    "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/tasks": {
+      "put": {
+        "tags": [],
+        "operationId": "toggle_issue_note_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Cannot edit this note"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The note changed, or archived project"
+          },
+          "422": {
+            "description": "No task item at this index"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/issues/{iid}/reactions": {
       "get": {
         "tags": [],
@@ -3617,6 +3691,71 @@
           },
           "409": {
             "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/issues/{iid}/tasks": {
+      "put": {
+        "tags": [],
+        "operationId": "toggle_issue_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Cannot edit this issue"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The description changed, or archived project"
+          },
+          "422": {
+            "description": "No task item at this index"
           }
         }
       }
@@ -4102,6 +4241,76 @@
         }
       }
     },
+    "/api/v1/projects/{id}/members/all": {
+      "get": {
+        "tags": [],
+        "operationId": "project_members_all",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches username or name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "User ID to continue after",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/members/{user_id}": {
       "delete": {
         "tags": [],
@@ -4205,6 +4414,2162 @@
           },
           "409": {
             "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_requests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "opened, closed, merged, locked or all",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "description": "Comma-separated label names (all must match), None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "description": "Milestone title, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "source_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches title and description",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "created_at (default) or updated_at",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "desc (default) or asc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MergeRequest"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or a branch does not exist"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "An open merge request exists for these branches, or archived project"
+          },
+          "429": {
+            "description": "Too many merge requests created"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not permitted"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflicting state, open merge request for the branches, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/approvals": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_approvals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/approve": {
+      "post": {
+        "tags": [],
+        "operationId": "approve_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sha",
+            "in": "query",
+            "description": "Only approve this source head (409 otherwise)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not permitted (authors cannot approve)"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Already approved, head changed, merge request not open, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/changes": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_changes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "Default: the latest version",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "start_version_id",
+            "in": "query",
+            "description": "Compare with an older version instead of the merge base",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequestChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Diff too large"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/changes/file": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_diff_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "old_path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "new_path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "start_version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/closes_issues": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_closes_issues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClosingIssue"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/commits": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_commits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MergeRequestCommit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/discussions": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_discussions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Discussion"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_merge_request_discussion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMergeRequestDiscussion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discussion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or a position not in the version diff"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "429": {
+            "description": "Too many notes created"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/discussions/{discussion_id}/notes": {
+      "post": {
+        "tags": [],
+        "operationId": "reply_merge_request_discussion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "discussion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "429": {
+            "description": "Too many notes created"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/discussions/{discussion_id}/resolve": {
+      "put": {
+        "tags": [],
+        "operationId": "resolve_merge_request_discussion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "discussion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveDiscussion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discussion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not resolvable"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not permitted"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/files_viewed": {
+      "put": {
+        "tags": [],
+        "operationId": "merge_request_files_viewed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesViewed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/merge": {
+      "put": {
+        "tags": [],
+        "operationId": "merge_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "No merge access to the target branch, or the protected-branch policy refused"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The source moved (sha mismatch), another merge is in progress, or archived project"
+          },
+          "422": {
+            "description": "Not mergeable: see the mergeability checks"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/mergeability": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_mergeability",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mergeability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes": {
+      "post": {
+        "tags": [],
+        "operationId": "create_merge_request_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "429": {
+            "description": "Too many notes created"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes/{note_id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "delete_merge_request_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not permitted"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_merge_request_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not permitted"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes/{note_id}/reactions": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_note_reactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Reaction"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "add_merge_request_note_reaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReaction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reaction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Already reacted, or archived project"
+          },
+          "429": {
+            "description": "Too many reactions"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "remove_merge_request_note_reaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/notes/{note_id}/tasks": {
+      "put": {
+        "tags": [],
+        "operationId": "toggle_merge_request_note_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Cannot edit this note"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The note changed, or archived project"
+          },
+          "422": {
+            "description": "No task item at this index"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/raw_diffs": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_raw_diffs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Patch too large"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/reactions": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_reactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Reaction"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "add_merge_request_reaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReaction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reaction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Already reacted, or archived project"
+          },
+          "429": {
+            "description": "Too many reactions"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "remove_merge_request_reaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/rebase": {
+      "post": {
+        "tags": [],
+        "operationId": "rebase_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebaseResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "No push access to the source branch"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict, the source moved, or archived project"
+          },
+          "422": {
+            "description": "Too many commits or unrelated histories"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/suggestions/batch_apply": {
+      "post": {
+        "tags": [],
+        "operationId": "apply_suggestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplySuggestions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or no suggestion"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "No push access to the source branch"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "A suggestion is outdated or already applied, the source moved, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/suggestions/{note_id}/apply": {
+      "post": {
+        "tags": [],
+        "operationId": "apply_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplySuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or no suggestion"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "No push access to the source branch"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Suggestion outdated or already applied, the source moved, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/tasks": {
+      "put": {
+        "tags": [],
+        "operationId": "toggle_merge_request_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Cannot edit this merge request"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The description changed, or archived project"
+          },
+          "422": {
+            "description": "No task item at this index"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/unapprove": {
+      "post": {
+        "tags": [],
+        "operationId": "unapprove_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found or not approved"
+          },
+          "409": {
+            "description": "Merge request not open, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/versions": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_versions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MergeRequestVersion"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -4485,6 +6850,56 @@
           },
           "409": {
             "description": "Title taken or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/preview_markdown": {
+      "post": {
+        "tags": [],
+        "operationId": "preview_markdown",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewMarkdown"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedMarkdown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Text over 100 KiB or invalid"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Too many previews"
           }
         }
       }
@@ -5940,6 +8355,76 @@
         }
       }
     },
+    "/api/v1/projects/{id}/uploads": {
+      "post": {
+        "tags": [],
+        "operationId": "create_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "query",
+            "description": "Original file name (sanitized; the content type is sniffed)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or empty file"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "413": {
+            "description": "Over 10 MiB"
+          },
+          "429": {
+            "description": "Too many uploads"
+          }
+        }
+      }
+    },
     "/api/v1/ssh_host_key": {
       "get": {
         "tags": [],
@@ -6009,6 +8494,27 @@
           },
           "400": {
             "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/todos/count": {
+      "get": {
+        "tags": [],
+        "operationId": "todo_count",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoCount"
+                }
+              }
+            }
           },
           "401": {
             "description": "Authentication required"
@@ -7210,6 +9716,118 @@
         },
         "additionalProperties": false
       },
+      "AppliedSuggestions": {
+        "type": "object",
+        "required": [
+          "sha",
+          "note_ids"
+        ],
+        "properties": {
+          "note_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "sha": {
+            "type": "string",
+            "description": "The commit created on the source branch."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApplySuggestion": {
+        "type": "object",
+        "properties": {
+          "commit_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApplySuggestions": {
+        "type": "object",
+        "required": [
+          "note_ids"
+        ],
+        "properties": {
+          "commit_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Diff notes whose suggestions to apply together (at most 100)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Approvals": {
+        "type": "object",
+        "required": [
+          "approved",
+          "approvals_required",
+          "approvals_left",
+          "approved_by",
+          "user_can_approve",
+          "user_has_approved"
+        ],
+        "properties": {
+          "approvals_left": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "approvals_required": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The highest `required_approvals` of the rules protecting the target branch."
+          },
+          "approved": {
+            "type": "boolean",
+            "description": "Enough valid approvals for every protection rule of the target branch."
+          },
+          "approved_by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Approver"
+            }
+          },
+          "user_can_approve": {
+            "type": "boolean",
+            "description": "The viewer may approve (Developer+, not the author, not approved yet)."
+          },
+          "user_has_approved": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Approver": {
+        "type": "object",
+        "required": [
+          "user",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRef"
+          }
+        },
+        "additionalProperties": false
+      },
       "AuditEvent": {
         "type": "object",
         "required": [
@@ -7284,6 +9902,29 @@
                 "$ref": "#/components/schemas/User"
               }
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AwardEmoji": {
+        "type": "object",
+        "description": "Reactions with one emoji on an issue, merge request or note.",
+        "required": [
+          "name",
+          "count",
+          "user_reacted"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_reacted": {
+            "type": "boolean",
+            "description": "The viewer reacted with this emoji."
           }
         },
         "additionalProperties": false
@@ -7405,6 +10046,42 @@
             "type": "string"
           },
           "new_password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClosingIssue": {
+        "type": "object",
+        "description": "An issue the merge request closes when merged into the default branch.",
+        "required": [
+          "id",
+          "iid",
+          "project_id",
+          "title",
+          "state",
+          "references"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "references": {
+            "$ref": "#/components/schemas/IssueReferences"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         },
@@ -7605,6 +10282,112 @@
         },
         "additionalProperties": false
       },
+      "CreateMergeRequest": {
+        "type": "object",
+        "required": [
+          "source_branch",
+          "target_branch",
+          "title"
+        ],
+        "properties": {
+          "assignee_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Marks the merge request as a draft (adds the `Draft:` prefix)."
+          },
+          "labels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Label names. Developer+."
+          },
+          "milestone_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "remove_source_branch": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reviewer_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "squash": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "A `Draft:` prefix marks the merge request as a draft."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateMergeRequestDiscussion": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "position": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DiffPosition",
+                "description": "A line of a version diff; omit for a general thread."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateMilestone": {
         "type": "object",
         "required": [
@@ -7741,6 +10524,279 @@
         },
         "additionalProperties": false
       },
+      "DiffFile": {
+        "type": "object",
+        "required": [
+          "old_path",
+          "new_path",
+          "status",
+          "new_file",
+          "deleted_file",
+          "renamed_file",
+          "old_mode",
+          "new_mode",
+          "old_id",
+          "new_id",
+          "additions",
+          "deletions",
+          "binary",
+          "file_hash",
+          "too_large",
+          "collapsed",
+          "submodule",
+          "viewed",
+          "hunks"
+        ],
+        "properties": {
+          "additions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "collapsed": {
+            "type": "boolean",
+            "description": "Over the response budget: fetch the file with the single-file endpoint."
+          },
+          "deleted_file": {
+            "type": "boolean"
+          },
+          "deletions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "file_hash": {
+            "type": "string"
+          },
+          "hunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffHunk"
+            }
+          },
+          "new_file": {
+            "type": "boolean"
+          },
+          "new_id": {
+            "type": "string"
+          },
+          "new_mode": {
+            "type": "string"
+          },
+          "new_path": {
+            "type": "string"
+          },
+          "old_id": {
+            "type": "string"
+          },
+          "old_mode": {
+            "type": "string"
+          },
+          "old_path": {
+            "type": "string"
+          },
+          "renamed_file": {
+            "type": "boolean"
+          },
+          "similarity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "`added`, `deleted`, `modified`, `renamed`, `copied` or `type_changed`"
+          },
+          "submodule": {
+            "type": "boolean"
+          },
+          "too_large": {
+            "type": "boolean",
+            "description": "Over the per-file limits: no hunks are returned."
+          },
+          "viewed": {
+            "type": "boolean",
+            "description": "The viewer marked this file viewed and it has not changed since."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiffHunk": {
+        "type": "object",
+        "required": [
+          "old_start",
+          "old_lines",
+          "new_start",
+          "new_lines",
+          "header",
+          "lines"
+        ],
+        "properties": {
+          "header": {
+            "type": "string",
+            "description": "`@@ -a,b +c,d @@ section`"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffLine"
+            }
+          },
+          "new_lines": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "new_start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_lines": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiffLine": {
+        "type": "object",
+        "required": [
+          "type",
+          "text",
+          "no_newline",
+          "line_code"
+        ],
+        "properties": {
+          "line_code": {
+            "type": "string",
+            "description": "`<sha1(path)>_<old>_<new>`, used by diff note positions."
+          },
+          "new_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "no_newline": {
+            "type": "boolean",
+            "description": "The line has no trailing newline in its file."
+          },
+          "old_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "`context`, `new` (added) or `old` (removed)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiffPosition": {
+        "type": "object",
+        "description": "A line in a merge request diff version (GitLab's text position). `old_line` alone is\na removed line, `new_line` alone an added line, both an unchanged line.",
+        "required": [
+          "base_sha",
+          "start_sha",
+          "head_sha",
+          "old_path",
+          "new_path"
+        ],
+        "properties": {
+          "base_sha": {
+            "type": "string",
+            "description": "The version's merge base."
+          },
+          "head_sha": {
+            "type": "string",
+            "description": "The version's source head."
+          },
+          "line_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`<sha1(path)>_<old>_<new>` of the line (ignored on input)."
+          },
+          "new_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "new_path": {
+            "type": "string"
+          },
+          "old_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_path": {
+            "type": "string"
+          },
+          "position_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`text` (the only supported kind)."
+          },
+          "start_sha": {
+            "type": "string",
+            "description": "The target branch head the version was compared against."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiffRefs": {
+        "type": "object",
+        "description": "The commits a diff compares: `base_sha..head_sha`, against target head `start_sha`.",
+        "required": [
+          "base_sha",
+          "head_sha",
+          "start_sha"
+        ],
+        "properties": {
+          "base_sha": {
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "start_sha": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Discussion": {
         "type": "object",
         "required": [
@@ -7764,6 +10820,13 @@
             "items": {
               "$ref": "#/components/schemas/Note"
             }
+          },
+          "outdated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Merge request diff threads only: a push removed the line from the diff."
           },
           "resolvable": {
             "type": "boolean"
@@ -7850,6 +10913,38 @@
           },
           "truncated": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FileViewed": {
+        "type": "object",
+        "required": [
+          "path",
+          "viewed"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "viewed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FilesViewed": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileViewed"
+            },
+            "description": "At most 100 files of the latest version."
           }
         },
         "additionalProperties": false
@@ -8011,6 +11106,7 @@
           "user_notes_count",
           "upvotes",
           "downvotes",
+          "award_emoji",
           "references"
         ],
         "properties": {
@@ -8022,6 +11118,13 @@
           },
           "author": {
             "$ref": "#/components/schemas/UserRef"
+          },
+          "award_emoji": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwardEmoji"
+            },
+            "description": "Reactions grouped by emoji, in the order first used."
           },
           "closed_at": {
             "type": [
@@ -8276,6 +11379,473 @@
         },
         "additionalProperties": false
       },
+      "MergeCheck": {
+        "type": "object",
+        "required": [
+          "name",
+          "status",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "`not_open`, `draft_status`, `commits_status`, `conflict`, `need_rebase`,\n`discussions_not_resolved`, `not_approved` or `code_owner_approval`"
+          },
+          "status": {
+            "type": "string",
+            "description": "`success`, `failed` or `inactive`"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeInput": {
+        "type": "object",
+        "properties": {
+          "merge_commit_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only merge if the source head is still this commit (409 otherwise)."
+          },
+          "should_remove_source_branch": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "squash": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Squash (allowed by the project's squash option)."
+          },
+          "squash_commit_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "iid",
+          "project_id",
+          "title",
+          "description",
+          "description_html",
+          "state",
+          "draft",
+          "author",
+          "assignees",
+          "reviewers",
+          "labels",
+          "source_project_id",
+          "source_branch",
+          "target_project_id",
+          "target_branch",
+          "sha",
+          "diff_refs",
+          "merge_status",
+          "has_conflicts",
+          "squash",
+          "should_remove_source_branch",
+          "created_at",
+          "updated_at",
+          "user_notes_count",
+          "upvotes",
+          "downvotes",
+          "award_emoji",
+          "blocking_discussions_resolved",
+          "references"
+        ],
+        "properties": {
+          "assignees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserRef"
+            }
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "award_emoji": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwardEmoji"
+            },
+            "description": "Reactions grouped by emoji, in the order first used."
+          },
+          "blocking_discussions_resolved": {
+            "type": "boolean",
+            "description": "Every resolvable thread is resolved."
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "description_html": {
+            "type": "string",
+            "description": "Sanitized HTML rendering of `description`."
+          },
+          "diff_refs": {
+            "$ref": "#/components/schemas/DiffRefs"
+          },
+          "downvotes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "has_conflicts": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            }
+          },
+          "merge_commit_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "merge_status": {
+            "type": "string",
+            "description": "Cached conflict check: `unchecked`, `checking`, `can_be_merged` or\n`cannot_be_merged`. See the mergeability endpoint for every check."
+          },
+          "merged_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "merged_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef"
+              }
+            ]
+          },
+          "milestone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MilestoneRef"
+              }
+            ]
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "references": {
+            "$ref": "#/components/schemas/IssueReferences"
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reviewer"
+            }
+          },
+          "sha": {
+            "type": "string",
+            "description": "Source head of the latest version."
+          },
+          "should_remove_source_branch": {
+            "type": "boolean"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "source_project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "squash": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "description": "`opened`, `closed`, `merged` or `locked` (a merge is in progress)"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "target_project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "upvotes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_notes_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeRequestChanges": {
+        "type": "object",
+        "required": [
+          "version_id",
+          "diff_refs",
+          "files",
+          "total_files",
+          "overflow",
+          "additions",
+          "deletions"
+        ],
+        "properties": {
+          "additions": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "deletions": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "diff_refs": {
+            "$ref": "#/components/schemas/DiffRefs"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffFile"
+            }
+          },
+          "overflow": {
+            "type": "boolean",
+            "description": "More files changed than are listed."
+          },
+          "start_version_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The version compared against (`start_version_id`), or `null` for the merge base."
+          },
+          "total_files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "version_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version shown (`version_id`, default the latest)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeRequestCommit": {
+        "type": "object",
+        "required": [
+          "id",
+          "short_id",
+          "title",
+          "message",
+          "parent_ids",
+          "author_name",
+          "author_email",
+          "authored_date",
+          "committer_name",
+          "committer_email",
+          "committed_date"
+        ],
+        "properties": {
+          "author_email": {
+            "type": "string"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "authored_date": {
+            "type": "string"
+          },
+          "committed_date": {
+            "type": "string"
+          },
+          "committer_email": {
+            "type": "string"
+          },
+          "committer_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "parent_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "short_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeRequestVersion": {
+        "type": "object",
+        "description": "One push to the source branch (and the state at creation).",
+        "required": [
+          "id",
+          "head_commit_sha",
+          "base_commit_sha",
+          "start_commit_sha",
+          "commits_count",
+          "created_at"
+        ],
+        "properties": {
+          "base_commit_sha": {
+            "type": "string"
+          },
+          "commits_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "head_commit_sha": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start_commit_sha": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Mergeability": {
+        "type": "object",
+        "required": [
+          "checks",
+          "mergeable",
+          "detailed_merge_status",
+          "user_can_merge",
+          "merge_method",
+          "squash_option",
+          "sha",
+          "conflicts",
+          "default_merge_commit_message",
+          "default_squash_commit_message"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeCheck"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default_merge_commit_message": {
+            "type": "string"
+          },
+          "default_squash_commit_message": {
+            "type": "string"
+          },
+          "detailed_merge_status": {
+            "type": "string",
+            "description": "`mergeable` or the name of the first failing check."
+          },
+          "merge_method": {
+            "type": "string",
+            "description": "`merge`, `squash` or `ff`"
+          },
+          "mergeable": {
+            "type": "boolean",
+            "description": "Every active check passed."
+          },
+          "sha": {
+            "type": "string",
+            "description": "The source head the checks apply to; pass it as `sha` when merging."
+          },
+          "squash_option": {
+            "type": "string",
+            "description": "`never`, `always`, `default_on` or `default_off`"
+          },
+          "user_can_merge": {
+            "type": "boolean",
+            "description": "The viewer has merge access to the target branch."
+          }
+        },
+        "additionalProperties": false
+      },
       "Milestone": {
         "type": "object",
         "required": [
@@ -8417,11 +11987,19 @@
           "author",
           "system",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "award_emoji"
         ],
         "properties": {
           "author": {
             "$ref": "#/components/schemas/UserRef"
+          },
+          "award_emoji": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwardEmoji"
+            },
+            "description": "Reactions grouped by emoji (system notes have none)."
           },
           "body": {
             "type": "string"
@@ -8446,6 +12024,24 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "position": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DiffPosition",
+                "description": "Merge request diff notes only: the line the thread is on, traced to the latest\nversion (the original position while the thread is outdated)."
+              }
+            ]
+          },
+          "suggestion_applied_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Merge request notes only: when the note's suggestions were applied."
           },
           "system": {
             "type": "boolean",
@@ -8527,6 +12123,19 @@
         },
         "additionalProperties": false
       },
+      "PreviewMarkdown": {
+        "type": "object",
+        "description": "Text to render as it would appear in this project.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Project": {
         "type": "object",
         "required": [
@@ -8565,6 +12174,40 @@
             "format": "int64"
           },
           "visibility": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProjectMember": {
+        "type": "object",
+        "description": "A user who can be assigned or mentioned in a project.",
+        "required": [
+          "id",
+          "username",
+          "name",
+          "access_level"
+        ],
+        "properties": {
+          "access_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The highest of the direct and inherited access levels."
+          },
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
             "type": "string"
           }
         },
@@ -8712,6 +12355,23 @@
         },
         "additionalProperties": false
       },
+      "RebaseResult": {
+        "type": "object",
+        "required": [
+          "sha",
+          "rebased"
+        ],
+        "properties": {
+          "rebased": {
+            "type": "boolean"
+          },
+          "sha": {
+            "type": "string",
+            "description": "The new source head (unchanged when the source already contains the target)."
+          }
+        },
+        "additionalProperties": false
+      },
       "RecoveryCodes": {
         "type": "object",
         "required": [
@@ -8737,6 +12397,19 @@
           "credential": {},
           "name": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RenderedMarkdown": {
+        "type": "object",
+        "required": [
+          "html"
+        ],
+        "properties": {
+          "html": {
+            "type": "string",
+            "description": "Sanitized HTML; references resolve only to items the viewer can read."
           }
         },
         "additionalProperties": false
@@ -8827,6 +12500,23 @@
         "properties": {
           "resolved": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Reviewer": {
+        "type": "object",
+        "required": [
+          "user",
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "`pending`, `reviewed` or `requested_changes`"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRef"
           }
         },
         "additionalProperties": false
@@ -8995,7 +12685,21 @@
           },
           "target_type": {
             "type": "string",
-            "description": "`issue` (merge requests add `mr`)"
+            "description": "`issue` or `mr`"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TodoCount": {
+        "type": "object",
+        "required": [
+          "pending"
+        ],
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pending to-dos the user can still read, at most 1000."
           }
         },
         "additionalProperties": false
@@ -9039,6 +12743,30 @@
           },
           "title": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToggleTask": {
+        "type": "object",
+        "description": "Check or uncheck one task-list item of a description or note.",
+        "required": [
+          "index",
+          "checked",
+          "expected"
+        ],
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "string",
+            "description": "The full text the client toggled; 409 when the stored text differs."
+          },
+          "index": {
+            "type": "integer",
+            "description": "Zero-based index of the task item in document order.",
+            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -9259,6 +12987,113 @@
         },
         "additionalProperties": false
       },
+      "UpdateMergeRequest": {
+        "type": "object",
+        "properties": {
+          "add_labels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignee_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "`[]` removes every assignee."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Replaces every label. Developer+ (as are labels, assignees, reviewers, milestone)."
+          },
+          "milestone_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`0` removes the milestone."
+          },
+          "remove_labels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove_source_branch": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reviewer_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "`[]` removes every reviewer."
+          },
+          "squash": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "state_event": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`close` or `reopen`"
+          },
+          "target_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateMilestone": {
         "type": "object",
         "properties": {
@@ -9354,6 +13189,40 @@
               "string",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Upload": {
+        "type": "object",
+        "description": "A stored attachment. Insert `markdown` into the text.",
+        "required": [
+          "alt",
+          "url",
+          "full_path",
+          "markdown",
+          "size"
+        ],
+        "properties": {
+          "alt": {
+            "type": "string",
+            "description": "File name after sanitizing."
+          },
+          "full_path": {
+            "type": "string",
+            "description": "Where the file is served: `/-/uploads/<project_id>/<secret>/<name>`."
+          },
+          "markdown": {
+            "type": "string",
+            "description": "`![name](url)` for PNG, JPEG, GIF and WebP images, `[name](url)` otherwise."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string",
+            "description": "`/uploads/<secret>/<name>` as written in Markdown."
           }
         },
         "additionalProperties": false

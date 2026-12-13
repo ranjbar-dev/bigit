@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notes n SET position=t.position FROM unnest($1::bigint[],$2::jsonb[]) AS t(id,position)\n        WHERE n.id=t.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b7b1f4408aa8a8144be19fa4b7010dcefae776480966aca4a19b420b01695a64"
+}

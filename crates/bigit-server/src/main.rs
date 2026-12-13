@@ -6,6 +6,8 @@ mod browse;
 mod identity;
 mod issues;
 mod markdown;
+mod mentions;
+mod merge_requests;
 mod namespaces;
 mod refs;
 mod repo_tokens;
@@ -14,6 +16,7 @@ mod signatures;
 mod ssh_keys;
 mod tokens;
 mod transport;
+mod uploads;
 use anyhow::{Context, Result};
 use bigit_core::config::Config;
 use utoipa::OpenApi;
@@ -26,6 +29,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::contract::IdentityApi::openapi());
         schema.merge(bigit_server::repository::RepositoryApi::openapi());
         schema.merge(bigit_server::planning::PlanningApi::openapi());
+        schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

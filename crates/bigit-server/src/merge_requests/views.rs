@@ -1,0 +1,775 @@
+//! Merge request endpoints: list (filters, sorting, keyset pages), get, create and update
+//! (including draft status, target branch, close and reopen).
+use super::*;
+use crate::issues::service::{assignee_list, label_list, state_event};
+use axum::extract::{Path, Query};
+use bigit_db::{
+    PgConnection, issues as issue_db,
+    notes::{self as notes_db, Noteable},
+    todos::{self as todo_db, Origin},
+};
+use serde::Deserialize;
+
+pub(super) fn register(mut app: axum::Router) -> axum::Router {
+    app = api::merge_requests(app, list);
+    app = api::create_merge_request(app, create);
+    app = api::merge_request(app, show);
+    api::update_merge_request(app, update)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Params {
+    state: Option<String>,
+    labels: Option<String>,
+    milestone: Option<String>,
+    author_id: Option<i64>,
+    author_username: Option<String>,
+    assignee_id: Option<String>,
+    reviewer_id: Option<String>,
+    draft: Option<bool>,
+    source_branch: Option<String>,
+    target_branch: Option<String>,
+    search: Option<String>,
+    order_by: Option<String>,
+    sort: Option<String>,
+    cursor: Option<String>,
+    per_page: Option<i64>,
+}
+
+fn presence(value: &str) -> Option<db::Presence> {
+    if value.eq_ignore_ascii_case("none") {
+        Some(db::Presence::None)
+    } else if value.eq_ignore_ascii_case("any") {
+        Some(db::Presence::Any)
+    } else {
+        None
+    }
+}
+
+fn person(value: Option<&str>) -> Result<(db::Presence, Option<i64>)> {
+    match value {
+        None => Ok((db::Presence::Ignore, None)),
+        Some(v) => match presence(v) {
+            Some(mode) => Ok((mode, None)),
+            None => Ok((
+                db::Presence::Ignore,
+                Some(v.parse::<i64>().ok().filter(|id| *id > 0).ok_or(BAD)?),
+            )),
+        },
+    }
+}
+
+fn branch_filter(value: &Option<String>) -> Result<Option<&str>> {
+    value
+        .as_deref()
+        .map(|b| bigit_core::refs::valid(b, false).then_some(b).ok_or(BAD))
+        .transpose()
+}
+
+/// Created order pages by iid; updated order by `(updated_key, id)` as `key-id`.
+fn cursor(order: &db::Order, raw: Option<&str>) -> Result<Option<db::After>> {
+    let Some(raw) = raw else { return Ok(None) };
+    let parse = |s: &str| s.parse::<i64>().ok().filter(|v| *v >= 0).ok_or(BAD);
+    Ok(Some(match order {
+        db::Order::CreatedAsc | db::Order::CreatedDesc => db::After {
+            key: parse(raw)?,
+            id: 0,
+        },
+        _ => {
+            let (key, id) = raw.split_once('-').ok_or(BAD)?;
+            db::After {
+                key: parse(key)?,
+                id: parse(id)?,
+            }
+        }
+    }))
+}
+
+async fn list(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(p): Query<Params>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let project = project(&a, &id, false).await?;
+    let size = page_size(p.per_page)?;
+    let order = match (p.order_by.as_deref(), p.sort.as_deref()) {
+        (None | Some("created_at"), None | Some("desc")) => db::Order::CreatedDesc,
+        (None | Some("created_at"), Some("asc")) => db::Order::CreatedAsc,
+        (Some("updated_at"), None | Some("desc")) => db::Order::UpdatedDesc,
+        (Some("updated_at"), Some("asc")) => db::Order::UpdatedAsc,
+        _ => return Err(BAD),
+    };
+    let after = cursor(&order, p.cursor.as_deref())?;
+    let state = match p.state.as_deref() {
+        None | Some("all") => None,
+        Some(s @ ("opened" | "closed" | "merged" | "locked")) => Some(s),
+        Some(_) => return Err(BAD),
+    };
+    let mut author_id = p.author_id;
+    if author_id.is_some_and(|id| id <= 0) {
+        return Err(BAD);
+    }
+    if let Some(name) = &p.author_username {
+        if name.is_empty() || name.len() > 63 {
+            return Err(BAD);
+        }
+        match issue_db::user_id(&a.pool, name).await.map_err(internal)? {
+            Some(id) if author_id.is_none_or(|x| x == id) => author_id = Some(id),
+            _ => return Ok(json_response(Vec::<api::MergeRequest>::new())),
+        }
+    }
+    let (assignee, assignee_id) = person(p.assignee_id.as_deref())?;
+    let (reviewer, reviewer_id) = person(p.reviewer_id.as_deref())?;
+    let (mut labels, mut label_presence) = (Vec::new(), db::Presence::Ignore);
+    if let Some(value) = &p.labels {
+        match presence(value) {
+            Some(mode) => label_presence = mode,
+            None => labels = label_list(Some(value.split(',').map(str::to_owned).collect()))?,
+        }
+    }
+    let (mut milestone, mut milestone_title) = (db::Presence::Ignore, None);
+    if let Some(value) = &p.milestone {
+        match presence(value) {
+            Some(mode) => milestone = mode,
+            None => milestone_title = Some(issue_rules::title(value).ok_or(BAD)?),
+        }
+    }
+    let search = p
+        .search
+        .as_deref()
+        .map(crate::issues::contains_pattern)
+        .transpose()?;
+    let filter = db::Filter {
+        project_id: project.id,
+        namespace_id: project.namespace_id,
+        state,
+        author_id,
+        assignee,
+        assignee_id,
+        reviewer,
+        reviewer_id,
+        labels: &labels,
+        label_presence,
+        milestone,
+        milestone_title,
+        draft: p.draft,
+        source_branch: branch_filter(&p.source_branch)?,
+        target_branch: branch_filter(&p.target_branch)?,
+        search: search.as_deref(),
+    };
+    let by_update = matches!(order, db::Order::UpdatedAsc | db::Order::UpdatedDesc);
+    let rows = db::list(&a.pool, &filter, order, after, size + 1)
+        .await
+        .map_err(internal)?;
+    let keys: HashMap<i64, String> = rows
+        .iter()
+        .map(|r| {
+            let key = if by_update {
+                format!("{}-{}", r.updated_key, r.id)
+            } else {
+                r.iid.to_string()
+            };
+            (r.id, key)
+        })
+        .collect();
+    let views = mr_views(&a, &project, rows).await?;
+    paged(
+        views,
+        size,
+        |m| keys.get(&m.id).cloned().unwrap_or_default(),
+        &uri,
+    )
+}
+
+async fn show(
+    a: Authorized,
+    Path((id, iid)): Path<(String, i64)>,
+) -> Result<Json<api::MergeRequest>> {
+    let p = project(&a, &id, false).await?;
+    let row = readable(&a, &p, iid).await?;
+    mr_view(&a, &p, row).await
+}
+
+fn markdown_text(value: Option<String>) -> Result<Option<String>> {
+    value
+        .map(|d| issue_rules::markdown(&d, true).then_some(d).ok_or(BAD))
+        .transpose()
+}
+
+fn reviewer_list(ids: Option<Vec<i64>>) -> Result<Option<Vec<i64>>> {
+    let list = assignee_list(ids)?;
+    if list
+        .as_ref()
+        .is_some_and(|l| l.len() > rules::REVIEWERS_MAX)
+    {
+        return Err(BAD);
+    }
+    Ok(list)
+}
+
+/// Resolve label names to `(id, title)` in the given order. Unknown names are an error.
+async fn resolve_labels(
+    db: &mut PgConnection,
+    p: &Project,
+    names: &[String],
+) -> Result<Vec<(i64, String)>> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found = issue_db::resolve_labels(db, p.id, p.namespace_id, names)
+        .await
+        .map_err(internal)?;
+    names
+        .iter()
+        .map(|n| {
+            found
+                .iter()
+                .find(|l| &l.name == n)
+                .map(|l| (l.id, l.name.clone()))
+                .ok_or(BAD)
+        })
+        .collect()
+}
+
+/// Users who can read the merge request, in the requested order; unknown ids are an error.
+async fn eligible(db: &mut PgConnection, p: &Project, ids: &[i64]) -> Result<Vec<db::Named>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found = db::eligible(db, p.id, p.namespace_id, ids)
+        .await
+        .map_err(internal)?;
+    if found.len() != ids.len() {
+        return Err(BAD);
+    }
+    Ok(ids
+        .iter()
+        .filter_map(|id| found.iter().find(|u| u.id == *id))
+        .map(|u| db::Named {
+            id: u.id,
+            name: u.name.clone(),
+        })
+        .collect())
+}
+
+/// Source and target heads, the merge base and the commit count of a new version.
+struct Heads {
+    source: String,
+    target: String,
+    base: String,
+    commits: i32,
+}
+
+async fn heads(project_id: i64, source: &str, target: &str) -> Result<Heads> {
+    let (source_ref, target_ref) = (branch_ref(source), branch_ref(target));
+    storage::run(move || {
+        let resolve = |r: &str| match storage::resolve(project_id, r) {
+            Err(HIDDEN) => Err(BAD),
+            other => other,
+        };
+        let source = resolve(&source_ref)?;
+        let target = resolve(&target_ref)?;
+        let root = storage::root(project_id)?;
+        let base = bigit_git::compare::merge_base(&root, &target, &source)
+            .map_err(git_error)?
+            .ok_or(UNPROCESSABLE)?;
+        let commits =
+            bigit_git::compare::count(&root, &base, &source, bigit_git::compare::MAX_COMMITS)
+                .map_err(git_error)?;
+        Ok(Heads {
+            source,
+            target,
+            base,
+            commits: i32::try_from(commits).unwrap_or(i32::MAX),
+        })
+    })
+    .await
+}
+
+async fn create(
+    a: Authorized,
+    Path(id): Path<String>,
+    Json(input): Json<api::CreateMergeRequest>,
+) -> Result<Json<api::MergeRequest>> {
+    let p = project(&a, &id, true).await?;
+    if !rules::can_create(p.level) {
+        return Err(DENIED);
+    }
+    let raw_title = issue_rules::title(&input.title).ok_or(BAD)?;
+    let title = match input.draft {
+        Some(true) => rules::draft_title(raw_title),
+        Some(false) => rules::ready_title(raw_title),
+        None => raw_title.to_owned(),
+    };
+    issue_rules::title(&title).ok_or(BAD)?;
+    let description = markdown_text(input.description)?.unwrap_or_default();
+    let (source, target) = (input.source_branch, input.target_branch);
+    if !bigit_core::refs::valid(&source, false)
+        || !bigit_core::refs::valid(&target, false)
+        || source == target
+    {
+        return Err(BAD);
+    }
+    if input.milestone_id.is_some_and(|m| m <= 0) {
+        return Err(BAD);
+    }
+    let labels = label_list(input.labels)?;
+    let assignees = assignee_list(input.assignee_ids)?.unwrap_or_default();
+    let reviewers = reviewer_list(input.reviewer_ids)?.unwrap_or_default();
+    let heads = heads(p.id, &source, &target).await?;
+    if heads.base == heads.source {
+        // Nothing to merge: the source has no commits the target lacks.
+        return Err(UNPROCESSABLE);
+    }
+    let messages = commit_messages(p.id, heads.base.clone(), heads.source.clone()).await?;
+    a.limit(Bucket::MergeRequest).await?;
+    let squash = match p.squash_option.as_str() {
+        "always" => true,
+        "never" => false,
+        "default_on" => input.squash.unwrap_or(true),
+        _ => input.squash.unwrap_or(false),
+    };
+    let mut tx = a.pool.begin().await.map_err(internal)?;
+    let milestone = match input.milestone_id {
+        Some(m) => Some(
+            issue_db::milestone(&mut tx, p.id, p.namespace_id, m)
+                .await
+                .map_err(internal)?
+                .ok_or(BAD)?
+                .id,
+        ),
+        None => None,
+    };
+    let (mr, iid) = db::insert(
+        &mut tx,
+        &db::NewMergeRequest {
+            project_id: p.id,
+            author_id: a.viewer,
+            title: &title,
+            description: &description,
+            source_branch: &source,
+            target_branch: &target,
+            draft: rules::is_draft(&title),
+            head_sha: &heads.source,
+            base_sha: &heads.base,
+            squash,
+            remove_source_branch: input
+                .remove_source_branch
+                .unwrap_or(p.remove_source_branch_default),
+            milestone_id: milestone,
+        },
+    )
+    .await
+    .map_err(internal)?
+    .ok_or(CONFLICT)?;
+    db::add_version(
+        &mut tx,
+        mr,
+        &heads.source,
+        &heads.base,
+        &heads.target,
+        heads.commits,
+    )
+    .await
+    .map_err(internal)?;
+    let label_ids: Vec<i64> = resolve_labels(&mut tx, &p, &labels)
+        .await?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    issue_db::set_labels(&mut tx, "mr", mr, &label_ids)
+        .await
+        .map_err(internal)?;
+    let assignee_ids: Vec<i64> = eligible(&mut tx, &p, &assignees)
+        .await?
+        .iter()
+        .map(|u| u.id)
+        .collect();
+    db::set_assignees(&mut tx, mr, &assignee_ids)
+        .await
+        .map_err(internal)?;
+    let reviewer_ids: Vec<i64> = eligible(&mut tx, &p, &reviewers)
+        .await?
+        .iter()
+        .map(|u| u.id)
+        .collect();
+    db::set_reviewers(&mut tx, mr, &reviewer_ids)
+        .await
+        .map_err(internal)?;
+    issue_db::event(
+        &mut tx,
+        a.viewer,
+        p.id,
+        "opened",
+        "merge_request",
+        mr,
+        serde_json::json!({"iid":iid}),
+    )
+    .await
+    .map_err(internal)?;
+    let origin = Origin {
+        author: a.viewer,
+        project_id: p.id,
+        target_type: "mr",
+        target_id: mr,
+        note_id: None,
+    };
+    todo_db::assigned(&mut tx, &origin, &assignee_ids)
+        .await
+        .map_err(internal)?;
+    todo_db::review_requested(&mut tx, &origin, &reviewer_ids)
+        .await
+        .map_err(internal)?;
+    let source_ref = crate::mentions::Source {
+        kind: "mr",
+        id: mr,
+        iid,
+        project_id: p.id,
+        project_path: &p.full_path,
+    };
+    crate::mentions::record(&mut tx, &source_ref, a.viewer, None, &description, None).await?;
+    let mut texts = vec![description.clone()];
+    texts.extend(messages);
+    let closing = closing_issue_ids(&mut tx, a.viewer, p.id, texts).await?;
+    db::set_closing_issues(&mut tx, mr, &closing)
+        .await
+        .map_err(internal)?;
+    tx.commit().await.map_err(conflict_or_error)?;
+    let row = readable(&a, &p, iid).await?;
+    mr_view(&a, &p, row).await
+}
+
+fn milestone_patch(value: Option<i64>) -> Result<Option<Option<i64>>> {
+    match value {
+        None => Ok(None),
+        Some(0) => Ok(Some(None)),
+        Some(id) if id > 0 => Ok(Some(Some(id))),
+        Some(_) => Err(BAD),
+    }
+}
+
+async fn update(
+    a: Authorized,
+    Path((id, iid)): Path<(String, i64)>,
+    Json(input): Json<api::UpdateMergeRequest>,
+) -> Result<Json<api::MergeRequest>> {
+    let p = project(&a, &id, true).await?;
+    let current = readable(&a, &p, iid).await?;
+    if input.labels.is_some() && (input.add_labels.is_some() || input.remove_labels.is_some()) {
+        return Err(BAD);
+    }
+    let edits_fields = input.title.is_some()
+        || input.description.is_some()
+        || input.draft.is_some()
+        || input.target_branch.is_some()
+        || input.state_event.is_some()
+        || input.squash.is_some()
+        || input.remove_source_branch.is_some();
+    let edits_metadata = input.labels.is_some()
+        || input.add_labels.is_some()
+        || input.remove_labels.is_some()
+        || input.assignee_ids.is_some()
+        || input.reviewer_ids.is_some()
+        || input.milestone_id.is_some();
+    if (edits_fields && !rules::can_update(p.level, current.author_id == a.viewer))
+        || (edits_metadata && !rules::can_admin(p.level))
+    {
+        return Err(DENIED);
+    }
+    let new_title = input
+        .title
+        .map(|t: String| issue_rules::title(&t).map(str::to_owned).ok_or(BAD))
+        .transpose()?;
+    let new_description = markdown_text(input.description)?;
+    let closed = state_event(input.state_event.as_deref())?;
+    let labels = input.labels.map(|l| label_list(Some(l))).transpose()?;
+    let add_labels = label_list(input.add_labels)?;
+    let remove_labels = label_list(input.remove_labels)?;
+    let assignees = assignee_list(input.assignee_ids)?;
+    let reviewers = reviewer_list(input.reviewer_ids)?;
+    let milestone = milestone_patch(input.milestone_id)?;
+    let mut retarget = None;
+    if let Some(t) = &input.target_branch {
+        if !bigit_core::refs::valid(t, false) || *t == current.source_branch {
+            return Err(BAD);
+        }
+        if *t != current.target_branch {
+            // A new target is a new diff: the next version compares against it.
+            retarget = Some(heads(p.id, &current.source_branch, t).await?);
+        }
+    }
+    let description_changed = new_description
+        .as_ref()
+        .is_some_and(|d| *d != current.description);
+    let messages = if description_changed {
+        commit_messages(p.id, current.base_sha.clone(), current.head_sha.clone())
+            .await
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    let mut tx = a.pool.begin().await.map_err(internal)?;
+    let m = db::lock(&mut tx, p.id, iid)
+        .await
+        .map_err(internal)?
+        .ok_or(HIDDEN)?;
+    let open = m.state == "opened";
+    let mut notes: Vec<(&str, String)> = Vec::new();
+    let mut title = new_title.unwrap_or_else(|| m.title.clone());
+    match input.draft {
+        Some(true) => title = rules::draft_title(&title),
+        Some(false) => title = rules::ready_title(&title),
+        None => {}
+    }
+    issue_rules::title(&title).ok_or(BAD)?;
+    let draft = rules::is_draft(&title);
+    if title != m.title {
+        if draft != m.draft && rules::ready_title(&title) == rules::ready_title(&m.title) {
+            notes.push(("draft", rules::draft_note(draft).into()));
+        } else {
+            notes.push(("title", issue_rules::title_note(&m.title, &title)));
+        }
+    }
+    let description = new_description.unwrap_or_else(|| m.description.clone());
+    if description != m.description {
+        notes.push(("description", issue_rules::DESCRIPTION_NOTE.into()));
+    }
+    let target_branch = input
+        .target_branch
+        .unwrap_or_else(|| m.target_branch.clone());
+    if target_branch != m.target_branch {
+        if !open {
+            return Err(CONFLICT);
+        }
+        notes.push((
+            "target_branch",
+            rules::target_branch_note(&m.target_branch, &target_branch),
+        ));
+    }
+    let milestone_id = match milestone {
+        None => m.milestone_id,
+        Some(None) => None,
+        Some(Some(id)) => {
+            let found = issue_db::milestone(&mut tx, p.id, p.namespace_id, id)
+                .await
+                .map_err(internal)?
+                .ok_or(BAD)?;
+            if Some(found.id) != m.milestone_id {
+                notes.push(("milestone", issue_rules::milestone_note(Some(&found.name))));
+            }
+            Some(found.id)
+        }
+    };
+    if milestone_id.is_none() && m.milestone_id.is_some() {
+        notes.push(("milestone", issue_rules::milestone_note(None)));
+    }
+    let squash = match p.squash_option.as_str() {
+        "always" => true,
+        "never" => false,
+        _ => input.squash.unwrap_or(m.squash),
+    };
+    let remove_source_branch = input.remove_source_branch.unwrap_or(m.remove_source_branch);
+    db::write(
+        &mut tx,
+        m.id,
+        &db::Fields {
+            title: &title,
+            description: &description,
+            draft,
+            target_branch: &target_branch,
+            milestone_id,
+            squash,
+            remove_source_branch,
+        },
+    )
+    .await
+    .map_err(conflict_or_error)?;
+    if let Some(h) = retarget.filter(|_| target_branch != m.target_branch) {
+        db::add_version(&mut tx, m.id, &h.source, &h.base, &h.target, h.commits)
+            .await
+            .map_err(internal)?;
+        db::set_head(&mut tx, m.id, &h.source, &h.base)
+            .await
+            .map_err(internal)?;
+    }
+
+    if labels.is_some() || !add_labels.is_empty() || !remove_labels.is_empty() {
+        let current_labels: Vec<(i64, String)> = issue_db::current_labels(&mut tx, "mr", m.id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|l| (l.id, l.name))
+            .collect();
+        let resolved = resolve_labels(&mut tx, &p, labels.as_ref().unwrap_or(&add_labels)).await?;
+        let finals = if labels.is_some() {
+            issue_rules::apply_labels(&[], &resolved, &[])
+        } else {
+            let remove: Vec<i64> = current_labels
+                .iter()
+                .filter(|(_, t)| remove_labels.contains(t))
+                .map(|(id, _)| *id)
+                .collect();
+            issue_rules::apply_labels(&current_labels, &resolved, &remove)
+        };
+        let mut names: HashMap<i64, String> = current_labels.iter().cloned().collect();
+        names.extend(resolved);
+        let added: Vec<&str> = finals
+            .iter()
+            .filter(|id| !current_labels.iter().any(|(c, _)| c == *id))
+            .filter_map(|id| names.get(id).map(String::as_str))
+            .collect();
+        let removed: Vec<&str> = current_labels
+            .iter()
+            .filter(|(id, _)| !finals.contains(id))
+            .map(|(_, t)| t.as_str())
+            .collect();
+        if let Some(text) = issue_rules::labels_note(&added, &removed) {
+            issue_db::set_labels(&mut tx, "mr", m.id, &finals)
+                .await
+                .map_err(internal)?;
+            notes.push(("label", text));
+        }
+    }
+    let mut new_assignees = Vec::new();
+    if let Some(ids) = &assignees {
+        let before = db::current_assignees(&mut tx, m.id)
+            .await
+            .map_err(internal)?;
+        let wanted = eligible(&mut tx, &p, ids).await?;
+        let added: Vec<&db::Named> = wanted
+            .iter()
+            .filter(|w| !before.iter().any(|b| b.id == w.id))
+            .collect();
+        let removed: Vec<&str> = before
+            .iter()
+            .filter(|b| !wanted.iter().any(|w| w.id == b.id))
+            .map(|b| b.name.as_str())
+            .collect();
+        let added_names: Vec<&str> = added.iter().map(|u| u.name.as_str()).collect();
+        if let Some(text) = issue_rules::assignees_note(&added_names, &removed) {
+            let ids: Vec<i64> = wanted.iter().map(|w| w.id).collect();
+            db::set_assignees(&mut tx, m.id, &ids)
+                .await
+                .map_err(internal)?;
+            new_assignees = added.iter().map(|u| u.id).collect();
+            notes.push(("assignee", text));
+        }
+    }
+    let mut new_reviewers = Vec::new();
+    if let Some(ids) = &reviewers {
+        let before = db::current_reviewers(&mut tx, m.id)
+            .await
+            .map_err(internal)?;
+        let wanted = eligible(&mut tx, &p, ids).await?;
+        let added: Vec<&db::Named> = wanted
+            .iter()
+            .filter(|w| !before.iter().any(|b| b.id == w.id))
+            .collect();
+        let removed: Vec<&str> = before
+            .iter()
+            .filter(|b| !wanted.iter().any(|w| w.id == b.id))
+            .map(|b| b.name.as_str())
+            .collect();
+        let added_names: Vec<&str> = added.iter().map(|u| u.name.as_str()).collect();
+        if let Some(text) = rules::reviewers_note(&added_names, &removed) {
+            let ids: Vec<i64> = wanted.iter().map(|w| w.id).collect();
+            db::set_reviewers(&mut tx, m.id, &ids)
+                .await
+                .map_err(internal)?;
+            new_reviewers = added.iter().map(|u| u.id).collect();
+            notes.push(("reviewer", text));
+        }
+    }
+    let mut state_change = None;
+    if let Some(close) = closed {
+        if close == (m.state == "closed") {
+            // Already in the requested state.
+        } else if !db::set_closed(&mut tx, m.id, a.viewer, close)
+            .await
+            .map_err(conflict_or_error)?
+        {
+            return Err(CONFLICT);
+        } else {
+            let action = if close { "closed" } else { "reopened" };
+            notes.push((action, action.into()));
+            state_change = Some(action);
+        }
+    }
+
+    let target = Noteable {
+        project_id: p.id,
+        kind: "mr",
+        id: m.id,
+    };
+    for (action, body) in &notes {
+        notes_db::system(&mut tx, &target, a.viewer, action, body)
+            .await
+            .map_err(internal)?;
+    }
+    if let Some(action) = state_change {
+        issue_db::event(
+            &mut tx,
+            a.viewer,
+            p.id,
+            action,
+            "merge_request",
+            m.id,
+            serde_json::json!({"iid":iid}),
+        )
+        .await
+        .map_err(internal)?;
+        if action == "closed" {
+            todo_db::resolve_all(&mut tx, "mr", m.id)
+                .await
+                .map_err(internal)?;
+        }
+    }
+    let origin = Origin {
+        author: a.viewer,
+        project_id: p.id,
+        target_type: "mr",
+        target_id: m.id,
+        note_id: None,
+    };
+    if !notes.is_empty() {
+        todo_db::resolve_for(&mut tx, a.viewer, "mr", m.id)
+            .await
+            .map_err(internal)?;
+    }
+    todo_db::assigned(&mut tx, &origin, &new_assignees)
+        .await
+        .map_err(internal)?;
+    todo_db::review_requested(&mut tx, &origin, &new_reviewers)
+        .await
+        .map_err(internal)?;
+    if description_changed {
+        let source = crate::mentions::Source {
+            kind: "mr",
+            id: m.id,
+            iid,
+            project_id: p.id,
+            project_path: &p.full_path,
+        };
+        crate::mentions::record(
+            &mut tx,
+            &source,
+            a.viewer,
+            None,
+            &description,
+            Some(&m.description),
+        )
+        .await?;
+        let mut texts = vec![description.clone()];
+        texts.extend(messages);
+        let closing = closing_issue_ids(&mut tx, a.viewer, p.id, texts).await?;
+        db::set_closing_issues(&mut tx, m.id, &closing)
+            .await
+            .map_err(internal)?;
+    }
+    tx.commit().await.map_err(conflict_or_error)?;
+    let row = readable(&a, &p, iid).await?;
+    mr_view(&a, &p, row).await
+}

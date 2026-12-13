@@ -98,16 +98,20 @@ SSH: git@bigit.nshub.net:full_path.git   (also git-lfs-authenticate)
 GET|POST /projects/:id/issues ; GET|PATCH /projects/:id/issues/:iid ; PUT /projects/:id/issues/bulk
 POST /projects/:id/issues/:iid/move|reorder
 GET|POST /projects/:id/merge_requests ; GET|PATCH /projects/:id/merge_requests/:iid
-GET  /projects/:id/merge_requests/:iid/changes?version_id= ; /versions ; /commits ; /pipelines
-POST /projects/:id/merge_requests/:iid/approve|unapprove
-PUT  /projects/:id/merge_requests/:iid/merge  {squash, merge_commit_message, should_remove_source_branch, merge_when_pipeline_succeeds, sha}
+GET  /projects/:id/merge_requests/:iid/changes?version_id=&start_version_id= ; /changes/file ; /raw_diffs ; /versions ; /commits ; /pipelines (M4)
+GET  /projects/:id/merge_requests/:iid/approvals ; POST /approve?sha= ; POST /unapprove
+PUT  /projects/:id/merge_requests/:iid/merge  {squash, merge_commit_message, squash_commit_message, should_remove_source_branch, sha}
+GET  /projects/:id/merge_requests/:iid/closes_issues
 POST /projects/:id/merge_requests/:iid/rebase
 GET  /projects/:id/merge_requests/:iid/mergeability   → {checks:[{name,status,message}]}
 PUT  /projects/:id/merge_requests/:iid/files_viewed
 GET|POST /projects/:id/{issues|merge_requests}/:iid/discussions
 POST /projects/:id/{...}/discussions/:did/notes ; PATCH|DELETE notes/:nid ; PUT discussions/:did/resolve
-POST /projects/:id/merge_requests/:iid/suggestions/:note_id/apply
+POST /projects/:id/merge_requests/:iid/suggestions/:note_id/apply ; POST .../suggestions/batch_apply {note_ids}
 POST|DELETE /projects/:id/{...}/:iid/reactions
+PUT  /projects/:id/{issues|merge_requests}/:iid/tasks ; PUT .../:iid/notes/:nid/tasks  {index, checked, expected}
+POST /projects/:id/preview_markdown {text} → {html} ; GET /projects/:id/members/all?search=
+POST /projects/:id/uploads?filename=  (raw body) ; GET /-/uploads/:project_id/:secret/:filename (not under /api)
 GET|POST|PATCH|DELETE /projects/:id/labels ; /milestones ; /boards ; /boards/:bid/lists
 ```
 
@@ -272,4 +276,38 @@ To-dos (signed-in users only):
 - `POST /todos/mark_all_done` returns 204.
 - To-dos are created when a user is assigned, and when a user who can read the issue is mentioned. A mention on the first line of the text counts as directly addressed. Commenting on or updating an issue marks the actor's pending to-dos for that issue as done.
 
-Rate limits: issue and note creation are not throttled per user yet, but bodies are capped at 100 KiB (see DECISIONS).
+Editor support:
+- `POST /projects/:id/preview_markdown {text}` renders Markdown (at most 100 KiB) exactly as stored text would render for the caller: references link only to items the caller can read. Any reader of the project.
+- `GET /projects/:id/members/all?search=&cursor=&per_page=` lists active users with direct or inherited (ancestor group) membership and their highest `access_level`, ordered by user ID with keyset pagination. Any reader of the project.
+- `GET /todos/count` returns `{pending}`: pending to-dos whose target the caller can still read, counted up to 1000.
+- `PUT .../tasks {index, checked, expected}` on an issue or merge request description, or on a note, checks or unchecks the `index`-th task item. `expected` is the full text the client toggled; if the stored text differs the request returns 409 (compare-and-set in the database). A missing item returns 422. Descriptions need the right to update the issue or merge request (a system note is written); notes need the author or Maintainer and higher.
+- Issues, merge requests and notes carry `award_emoji: [{name, count, user_reacted}]`, loaded set-based for the whole page.
+
+Rate limits (per user, per hour; `RateLimit-*` headers report the bucket's real limit, 429 with `Retry-After` when exhausted): issue creation 300, note creation 600, merge request creation 120, uploads 200, reactions 600, previews and task toggles 1200. Authentication and credential buckets stay at 10 per 15 minutes.
+
+## Merge requests (M3)
+
+These routes come from the generated MergeRequestApi (`/projects/:id/merge_requests/...`). Access:
+- **Reading** needs Reporter or higher (any signed-in user on an internal project) and merge requests enabled; otherwise every route returns 404. Archived projects are read-only (409).
+- **Creating** needs Developer (push access). Source and target are branches of the same project. An open merge request for the same pair returns 409; a source with nothing to merge or unrelated history returns 422.
+- **Editing** title, description, draft, target branch and close/reopen: the author (Reporter+) or Developer+. Labels, assignees, reviewers (at most 20, Reporter+ members) and milestone: Developer+. Forbidden fields are rejected with 403, never ignored.
+- **Commenting**: any reader. Resolving threads: the author or Developer+. Notes are edited and deleted by their author or Maintainer+.
+- **Approving**: Developer+ other than the author; `?sha=` must match the current head (409). Approvals are reset on push when the project's `reset_approvals_on_push` is set.
+- **Merging** needs the target branch's merge access level (Developer+ without a protection rule). Personal access tokens need `read_api` for GET and `api` otherwise.
+
+Listing filters: `state` (opened, closed, merged, locked, all), `labels`, `milestone`, `author_id`, `author_username`, `assignee_id`, `reviewer_id` (`None`/`Any` allowed), `draft`, `source_branch`, `target_branch`, `search`; `order_by` created_at|updated_at, `sort`, keyset `cursor` and `per_page` (≤100).
+
+Versions and diffs:
+- Every push to the source branch records a version `{head_commit_sha, base_commit_sha, start_commit_sha, commits_count}` and re-traces diff thread positions onto it; threads whose line left the diff become `outdated`.
+- `GET /changes?version_id=&start_version_id=` returns `{diff_refs, files:[{old_path,new_path,status,hunks:[{lines:[{type,old_line,new_line,text,line_code}]}],viewed,collapsed,too_large,...}]}`; files beyond the response budget are `collapsed` and fetched with `GET /changes/file?old_path=&new_path=&version_id=`. `GET /raw_diffs` returns the unified diff as text/plain (10 MiB cap). `PUT /files_viewed {files:[{path,viewed}]}` (≤100).
+- `POST /discussions {body, position?}`: a position `{base_sha,start_sha,head_sha,old_path,new_path,old_line,new_line}` must name an existing version and a line of its diff (400 otherwise). Notes return `position` (traced to the latest version) and, once applied, `suggestion_applied_at`; discussions return `outdated`.
+
+Mergeability and merge:
+- `GET /mergeability` returns `{checks:[{name,status,message}], mergeable, detailed_merge_status, user_can_merge, merge_method, squash_option, sha, conflicts, default_merge_commit_message, default_squash_commit_message}`. Checks: `not_open`, `draft_status`, `commits_status`, `conflict`, `need_rebase` (fast-forward only), `discussions_not_resolved`, `not_approved`, `code_owner_approval`. There is no pipeline check until M4. The conflict check (merge-tree) is cached per (target head, source head).
+- `PUT /merge {sha?, squash?, merge_commit_message?, squash_commit_message?, should_remove_source_branch?}`: a stale `sha`, a merge in progress or an already merged request returns 409; failing checks return 422. The ref moves through the protected-branch policy with merge semantics (merge access level, approvals count toward `required_approvals`, signed-commit rules verify every source commit; the merge or squash commit BiGit writes is exempt) and a compare-and-swap update, so of two simultaneous merges one wins and the other gets 409. Merge commit, squash (one commit authored by the merge request author) or fast-forward follow the project's `merge_method` and `squash_option`. Merging into the default branch closes the issues in `GET /closes_issues` (from `Closes #`-style keywords in the description and commit messages) that the merger may close.
+- `POST /rebase` (Developer+) rebases the source onto the target through the push policy and returns `{sha, rebased}`; conflicts return 409.
+- `POST /suggestions/:note_id/apply {commit_message?}` and `POST /suggestions/batch_apply {note_ids, commit_message?}` (Developer+) write one commit to the source branch (author: the suggestion author, committer: the applier). Applied or outdated suggestions, or lines that changed since, return 409.
+
+Uploads:
+- `POST /projects/:id/uploads?filename=` takes the raw file as the request body (any project reader, ≤10 MiB, 413 above). The type is sniffed from the bytes, never from the name. Returns `{alt, url, full_path, markdown, size}`.
+- `GET /-/uploads/:project_id/:secret/:filename` checks that the caller can read the project first (404 otherwise). PNG, JPEG, GIF and WebP are served inline; everything else as an attachment, always with `nosniff` and a sandbox CSP.

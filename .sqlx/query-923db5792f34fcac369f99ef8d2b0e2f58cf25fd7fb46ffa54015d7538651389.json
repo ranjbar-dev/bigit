@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM mr_approvals WHERE mr_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "923db5792f34fcac369f99ef8d2b0e2f58cf25fd7fb46ffa54015d7538651389"
+}

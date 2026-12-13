@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rate_limit_buckets SET tokens=1000",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "fdfe41266b7bfbd430a22bc9de3e70bd241792285584cae6cab098cc7f82724e"
+}

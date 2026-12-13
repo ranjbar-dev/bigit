@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET merge_status='unchecked' WHERE id=ANY($1) AND merge_status<>'unchecked'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5ad031acc9737288a996b847379aaebc564bde4d06ea13ef6e6801e9588f50f"
+}

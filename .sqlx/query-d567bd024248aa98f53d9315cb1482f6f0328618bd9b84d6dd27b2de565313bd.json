@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO merge_requests(project_id,iid,title,description_md,author_id,source_project_id,\n            source_branch,target_branch,draft,head_sha,base_sha,squash,remove_source_branch,milestone_id)\n        VALUES($1,next_iid('merge_requests',$1,NULL),$2,$3,$4,$1,$5,$6,$7,$8,$9,$10,$11,$12)\n        ON CONFLICT (project_id,source_project_id,source_branch,target_branch) WHERE state IN ('opened','locked')\n        DO NOTHING RETURNING id,iid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "iid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "iid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d567bd024248aa98f53d9315cb1482f6f0328618bd9b84d6dd27b2de565313bd"
+}

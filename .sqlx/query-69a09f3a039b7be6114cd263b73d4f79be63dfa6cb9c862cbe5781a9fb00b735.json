@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT path,blob_sha FROM mr_file_views WHERE mr_id=$1 AND user_id=$2 ORDER BY path LIMIT 10000",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_file_views",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "blob_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_file_views",
+            "name": "blob_sha"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "69a09f3a039b7be6114cd263b73d4f79be63dfa6cb9c862cbe5781a9fb00b735"
+}

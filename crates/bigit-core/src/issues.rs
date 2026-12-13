@@ -295,6 +295,15 @@ pub fn cross_reference_note(kind: &str, path: Option<&str>, iid: i64) -> String 
     format!("mentioned in {noun} {}{sigil}{iid}", path.unwrap_or(""))
 }
 
+/// System note for a task-list toggle.
+pub fn task_note(checked: bool) -> &'static str {
+    if checked {
+        "marked a checklist item as completed"
+    } else {
+        "marked a checklist item as incomplete"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

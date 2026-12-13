@@ -59,6 +59,7 @@ const issue: Issue = {
   title: "Login fails",
   description: "",
   description_html: "",
+  award_emoji: [],
   state: "opened",
   confidential: false,
   author: ada,

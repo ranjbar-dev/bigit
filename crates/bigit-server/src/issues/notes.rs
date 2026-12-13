@@ -24,12 +24,12 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Page {
+pub(crate) struct Page {
     cursor: Option<i64>,
     per_page: Option<i64>,
 }
 impl Page {
-    fn bounds(&self) -> Result<(i64, i64)> {
+    pub(crate) fn bounds(&self) -> Result<(i64, i64)> {
         let after = self.cursor.unwrap_or(0);
         if after < 0 {
             return Err(BAD);
@@ -38,14 +38,50 @@ impl Page {
     }
 }
 
-async fn note_views(pool: &PgPool, rows: Vec<store::Note>) -> Result<Vec<api::Note>> {
+/// How notes are rendered: for whom, in which project, and whether merge request fields
+/// (positions, suggestions, outdated threads) apply.
+pub(crate) struct View<'a> {
+    pub viewer: i64,
+    pub project: (i64, &'a str),
+    pub mr: bool,
+}
+
+impl<'a> View<'a> {
+    fn issue(a: &Authorized, scope: &'a Scope) -> Self {
+        Self {
+            viewer: a.viewer,
+            project: (scope.id, &scope.full_path),
+            mr: false,
+        }
+    }
+}
+
+pub(crate) async fn note_views(
+    pool: &PgPool,
+    v: &View<'_>,
+    rows: Vec<store::Note>,
+) -> Result<Vec<api::Note>> {
     let users = Users::load(pool, rows.iter().map(|n| n.author_id).collect()).await?;
-    let html = crate::markdown::render(rows.iter().map(|n| n.body.clone()).collect()).await?;
+    let user_notes: Vec<i64> = rows.iter().filter(|n| !n.system).map(|n| n.id).collect();
+    let mut award_map = super::awards(pool, "note", &user_notes, v.viewer).await?;
+    let ctx = crate::markdown::Context {
+        viewer: v.viewer,
+        project: Some(v.project),
+    };
+    let html =
+        crate::markdown::render(pool, &ctx, rows.iter().map(|n| n.body.clone()).collect()).await?;
     rows.into_iter()
         .zip(html)
         .map(|(n, body_html)| {
             Ok(api::Note {
                 author: users.get(n.author_id)?,
+                position: if v.mr {
+                    n.position.and_then(|p| serde_json::from_value(p).ok())
+                } else {
+                    None
+                },
+                suggestion_applied_at: if v.mr { n.suggestion_applied_at } else { None },
+                award_emoji: award_map.remove(&n.id).unwrap_or_default(),
                 id: n.id,
                 discussion_id: n.discussion_id,
                 body: n.body,
@@ -60,12 +96,13 @@ async fn note_views(pool: &PgPool, rows: Vec<store::Note>) -> Result<Vec<api::No
         .collect()
 }
 
-async fn discussion_views(
+pub(crate) async fn discussion_views(
     pool: &PgPool,
+    v: &View<'_>,
     rows: Vec<store::Discussion>,
 ) -> Result<Vec<api::Discussion>> {
     let ids: Vec<i64> = rows.iter().map(|d| d.id).collect();
-    let notes = note_views(pool, store::notes(pool, &ids).await.map_err(internal)?).await?;
+    let notes = note_views(pool, v, store::notes(pool, &ids).await.map_err(internal)?).await?;
     let resolvers =
         Users::load(pool, rows.iter().filter_map(|d| d.resolved_by_id).collect()).await?;
     let mut grouped: HashMap<i64, Vec<api::Note>> = HashMap::new();
@@ -79,6 +116,7 @@ async fn discussion_views(
                 notes: grouped.remove(&d.id).unwrap_or_default(),
                 id: d.id,
                 individual_note: d.individual_note,
+                outdated: v.mr.then_some(d.outdated),
                 resolvable: d.resolvable,
                 resolved: d.resolved,
                 resolved_at: d.resolved_at,
@@ -99,7 +137,7 @@ async fn discussions(
     let rows = store::discussions(&a.pool, "issue", issue.id, a.viewer, after, size + 1)
         .await
         .map_err(internal)?;
-    let views = discussion_views(&a.pool, rows).await?;
+    let views = discussion_views(&a.pool, &View::issue(&a, &scope), rows).await?;
     paged(views, size, |d| d.id.to_string(), &uri)
 }
 
@@ -117,6 +155,7 @@ async fn post(
     if !rules::markdown(&body, false) {
         return Err(BAD);
     }
+    a.limit(crate::namespaces::Bucket::Note).await?;
     let mut tx = a.pool.begin().await.map_err(internal)?;
     let target = Noteable {
         project_id: scope.id,
@@ -156,12 +195,17 @@ async fn post(
     Ok((scope, discussion, note))
 }
 
-async fn one_note(a: &Authorized, issue: i64, note: i64) -> Result<Json<api::Note>> {
+pub(super) async fn one_note(
+    a: &Authorized,
+    scope: &Scope,
+    issue: i64,
+    note: i64,
+) -> Result<Json<api::Note>> {
     let row = store::note(&a.pool, "issue", issue, note)
         .await
         .map_err(internal)?
         .ok_or(HIDDEN)?;
-    note_views(&a.pool, vec![row])
+    note_views(&a.pool, &View::issue(a, scope), vec![row])
         .await?
         .pop()
         .map(Json)
@@ -185,7 +229,7 @@ async fn start_thread(
     let rows = store::discussions(&a.pool, "issue", issue, a.viewer, discussion - 1, 1)
         .await
         .map_err(internal)?;
-    discussion_views(&a.pool, rows)
+    discussion_views(&a.pool, &View::issue(&a, &scope), rows)
         .await?
         .pop()
         .filter(|d| d.id == discussion)
@@ -200,7 +244,7 @@ async fn comment(
 ) -> Result<Json<api::Note>> {
     let (scope, _, note) = post(&a, &id, iid, input.body, Thread::Individual).await?;
     let (issue, _) = issue_id(&a, &scope, iid).await?;
-    one_note(&a, issue, note).await
+    one_note(&a, &scope, issue, note).await
 }
 
 async fn reply(
@@ -210,11 +254,11 @@ async fn reply(
 ) -> Result<Json<api::Note>> {
     let (scope, _, note) = post(&a, &id, iid, input.body, Thread::Reply(discussion)).await?;
     let (issue, _) = issue_id(&a, &scope, iid).await?;
-    one_note(&a, issue, note).await
+    one_note(&a, &scope, issue, note).await
 }
 
 /// A user note of a readable issue that the viewer may modify (author or Maintainer+).
-async fn modifiable(
+pub(super) async fn modifiable(
     a: &Authorized,
     id: &str,
     iid: i64,
@@ -265,7 +309,7 @@ async fn edit(
         .await?;
     }
     tx.commit().await.map_err(internal)?;
-    one_note(&a, issue, note).await
+    one_note(&a, &scope, issue, note).await
 }
 
 async fn remove(a: Authorized, Path((id, iid, note)): Path<(String, i64, i64)>) -> Result<Status> {
@@ -305,11 +349,13 @@ async fn resolve(
     {
         store::Resolution::Missing => Err(HIDDEN),
         store::Resolution::NotResolvable => Err(BAD),
-        store::Resolution::Done(row) => discussion_views(&a.pool, vec![row])
-            .await?
-            .pop()
-            .map(Json)
-            .ok_or(ERROR),
+        store::Resolution::Done(row) => {
+            discussion_views(&a.pool, &View::issue(&a, &scope), vec![row])
+                .await?
+                .pop()
+                .map(Json)
+                .ok_or(ERROR)
+        }
     }
 }
 
@@ -318,8 +364,8 @@ async fn resolve(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct EmojiName {
-    name: String,
+pub(crate) struct EmojiName {
+    pub(crate) name: String,
 }
 
 /// The reaction target: the issue, or one of its user notes.
@@ -345,7 +391,7 @@ async fn reaction_target(
     Ok(("note", row.id))
 }
 
-async fn list_reactions(
+pub(crate) async fn list_reactions(
     a: Authorized,
     target: (&str, i64),
     page: Page,
@@ -370,7 +416,7 @@ async fn list_reactions(
     paged(views, size, |r| r.id.to_string(), &uri)
 }
 
-async fn add_reaction(
+pub(crate) async fn add_reaction(
     a: Authorized,
     target: (&str, i64),
     name: &str,
@@ -378,6 +424,7 @@ async fn add_reaction(
     if !rules::emoji(name) {
         return Err(BAD);
     }
+    a.limit(crate::namespaces::Bucket::Reaction).await?;
     let row = store::react(&a.pool, a.viewer, target.0, target.1, name)
         .await
         .map_err(internal)?
@@ -391,7 +438,11 @@ async fn add_reaction(
     }))
 }
 
-async fn remove_reaction(a: Authorized, target: (&str, i64), name: &str) -> Result<Status> {
+pub(crate) async fn remove_reaction(
+    a: Authorized,
+    target: (&str, i64),
+    name: &str,
+) -> Result<Status> {
     if !rules::emoji(name) {
         return Err(BAD);
     }

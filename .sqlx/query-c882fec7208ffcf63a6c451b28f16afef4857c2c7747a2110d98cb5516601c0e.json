@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM mr_file_views WHERE mr_id=$1 AND user_id=$2 AND path=ANY($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c882fec7208ffcf63a6c451b28f16afef4857c2c7747a2110d98cb5516601c0e"
+}

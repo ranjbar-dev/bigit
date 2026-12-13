@@ -200,7 +200,7 @@ async fn list(
             (r.id, key)
         })
         .collect();
-    let views = issue_views(&a.pool, &scope, rows).await?;
+    let views = issue_views(&a.pool, a.viewer, &scope, rows).await?;
     paged(
         views,
         size,
@@ -243,7 +243,7 @@ async fn statistics(
 async fn show(a: Authorized, Path((id, iid)): Path<(String, i64)>) -> Result<Json<api::Issue>> {
     let scope = project(&a, &id, false, true).await?;
     let (issue, _) = readable_issue(&a, &scope, iid).await?;
-    issue_view(&a.pool, &scope, issue).await
+    issue_view(&a.pool, a.viewer, &scope, issue).await
 }
 
 fn markdown_text(value: Option<String>, allow_empty: bool) -> Result<Option<String>> {
@@ -259,6 +259,7 @@ async fn create(
 ) -> Result<Json<api::Issue>> {
     let scope = project(&a, &id, true, true).await?;
     let title = rules::title(&input.title).ok_or(BAD)?.to_owned();
+    a.limit(crate::namespaces::Bucket::Issue).await?;
     let description = markdown_text(input.description, true)?.unwrap_or_default();
     let metadata = input.labels.is_some()
         || input.assignee_ids.is_some()
@@ -281,7 +282,7 @@ async fn create(
     };
     let iid = service::create(&a.pool, &scope, a.viewer, new).await?;
     let (issue, _) = readable_issue(&a, &scope, iid).await?;
-    issue_view(&a.pool, &scope, issue).await
+    issue_view(&a.pool, a.viewer, &scope, issue).await
 }
 
 fn milestone(value: Option<i64>) -> Result<Option<Option<i64>>> {
@@ -326,7 +327,7 @@ async fn update(
         .ok_or(HIDDEN)?;
     tx.commit().await.map_err(internal)?;
     let (issue, _) = readable_issue(&a, &scope, iid).await?;
-    issue_view(&a.pool, &scope, issue).await
+    issue_view(&a.pool, a.viewer, &scope, issue).await
 }
 
 /// Reporter+ bulk edit of up to 100 issues in one transaction (GitLab's bulk update).

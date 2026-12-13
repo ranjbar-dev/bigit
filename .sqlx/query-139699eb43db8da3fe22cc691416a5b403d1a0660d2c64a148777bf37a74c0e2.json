@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE protected_refs SET require_signed_commits=true, required_approvals=0 WHERE project_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "139699eb43db8da3fe22cc691416a5b403d1a0660d2c64a148777bf37a74c0e2"
+}

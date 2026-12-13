@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,discussion_id,author_id,body_md AS body,system,system_action,\n        to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n        to_char(edited_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS edited_at\n        FROM notes WHERE discussion_id=ANY($1) ORDER BY discussion_id,id",
+  "query": "SELECT n.id,n.discussion_id,n.author_id,n.body_md AS body,n.system,n.system_action,\n        to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        to_char(n.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n        to_char(n.edited_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS edited_at,n.position,\n        to_char(n.suggestion_applied_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS suggestion_applied_at\n        FROM notes n JOIN discussions d ON d.id=n.discussion_id\n        WHERE n.id=$3 AND d.noteable_type=$1 AND d.noteable_id=$2\n        AND (n.source_type IS NULL)",
   "describe": {
     "columns": [
       {
@@ -86,11 +86,30 @@
         "name": "edited_at",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "position",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notes",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "suggestion_applied_at",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Int8Array"
+        "Text",
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
@@ -102,8 +121,10 @@
       true,
       null,
       null,
+      null,
+      true,
       null
     ]
   },
-  "hash": "0ddc645b26c3b73bae1739e9a21922a30c80c02edfc38ef449dbb5bcb03c3143"
+  "hash": "a56cd5071ca96abb6f90bec0a75c0b963d49f3603b757f6b2556216006f411d2"
 }

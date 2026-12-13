@@ -41,6 +41,65 @@ pub(crate) struct Authorized {
     sudo: bool,
     pub(crate) viewer: i64,
     pub(crate) pool: PgPool,
+    window: crate::identity::RateWindow,
+}
+
+/// Per-user write limits for content creation (GitLab's application rate limits are the
+/// reference; these are per hour and per user). Authentication buckets stay at
+/// `Limit::STRICT` in the identity module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Bucket {
+    Issue,
+    Note,
+    MergeRequest,
+    Upload,
+    Reaction,
+    /// Markdown previews and task-list toggles.
+    Edit,
+}
+
+impl Bucket {
+    pub(crate) fn limit(self) -> bigit_db::identity::Limit {
+        let max = match self {
+            Self::Issue => 300,
+            Self::Note => 600,
+            Self::MergeRequest => 120,
+            Self::Upload => 200,
+            Self::Reaction => 600,
+            Self::Edit => 1200,
+        };
+        bigit_db::identity::Limit {
+            max,
+            window_seconds: 3600,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Issue => "issue-create",
+            Self::Note => "note-create",
+            Self::MergeRequest => "mr-create",
+            Self::Upload => "upload-create",
+            Self::Reaction => "reaction-create",
+            Self::Edit => "markdown-edit",
+        }
+    }
+}
+
+impl Authorized {
+    /// Count one write against the viewer's bucket; 429 with `Retry-After` when exhausted.
+    pub(crate) async fn limit(&self, bucket: Bucket) -> Result<()> {
+        let key = bigit_crypto::digest(&format!("{}|user|{}", bucket.name(), self.viewer));
+        let window = bigit_db::identity::throttle(&self.pool, &format!("{key:x?}"), bucket.limit())
+            .await
+            .map_err(|_| DB)?;
+        let allowed = window.allowed;
+        let _ = self.window.set(window);
+        if allowed {
+            Ok(())
+        } else {
+            Err(Status::TOO_MANY_REQUESTS)
+        }
+    }
 }
 
 impl<S: Sync> FromRequestParts<S> for Authorized {
@@ -73,8 +132,18 @@ impl<S: Sync> FromRequestParts<S> for Authorized {
         } else {
             Action::Read
         };
+        let window = parts
+            .extensions
+            .get::<crate::identity::RateWindow>()
+            .cloned()
+            .unwrap_or_default();
         policy::can(Actor::NonMember, action, Resource::Account)
-            .then_some(Self { viewer, pool, sudo })
+            .then_some(Self {
+                viewer,
+                pool,
+                sudo,
+                window,
+            })
             .ok_or(HIDDEN)
     }
 }
@@ -101,6 +170,7 @@ pub(crate) async fn readable(pool: &PgPool, viewer: i64, kind: &str, id: i64) ->
         sudo: false,
         viewer,
         pool: pool.clone(),
+        window: Default::default(),
     };
     auth.source(kind, &id.to_string(), Action::Read)
         .await
@@ -175,6 +245,7 @@ fn validate(name: &str, path: &str) -> Result<()> {
         || matches!(
             path,
             "api"
+                | "dashboard"
                 | "login"
                 | "invite"
                 | "admin"
@@ -488,7 +559,25 @@ mod tests {
     #[test]
     fn path_validation() {
         for path in [
-            "", "../root", "/root", "a/b", "api", "1", "x.git", "ab\0", "-a", "a\\b",
+            "",
+            "../root",
+            "/root",
+            "a/b",
+            "api",
+            "1",
+            "x.git",
+            "ab\0",
+            "-a",
+            "a\\b",
+            // Top-level UI routes (docs/FRONTEND.md).
+            "dashboard",
+            "login",
+            "invite",
+            "password",
+            "explore",
+            "search",
+            "groups",
+            "projects",
         ] {
             assert!(validate("Name", path).is_err());
         }

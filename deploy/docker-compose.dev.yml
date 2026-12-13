@@ -88,6 +88,7 @@ networks:
 volumes:
   ssh: {}
   repos: {}
+  storage: {}
   keys: {}
   pg: {}
   owner: {}

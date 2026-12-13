@@ -151,7 +151,7 @@ impl<R> Authorized<R> {
             self.ip,
             identifier.to_ascii_lowercase()
         ));
-        let window = db::throttle(&self.pool, &format!("{hash:x?}"))
+        let window = db::throttle(&self.pool, &format!("{hash:x?}"), db::Limit::STRICT)
             .await
             .map_err(internal)?;
         let allowed = window.allowed;

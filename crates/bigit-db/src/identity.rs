@@ -316,29 +316,68 @@ pub async fn accept(
     Ok(Some(id))
 }
 
+/// A fixed-window limit: at most `max` requests per `window_seconds` for one bucket key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    pub max: u32,
+    pub window_seconds: u32,
+}
+
+impl Limit {
+    /// Authentication and credential buckets (SECURITY.md §2): 10 per 15 minutes.
+    pub const STRICT: Limit = Limit {
+        max: 10,
+        window_seconds: 900,
+    };
+}
+
 pub struct Window {
     pub allowed: bool,
-    pub remaining: u8,
+    /// The bucket's limit, reported as `RateLimit-Limit`.
+    pub limit: u32,
+    pub remaining: u32,
     pub reset_seconds: i32,
 }
-pub async fn throttle(pool: &PgPool, key: &str) -> Result<Window> {
-    let row=sqlx::query!("INSERT INTO rate_limit_buckets AS b(key,tokens) VALUES ($1,1)
+
+/// Count one request against `key` under `limit`. The window starts with the first
+/// request and restarts once it has elapsed; requests over the limit are not counted.
+pub async fn throttle(pool: &PgPool, key: &str, limit: Limit) -> Result<Window> {
+    let max = limit.max.max(1) as f32;
+    let seconds = i32::try_from(limit.window_seconds.max(1)).unwrap_or(i32::MAX);
+    let row = sqlx::query!(
+        "INSERT INTO rate_limit_buckets AS b(key,tokens) VALUES ($1,1)
         ON CONFLICT (key) DO UPDATE SET
-        tokens=CASE WHEN b.updated_at<=now()-interval '15 minutes' THEN 1 ELSE b.tokens+1 END,
-        updated_at=CASE WHEN b.updated_at<=now()-interval '15 minutes' THEN now() ELSE b.updated_at END
-        WHERE b.tokens<10 OR b.updated_at<=now()-interval '15 minutes' RETURNING tokens,ceil(extract(epoch FROM updated_at + interval '15 minutes' - now()))::int AS seconds",key).fetch_optional(pool).await?;
+        tokens=CASE WHEN b.updated_at<=now()-make_interval(secs=>$3) THEN 1 ELSE b.tokens+1 END,
+        updated_at=CASE WHEN b.updated_at<=now()-make_interval(secs=>$3) THEN now() ELSE b.updated_at END
+        WHERE b.tokens<$2 OR b.updated_at<=now()-make_interval(secs=>$3)
+        RETURNING tokens,ceil(extract(epoch FROM updated_at + make_interval(secs=>$3) - now()))::int AS seconds",
+        key,
+        max,
+        f64::from(seconds)
+    )
+    .fetch_optional(pool)
+    .await?;
     if let Some(r) = row {
         Ok(Window {
             allowed: true,
-            remaining: 10u8.saturating_sub(r.tokens as u8),
-            reset_seconds: r.seconds.unwrap_or(900).clamp(1, 900),
+            limit: limit.max,
+            remaining: limit.max.saturating_sub(r.tokens.max(0.0) as u32),
+            reset_seconds: r.seconds.unwrap_or(seconds).clamp(1, seconds),
         })
     } else {
-        let reset=sqlx::query!("SELECT ceil(extract(epoch FROM updated_at + interval '15 minutes' - now()))::int AS seconds FROM rate_limit_buckets WHERE key=$1",key).fetch_optional(pool).await?;
+        let reset = sqlx::query!(
+            "SELECT ceil(extract(epoch FROM updated_at + make_interval(secs=>$2) - now()))::int AS seconds
+            FROM rate_limit_buckets WHERE key=$1",
+            key,
+            f64::from(seconds)
+        )
+        .fetch_optional(pool)
+        .await?;
         Ok(Window {
             allowed: false,
+            limit: limit.max,
             remaining: 0,
-            reset_seconds: reset.and_then(|r| r.seconds).unwrap_or(1).clamp(1, 900),
+            reset_seconds: reset.and_then(|r| r.seconds).unwrap_or(1).clamp(1, seconds),
         })
     }
 }

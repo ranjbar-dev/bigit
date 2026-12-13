@@ -16,9 +16,9 @@ use serde::{Deserialize, Serialize};
 
 mod hooks;
 pub(crate) mod storage;
-pub(crate) use hooks::post_receive;
 #[cfg(any(unix, test))]
 pub(crate) use hooks::pre_receive;
+pub(crate) use hooks::{Policy, post_receive};
 #[cfg(test)]
 mod tests;
 
@@ -73,7 +73,7 @@ pub(crate) async fn basic(
         if let Some(id) = user {
             return Ok(id);
         }
-        if !identity::throttle(pool, &key("invalid-token"))
+        if !identity::throttle(pool, &key("invalid-token"), identity::Limit::STRICT)
             .await
             .map_err(|_| ERROR)?
             .allowed
@@ -82,7 +82,7 @@ pub(crate) async fn basic(
         }
         return Err(Status::UNAUTHORIZED);
     }
-    if !identity::throttle(pool, &key(login))
+    if !identity::throttle(pool, &key(login), identity::Limit::STRICT)
         .await
         .map_err(|_| ERROR)?
         .allowed
@@ -361,10 +361,80 @@ async fn edit(a: &Authorized, project_id: i64, update: RefUpdate) -> Result<Vec<
         user_id: a.viewer,
         updates: vec![update.clone()],
     };
-    let rules = hooks::check(&a.pool, &input, None).await?;
+    let rules = hooks::check(&a.pool, &input, None, &Policy::Push).await?;
     storage::run(move || storage::write(project_id, update)).await?;
     if !post_receive(&a.pool, &input).await.allowed {
         return Err(ERROR);
     }
     Ok(rules)
+}
+
+/// Move a branch to a commit BiGit prepared (merge, squash, fast-forward, rebase or
+/// applied suggestions) on behalf of `user`: the protected-ref policy for this single
+/// update first, then the compare-and-swap ref update, then the same post-receive
+/// bookkeeping as a push. A concurrent change of the branch fails with 409.
+pub(crate) async fn apply(
+    pool: &PgPool,
+    user: i64,
+    project_id: i64,
+    update: bigit_git::merge::RefUpdate,
+    policy: Policy,
+) -> Result<()> {
+    let input = HookInput {
+        project_id,
+        user_id: user,
+        updates: vec![RefUpdate {
+            ref_name: update.ref_name.clone(),
+            old_sha: update.old_sha.clone(),
+            new_sha: update.new_sha.clone(),
+        }],
+    };
+    hooks::check(pool, &input, None, &policy).await?;
+    storage::run(move || {
+        let root = storage::root(project_id)?;
+        bigit_git::merge::update_ref(
+            &root,
+            &bigit_git::merge::Authorized::by_caller(user, &update),
+        )
+        .map_err(|e| match e {
+            bigit_git::Error::Stale => Status::CONFLICT,
+            bigit_git::Error::Invalid => BAD,
+            _ => ERROR,
+        })
+    })
+    .await?;
+    if !post_receive(pool, &input).await.allowed {
+        return Err(ERROR);
+    }
+    Ok(())
+}
+
+/// Delete a branch on behalf of `user` (removing a merged source branch) with the push
+/// policy. A missing branch is not an error.
+pub(crate) async fn delete_branch(
+    pool: &PgPool,
+    user: i64,
+    project_id: i64,
+    branch: &str,
+) -> Result<()> {
+    if !names::valid(branch, false) {
+        return Err(BAD);
+    }
+    let reference = full(false, branch);
+    let update = match storage::run(move || storage::deletion(project_id, reference)).await {
+        Ok(update) => update,
+        Err(HIDDEN) => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let input = HookInput {
+        project_id,
+        user_id: user,
+        updates: vec![update.clone()],
+    };
+    hooks::check(pool, &input, None, &Policy::Push).await?;
+    storage::run(move || storage::write(project_id, update)).await?;
+    if !post_receive(pool, &input).await.allowed {
+        return Err(ERROR);
+    }
+    Ok(())
 }

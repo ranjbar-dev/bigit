@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET state='merged',locked_at=NULL,merged_at=now(),merge_user_id=$2,\n        merge_commit_sha=$3,updated_at=now() WHERE id=$1 AND state IN ('opened','locked')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e6905821d9131bd5adb96584e68606a14164f7ace8e56d7467b380b6ac8b1cde"
+}

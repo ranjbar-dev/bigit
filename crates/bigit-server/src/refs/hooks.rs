@@ -111,13 +111,28 @@ fn command(root: &FsPath, quarantine: Option<&FsPath>) -> Command {
     cmd
 }
 
+/// Which protected-ref rules apply to an update and which commits must be verified.
+#[derive(Clone, Debug)]
+pub(crate) enum Policy {
+    /// A push or a REST ref change: push access level; every new commit is verified.
+    Push,
+    /// A merge request merge into the target branch: merge access level, the merge
+    /// request's valid approvals count toward `required_approvals`, and every commit of
+    /// the source (`source_sha` not yet in the target) is verified. The merge or squash
+    /// commit BiGit creates is exempt.
+    Merge { source_sha: String, approvals: i64 },
+    /// A single commit BiGit creates on top of the branch (applied suggestions): push
+    /// access level; that commit is exempt from verification.
+    ServerCommit,
+}
+
 fn inspect_update(
     root: &FsPath,
     quarantine: Option<&FsPath>,
     u: &RefUpdate,
     project: &namespaces::Project,
     rules: &[db::Rule],
-    ai: bool,
+    (ai, policy): (bool, &Policy),
     signed: &tokio::sync::mpsc::Sender<String>,
 ) -> Result<()> {
     let (kind, name) = names::parse(&u.ref_name).ok_or(BAD)?;
@@ -129,16 +144,28 @@ fn inspect_update(
     if ai && (!branch || !name.starts_with("ai/")) {
         return Err(DENIED);
     }
+    if !matches!(policy, Policy::Push) && (deleting || !branch || u.old_sha == ZERO) {
+        return Err(BAD);
+    }
     let mut require_signed = false;
     let mut allow_force = true;
     for rule in rules
         .iter()
         .filter(|r| r.kind == kind && names::matches(&r.pattern, name))
     {
+        let (level, approvals_met) = match policy {
+            Policy::Merge { approvals, .. } => (
+                rule.merge_access_level,
+                i64::from(rule.required_approvals) <= *approvals,
+            ),
+            Policy::Push | Policy::ServerCommit => {
+                (rule.push_access_level, rule.required_approvals == 0)
+            }
+        };
         if ai
-            || rule.push_access_level == 0
-            || project.level < rule.push_access_level
-            || rule.required_approvals > 0
+            || level == 0
+            || project.level < level
+            || !approvals_met
             || rule.code_owner_approval
             || (deleting && !rule.allow_delete)
         {
@@ -162,8 +189,21 @@ fn inspect_update(
         return Err(DENIED);
     }
     if require_signed {
+        // The commits that become reachable: for a merge the source's own commits, for a
+        // server commit everything below it (just its parent's descendants: none).
+        let (tip, exempt) = match policy {
+            Policy::Push => (u.new_sha.as_str(), None),
+            Policy::Merge { source_sha, .. } => (
+                source_sha.as_str(),
+                (u.new_sha != *source_sha).then_some(u.new_sha.as_str()),
+            ),
+            Policy::ServerCommit => (u.new_sha.as_str(), Some(u.new_sha.as_str())),
+        };
+        if !names::oid(tip) {
+            return Err(BAD);
+        }
         let mut git = command(root, quarantine);
-        git.args(["rev-list", &format!("{}^{{commit}}", u.new_sha)]);
+        git.args(["rev-list", &format!("{tip}^{{commit}}")]);
         if u.old_sha != ZERO {
             git.arg(format!("^{}", u.old_sha));
         }
@@ -171,19 +211,22 @@ fn inspect_update(
             if !names::oid(sha) {
                 return Err(DENIED);
             }
-            signed.blocking_send(sha.to_owned()).map_err(|_| DENIED)?;
+            if Some(sha) != exempt {
+                signed.blocking_send(sha.to_owned()).map_err(|_| DENIED)?;
+            }
             Ok(true)
         })?;
     }
     Ok(())
 }
 
-pub(super) async fn check(
+pub(crate) async fn check(
     pool: &PgPool,
     input: &HookInput,
     quarantine: Option<PathBuf>,
+    policy: &Policy,
 ) -> Result<Vec<db::Rule>> {
-    if !input_valid(input) {
+    if !input_valid(input) || (!matches!(policy, Policy::Push) && input.updates.len() != 1) {
         return Err(BAD);
     }
     let id = input.project_id;
@@ -195,6 +238,7 @@ pub(super) async fn check(
     let rules = db::rules(pool, id, 0, None).await.map_err(|_| ERROR)?;
     let updates = input.updates.clone();
     let dir = quarantine.clone();
+    let policy = policy.clone();
     // Keep memory bounded even when a signed branch is created from a large history.
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     let checks = storage::run(move || {
@@ -203,7 +247,15 @@ pub(super) async fn check(
             inspect_quarantine(&root, path)?;
         }
         for update in updates {
-            inspect_update(&root, dir.as_deref(), &update, &project, &rules, ai, &tx)?;
+            inspect_update(
+                &root,
+                dir.as_deref(),
+                &update,
+                &project,
+                &rules,
+                (ai, &policy),
+                &tx,
+            )?;
         }
         Ok(rules)
     });
@@ -225,7 +277,7 @@ pub(crate) async fn pre_receive(
     input: &HookInput,
     quarantine: Option<PathBuf>,
 ) -> HookResult {
-    let outcome = check(pool, input, quarantine).await;
+    let outcome = check(pool, input, quarantine, &Policy::Push).await;
     let message = match outcome {
         Ok(_) => "Push allowed",
         Err(Status::PAYLOAD_TOO_LARGE) => {
@@ -248,6 +300,10 @@ pub(crate) async fn post_receive(pool: &PgPool, input: &HookInput) -> HookResult
                 .is_ok(),
             Err(_) => false,
         };
+    if allowed {
+        // The refs already moved: merge request bookkeeping must not fail the push.
+        crate::merge_requests::refresh::pushed(pool, input).await;
+    }
     HookResult {
         allowed,
         message: if allowed {

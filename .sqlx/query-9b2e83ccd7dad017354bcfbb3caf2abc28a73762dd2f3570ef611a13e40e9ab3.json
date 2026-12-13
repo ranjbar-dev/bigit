@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id,t.action,t.state,\n        to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        t.author_id,t.project_id,p.full_path::text AS \"project_path!\",t.target_type,t.target_id,\n        i.iid AS target_iid,i.title AS target_title,i.state AS target_state,t.note_id\n        FROM todos t JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL\n        JOIN issues i ON t.target_type='issue' AND i.id=t.target_id\n        WHERE t.user_id=$1 AND t.state=$2 AND ($3::bigint IS NULL OR t.id<$3)\n        AND noteable_visible($1,t.target_type,t.target_id)\n        ORDER BY t.id DESC LIMIT $4",
+  "query": "SELECT t.id,t.action,t.state,\n        to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        t.author_id,t.project_id,p.full_path::text AS \"project_path!\",t.target_type,t.target_id,\n        tg.iid AS \"target_iid!\",tg.title AS \"target_title!\",tg.state AS \"target_state!\",t.note_id\n        FROM todos t JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL\n        CROSS JOIN LATERAL (\n            SELECT i.iid,i.title,i.state FROM issues i WHERE t.target_type='issue' AND i.id=t.target_id\n            UNION ALL\n            SELECT m.iid,m.title,m.state FROM merge_requests m WHERE t.target_type='mr' AND m.id=t.target_id\n        ) tg\n        WHERE t.user_id=$1 AND t.state=$2 AND ($3::bigint IS NULL OR t.id<$3)\n        AND noteable_visible($1,t.target_type,t.target_id)\n        ORDER BY t.id DESC LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -94,36 +94,21 @@
       },
       {
         "ordinal": 9,
-        "name": "target_iid",
+        "name": "target_iid!",
         "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "issues",
-            "name": "iid"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 10,
-        "name": "target_title",
+        "name": "target_title!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "issues",
-            "name": "title"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 11,
-        "name": "target_state",
+        "name": "target_state!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "issues",
-            "name": "state"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 12,
@@ -155,11 +140,11 @@
       null,
       false,
       false,
-      false,
-      false,
-      false,
+      null,
+      null,
+      null,
       true
     ]
   },
-  "hash": "a8a6d0fae2833e4275c33b8eb6bc952a4a8ea4697bdfb2d50f5f9a23f1a648ed"
+  "hash": "9b2e83ccd7dad017354bcfbb3caf2abc28a73762dd2f3570ef611a13e40e9ab3"
 }

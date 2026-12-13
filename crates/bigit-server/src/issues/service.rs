@@ -1,10 +1,9 @@
 //! Issue writes. Each change, its system notes, activity event, to-dos and
 //! cross-references commit in one transaction (GitLab's Issues::UpdateService semantics).
 use super::*;
-use bigit_core::references::{self, References};
 use bigit_db::PgConnection;
 use bigit_db::{
-    notes::{self as notes_db, CrossReference, Noteable},
+    notes::{self as notes_db, Noteable},
     todos::{self as todo_db, Origin},
 };
 
@@ -43,7 +42,7 @@ impl Patch {
     }
 }
 
-pub(super) fn label_list(names: Option<Vec<String>>) -> Result<Vec<String>> {
+pub(crate) fn label_list(names: Option<Vec<String>>) -> Result<Vec<String>> {
     let names = names.unwrap_or_default();
     if names.len() > rules::LABELS_MAX {
         return Err(BAD);
@@ -58,7 +57,7 @@ pub(super) fn label_list(names: Option<Vec<String>>) -> Result<Vec<String>> {
     Ok(out)
 }
 
-pub(super) fn assignee_list(ids: Option<Vec<i64>>) -> Result<Option<Vec<i64>>> {
+pub(crate) fn assignee_list(ids: Option<Vec<i64>>) -> Result<Option<Vec<i64>>> {
     let Some(mut ids) = ids else { return Ok(None) };
     if ids.len() > rules::ASSIGNEES_MAX || ids.iter().any(|&id| id <= 0) {
         return Err(BAD);
@@ -77,7 +76,7 @@ pub(super) fn due_date(value: Option<String>) -> Result<Option<Option<String>>> 
     }
 }
 
-pub(super) fn state_event(value: Option<&str>) -> Result<Option<bool>> {
+pub(crate) fn state_event(value: Option<&str>) -> Result<Option<bool>> {
     match value {
         None => Ok(None),
         Some("close") => Ok(Some(true)),
@@ -141,73 +140,19 @@ pub(super) async fn mentions(
     db: &mut PgConnection,
     scope: &Scope,
     actor: i64,
-    issue: (i64, i64),
+    (id, iid): (i64, i64),
     note_id: Option<i64>,
     text: &str,
     previous: Option<&str>,
 ) -> Result<()> {
-    let refs = references::extract(text);
-    let old = previous.map(references::extract).unwrap_or_default();
-    let fresh = |list: &[String]| -> Vec<String> {
-        list.iter()
-            .filter(|u| !old.users.iter().any(|o| o.eq_ignore_ascii_case(u)))
-            .cloned()
-            .collect()
+    let source = crate::mentions::Source {
+        kind: "issue",
+        id,
+        iid,
+        project_id: scope.id,
+        project_path: &scope.full_path,
     };
-    let users = fresh(&refs.users);
-    if !users.is_empty() {
-        let origin = Origin {
-            author: actor,
-            project_id: scope.id,
-            target_type: "issue",
-            target_id: issue.0,
-            note_id,
-        };
-        todo_db::mentioned(db, &origin, &users, &fresh(&refs.directly_addressed))
-            .await
-            .map_err(internal)?;
-    }
-    cross_reference(db, scope, actor, issue, &refs).await
-}
-
-/// "mentioned in issue #x" on every issue referenced from this issue that `actor` can read.
-async fn cross_reference(
-    db: &mut PgConnection,
-    scope: &Scope,
-    actor: i64,
-    (id, iid): (i64, i64),
-    refs: &References,
-) -> Result<()> {
-    if refs.issues.is_empty() {
-        return Ok(());
-    }
-    let (paths, iids): (Vec<String>, Vec<i64>) = refs
-        .issues
-        .iter()
-        .map(|r| (r.project.clone().unwrap_or_default(), r.iid))
-        .unzip();
-    let targets = db::referenced(db, actor, scope.id, &paths, &iids, id)
-        .await
-        .map_err(internal)?;
-    if targets.is_empty() {
-        return Ok(());
-    }
-    let local = rules::cross_reference_note("issue", None, iid);
-    let remote = rules::cross_reference_note("issue", Some(&scope.full_path), iid);
-    let pairs: Vec<(i64, i64)> = targets.iter().map(|t| (t.id, t.project_id)).collect();
-    notes_db::cross_reference(
-        db,
-        &CrossReference {
-            source_issue: id,
-            source_project: scope.id,
-            author: actor,
-            local_body: &local,
-            remote_body: &remote,
-        },
-        &pairs,
-    )
-    .await
-    .map_err(internal)?;
+    crate::mentions::record(db, &source, actor, note_id, text, previous).await?;
     Ok(())
 }
 
