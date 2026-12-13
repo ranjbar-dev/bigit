@@ -19,6 +19,23 @@ BiGit is a secure, lean, self-hosted GitLab alternative. The backend is Rust (Ax
 | `docs/FRONTEND.md` | UI stack, routes, components |
 | `docs/DEPLOYMENT.md` | Compose, Caddy, env |
 | `docs/ROADMAP.md` | Milestones and the task checklist (tick boxes as you finish) |
+| GitLab FOSS source (external) | Reference implementation for any feature BiGit needs (see below) |
+
+## Use open-source GitLab as the reference implementation
+GitLab's open-source edition is public, so use it as the reference when you implement a feature: <https://gitlab.com/gitlab-org/gitlab-foss> (Community Edition, MIT), or the CE parts of <https://gitlab.com/gitlab-org/gitlab>. Before you design a feature, look at how GitLab does it, then build the BiGit version in Rust and Next.js following our specs.
+- **What to look at:**
+  - Behavior and edge cases: `app/models`, `app/services`, `lib/gitlab` (merge checks, permissions, CI rules).
+  - Database design and indexes: `db/structure.sql`, `db/migrate`.
+  - REST API shapes and field names: `lib/api`, and the API docs in `doc/api`.
+  - CI YAML semantics: `lib/gitlab/ci`, `doc/ci/yaml`.
+  - Page structure, navigation, and UX flows: `app/views`, `app/assets/javascripts`, and the public docs at <https://docs.gitlab.com>.
+  - Tests: the `spec/` directory shows which cases matter.
+- **Rules:**
+  - Our docs win. Use GitLab to fill gaps and match familiar behavior, but follow `PRD.md` and `docs/*.md`. Where we deliberately differ, record it in `docs/DECISIONS.md`.
+  - Use only MIT-licensed CE code. **Never use anything under `ee/` or `jh/`.** That code is proprietary (GitLab EE license).
+  - Port ideas, logic, and algorithms into idiomatic, optimized Rust and TypeScript. Do not translate the Ruby line by line or copy its performance problems.
+  - If you copy a non-trivial piece of code or an asset verbatim (for example a regex, an algorithm, or a fixture), keep GitLab's MIT copyright notice and add it to `THIRD_PARTY_NOTICES.md`.
+  - Do not use GitLab's name, logos, or brand assets in the product (see `docs/FRONTEND.md`).
 
 ## Commands
 ```bash

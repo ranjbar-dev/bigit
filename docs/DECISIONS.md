@@ -50,3 +50,11 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 **Decision** The UI follows GitLab's information architecture, URLs, terminology, and workflows, with a modern visual design of BiGit's own (no GitLab branding or assets). The Rust backend and the PostgreSQL schema follow the performance rules in `ARCHITECTURE.md` §12.
 
 **Consequences** New pages are checked against GitLab's structure. New queries need supporting indexes and keyset pagination. Hot paths need benchmark or tracing evidence, and regressions need a recorded justification.
+
+## 006 — Open-source GitLab as the reference implementation (2026-12-13)
+
+**Context** BiGit should behave like self-hosted GitLab, and GitLab's Community Edition source is public under the MIT license.
+
+**Decision** Agents consult the GitLab FOSS source and docs for behavior, schema, API shapes, CI semantics, and UX before implementing a feature. Only MIT-licensed CE code is used; `ee/` and `jh/` directories are off limits. Logic is reimplemented in Rust and TypeScript, and any verbatim copy keeps the MIT notice in `THIRD_PARTY_NOTICES.md`.
+
+**Consequences** Features match GitLab users' expectations with less guesswork. Our own specs still take precedence, and deliberate differences are recorded here.

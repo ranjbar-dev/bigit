@@ -32,7 +32,7 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 - **Same vocabulary:** merge request (not pull request), pipeline, job, stage, runner, milestone, label, to-do, protected branch, access level names (Guest, Reporter, Developer, Maintainer, Owner), `!iid` for MRs and `#iid` for issues.
 - **Same workflows and shortcuts:** MR tabs (Overview, Commits, Pipelines, Changes), merge widget, issue boards, pipeline graph, and GitLab keyboard shortcuts (`g p`, `g i`, `g m`, `t`, `/`).
 - **Modern look:** a clean, dense, modern UI built from shadcn/ui and Tailwind with BiGit's own design system (below): crisp typography, consistent spacing, smooth but minimal transitions, skeleton loading, dark mode, and a command palette. Do not copy GitLab's visual assets, logos, icons, or branding.
-- When unsure how a page should be organized, match where GitLab puts it, then simplify.
+- When unsure how a page should be organized, match where GitLab puts it, then simplify. The GitLab FOSS source (`app/views`, `app/assets/javascripts`) and <https://docs.gitlab.com> are the reference; see `AGENTS.md` → "Use open-source GitLab as the reference implementation".
 
 ## Routes (App Router)
 ```
