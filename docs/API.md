@@ -13,7 +13,7 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 - **Errors:** RFC 9457 `application/problem+json`, shaped as `{type, title, status, detail, errors: {field: [msg]}}`.
 - **Time:** RFC 3339 UTC. **IDs:** integers. **Markdown fields** come back as both `description` (raw) and `description_html` (sanitized).
 - **Idempotency:** mutating CI and registry calls accept `Idempotency-Key`.
-- **Rate limits:** responses include `RateLimit-*` headers. Requests over the limit get a 429.
+- **Rate limits:** throttled operations include `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the window restarts). Exhausted buckets include `Retry-After` in seconds. Requests over the limit get a 429.
 - **Permissions:** return 404 (not 403) for resources the caller cannot see, so private resources do not leak.
 - **Realtime:** `GET /-/events/stream?topics=pipeline:123,job:456,mr:789` (SSE, session auth).
 
@@ -25,7 +25,7 @@ Project payloads include `archived`. Project PATCH accepts any of `name`, `path`
 
 User includes `default_visibility` and `enrollment_required`. While true, only sign-in, sign-out, CSRF, sudo, current user and enrollment routes remain available. Group responses include `require_2fa` and `grace_days`. Group policy changes require owner access and sudo.
 
-Admin list and audit operations require admin sudo. Admin user actions return 204. Instance settings use `{require_2fa,grace_days,default_visibility}`, and group PATCH takes `{require_2fa,grace_days}`. Grace periods range from 0 through 30 days. Audit events list newest first and accept actor ID, exact action, RFC 3339 from/to filters and csv or json format.
+Admin list and audit operations require admin sudo. Admin user actions return 204. POST /admin/users/:id/impersonate exchanges an administrator session for a short-lived read-only session for an active non-admin user. `User` and `Session` include `impersonator_id` during impersonation. Logout ends the session and returning to the original account requires signing in again. Instance settings use `{require_2fa,grace_days,default_visibility}`, and group PATCH takes `{require_2fa,grace_days}`. Grace periods range from 0 through 30 days. Audit events list newest first and accept actor ID, exact action, RFC 3339 from/to filters and csv or json format.
 SSH key creation takes `{title,public_key,expires_at?}` and GPG key creation takes `{public_key}`. Token creation takes `{name,scopes,expires_at}` and returns `{token,info}` once. All timestamps use RFC 3339. These lists accept cursor and per_page. Deletion returns 204. All credential management mutations require sudo.
 The M1 contract uses `AuthState` after login, invitation acceptance and MFA verification. It contains `mfa_required`, `mfa_methods`, and `user` (null before verification). POST /admin/users takes `{username,email,name}` and queues an email invitation. POST /auth/invitations/:token/accept takes `{password}`. POST /auth/sudo takes `{password}` to reauthenticate. Logout, sudo and session revocation return 204. Other successful operations return 200. See web/openapi.json for the generated request and response schemas.
 ```

@@ -28,6 +28,7 @@ pub struct AcceptInvite {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct User {
+    pub impersonator_id: Option<i64>,
     pub default_visibility: String,
     pub enrollment_required: bool,
     pub id: i64,
@@ -139,6 +140,7 @@ pub struct Reauthenticate {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Session {
+    pub impersonator_id: Option<i64>,
     pub id: i64,
     pub user_agent: Option<String>,
     pub last_seen_at: String,
@@ -879,6 +881,7 @@ endpoint!(
         webauthn_login_finish,
         passkeys,
         delete_passkey,
+        impersonate,
         admin_users,
         block_user,
         unblock_user,
@@ -1133,5 +1136,20 @@ endpoint!(
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
         (status = 409, description = "Conflict")
+    )
+);
+
+endpoint!(
+    impersonate,
+    post,
+    "/api/v1/admin/users/{id}/impersonate",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204, description = "Read-only session started"),
+        (status = 400, description = "Invalid target"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
     )
 );

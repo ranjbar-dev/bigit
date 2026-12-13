@@ -336,6 +336,43 @@
         }
       }
     },
+    "/api/v1/admin/users/{id}/impersonate": {
+      "post": {
+        "tags": [],
+        "operationId": "impersonate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Read-only session started"
+          },
+          "400": {
+            "description": "Invalid target"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{id}/reset_2fa": {
       "post": {
         "tags": [],
@@ -3330,6 +3367,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "impersonator_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
           "last_seen_at": {
             "type": "string"
           },
@@ -3524,6 +3568,13 @@
           },
           "id": {
             "type": "integer",
+            "format": "int64"
+          },
+          "impersonator_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "is_admin": {

@@ -79,6 +79,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{id}/impersonate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["impersonate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/reset_2fa": {
         parameters: {
             query?: never;
@@ -904,6 +920,8 @@ export interface components {
             expires_at: string;
             /** Format: int64 */
             id: number;
+            /** Format: int64 */
+            impersonator_id?: number | null;
             last_seen_at: string;
             user_agent?: string | null;
         };
@@ -954,6 +972,8 @@ export interface components {
             enrollment_required: boolean;
             /** Format: int64 */
             id: number;
+            /** Format: int64 */
+            impersonator_id?: number | null;
             is_admin: boolean;
             name: string;
             totp_enabled: boolean;
@@ -1297,6 +1317,61 @@ export interface operations {
                 content?: never;
             };
             /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    impersonate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read-only session started */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid target */
             400: {
                 headers: {
                     [name: string]: unknown;
