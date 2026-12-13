@@ -31,7 +31,10 @@ pub fn register(router: Router) -> Router {
     api::delete_tokens(router, revoke)
 }
 
-fn issue_secret() -> Result<SecretString> {
+pub(crate) fn issue_secret(prefix: &str) -> Result<SecretString> {
+    if !matches!(prefix, "bgt_" | "bgp_" | "bgd_" | "bgj_") {
+        return Err(ERROR);
+    }
     const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     let mut bytes = digest(token().map_err(|_| ERROR)?.expose_secret());
     let mut chars = [0u8; 43];
@@ -45,7 +48,7 @@ fn issue_secret() -> Result<SecretString> {
         *digit = ALPHABET[carry as usize];
     }
     let payload = std::str::from_utf8(&chars).map_err(|_| ERROR)?;
-    Ok(format!("bgt_{payload}{:08x}", crc32fast::hash(&chars)).into())
+    Ok(format!("{prefix}{payload}{:08x}", crc32fast::hash(&chars)).into())
 }
 
 pub enum RequireScope {
@@ -141,7 +144,7 @@ async fn issue(
     let expires = OffsetDateTime::parse(&input.expires_at, &Rfc3339)
         .map_err(|_| BAD)?
         .unix_timestamp();
-    let token = issue_secret()?;
+    let token = issue_secret("bgt_")?;
     let raw = token.expose_secret();
     let row = db::issue(
         &auth.pool,
@@ -174,7 +177,7 @@ mod tests {
     use super::*;
     #[test]
     fn encoded_secret() {
-        let token = issue_secret().unwrap();
+        let token = issue_secret("bgt_").unwrap();
         let bytes = token.expose_secret().as_bytes();
         assert_eq!(bytes.len(), 55);
         assert!(bytes[4..47].iter().all(u8::is_ascii_alphanumeric));

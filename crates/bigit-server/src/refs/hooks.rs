@@ -1,0 +1,260 @@
+use super::*;
+use bigit_git::repo;
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path as FsPath, PathBuf},
+    process::{Command, Stdio},
+};
+
+const MAX_PUSH: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_BLOB: u64 = 100 * 1024 * 1024;
+
+fn input_valid(input: &HookInput) -> bool {
+    let mut seen = HashSet::new();
+    input.project_id > 0
+        && input.user_id > 0
+        && (1..=1024).contains(&input.updates.len())
+        && input.updates.iter().all(|u| {
+            names::oid(&u.old_sha)
+                && names::oid(&u.new_sha)
+                && u.old_sha != u.new_sha
+                && names::parse(&u.ref_name).is_some()
+                && seen.insert(&u.ref_name)
+        })
+}
+
+fn incoming_size(dir: &FsPath, depth: u8) -> Result<u64> {
+    if depth > 2 {
+        return Err(DENIED);
+    }
+    let mut size = 0u64;
+    for entry in fs::read_dir(dir).map_err(|_| DENIED)? {
+        let path = entry.map_err(|_| DENIED)?.path();
+        let meta = fs::symlink_metadata(&path).map_err(|_| DENIED)?;
+        let bytes = if meta.is_dir() {
+            incoming_size(&path, depth + 1)?
+        } else if meta.is_file() {
+            meta.len()
+        } else {
+            return Err(DENIED);
+        };
+        size = size.saturating_add(bytes);
+        if size > MAX_PUSH {
+            return Err(Status::PAYLOAD_TOO_LARGE);
+        }
+    }
+    Ok(size)
+}
+
+fn inspect_quarantine(root: &FsPath, dir: &FsPath) -> Result<()> {
+    let objects = root.join("objects").canonicalize().map_err(|_| DENIED)?;
+    let actual = dir.canonicalize().map_err(|_| DENIED)?;
+    if actual.parent() != Some(objects.as_path())
+        || !fs::symlink_metadata(dir).map_err(|_| DENIED)?.is_dir()
+        || !actual
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.starts_with("tmp_objdir-incoming-") || s.starts_with("incoming-"))
+    {
+        return Err(DENIED);
+    }
+    incoming_size(&actual, 0)?;
+    // No alternate object store here. Inspect every quarantined object,
+    // including objects outside the final reachability graph.
+    storage::stream(
+        repo::command(root).env("GIT_OBJECT_DIRECTORY", dir).args([
+            "cat-file",
+            "--batch-all-objects",
+            "--unordered",
+            "--batch-check=%(objecttype) %(objectsize)",
+        ]),
+        |line| {
+            let (kind, size) = line.split_once(' ').ok_or(DENIED)?;
+            if kind == "blob" && size.parse::<u64>().map_err(|_| DENIED)? > MAX_BLOB {
+                return Err(Status::PAYLOAD_TOO_LARGE);
+            }
+            Ok(true)
+        },
+    )
+}
+
+#[test]
+fn over_limit_compressed_blob_is_rejected_in_quarantine() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = repo::ensure_at(temp.path(), 1).unwrap();
+    let dir = root.join("objects/incoming-large");
+    fs::create_dir(&dir).unwrap();
+    let file = tempfile::tempfile().unwrap();
+    file.set_len(MAX_BLOB + 1).unwrap();
+    let output = repo::command(&root)
+        .env("GIT_OBJECT_DIRECTORY", &dir)
+        .args(["hash-object", "-w", "--stdin"])
+        .stdin(file)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(incoming_size(&dir, 0).unwrap() < MAX_BLOB);
+    assert_eq!(
+        inspect_quarantine(&root, &dir),
+        Err(Status::PAYLOAD_TOO_LARGE)
+    );
+}
+
+fn command(root: &FsPath, quarantine: Option<&FsPath>) -> Command {
+    let mut cmd = repo::command(root);
+    if let Some(dir) = quarantine {
+        cmd.env("GIT_OBJECT_DIRECTORY", dir)
+            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", root.join("objects"));
+    }
+    cmd.stderr(Stdio::null()).stdout(Stdio::null());
+    cmd
+}
+
+fn inspect_update(
+    root: &FsPath,
+    quarantine: Option<&FsPath>,
+    u: &RefUpdate,
+    project: &namespaces::Project,
+    rules: &[db::Rule],
+    ai: bool,
+    signed: &tokio::sync::mpsc::Sender<String>,
+) -> Result<()> {
+    let (kind, name) = names::parse(&u.ref_name).ok_or(BAD)?;
+    let branch = kind == "branch";
+    let deleting = u.new_sha == ZERO;
+    if deleting && branch && name == project.default_branch {
+        return Err(DENIED);
+    }
+    if ai && (!branch || !name.starts_with("ai/")) {
+        return Err(DENIED);
+    }
+    let mut require_signed = false;
+    let mut allow_force = true;
+    for rule in rules
+        .iter()
+        .filter(|r| r.kind == kind && names::matches(&r.pattern, name))
+    {
+        if ai
+            || rule.push_access_level == 0
+            || project.level < rule.push_access_level
+            || rule.required_approvals > 0
+            || rule.code_owner_approval
+            || (deleting && !rule.allow_delete)
+        {
+            return Err(DENIED);
+        }
+        require_signed |= rule.require_signed_commits;
+        allow_force &= rule.allow_force_push;
+    }
+    if deleting {
+        return Ok(());
+    }
+    if !allow_force
+        && u.old_sha != ZERO
+        && (!branch
+            || !command(root, quarantine)
+                .args(["merge-base", "--is-ancestor", &u.old_sha, &u.new_sha])
+                .status()
+                .map_err(|_| ERROR)?
+                .success())
+    {
+        return Err(DENIED);
+    }
+    if require_signed {
+        let mut git = command(root, quarantine);
+        git.args(["rev-list", &format!("{}^{{commit}}", u.new_sha)]);
+        if u.old_sha != ZERO {
+            git.arg(format!("^{}", u.old_sha));
+        }
+        storage::stream(git.arg("--"), |sha| {
+            if !names::oid(sha) {
+                return Err(DENIED);
+            }
+            signed.blocking_send(sha.to_owned()).map_err(|_| DENIED)?;
+            Ok(true)
+        })?;
+    }
+    Ok(())
+}
+
+pub(super) async fn check(
+    pool: &PgPool,
+    input: &HookInput,
+    quarantine: Option<PathBuf>,
+) -> Result<Vec<db::Rule>> {
+    if !input_valid(input) {
+        return Err(BAD);
+    }
+    let id = input.project_id;
+    let project = db::access(pool, input.user_id, id, true)
+        .await
+        .map_err(|_| ERROR)?
+        .ok_or(HIDDEN)?;
+    let ai = db::ai_bot(pool, input.user_id).await.map_err(|_| ERROR)?;
+    let rules = db::rules(pool, id, 0, None).await.map_err(|_| ERROR)?;
+    let updates = input.updates.clone();
+    let dir = quarantine.clone();
+    // Keep memory bounded even when a signed branch is created from a large history.
+    let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+    let checks = storage::run(move || {
+        let root = storage::root(id)?;
+        if let Some(path) = dir.as_deref() {
+            inspect_quarantine(&root, path)?;
+        }
+        for update in updates {
+            inspect_update(&root, dir.as_deref(), &update, &project, &rules, ai, &tx)?;
+        }
+        Ok(rules)
+    });
+    let verify = async {
+        while let Some(sha) = rx.recv().await {
+            if !crate::signatures::verified(pool, id, &sha, quarantine.as_deref()).await {
+                return Err(DENIED);
+            }
+        }
+        Ok(())
+    };
+    let (rules, ()) = tokio::try_join!(checks, verify)?;
+    Ok(rules)
+}
+
+#[cfg(any(unix, test))]
+pub(crate) async fn pre_receive(
+    pool: &PgPool,
+    input: &HookInput,
+    quarantine: Option<PathBuf>,
+) -> HookResult {
+    let outcome = check(pool, input, quarantine).await;
+    let message = match outcome {
+        Ok(_) => "Push allowed",
+        Err(Status::PAYLOAD_TOO_LARGE) => {
+            "Push exceeds 2 GiB or contains a file over 100 MiB. Use Git LFS for large files."
+        }
+        Err(DENIED) => "Protected ref or commit verification policy rejected this push",
+        Err(_) => "Cannot authorize this push",
+    };
+    HookResult {
+        allowed: outcome.is_ok(),
+        message: message.into(),
+    }
+}
+
+pub(crate) async fn post_receive(pool: &PgPool, input: &HookInput) -> HookResult {
+    let allowed = input_valid(input)
+        && match serde_json::to_value(&input.updates) {
+            Ok(data) => db::pushed(pool, input.project_id, input.user_id, data)
+                .await
+                .is_ok(),
+            Err(_) => false,
+        };
+    HookResult {
+        allowed,
+        message: if allowed {
+            "Push recorded"
+        } else {
+            "Failed to record push"
+        }
+        .into(),
+    }
+}
