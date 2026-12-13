@@ -1,0 +1,483 @@
+//! Transactions for the account and session lifecycle. No bearer secrets are persisted.
+use serde_json::json;
+use sqlx::{PgConnection, PgPool, Result};
+pub mod passkeys;
+
+pub struct Account {
+    pub default_visibility: String,
+    pub enrollment_required: bool,
+    pub id: i64,
+    pub username: String,
+    pub email: String,
+    pub name: String,
+    pub is_admin: bool,
+    pub totp_enabled: bool,
+}
+pub struct Credentials {
+    pub has_passkey: bool,
+    pub id: i64,
+    pub password_hash: Option<String>,
+    pub active: bool,
+    pub totp_enabled: bool,
+}
+pub struct Principal {
+    pub impersonator_id: Option<i64>,
+    pub enrollment_required: bool,
+    pub id: i64,
+    pub user_id: i64,
+    pub mfa_verified: bool,
+    pub sudo: bool,
+    pub is_admin: bool,
+    pub csrf_hash: Vec<u8>,
+}
+pub struct Session {
+    pub impersonator_id: Option<i64>,
+    pub id: i64,
+    pub user_agent: Option<String>,
+    pub last_seen_at: String,
+    pub expires_at: String,
+}
+pub struct NewSession<'a> {
+    pub previous: Option<i64>,
+    pub token_hash: &'a [u8],
+    pub csrf_hash: &'a [u8],
+    pub ip: &'a str,
+    pub user_agent: Option<&'a str>,
+}
+
+async fn audit(db: &mut PgConnection, actor: Option<i64>, id: i64, action: &str) -> Result<()> {
+    sqlx::query!(
+        "INSERT INTO audit_events(actor_id,action,entity_type,entity_id) VALUES($1,$2,'user',$3)",
+        actor,
+        action,
+        id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn notify(db: &mut PgConnection, id: i64, event: &str) -> Result<()> {
+    let data = json!({"user_id":id,"event":event});
+    sqlx::query!(
+        "INSERT INTO jobs(kind,payload) VALUES('send_email',$1)",
+        data
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn account(pool: &PgPool, id: i64) -> Result<Account> {
+    sqlx::query_as!(Account,r#"SELECT id,username::text AS "username!",email::text AS "email!",name,is_admin,
+      (totp_enabled_at IS NOT NULL) AS "totp_enabled!",enrollment_due(id) AS "enrollment_required!",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS "default_visibility!" FROM users WHERE id=$1 AND state<>'blocked'"#,id).fetch_one(pool).await
+}
+
+pub async fn invite(
+    pool: &PgPool,
+    actor: Option<i64>,
+    username: &str,
+    email: &str,
+    name: &str,
+    token_hash: &[u8],
+    nonce: Option<&str>,
+) -> Result<Account> {
+    let mut tx = pool.begin().await?;
+    let account=sqlx::query_as!(Account,r#"INSERT INTO users(username,email,name,is_admin) VALUES ($1::text,$2::text,$3,$4)
+    RETURNING id,username::text as "username!",email::text as "email!",name,is_admin,false as "totp_enabled!",false as "enrollment_required!",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS "default_visibility!""#,username,email,name,actor.is_none()).fetch_one(&mut *tx).await?;
+    sqlx::query!("INSERT INTO namespaces(kind,path,full_path,owner_user_id,depth) VALUES('user',lower($1::text),lower($1::text),$2,1)",username,account.id).execute(&mut *tx).await?;
+    let invite=sqlx::query!("INSERT INTO invitations(email,invited_by,target_type,target_id,token_hash,expires_at) VALUES ($1::text,$2,'user',$3,$4,now()+interval '24 hours') RETURNING id",email,actor,account.id,token_hash).fetch_one(&mut *tx).await?;
+    if let Some(nonce) = nonce {
+        let data = json!({"invite_id":invite.id,"nonce":nonce,"event":"invitation"});
+        sqlx::query!(
+            "INSERT INTO jobs(kind,payload) VALUES('send_email',$1)",
+            data
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    audit(
+        &mut tx,
+        actor,
+        account.id,
+        if actor.is_none() {
+            "admin.create"
+        } else {
+            "user.invite"
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(account)
+}
+
+pub async fn invitation_address(
+    pool: &PgPool,
+    id: i64,
+    token_hash: &[u8],
+) -> Result<Option<String>> {
+    Ok(sqlx::query!(r#"SELECT email::text as "email!" FROM invitations WHERE id=$1 AND token_hash=$2 AND accepted_at IS NULL AND expires_at>now()"#,id,token_hash).fetch_optional(pool).await?.map(|r|r.email))
+}
+
+pub async fn forgot_password(pool: &PgPool, email: &str, hash: &[u8], nonce: &str) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let account = sqlx::query!(
+        "SELECT id FROM users WHERE email=$1::text::citext AND state='active'
+            AND NOT is_bot AND email_verified_at IS NOT NULL FOR UPDATE",
+        email
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(user) = account {
+        sqlx::query!(
+            "UPDATE password_resets SET used_at=now(),updated_at=now()
+                WHERE user_id=$1 AND used_at IS NULL",
+            user.id
+        )
+        .execute(&mut *tx)
+        .await?;
+        let reset = sqlx::query!(
+            "INSERT INTO password_resets(user_id,token_hash,expires_at)
+                VALUES ($1,$2,now()+interval '30 minutes') RETURNING id",
+            user.id,
+            hash
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let data = json!({"event":"reset","nonce":nonce,"reset_id":reset.id});
+        sqlx::query!(
+            "INSERT INTO jobs(kind,payload) VALUES('send_email',$1)",
+            data
+        )
+        .execute(&mut *tx)
+        .await?;
+        audit(&mut tx, None, user.id, "password.requested").await?;
+    }
+    tx.commit().await
+}
+
+pub async fn reset_address(pool: &PgPool, id: i64, hash: &[u8]) -> Result<Option<String>> {
+    Ok(sqlx::query!(
+        r#"SELECT u.email::text AS "email!" FROM password_resets r JOIN users u ON u.id=r.user_id
+            WHERE r.id=$1 AND r.token_hash=$2 AND r.used_at IS NULL AND r.expires_at>now()
+            AND u.state='active' AND NOT u.is_bot AND u.email_verified_at IS NOT NULL"#,
+        id,
+        hash
+    )
+    .fetch_optional(pool)
+    .await?
+    .map(|row| row.email))
+}
+
+pub async fn reset_password(pool: &PgPool, hash: &[u8], password_hash: &str) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    // Acquire the user lock before the token lock, as in reset issuance.
+    let user = sqlx::query!(
+        "SELECT u.id FROM users u JOIN password_resets r ON r.user_id=u.id
+         WHERE r.token_hash=$1 AND r.used_at IS NULL AND r.expires_at>now()
+           AND u.state='active' AND NOT u.is_bot AND u.email_verified_at IS NOT NULL
+         FOR UPDATE OF u",
+        hash
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(user) = user else { return Ok(false) };
+    let consumed = sqlx::query!(
+        "UPDATE password_resets SET used_at=now(),updated_at=now()
+         WHERE user_id=$1 AND token_hash=$2 AND used_at IS NULL AND expires_at>now()",
+        user.id,
+        hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    if consumed.rows_affected() != 1 {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "UPDATE users SET password_hash=$2,updated_at=now() WHERE id=$1",
+        user.id,
+        password_hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE sessions SET revoked_at=now(),updated_at=now()
+            WHERE user_id=$1 AND revoked_at IS NULL",
+        user.id
+    )
+    .execute(&mut *tx)
+    .await?;
+    audit(&mut tx, Some(user.id), user.id, "password.reset").await?;
+    notify(&mut tx, user.id, "password_changed").await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+async fn issue(
+    db: &mut PgConnection,
+    id: i64,
+    session: &NewSession<'_>,
+    verified: bool,
+    inherit_expiry: bool,
+) -> Result<()> {
+    if let Some(previous) = session.previous {
+        let retired=sqlx::query!("UPDATE sessions SET revoked_at=now(),updated_at=now() WHERE id=$1 AND revoked_at IS NULL AND expires_at>now() AND (NOT $2 OR user_id=$3)",previous,inherit_expiry,id).execute(&mut *db).await?;
+        if retired.rows_affected() != 1 {
+            return Err(sqlx::Error::RowNotFound);
+        }
+    }
+    let previous = session.previous.filter(|_| inherit_expiry);
+    sqlx::query!("INSERT INTO sessions(user_id,token_hash,csrf_hash,ip,user_agent,mfa_verified,sudo_until,expires_at)
+        VALUES ($1,$2,$3,$4::text::inet,$5,$6,CASE WHEN $6 THEN now()+interval '15 minutes' END,
+            coalesce((SELECT expires_at FROM sessions WHERE id=$7),
+            CASE WHEN $6 THEN now()+interval '30 days' ELSE now()+interval '5 minutes' END))",
+        id,session.token_hash,session.csrf_hash,session.ip,session.user_agent,verified,previous).execute(db).await?;
+    Ok(())
+}
+
+pub async fn accept(
+    pool: &PgPool,
+    hash: &[u8],
+    password: &str,
+    session: &NewSession<'_>,
+) -> Result<Option<i64>> {
+    let mut tx = pool.begin().await?;
+    let Some(invite)=sqlx::query!("UPDATE invitations SET accepted_at=now(),updated_at=now() WHERE token_hash=$1 AND target_type='user' AND accepted_at IS NULL AND expires_at>now() RETURNING target_id",hash).fetch_optional(&mut *tx).await? else {return Ok(None)};
+    let id = invite.target_id;
+    sqlx::query!("UPDATE users SET state='active',password_hash=$2,email_verified_at=now(),last_login_at=now(),updated_at=now() WHERE id=$1 AND state='pending' RETURNING id",id,password).fetch_one(&mut *tx).await?;
+    sqlx::query!("INSERT INTO user_emails(user_id,email,verified_at) SELECT id,email,now() FROM users WHERE id=$1",id).execute(&mut *tx).await?;
+    issue(&mut tx, id, session, true, false).await?;
+    audit(&mut tx, Some(id), id, "invitation.accept").await?;
+    tx.commit().await?;
+    Ok(Some(id))
+}
+
+pub struct Window {
+    pub allowed: bool,
+    pub remaining: u8,
+    pub reset_seconds: i32,
+}
+pub async fn throttle(pool: &PgPool, key: &str) -> Result<Window> {
+    let row=sqlx::query!("INSERT INTO rate_limit_buckets AS b(key,tokens) VALUES ($1,1)
+        ON CONFLICT (key) DO UPDATE SET
+        tokens=CASE WHEN b.updated_at<=now()-interval '15 minutes' THEN 1 ELSE b.tokens+1 END,
+        updated_at=CASE WHEN b.updated_at<=now()-interval '15 minutes' THEN now() ELSE b.updated_at END
+        WHERE b.tokens<10 OR b.updated_at<=now()-interval '15 minutes' RETURNING tokens,ceil(extract(epoch FROM updated_at + interval '15 minutes' - now()))::int AS seconds",key).fetch_optional(pool).await?;
+    if let Some(r) = row {
+        Ok(Window {
+            allowed: true,
+            remaining: 10u8.saturating_sub(r.tokens as u8),
+            reset_seconds: r.seconds.unwrap_or(900).clamp(1, 900),
+        })
+    } else {
+        let reset=sqlx::query!("SELECT ceil(extract(epoch FROM updated_at + interval '15 minutes' - now()))::int AS seconds FROM rate_limit_buckets WHERE key=$1",key).fetch_optional(pool).await?;
+        Ok(Window {
+            allowed: false,
+            remaining: 0,
+            reset_seconds: reset.and_then(|r| r.seconds).unwrap_or(1).clamp(1, 900),
+        })
+    }
+}
+
+pub async fn credentials(pool: &PgPool, login: &str) -> Result<Option<Credentials>> {
+    sqlx::query_as!(Credentials,r#"SELECT id,password_hash,
+       (state='active' AND NOT is_bot AND (locked_until IS NULL OR locked_until<=now())) AS "active!",
+       (totp_enabled_at IS NOT NULL) AS "totp_enabled!",
+       EXISTS(SELECT 1 FROM webauthn_credentials w WHERE w.user_id=users.id) AS "has_passkey!"
+       FROM users WHERE username=$1::text::citext OR email=$1::text::citext"#,login).fetch_optional(pool).await
+}
+
+pub async fn failed(pool: &PgPool, user: Option<i64>) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    if let Some(id) = user {
+        let lock=sqlx::query!(r#"UPDATE users SET
+        failed_attempts=CASE WHEN failed_attempts>=19 THEN 0 ELSE failed_attempts+1 END,
+        locked_until=CASE WHEN failed_attempts>=19 THEN now()+interval '30 minutes' END,updated_at=now()
+        WHERE id=$1 AND state='active' AND (locked_until IS NULL OR locked_until<=now())
+        RETURNING (locked_until IS NOT NULL) AS "locked!""#,id).fetch_optional(&mut *tx).await?;
+        if lock.is_some_and(|r| r.locked) {
+            notify(&mut tx, id, "lock").await?;
+            audit(&mut tx, None, id, "auth.locked").await?;
+        }
+    }
+    sqlx::query!(
+        "INSERT INTO audit_events(action,entity_type,entity_id) VALUES('auth.failure','user',$1)",
+        user
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
+pub async fn login(
+    pool: &PgPool,
+    credentials: &Credentials,
+    rehash: Option<&str>,
+    session: &NewSession<'_>,
+    sudo: bool,
+) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let id = credentials.id;
+    let verified = sudo || !(credentials.totp_enabled || credentials.has_passkey);
+    // Serialize with passkey enrollment before checking current factor requirements.
+    sqlx::query!("SELECT id FROM users WHERE id=$1 FOR UPDATE", id)
+        .fetch_one(&mut *tx)
+        .await?;
+    sqlx::query!("UPDATE users SET password_hash=coalesce($3,password_hash),updated_at=now(),
+       last_login_at=CASE WHEN $4 THEN now() ELSE last_login_at END,failed_attempts=CASE WHEN $4 THEN 0 ELSE failed_attempts END
+       WHERE id=$1 AND state='active' AND password_hash=$2 AND NOT is_bot AND
+       (totp_enabled_at IS NOT NULL)=$5 AND (locked_until IS NULL OR locked_until<=now())
+       AND EXISTS(SELECT 1 FROM webauthn_credentials WHERE user_id=$1)=$6 RETURNING id",
+       id,credentials.password_hash.as_deref(),rehash,verified,credentials.totp_enabled,credentials.has_passkey).fetch_one(&mut *tx).await?;
+    issue(&mut tx, id, session, verified, sudo).await?;
+    let event = if sudo {
+        "auth.sudo"
+    } else if verified {
+        "auth.login"
+    } else {
+        "auth.pending"
+    };
+    audit(&mut tx, Some(id), id, event).await?;
+    if !sudo && verified {
+        notify(&mut tx, id, "login").await?;
+    }
+    tx.commit().await
+}
+
+fn idle_days() -> Result<i32> {
+    match std::env::var("BIGIT__SESSION_IDLE_DAYS") {
+        Err(std::env::VarError::NotPresent) => Ok(7),
+        value => value
+            .ok()
+            .and_then(|s| s.parse::<i32>().ok())
+            .filter(|days| (1..=30).contains(days))
+            .ok_or_else(|| {
+                sqlx::Error::Configuration("BIGIT__SESSION_IDLE_DAYS must be 1–30".into())
+            }),
+    }
+}
+
+pub async fn resolve(pool: &PgPool, hash: &[u8]) -> Result<Option<Principal>> {
+    sqlx::query_as!(Principal,r#"UPDATE sessions s SET last_seen_at=now(),updated_at=now() FROM users u
+        WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now()
+        AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'
+        AND (s.impersonator_id IS NULL OR (NOT u.is_admin AND EXISTS(SELECT FROM users a WHERE a.id=s.impersonator_id AND a.state='active' AND a.is_admin AND NOT enrollment_due(a.id))))
+        RETURNING s.impersonator_id,enrollment_due(u.id) as "enrollment_required!",s.id,s.user_id,s.mfa_verified,coalesce(s.sudo_until>now(),false) AS "sudo!",u.is_admin,s.csrf_hash"#,hash,idle_days()?).fetch_optional(pool).await
+}
+
+pub async fn sessions(pool: &PgPool, id: i64, before: i64, take: i64) -> Result<Vec<Session>> {
+    sqlx::query_as!(Session,r#"SELECT id,impersonator_id,user_agent,
+    to_char(last_seen_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "last_seen_at!",
+    to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "expires_at!"
+    FROM sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-make_interval(days => $4) AND id>$2 ORDER BY id ASC LIMIT $3"#,
+    id,before,take,idle_days()?).fetch_all(pool).await
+}
+
+pub async fn revoke(pool: &PgPool, id: i64, session_id: i64) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let result=sqlx::query!("UPDATE sessions SET revoked_at=now(),updated_at=now() WHERE user_id=$1 AND id=$2 AND revoked_at IS NULL",id,session_id).execute(&mut *tx).await?;
+    if result.rows_affected() == 0 {
+        return Ok(false);
+    }
+    audit(&mut tx, Some(id), id, "session.revoke").await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+pub async fn setup(pool: &PgPool, id: i64, encrypted: &[u8]) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let r=sqlx::query!("UPDATE users SET totp_secret_enc=$2,updated_at=now() WHERE id=$1 AND state='active' AND totp_enabled_at IS NULL",id,encrypted).execute(&mut *tx).await?;
+    if r.rows_affected() == 0 {
+        return Ok(false);
+    }
+    audit(&mut tx, Some(id), id, "totp.setup").await?;
+    tx.commit().await?;
+    Ok(true)
+}
+pub async fn seed(pool: &PgPool, id: i64, enabled: bool) -> Result<Option<Vec<u8>>> {
+    Ok(sqlx::query!("SELECT totp_secret_enc FROM users WHERE id=$1 AND state='active' AND (totp_enabled_at IS NOT NULL)=$2",id,enabled).fetch_optional(pool).await?.and_then(|r|r.totp_secret_enc))
+}
+
+pub enum Proof<'a> {
+    Otp { step: i64, encrypted: &'a [u8] },
+    Recovery(&'a [u8]),
+}
+
+pub async fn confirm(
+    pool: &PgPool,
+    id: i64,
+    proof: Proof<'_>,
+    codes: Option<&[Vec<u8>]>,
+    session: &NewSession<'_>,
+) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let enabling = codes.is_some();
+    let row=sqlx::query!("SELECT id FROM users WHERE id=$1 AND state='active' AND (locked_until IS NULL OR locked_until<=now()) AND (totp_enabled_at IS NULL)=$2 FOR UPDATE",id,enabling).fetch_optional(&mut *tx).await?;
+    if row.is_none() {
+        return Ok(false);
+    }
+    let used=match proof {
+        Proof::Otp{step,encrypted}=>sqlx::query!("UPDATE users SET totp_enabled_at=coalesce(totp_enabled_at,now()),totp_last_step=$2,updated_at=now()
+            WHERE id=$1 AND coalesce(totp_last_step,-1)<$2 AND totp_secret_enc=$3",id,step,encrypted).execute(&mut *tx).await?,
+        Proof::Recovery(hash) if !enabling=>sqlx::query!("UPDATE recovery_codes SET used_at=now(),updated_at=now() WHERE user_id=$1 AND code_hash=$2 AND used_at IS NULL",id,hash).execute(&mut *tx).await?,
+        _=>return Ok(false),
+    };
+    if used.rows_affected() != 1 {
+        return Ok(false);
+    }
+    if let Some(codes) = codes {
+        sqlx::query!(
+            "INSERT INTO recovery_codes(user_id,code_hash) SELECT $1,unnest($2::bytea[])",
+            id,
+            codes
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!("UPDATE sessions SET revoked_at=now(),updated_at=now() WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",id,session.previous).execute(&mut *tx).await?;
+    }
+    sqlx::query!(
+        "UPDATE users SET last_login_at=now(),failed_attempts=0,updated_at=now() WHERE id=$1",
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
+    issue(&mut tx, id, session, true, enabling).await?;
+    audit(
+        &mut tx,
+        Some(id),
+        id,
+        if enabling { "totp.enabled" } else { "auth.mfa" },
+    )
+    .await?;
+    notify(&mut tx, id, if enabling { "totp" } else { "login" }).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Retire the elevated session atomically. The replacement cannot outlive its elevation.
+pub async fn impersonate(
+    pool: &PgPool,
+    actor: i64,
+    target: i64,
+    session: NewSession<'_>,
+) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let created=sqlx::query!("WITH retired AS (
+ UPDATE sessions s SET revoked_at=now(),updated_at=now()
+ FROM users admin, users subject
+ WHERE s.id=$1 AND s.user_id=$2 AND admin.id=s.user_id AND admin.is_admin AND admin.state='active'
+ AND s.mfa_verified AND s.sudo_until>now() AND s.revoked_at IS NULL AND s.expires_at>now()
+ AND s.impersonator_id IS NULL AND subject.id=$3 AND subject.state='active' AND NOT subject.is_admin
+ AND NOT subject.is_bot AND NOT enrollment_due(subject.id)
+ RETURNING least(s.sudo_until,s.expires_at,now()+interval '15 minutes') AS deadline)
+ INSERT INTO sessions(user_id,impersonator_id,token_hash,csrf_hash,ip,user_agent,mfa_verified,expires_at)
+ SELECT $3,$2,$4,$5,$6::text::inet,$7,true,deadline FROM retired",
+ session.previous,actor,target,session.token_hash,session.csrf_hash,session.ip,session.user_agent).execute(&mut *tx).await?;
+    if created.rows_affected() != 1 {
+        return Ok(false);
+    }
+    audit(&mut tx, Some(actor), target, "admin.impersonate").await?;
+    notify(&mut tx, target, "impersonation").await?;
+    tx.commit().await?;
+    Ok(true)
+}
