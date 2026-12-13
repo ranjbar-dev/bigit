@@ -145,3 +145,16 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** SSH pushes failed intermittently on the client although the server recorded them. russh queues a channel close from a detached task when the channel stream is dropped; that close could overtake the exit status. Separately, a client write after Git had exited turned a successful push into exit status 1.
 - **Decision:** Git's own exit status decides the result of a pack exchange, and the SSH channel halves stay alive until exit status, EOF and close have been sent.
 - **Consequences:** none for the protocol; a truncated request still fails because Git fails.
+
+## 2026-12-13 - Git primitives for merge requests
+
+- **Context:** M3 needs comparison, diffs with positions, mergeability, merge methods and suggestions from `bigit-git`. The docs were silent on limits and on several behaviours.
+- **Decision:**
+  - Diff limits follow GitLab's defaults: 1000 files, 50,000 lines and 5 MiB per diff, 5000 lines and 200 KiB per file, 3 context lines; blobs over 5 MiB are never loaded. Over-limit files are `collapsed` (expandable one at a time) or `too_large` (not expandable). Hunks use the histogram algorithm.
+  - `file_hash` is the SHA-1 of the new path (old path for deletions) and `line_code` is `<file_hash>_<old>_<new>`, as in GitLab.
+  - Merges, squashes, rebases and suggestion commits never use a working tree. Conflicts and merged trees come from `git merge-tree --write-tree`, and commits are written in-process. This replaces the "temp worktree" rebase described in ARCHITECTURE.md. Rebase is capped at 1000 commits.
+  - A merge-commit merge always creates a two-parent commit. Rebase drops merge commits and commits that become empty, and keeps authors.
+  - The library only prepares objects. The single ref-moving function is an atomic compare-and-swap on a branch, and the server must run the pre-receive policy before it and the post-receive bookkeeping after it.
+  - Server-created commits are not signed. On a branch that requires signed commits, every source commit of the merge request must be verified at merge time; the commit BiGit itself creates for the authenticated merging user is exempt.
+  - Revert and cherry-pick are not part of M3.
+- **Consequences:** unreachable merge-check trees accumulate until repository maintenance prunes them (M9 housekeeping).
