@@ -40,7 +40,7 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /login, /login/2fa, /invite/[token], /password/reset
 /explore                            → projects, groups
 /search?q=&scope=
-/-/profile/{account,security,tokens,ssh-keys,gpg-keys,notifications,appearance,sessions}
+/-/profile/{account,password,security,tokens,ssh-keys,gpg-keys,notifications,appearance,sessions}
 /-/admin/{overview,users,groups,projects,runners,settings,audit,health,jobs,ai}
 /groups/new ; /projects/new (blank | template | import)
 /[...path]                          → catch-all resolver: group page or project page

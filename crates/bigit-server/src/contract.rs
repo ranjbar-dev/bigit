@@ -275,6 +275,34 @@ endpoint!(
         (status = 429, description = "Rate limited")
     )
 );
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePassword {
+    pub current_password: String,
+    pub new_password: String,
+}
+endpoint!(
+    change_password,
+    put,
+    "/api/v1/user/password",
+    request_body = ChangePassword,
+    responses(
+        (
+            status = 204,
+            description = "Changed; other sessions revoked and the session rotated"
+        ),
+        (
+            status = 400,
+            description = "New password rejected by the password policy"
+        ),
+        (status = 401, description = "Authentication required"),
+        (
+            status = 403,
+            description = "Current password incorrect, read-only or enrollment session"
+        ),
+        (status = 429, description = "Rate limited")
+    )
+);
 endpoint!(notifications,get,"/api/v1/user/notification_settings",params(("source_type"=Option<String>,Query),("source_id"=Option<i64>,Query)),responses((status=200,body=Notifications),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
 endpoint!(
     set_notifications,
@@ -1006,6 +1034,7 @@ endpoint!(
         avatar,
         change_email,
         confirm_email,
+        change_password,
         notifications,
         set_notifications,
         accept_invite,
@@ -1063,6 +1092,7 @@ endpoint!(
         UpdateProfile,
         EmailChange,
         EmailConfirmation,
+        ChangePassword,
         Notifications,
         AuthState,
         Csrf,

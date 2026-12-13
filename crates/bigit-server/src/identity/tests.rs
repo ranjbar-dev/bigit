@@ -14,6 +14,14 @@ pub(crate) struct TestSession {
     pub user_id: i64,
 }
 
+/// Argon2id work is capped process-wide: `bigit_crypto` answers excess callers
+/// with `Busy` (429) instead of queueing. Tests that hash or verify passwords take
+/// this lock so parallel test threads cannot exhaust the production cap.
+pub(crate) async fn argon_serial() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    LOCK.lock().await
+}
+
 pub(crate) async fn signed_in(pool: &PgPool, admin: bool, sudo: bool) -> TestSession {
     let username = format!("user_{}", uuid::Uuid::new_v4().simple());
     let email = format!("{username}@example.test");
@@ -64,7 +72,7 @@ async fn json_body(resp: Response) -> Value {
     serde_json::from_slice(&to_bytes(resp.into_body(), 1024 * 1024).await.unwrap()).unwrap()
 }
 
-fn cookies(resp: &Response, user_id: i64) -> TestSession {
+pub(crate) fn cookies(resp: &Response, user_id: i64) -> TestSession {
     let mut fields = Vec::new();
     for cookie in resp.headers().get_all(header::SET_COOKIE) {
         let value = cookie.to_str().unwrap();
@@ -248,6 +256,7 @@ async fn throttling_lockout_and_session_expiry(pool: PgPool) {
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn reset_is_private_one_time_and_revokes_all_sessions(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
     let _ = KEY.set(MasterKey::generate().unwrap());
     let session = signed_in(&pool, false, true).await;
     sqlx::query!(
@@ -304,6 +313,7 @@ async fn reset_is_private_one_time_and_revokes_all_sessions(pool: PgPool) {
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn invitation_login_rotation_replay_and_recovery(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
     let _ = KEY.set(MasterKey::generate().unwrap());
     let invite = crypto::token().unwrap();
     let pass = crypto::token().unwrap();

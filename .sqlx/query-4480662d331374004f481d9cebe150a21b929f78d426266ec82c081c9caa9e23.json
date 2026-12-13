@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE password_resets SET used_at=now(),updated_at=now()\n         WHERE user_id=$1 AND used_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4480662d331374004f481d9cebe150a21b929f78d426266ec82c081c9caa9e23"
+}

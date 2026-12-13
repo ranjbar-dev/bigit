@@ -39,23 +39,35 @@ export function AccountSettings() {
   const [confirmation, setConfirmation] = useState<Confirmation>();
   const [requested, setRequested] = useState<string>();
   useEffect(() => {
-    const token = takeConfirmationToken();
-    if (token === undefined) return;
-    if (!token) {
-      setConfirmation("failed");
-      return;
-    }
-    setConfirmation("pending");
-    complete(api.POST("/api/v1/user/email/confirm", { body: { token } })).then(
-      async () => {
-        setConfirmation("confirmed");
-        toast.success("Email address updated");
-        await client.invalidateQueries({ queryKey: ["user"] });
-      },
-      () => {
+    function confirm() {
+      const token = takeConfirmationToken();
+      if (token === undefined) return;
+      if (!token) {
         setConfirmation("failed");
-      },
-    );
+        return;
+      }
+      setConfirmation("pending");
+      complete(
+        api.POST("/api/v1/user/email/confirm", { body: { token } }),
+      ).then(
+        async () => {
+          setConfirmation("confirmed");
+          setRequested(undefined);
+          toast.success("Email address updated");
+          await client.invalidateQueries({ queryKey: ["user"] });
+        },
+        () => {
+          setConfirmation("failed");
+        },
+      );
+    }
+    confirm();
+    // The link can also be opened while this page is already showing, which
+    // only changes the fragment and does not remount the page.
+    window.addEventListener("hashchange", confirm);
+    return () => {
+      window.removeEventListener("hashchange", confirm);
+    };
   }, [client]);
   const user = account.data;
   if (!user) return <Skeleton />;
@@ -146,17 +158,25 @@ export function AccountSettings() {
         <div className="grid content-start gap-1.5">
           <h2 className="text-base font-semibold">Password</h2>
           <p className="text-muted">
-            Changing your password signs you out of every session.
+            Changing your password signs out every other session.
           </p>
         </div>
         <div className="grid max-w-xl content-start gap-3">
           <p>
-            We’ll email a single-use reset link to your current address. Open it
-            to choose a new password.
+            Change your password with your current one, or reset it by email if
+            you forgot it.
           </p>
-          <Button asChild variant="outline" className="w-fit">
-            <Link href="/password/reset">Send a password reset link</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button asChild variant="outline" className="w-fit">
+              <Link href="/-/profile/password">Change password</Link>
+            </Button>
+            <Link
+              href="/password/reset"
+              className="text-accent underline-offset-2 hover:underline"
+            >
+              I forgot my password
+            </Link>
+          </div>
           <p className="text-xs text-muted">
             Manage two-factor authentication and passkeys on the{" "}
             <Link

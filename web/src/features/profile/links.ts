@@ -3,6 +3,7 @@ import {
   Fingerprint,
   KeyRound,
   Laptop,
+  LockKeyhole,
   Palette,
   ShieldCheck,
   Ticket,
@@ -24,6 +25,12 @@ const all = [
     icon: UserCog,
     label: "Account",
     menu: "Account",
+  },
+  {
+    href: "/-/profile/password",
+    icon: LockKeyhole,
+    label: "Password",
+    menu: "Password",
   },
   {
     href: "/-/profile/appearance",

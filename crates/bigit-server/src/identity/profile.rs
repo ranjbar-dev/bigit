@@ -11,6 +11,7 @@ pub(super) fn register(mut router: Router) -> Router {
     router = api::avatar(router, avatar);
     router = api::change_email(router, change_email);
     router = api::confirm_email(router, confirm_email);
+    router = api::change_password(router, change_password);
     router = api::notifications(router, notifications);
     api::set_notifications(router, set_notifications)
 }
@@ -254,6 +255,61 @@ async fn confirm_email(
         Err(e) if bigit_db::namespaces::is_conflict(&e) => Err(Status::NOT_FOUND),
         Err(e) => Err(internal(e)),
     }
+}
+
+/// Change the password of the signed-in account. The current password is verified in
+/// the request itself (the same Argon2id check as sign-in and sudo), which is the
+/// re-authentication SECURITY.md §2 requires for this action. Wrong guesses count
+/// towards the account soft-lock like failed sign-ins.
+async fn change_password(
+    auth: Authorized<Authenticated>,
+    Json(input): Json<api::ChangePassword>,
+) -> ApiResult<Response> {
+    let p = auth.principal()?;
+    // The extractor already refuses mutations from these sessions; keep the
+    // guarantee local to the handler as well.
+    if p.impersonator_id.is_some() || p.enrollment_required {
+        return Err(Status::FORBIDDEN);
+    }
+    let id = p.user_id;
+    auth.limit("password-change", &id.to_string()).await?;
+    let current = SecretString::from(input.current_password);
+    let next = SecretString::from(input.new_password);
+    if current.expose_secret().is_empty() || current.expose_secret().len() > 512 {
+        return Err(Status::FORBIDDEN);
+    }
+    if next.expose_secret().len() > 512 {
+        return Err(BAD);
+    }
+    // Locked or password-less accounts verify against a dummy hash and fail alike.
+    let stored = db::password_hash(&auth.pool, id).await.map_err(internal)?;
+    let verified = crypto::verify_password(current.clone(), stored.clone().map(SecretString::from))
+        .await
+        .map_err(crypto_error)?;
+    let Some(previous) = stored.filter(|_| verified.valid) else {
+        db::failed(&auth.pool, Some(id)).await.map_err(internal)?;
+        return Err(Status::FORBIDDEN);
+    };
+    if next.expose_secret() == current.expose_secret() {
+        return Err(BAD);
+    }
+    // Enforces 12–128 characters and the bundled breached-password list.
+    let encoded = crypto::hash_password(next).await.map_err(crypto_error)?;
+    let cookies = Cookies::fresh()?;
+    if !db::change_password(
+        &auth.pool,
+        id,
+        &previous,
+        encoded.expose_secret(),
+        &auth.new_session(&cookies),
+    )
+    .await
+    .map_err(internal)?
+    {
+        // The password changed concurrently; the verified secret is no longer current.
+        return Err(Status::FORBIDDEN);
+    }
+    Ok((cookies.headers, Status::NO_CONTENT).into_response())
 }
 
 #[derive(serde::Deserialize)]

@@ -261,6 +261,7 @@ async fn ref_policy_and_git_mutations(pool: PgPool) {
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn transport_credentials_and_inherited_access(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
     let owner = signed_in(&pool, false, true).await;
     let id = fixture(&pool, &owner).await;
     let user = signed_in(&pool, false, true).await;

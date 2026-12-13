@@ -116,7 +116,7 @@ impl Mailer {
                 origin(),token.expose_secret())),
             ("email_changed",None)=>("BiGit email address changed","Your primary email address was changed. Other sessions have been signed out. If you did not request this change, contact your administrator immediately.".into()),
             ("reset",Some(token))=>("Reset your BiGit password",format!("Use this link within 30 minutes to choose a new password. If you did not request this, ignore this message.\n\n{}/password/reset#{}\n",origin(),token.expose_secret())),
-            ("password_changed",None)=>("BiGit password changed","Your password was changed. All active sessions have been signed out. Contact your administrator if this was unexpected.".into()),
+            ("password_changed",None)=>("BiGit password changed","Your password was changed and your other sessions have been signed out. Contact your administrator if this was unexpected.".into()),
             ("impersonation",None)=>("BiGit administrator access","An administrator started a read-only session for your account. You can review and revoke active sessions in your security settings.".into()),
             ("factors_reset",None)=>("BiGit two-factor authentication reset","An administrator reset your two-factor authentication. All sessions and personal access tokens have been revoked. Contact your administrator if this was unexpected.".into()),
             ("passkey_changed",None)=>("BiGit passkeys changed","A passkey was added to or removed from your account. Review your security settings and contact your administrator if this was unexpected.".into()),

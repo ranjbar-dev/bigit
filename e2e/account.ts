@@ -99,8 +99,19 @@ export async function status(
   );
 }
 
+// Opens the avatar ("User menu for @…") dropdown in the top bar.
+export async function openUserMenu(page: Page) {
+  await page
+    .getByRole("button", { name: /^User menu for @/ })
+    .click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 export async function signOut(page: Page) {
-  await submit(page, "Sign out");
+  const menu = await openUserMenu(page);
+  await menu.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await page.waitForURL("/login");
   expect(await status(page, "/api/v1/user")).toBe(401);
 }

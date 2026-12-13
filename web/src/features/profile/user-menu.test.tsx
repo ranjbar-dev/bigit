@@ -12,7 +12,7 @@ import { Shell } from "@/features/shell/shell";
 import { api } from "@/lib/api/client";
 import { UserMenu } from "./user-menu";
 import { ProfileLayout } from "./layout";
-import { initials } from "./avatar";
+import { avatarSource, initials } from "./avatar";
 import { makeUser } from "./testing";
 
 vi.mock("next/navigation", () => ({
@@ -44,6 +44,26 @@ it("derives initials for the avatar fallback", () => {
   expect(initials({ name: "émile", username: "e" })).toBe("É");
 });
 
+it("renders the server's versioned avatar paths and nothing foreign", () => {
+  // The server's avatar_path carries a content version (see PATCH /user).
+  const versioned = "/-/avatars/4?v=0123456789abcdef";
+  expect(avatarSource(versioned, 0)).toBe(versioned);
+  expect(avatarSource(versioned, 3)).toBe(versioned);
+  expect(avatarSource("/-/avatars/4", 0)).toBe("/-/avatars/4");
+  expect(avatarSource("/-/avatars/4", 2)).toBe("/-/avatars/4?v=2");
+  for (const foreign of [
+    null,
+    "",
+    "https://evil.example/-/avatars/4",
+    "//evil.example/-/avatars/4",
+    "/-/avatars/4?v=XYZ",
+    "/-/avatars/4?v=0123456789abcdef&x=1",
+    "/-/avatars/../user",
+    "javascript:alert(1)",
+  ])
+    expect(avatarSource(foreign, 1)).toBeUndefined();
+});
+
 it("opens from the keyboard, lists every user settings page and returns focus on Escape", async () => {
   const signOut = vi.fn();
   render(<UserMenu user={makeUser()} onSignOut={signOut} />);
@@ -57,6 +77,7 @@ it("opens from the keyboard, lists every user settings page and returns focus on
   expect(links).toEqual([
     ["Edit profile", "/-/profile"],
     ["Account", "/-/profile/account"],
+    ["Password", "/-/profile/password"],
     ["Preferences", "/-/profile/appearance"],
     ["Notifications", "/-/profile/notifications"],
     ["Access tokens", "/-/profile/tokens"],
@@ -160,6 +181,7 @@ it("wraps profile pages in the user settings navigation", () => {
   expect(links.map((link) => link.textContent)).toEqual([
     "Profile",
     "Account",
+    "Password",
     "Preferences",
     "Notifications",
     "Access tokens",
@@ -174,4 +196,40 @@ it("wraps profile pages in the user settings navigation", () => {
       .getAttribute("aria-current"),
   ).toBe("page");
   expect(screen.getByText("Page body")).toBeDefined();
+});
+
+it("scrolls the narrow settings strip so the current page is visible", () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(["user"], makeUser());
+  // jsdom has no layout: a 300 px strip of 100 px items, 1000 px wide.
+  const sizes = {
+    scrollWidth: () => 1000,
+    clientWidth: () => 300,
+    offsetWidth: () => 100,
+    offsetLeft(this: HTMLElement) {
+      return this.tagName === "LI"
+        ? Array.from(this.parentElement?.children ?? []).indexOf(this) * 100
+        : 0;
+    },
+  };
+  for (const [name, get] of Object.entries(sizes))
+    vi.spyOn(
+      HTMLElement.prototype,
+      name as "scrollWidth",
+      "get",
+    ).mockImplementation(get);
+  render(
+    <QueryClientProvider client={client}>
+      <ProfileLayout>
+        <p>Page body</p>
+      </ProfileLayout>
+    </QueryClientProvider>,
+  );
+  const strip = screen
+    .getByRole("navigation", { name: "User settings" })
+    .querySelector("ul");
+  // "SSH keys" is the seventh item (left edge 600 px), centered in 300 px.
+  expect(strip?.scrollLeft).toBe(500);
 });

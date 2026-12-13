@@ -184,6 +184,7 @@ async fn anonymous_and_policy(pool: PgPool) {
         ("POST", "/api/v1/user/email/confirm", 401),
         ("GET", "/api/v1/user/notification_settings", 401),
         ("PUT", "/api/v1/user/notification_settings", 401),
+        ("PUT", "/api/v1/user/password", 401),
     ] {
         let resp = call(&pool, method, path, None, json!({}), &[]).await;
         assert_eq!(resp.status().as_u16(), status, "{method} {path}");
@@ -769,4 +770,371 @@ async fn notification_settings(pool: PgPool) {
         "watch"
     );
     assert_eq!(ok(get(&me, &query).await).await["level"], "global");
+}
+
+/// Give a test account a password and return it.
+async fn with_password(pool: &PgPool, user: i64) -> SecretString {
+    let password = crypto::token().unwrap();
+    let hash = crypto::hash_password(password.clone()).await.unwrap();
+    sqlx::query!(
+        "UPDATE users SET password_hash=$2,email_verified_at=now() WHERE id=$1",
+        user,
+        hash.expose_secret()
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    password
+}
+
+/// A further session for `owner`, as if signed in on another device.
+async fn second_session(pool: &PgPool, owner: i64) -> TestSession {
+    let other = signed_in(pool, false, false).await;
+    sqlx::query!(
+        "UPDATE sessions SET user_id=$1 WHERE user_id=$2",
+        owner,
+        other.user_id
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    TestSession {
+        user_id: owner,
+        ..other
+    }
+}
+
+fn change(current: &str, new: &str) -> Value {
+    json!({"current_password":current,"new_password":new})
+}
+
+async fn sign_in(pool: &PgPool, login: &str, password: &str) -> u16 {
+    api(
+        pool,
+        "POST",
+        "/auth/login",
+        None,
+        json!({"login":login,"password":password}),
+    )
+    .await
+    .status()
+    .as_u16()
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn password_change_rejections(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
+    let me = signed_in(&pool, false, false).await;
+    let password = with_password(&pool, me.user_id).await;
+    let current = password.expose_secret();
+    let fresh = crypto::token().unwrap();
+    // Anonymous callers are told to authenticate; cross-site calls are refused.
+    assert_eq!(
+        api(
+            &pool,
+            "PUT",
+            "/user/password",
+            None,
+            change(current, fresh.expose_secret())
+        )
+        .await
+        .status(),
+        401
+    );
+    let forged = Request::builder()
+        .method("PUT")
+        .uri("/api/v1/user/password")
+        .header("origin", "https://evil.example")
+        .header("cookie", &me.cookie)
+        .header("x-csrf-token", &me.csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            change(current, fresh.expose_secret()).to_string(),
+        ))
+        .unwrap();
+    let forged = crate::routes::app()
+        .layer(Extension(pool.clone()))
+        .oneshot(forged)
+        .await
+        .unwrap();
+    assert_eq!(forged.status(), 403);
+    // A missing CSRF header is refused too.
+    let no_csrf = TestSession {
+        user_id: me.user_id,
+        cookie: me.cookie.clone(),
+        csrf: "forged".into(),
+    };
+    assert_eq!(
+        api(
+            &pool,
+            "PUT",
+            "/user/password",
+            Some(&no_csrf),
+            change(current, fresh.expose_secret())
+        )
+        .await
+        .status(),
+        403
+    );
+    // A wrong current password is refused and counts as a failed authentication.
+    let wrong = crypto::token().unwrap();
+    for body in [
+        change(wrong.expose_secret(), fresh.expose_secret()),
+        change("", fresh.expose_secret()),
+        change(&"x".repeat(513), fresh.expose_secret()),
+    ] {
+        assert_eq!(
+            api(&pool, "PUT", "/user/password", Some(&me), body)
+                .await
+                .status(),
+            403
+        );
+    }
+    let failures = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM audit_events WHERE action='auth.failure' AND entity_id=$1"#,
+        me.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(failures, 1);
+    // Policy: length, breached list, unchanged, oversized.
+    for next in [
+        "short-pass1".to_owned(),
+        "x".repeat(129),
+        "x".repeat(513),
+        "123456789012".to_owned(),
+        "passwordpassword".to_owned(),
+        current.to_owned(),
+    ] {
+        assert_eq!(
+            api(
+                &pool,
+                "PUT",
+                "/user/password",
+                Some(&me),
+                change(current, &next)
+            )
+            .await
+            .status(),
+            400,
+            "{} characters",
+            next.len()
+        );
+    }
+    // Unknown fields are rejected rather than ignored.
+    let extra =
+        json!({"current_password":current,"new_password":fresh.expose_secret(),"user_id":1});
+    assert_eq!(
+        api(&pool, "PUT", "/user/password", Some(&me), extra)
+            .await
+            .status()
+            .as_u16(),
+        422
+    );
+    // Nothing changed: the original password still signs in, the session is intact.
+    let username = db::account(&pool, me.user_id).await.unwrap().username;
+    assert_eq!(sign_in(&pool, &username, current).await, 200);
+    assert_eq!(
+        api(&pool, "GET", "/user", Some(&me), Value::Null)
+            .await
+            .status(),
+        200
+    );
+    let changed = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM audit_events WHERE action='password.change'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(changed, 0);
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn password_change_rotates_and_revokes(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
+    let me = signed_in(&pool, false, false).await;
+    let bystander = signed_in(&pool, false, false).await;
+    let password = with_password(&pool, me.user_id).await;
+    let other_device = second_session(&pool, me.user_id).await;
+    let username = db::account(&pool, me.user_id).await.unwrap().username;
+    sqlx::query!(
+        "INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 minutes')",
+        me.user_id,
+        &digest("pending-reset")[..]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = sqlx::query!(
+        r#"SELECT id,expires_at::text AS "expires_at!" FROM sessions WHERE user_id=$1 AND token_hash=$2"#,
+        me.user_id,
+        &digest(me.cookie.split(['=', ';']).nth(1).unwrap())[..]
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let next = crypto::token().unwrap();
+    let resp = api(
+        &pool,
+        "PUT",
+        "/user/password",
+        Some(&me),
+        change(password.expose_secret(), next.expose_secret()),
+    )
+    .await;
+    assert_eq!(resp.status(), 204);
+    // The session is rotated: new cookies work, the previous token does not.
+    let rotated = crate::identity::tests::cookies(&resp, me.user_id);
+    assert_ne!(rotated.cookie, me.cookie);
+    for (session, status) in [
+        (&rotated, 200),
+        (&me, 401),
+        (&other_device, 401),
+        (&bystander, 200),
+    ] {
+        assert_eq!(
+            api(&pool, "GET", "/user", Some(session), Value::Null)
+                .await
+                .status(),
+            status
+        );
+    }
+    let after = sqlx::query!(
+        r#"SELECT id,expires_at::text AS "expires_at!" FROM sessions WHERE user_id=$1 AND revoked_at IS NULL"#,
+        me.user_id
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(after.len(), 1);
+    assert_ne!(after[0].id, before.id);
+    assert_eq!(after[0].expires_at, before.expires_at);
+    // The old password is gone, the new one works.
+    assert_eq!(
+        sign_in(&pool, &username, password.expose_secret()).await,
+        401
+    );
+    assert_eq!(sign_in(&pool, &username, next.expose_secret()).await, 200);
+    let unused = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM password_resets WHERE user_id=$1 AND used_at IS NULL"#,
+        me.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unused, 0);
+    let audit =
+        sqlx::query!("SELECT actor_id,entity_id FROM audit_events WHERE action='password.change'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(audit.len(), 1);
+    assert_eq!(
+        (audit[0].actor_id, audit[0].entity_id),
+        (Some(me.user_id), Some(me.user_id))
+    );
+    let notice = sqlx::query_scalar!(
+        "SELECT payload FROM jobs WHERE kind='send_email' AND payload->>'event'='password_changed'"
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        notice,
+        vec![json!({"event":"password_changed","user_id":me.user_id})]
+    );
+    let stored = db::password_hash(&pool, me.user_id).await.unwrap().unwrap();
+    assert!(stored.starts_with("$argon2id$v=19$m=65536,t=3,p=1$"));
+    assert!(!stored.contains(next.expose_secret()));
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn password_change_refuses_impersonation_and_locked_accounts(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
+    let admin = signed_in(&pool, true, true).await;
+    let target = signed_in(&pool, false, false).await;
+    let password = with_password(&pool, target.user_id).await;
+    let resp = api(
+        &pool,
+        "POST",
+        &format!("/admin/users/{}/impersonate", target.user_id),
+        Some(&admin),
+        json!({}),
+    )
+    .await;
+    assert_eq!(resp.status(), 204);
+    let session = crate::identity::tests::cookies(&resp, target.user_id);
+    let next = crypto::token().unwrap();
+    let body = change(password.expose_secret(), next.expose_secret());
+    assert_eq!(
+        api(&pool, "PUT", "/user/password", Some(&session), body.clone())
+            .await
+            .status(),
+        403
+    );
+    // A soft-locked account cannot be changed even with the right password.
+    sqlx::query!(
+        "UPDATE users SET locked_until=now()+interval '30 minutes' WHERE id=$1",
+        target.user_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        api(&pool, "PUT", "/user/password", Some(&target), body)
+            .await
+            .status(),
+        403
+    );
+    assert_eq!(
+        db::password_hash(&pool, target.user_id).await.unwrap(),
+        None
+    );
+    sqlx::query!(
+        "UPDATE users SET locked_until=NULL WHERE id=$1",
+        target.user_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let username = db::account(&pool, target.user_id).await.unwrap().username;
+    assert_eq!(
+        sign_in(&pool, &username, password.expose_secret()).await,
+        200
+    );
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn password_change_is_rate_limited(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
+    let me = signed_in(&pool, false, false).await;
+    let password = with_password(&pool, me.user_id).await;
+    let next = crypto::token().unwrap();
+    for _ in 0..10 {
+        let resp = api(
+            &pool,
+            "PUT",
+            "/user/password",
+            Some(&me),
+            change("", next.expose_secret()),
+        )
+        .await;
+        assert_eq!(resp.status(), 403);
+    }
+    let resp = api(
+        &pool,
+        "PUT",
+        "/user/password",
+        Some(&me),
+        change(password.expose_secret(), next.expose_secret()),
+    )
+    .await;
+    assert_eq!(resp.status(), 429);
+    assert!(resp.headers().contains_key("retry-after"));
+    let username = db::account(&pool, me.user_id).await.unwrap().username;
+    assert_eq!(
+        sign_in(&pool, &username, password.expose_secret()).await,
+        200
+    );
 }

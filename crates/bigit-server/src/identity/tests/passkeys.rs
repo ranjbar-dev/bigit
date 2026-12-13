@@ -166,6 +166,7 @@ async fn ceremony_policy_and_expiry(pool: PgPool) {
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn resident_key_login_mfa_replay_and_removal(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
     let user = signed_in(&pool, false, true).await;
     let password = crypto::token().unwrap();
     let hash = crypto::hash_password(password.clone()).await.unwrap();

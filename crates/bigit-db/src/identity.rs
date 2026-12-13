@@ -216,6 +216,67 @@ pub async fn reset_password(pool: &PgPool, hash: &[u8], password_hash: &str) -> 
     Ok(true)
 }
 
+/// The stored hash of an active, unlocked human account, if it has a password.
+pub async fn password_hash(pool: &PgPool, id: i64) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT password_hash FROM users WHERE id=$1 AND state='active' AND NOT is_bot
+         AND (locked_until IS NULL OR locked_until<=now())",
+        id
+    )
+    .fetch_optional(pool)
+    .await?
+    .flatten())
+}
+
+/// Replace the password of a signed-in user. `previous_hash` must still be the stored
+/// hash (the one the current password was verified against), so a concurrent change
+/// or reset wins and this one fails. In one transaction: store the new hash, revoke
+/// every other session, spend pending reset links, rotate the current session
+/// (keeping its absolute expiry), audit and queue the security notice.
+pub async fn change_password(
+    pool: &PgPool,
+    id: i64,
+    previous_hash: &str,
+    password_hash: &str,
+    session: &NewSession<'_>,
+) -> Result<bool> {
+    let current = session.previous.ok_or(sqlx::Error::RowNotFound)?;
+    let mut tx = pool.begin().await?;
+    let changed = sqlx::query!(
+        "UPDATE users SET password_hash=$3,failed_attempts=0,updated_at=now()
+         WHERE id=$1 AND password_hash=$2 AND state='active' AND NOT is_bot
+           AND (locked_until IS NULL OR locked_until<=now()) RETURNING id",
+        id,
+        previous_hash,
+        password_hash
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if changed.is_none() {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "UPDATE sessions SET revoked_at=now(),updated_at=now()
+         WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",
+        id,
+        current
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE password_resets SET used_at=now(),updated_at=now()
+         WHERE user_id=$1 AND used_at IS NULL",
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
+    issue(&mut tx, id, session, true, true).await?;
+    audit(&mut tx, Some(id), id, "password.change").await?;
+    notify(&mut tx, id, "password_changed").await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
 async fn issue(
     db: &mut PgConnection,
     id: i64,

@@ -29,6 +29,9 @@ https://localhost:8443 {
 	handle /-/health {
 		reverse_proxy server:8080
 	}
+	handle /-/avatars/* {
+		reverse_proxy server:8080
+	}
 	handle {
 		reverse_proxy web:3000
 	}

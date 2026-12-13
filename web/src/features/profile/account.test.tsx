@@ -70,6 +70,22 @@ it("confirms an email change from the link fragment exactly once", async () => {
   });
 });
 
+it("confirms a link opened while the account page is already showing", async () => {
+  const post = vi.spyOn(api, "POST").mockResolvedValue(respond(204));
+  renderPage();
+  expect(post).not.toHaveBeenCalled();
+  const value = token();
+  location.hash = "confirm_email=" + value;
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(
+    await screen.findByText("Your email address has been updated."),
+  ).toBeDefined();
+  expect(location.hash).toBe("");
+  expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/user/email/confirm", {
+    body: { token: value },
+  });
+});
+
 it("explains a rejected or expired confirmation link", async () => {
   history.replaceState(null, "", "/-/profile/account#confirm_email=" + token());
   vi.spyOn(api, "POST").mockResolvedValue(respond(404));
@@ -156,8 +172,11 @@ it("rejects an invalid address and a failed reauthentication", async () => {
 it("links to password and security management", () => {
   renderPage();
   expect(
+    screen.getByRole("link", { name: "Change password" }).getAttribute("href"),
+  ).toBe("/-/profile/password");
+  expect(
     screen
-      .getByRole("link", { name: "Send a password reset link" })
+      .getByRole("link", { name: "I forgot my password" })
       .getAttribute("href"),
   ).toBe("/password/reset");
   expect(

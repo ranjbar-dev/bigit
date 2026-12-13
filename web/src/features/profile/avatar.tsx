@@ -38,9 +38,15 @@ export function initials(user: Pick<Models["User"], "name" | "username">) {
   return letters.toUpperCase();
 }
 
-/** Only same-origin avatar paths are rendered. */
+/**
+ * Only same-origin avatar paths are rendered. The server appends a content
+ * version (`?v=` and 16 hex digits) that already changes with every upload;
+ * an unversioned path gets the local revision instead.
+ */
 export function avatarSource(path: string | null | undefined, rev: number) {
-  if (!path || !/^\/-\/avatars\/\d+$/.test(path)) return undefined;
+  if (!path) return undefined;
+  if (/^\/-\/avatars\/\d+\?v=[0-9a-f]{16}$/.test(path)) return path;
+  if (!/^\/-\/avatars\/\d+$/.test(path)) return undefined;
   return rev ? path + "?v=" + String(rev) : path;
 }
 

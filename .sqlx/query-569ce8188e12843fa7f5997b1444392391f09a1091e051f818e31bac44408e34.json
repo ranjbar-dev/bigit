@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET password_hash=$3,failed_attempts=0,updated_at=now()\n         WHERE id=$1 AND password_hash=$2 AND state='active' AND NOT is_bot\n           AND (locked_until IS NULL OR locked_until<=now()) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "569ce8188e12843fa7f5997b1444392391f09a1091e051f818e31bac44408e34"
+}
