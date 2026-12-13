@@ -1,1 +1,302 @@
 #![forbid(unsafe_code)]
+
+use argon2::{
+    Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version,
+    password_hash::SaltString,
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chacha20poly1305::{
+    KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, Payload},
+};
+use qrcode::{QrCode, render::svg};
+use rand_core::{OsRng, RngCore};
+use secrecy::{ExposeSecret, SecretBox, SecretString};
+use sha2::{Digest, Sha256};
+use std::{
+    sync::{Arc, LazyLock},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use subtle::ConstantTimeEq;
+use tokio::sync::Semaphore;
+use totp_rs::{Algorithm as TotpAlgorithm, TOTP};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("invalid password")]
+    Password,
+    #[error("cryptographic operation failed")]
+    Crypto,
+    #[error("password verification capacity exhausted")]
+    Busy,
+}
+
+pub fn digest(input: &str) -> [u8; 32] {
+    Sha256::digest(input.as_bytes()).into()
+}
+pub fn matches_hash(input: &str, expected: &[u8]) -> bool {
+    bool::from(digest(input).as_slice().ct_eq(expected))
+}
+
+fn random<const N: usize>() -> Result<[u8; N], Error> {
+    let mut buf = [0; N];
+    OsRng.try_fill_bytes(&mut buf).map_err(|_| Error::Crypto)?;
+    Ok(buf)
+}
+
+pub fn token() -> Result<SecretString, Error> {
+    Ok(URL_SAFE_NO_PAD.encode(random::<32>()?).into())
+}
+
+pub fn recovery_codes() -> Result<Vec<String>, Error> {
+    (0..10)
+        .map(|_| Ok(URL_SAFE_NO_PAD.encode(random::<16>()?)))
+        .collect()
+}
+
+// Sorted SHA-256 digests of the top 100,000 breached passwords. See ../BLOCKLIST.md.
+fn permitted(password: &str) -> bool {
+    static DENY: &[u8; 3_200_000] = include_bytes!("../blocked.sha256");
+    if !(12..=128).contains(&password.chars().count()) {
+        return false;
+    }
+    let hash = digest(password);
+    let (rows, _) = DENY.as_slice().as_chunks::<32>();
+    rows.binary_search(&hash).is_err()
+}
+
+fn algorithm() -> Result<Argon2<'static>, Error> {
+    let params = Params::new(65536, 3, 1, None).map_err(|_| Error::Crypto)?;
+    Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
+}
+
+fn phc(password: &str) -> Result<SecretString, Error> {
+    let salt = SaltString::encode_b64(&random::<16>()?).map_err(|_| Error::Crypto)?;
+    let hash = algorithm()?
+        .hash_password(password.as_bytes(), &salt)
+        .map_err(|_| Error::Crypto)?;
+    Ok(hash.to_string().into())
+}
+
+async fn bounded<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    static LIMIT: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(4)));
+    let permit = LIMIT.clone().try_acquire_owned().map_err(|_| Error::Busy)?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        task()
+    })
+    .await
+    .map_err(|_| Error::Crypto)?
+}
+
+pub async fn hash_password(password: SecretString) -> Result<SecretString, Error> {
+    if !permitted(password.expose_secret()) {
+        return Err(Error::Password);
+    }
+    bounded(move || phc(password.expose_secret())).await
+}
+
+pub struct Verification {
+    pub valid: bool,
+    pub replacement: Option<SecretString>,
+}
+
+pub async fn verify_password(
+    password: SecretString,
+    encoded: Option<SecretString>,
+) -> Result<Verification, Error> {
+    bounded(move || {
+        let Some(encoded) = encoded else {
+            // Same algorithm, memory and time parameters as the real account path.
+            let _dummy = phc(password.expose_secret())?;
+            return Ok(Verification {
+                valid: false,
+                replacement: None,
+            });
+        };
+        let parsed = PasswordHash::new(encoded.expose_secret()).map_err(|_| Error::Crypto)?;
+        let argon = algorithm()?;
+        let valid = argon
+            .verify_password(password.expose_secret().as_bytes(), &parsed)
+            .is_ok();
+        let stale = parsed.algorithm.as_str() != "argon2id"
+            || parsed.version != Some(19)
+            || parsed.params.get_decimal("m") != Some(65536)
+            || parsed.params.get_decimal("t") != Some(3)
+            || parsed.params.get_decimal("p") != Some(1);
+        let replacement = if valid && stale {
+            Some(phc(password.expose_secret())?)
+        } else {
+            None
+        };
+        Ok(Verification { valid, replacement })
+    })
+    .await
+}
+
+pub struct MasterKey(SecretBox<[u8; 32]>);
+
+impl MasterKey {
+    pub fn generate() -> Result<Self, Error> {
+        Ok(Self(SecretBox::new(Box::new(random()?))))
+    }
+    pub fn invite_token(&self, nonce: &str) -> Result<SecretString, Error> {
+        self.derive_token(b"bigit:v1:invite:", nonce)
+    }
+    pub fn reset_token(&self, nonce: &str) -> Result<SecretString, Error> {
+        self.derive_token(b"bigit:v1:password_reset:", nonce)
+    }
+    fn derive_token(&self, domain: &[u8], nonce: &str) -> Result<SecretString, Error> {
+        use hmac::{Hmac, Mac};
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.0.expose_secret())
+            .map_err(|_| Error::Crypto)?;
+        mac.update(domain);
+        mac.update(nonce.as_bytes());
+        Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()).into())
+    }
+    pub async fn load() -> Result<Self, Error> {
+        let path = std::env::var_os("BIGIT__SECRET_KEY_FILE").ok_or(Error::Crypto)?;
+        let raw = tokio::task::spawn_blocking(move || std::fs::read(path))
+            .await
+            .map_err(|_| Error::Crypto)?
+            .map_err(|_| Error::Crypto)?;
+        Ok(Self(SecretBox::new(Box::new(
+            raw.try_into().map_err(|_| Error::Crypto)?,
+        ))))
+    }
+    fn cipher(&self) -> XChaCha20Poly1305 {
+        XChaCha20Poly1305::new(self.0.expose_secret().into())
+    }
+    fn encrypt(&self, associated: &str, plain: &[u8]) -> Result<Vec<u8>, Error> {
+        let nonce = random::<24>()?;
+        let data = self
+            .cipher()
+            .encrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: plain,
+                    aad: associated.as_bytes(),
+                },
+            )
+            .map_err(|_| Error::Crypto)?;
+        let mut result = Vec::with_capacity(25 + data.len());
+        result.push(1);
+        result.extend_from_slice(&nonce);
+        result.extend_from_slice(&data);
+        Ok(result)
+    }
+    fn decrypt(&self, associated: &str, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+        if bytes.len() < 41 || bytes[0] != 1 {
+            return Err(Error::Crypto);
+        }
+        self.cipher()
+            .decrypt(
+                XNonce::from_slice(&bytes[1..25]),
+                Payload {
+                    msg: &bytes[25..],
+                    aad: associated.as_bytes(),
+                },
+            )
+            .map_err(|_| Error::Crypto)
+    }
+    pub async fn enroll(&self, id: i64, username: String) -> Result<Enrollment, Error> {
+        let raw = random::<20>()?;
+        let encrypted = self.encrypt(&format!("users:totp_secret_enc:{id}"), &raw)?;
+        tokio::task::spawn_blocking(move || {
+            let uri = totp(raw.to_vec(), username)?.get_url();
+            let svg = QrCode::new(&uri)
+                .map_err(|_| Error::Crypto)?
+                .render::<svg::Color>()
+                .build();
+            Ok(Enrollment {
+                uri,
+                svg,
+                encrypted,
+            })
+        })
+        .await
+        .map_err(|_| Error::Crypto)?
+    }
+    pub fn check_step(&self, id: i64, encrypted: &[u8], code: &str) -> Result<Option<i64>, Error> {
+        let seed = self.decrypt(&format!("users:totp_secret_enc:{id}"), encrypted)?;
+        let otp = totp(seed, String::new())?;
+        let seconds = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| Error::Crypto)?
+            .as_secs();
+        Ok(find_step(&otp, seconds, code))
+    }
+}
+
+fn totp(raw: Vec<u8>, username: String) -> Result<TOTP, Error> {
+    TOTP::new(
+        TotpAlgorithm::SHA1,
+        6,
+        1,
+        30,
+        raw,
+        Some("BiGit".into()),
+        username,
+    )
+    .map_err(|_| Error::Crypto)
+}
+
+fn find_step(otp: &TOTP, seconds: u64, code: &str) -> Option<i64> {
+    let current = seconds / 30;
+    let mut result = None;
+    for step in current.saturating_sub(1)..=current + 1 {
+        if bool::from(otp.generate(step * 30).as_bytes().ct_eq(code.as_bytes())) {
+            result = Some(step as i64);
+        }
+    }
+    result
+}
+
+pub struct Enrollment {
+    pub uri: String,
+    pub svg: String,
+    pub encrypted: Vec<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn password_policy_and_phc() {
+        assert!(!permitted(&"a".repeat(11)));
+        assert!(!permitted(&"a".repeat(129)));
+        let pass = token().unwrap();
+        let encoded = hash_password(pass.clone()).await.unwrap();
+        assert!(
+            encoded
+                .expose_secret()
+                .starts_with("$argon2id$v=19$m=65536,t=3,p=1$")
+        );
+        let verified = verify_password(pass, Some(encoded)).await.unwrap();
+        assert!(verified.valid && verified.replacement.is_none());
+        assert!(!verify_password(token().unwrap(), None).await.unwrap().valid);
+    }
+    #[test]
+    fn encrypted_seeds_are_bound_to_owner_and_version() {
+        let key = MasterKey(SecretBox::new(Box::new(random().unwrap())));
+        let seed = random::<20>().unwrap();
+        let mut enc = key.encrypt("users:totp_secret_enc:1", &seed).unwrap();
+        assert_eq!(key.decrypt("users:totp_secret_enc:1", &enc).unwrap(), seed);
+        assert!(key.decrypt("users:totp_secret_enc:2", &enc).is_err());
+        enc[0] = 2;
+        assert!(key.decrypt("users:totp_secret_enc:1", &enc).is_err());
+    }
+    #[test]
+    fn accepts_one_step_of_drift() {
+        let otp = totp(random::<20>().unwrap().to_vec(), "alice".into()).unwrap();
+        for step in [99, 100, 101] {
+            assert_eq!(
+                find_step(&otp, 3000, &otp.generate(step * 30)),
+                Some(step as i64)
+            );
+        }
+        assert_eq!(find_step(&otp, 3000, "invalid"), None);
+    }
+}
