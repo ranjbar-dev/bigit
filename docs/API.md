@@ -124,30 +124,32 @@ GET|POST /projects/:id/wikis ; GET|PUT|DELETE /projects/:id/wikis/:slug ; GET /p
 GET|POST /snippets ; /projects/:id/snippets ; GET|PATCH|DELETE .../snippets/:sid ; GET .../snippets/:sid/raw/:file
 ```
 
-### CI/CD (user-facing)
+### CI/CD (user-facing): see "CI/CD (M4)" below
 ```
-GET|POST /projects/:id/pipelines            (POST {ref, variables})
-GET  /projects/:id/pipelines/:pid ; /pipelines/:pid/jobs ; POST /pipelines/:pid/retry|cancel ; DELETE
-GET  /projects/:id/jobs/:jid ; /jobs/:jid/trace?offset= ; POST /jobs/:jid/retry|cancel|play
-GET  /projects/:id/jobs/:jid/artifacts[/*path] ; /artifacts/browse?path= ; POST /jobs/:jid/artifacts/keep
-GET  /projects/:id/jobs/artifacts/:ref/download?job=
-POST /projects/:id/ci/lint                  {content} → {valid, errors, merged_yaml, jobs}
-GET|POST|PATCH|DELETE /projects/:id/variables ; /groups/:id/variables ; /admin/ci/variables
-GET|POST|PATCH|DELETE /projects/:id/pipeline_schedules[/:sid] ; POST .../:sid/play
-GET|POST|DELETE /projects/:id/triggers ; POST /projects/:id/trigger/pipeline {token, ref, variables}
-GET|POST|PATCH|DELETE /runners (scoped) ; POST /projects/:id/runners/registration_token
-GET  /projects/:id/pipelines/latest/badge.svg?ref=
+GET  /projects/:id/pipelines ; POST /projects/:id/pipeline {ref, variables}
+GET|DELETE /projects/:id/pipelines/:pid ; GET .../:pid/jobs ; POST .../:pid/retry|cancel
+GET  /projects/:id/jobs/:jid ; .../trace?offset=&limit= ; .../artifacts ; .../artifacts/tree?path=
+POST /projects/:id/jobs/:jid/retry|cancel|play|erase
+GET  /projects/:id/merge_requests/:iid/pipelines ; POST .../merge_when_pipeline_succeeds|cancel_merge_when_pipeline_succeeds
+POST /projects/:id/ci/lint {content?, ref?} ; GET|PUT /projects/:id/ci/settings
+GET|POST /projects/:id/variables ; PUT|DELETE .../variables/:key?environment_scope= (same for /groups/:id, /admin/ci/variables)
+GET|POST /projects/:id/pipeline_schedules ; GET|PUT|DELETE .../:sid ; POST .../:sid/play|take_ownership ; POST|DELETE .../:sid/variables[/:key]
+GET|POST /projects/:id/triggers ; DELETE .../triggers/:tid ; POST /projects/:id/trigger/pipeline {token, ref, variables}
+GET|POST /projects/:id/statuses/:sha
+GET  /projects/:id/badges/pipeline.svg?ref=
+GET  /projects/:id/runners ; /groups/:id/runners ; /runners/all ; PUT|DELETE /runners/:rid
+POST /projects/:id/runners/reset_registration_token ; /groups/:id/runners/reset_registration_token ; /runners/reset_registration_token
 ```
 
-### Runner protocol (`bgr_` token): see CI_SPEC.md §5
+### Runner protocol (`bgr_` / `bgj_` tokens): see CI_SPEC.md §5
 ```
-POST /runner/register        {registration_token, description, tags, executors, ...} → {id, token}
-POST /runner/verify ; DELETE /runner
-POST /runner/jobs/request    (long-poll ≤ 50s) → 201 job payload | 204
-PUT  /runner/jobs/:id        {token, state, failure_reason, exit_code}
-PATCH /runner/jobs/:id/trace  Content-Range: bytes a-b → 202 {remote_state: running|canceling}
-POST /runner/jobs/:id/artifacts (multipart, JOB-TOKEN) ; GET /runner/jobs/:id/artifacts (deps)
-GET|PUT /runner/cache/:project_id/:key
+POST /runner/register        {registration_token, description, tags, run_untagged, executors, max_concurrent, version, platform, architecture} → 201 {id, token}
+POST /runner/verify {token} → {id} ; DELETE /runner {token} → 204
+POST /runner/jobs/request    {token, last_update, executors, capacity} (long-poll ≤ 50s) → 201 job payload | 204 ; X-BiGit-Last-Update
+PUT  /runner/jobs/:id        {token, state, failure_reason, exit_code, checksum} → {remote_state} + Job-Status
+PATCH /runner/jobs/:id/trace  JOB-TOKEN, Content-Range: bytes a-b → 202 | 416 ; Range, Job-Status, X-BiGit-Trace-Update-Interval
+POST /runner/jobs/:id/artifacts?artifact_type=&artifact_format=&expire_in= (multipart `file`, JOB-TOKEN) ; GET /runner/jobs/:id/artifacts (deps)
+GET|PUT /runner/cache/:project_id/:key (JOB-TOKEN)
 ```
 
 ### Registry and packages
@@ -339,3 +341,40 @@ Mergeability and merge:
 Uploads:
 - `POST /projects/:id/uploads?filename=` takes the raw file as the request body (any project reader, ≤10 MiB, 413 above). The type is sniffed from the bytes, never from the name. Returns `{alt, url, full_path, markdown, size}`.
 - `GET /-/uploads/:project_id/:secret/:filename` checks that the caller can read the project first (404 otherwise). PNG, JPEG, GIF and WebP are served inline; everything else as an attachment, always with `nosniff` and a sandbox CSP.
+
+## CI/CD (M4)
+These routes come from the generated CiApi (`crates/bigit-server/src/pipelines.rs`).
+
+**Who may do what** (GitLab roles; hidden projects, projects with CI disabled, and resources of other projects answer 404):
+
+| Action | Minimum |
+|---|---|
+| Read pipelines, jobs, traces, artifacts, MR pipelines, schedules, commit statuses, badge | Reporter (any signed-in user on an internal project) |
+| Run a pipeline, retry, cancel, play a manual job, create a schedule or play it, write a commit status, CI lint | Developer, and on a protected ref the right to push or merge there |
+| Edit or delete a schedule, schedule variables | the schedule's owner, or Maintainer |
+| Erase a job, take ownership of a schedule, triggers, project variables and runners, CI settings, project registration token | Maintainer |
+| Group variables | group Maintainer |
+| Group runners and registration token | group Owner |
+| Delete a pipeline | Owner |
+| Instance runners, variables and registration token | administrator in sudo mode |
+| "Merge when pipeline succeeds" | the same as merging |
+
+**Pipelines.** Lists are newest first with keyset pagination (`before=<id>`, `per_page` ≤ 100) and filters `status`, `ref`, `sha`, `source`. `GET .../pipelines/:pid` adds `stages`. `POST /projects/:id/pipeline` returns 201, or 400 when the configuration creates no pipeline for the ref. A configuration error still creates a pipeline with status `failed` and `yaml_errors`. Run-time variables (≤50) are sealed with the pipeline and never returned. Pushes queue pipeline creation (one per project, sha, ref and source); `[ci skip]` or `[skip ci]` in the commit message creates none. Deleting a pipeline that is still pending or running is 409.
+
+**Jobs.** `include_retried=true` lists retried jobs too. `retry` returns 201 with the new job; retrying a job already retried is 409. `cancel` on a running job asks its runner to stop: the job stays `running` until the runner reports, then becomes `canceled`. `play` starts a manual job as the caller. `erase` removes the trace and artifacts (409 while the job runs). The trace is read in UTF-8-safe slices (`offset`, `limit` ≤ 1 MiB) and reports `size`, `next_offset`, `complete` and `truncated` (more than 16 MiB were produced). `artifacts` streams the zip as an attachment; `artifacts/tree?path=` lists one directory of the archive from its central directory (nothing is extracted; 422 for an unreadable archive).
+
+**Variables.** Values are write-only: no response ever contains one. Keys match `[A-Za-z0-9_]{1,255}`; values ≤ 10 000 bytes. A masked value must be at least 8 characters from the maskable set. Protected variables are only given to jobs on protected refs. `environment_scope` defaults to `*` and selects among same-key variables; instance variables have only `*`. A duplicate key and scope is 409. Changes are audited without values.
+
+**Runners.** Runner tokens (`bgr_`) and registration tokens (`bgrt_`) are shown once and stored as hashes. A registration token is valid for 30 days and resetting it revokes the previous one. `access_level: ref_protected` limits a runner to protected refs. `maximum_timeout` (600–2 592 000 s, 0 clears it) caps job timeouts.
+
+**Schedules.** Five-field cron and an IANA time zone (400 otherwise). A due schedule fires once per slot as its owner; if the owner can no longer run pipelines on the ref, the schedule is deactivated with `deactivated_reason`. Schedule variable values are write-only.
+
+**Triggers.** Trigger tokens (`bgtt_`) are shown once. `POST /projects/:id/trigger/pipeline` is authenticated by the token alone (no session): it creates a `trigger` pipeline as the token's owner with the owner's current permissions, and answers 404 for an unknown token (60 requests per project and minute).
+
+**Commit statuses.** `state` is `pending|running|success|failed|canceled|skipped`; `name` defaults to `default` (`bigit-ci` is reserved for BiGit's own pipeline status); `target_url` must be http(s). Posting the same `(sha, ref, name)` again updates it.
+
+**Badge.** `GET /projects/:id/badges/pipeline.svg?ref=` returns the newest pipeline status of the ref (default branch by default) as escaped SVG, `private, max-age=30`; private projects answer 404 to anyone who cannot read them.
+
+**Merge requests.** With "Pipelines must succeed" (`only_merge_if_pipeline_succeeds`) the merge check `ci_must_pass` requires the newest pipeline of the head commit to have succeeded. `merge_when_pipeline_succeeds` (204) needs the right to merge, an open merge request whose other checks pass (422 otherwise) and an unfinished pipeline for the head (409 otherwise). When that pipeline succeeds, the merge runs as the user who set it, with every check evaluated again; if it fails the automatic merge is canceled. A push to the source branch cancels it too. Each change adds a system note and an audit event.
+
+**Events.** The event stream also accepts `pipeline:<id>` (`updated`, `jobs`) and `job:<id>` (`updated`, `trace`), with the same per-event authorization (Reporter on the project).

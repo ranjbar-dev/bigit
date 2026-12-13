@@ -52,10 +52,10 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 
 ## M4 — CI/CD & runner
 - [ ] CI: YAML parser + validator (full CI_SPEC §2 subset), includes, extends, rules engine, parallel and matrix, a lint API, fuzz targets
-- [ ] CI: pipeline creation on push, MR, tag, web, and API trigger, the scheduler, status aggregation, interruptible, resource_group
-- [ ] CI: runner API (register, request, trace, state, artifacts, cache), job token
+- [x] CI: pipeline creation on push, MR, tag, web, and API trigger, the scheduler, status aggregation, interruptible, resource_group
+- [x] CI: runner API (register, request, trace, state, artifacts, cache), job token
 - [ ] CI: `bigit-runner` with docker executor (bollard, services, helper image) and shell executor, masking, graceful shutdown
-- [ ] BE: CI variables (instance, group, project; masked, protected, file), schedules (cron), trigger tokens, commit statuses, badges, artifact expiry job
+- [x] BE: CI variables (instance, group, project; masked, protected, file), schedules (cron), trigger tokens, commit statuses, badges, artifact expiry job
 - [ ] FE: pipeline list and graph, job log (live ANSI, sections), artifacts browser, CI variables settings, runners pages, CI editor with lint, MR pipeline widget
 - **Gate:** e2e covers a push that runs a 3-stage pipeline with a service and artifacts on a real runner, a masked secret hidden in the log, "merge when pipeline succeeds", and a scheduled pipeline firing.
 

@@ -74,7 +74,11 @@ Variable precedence, from lowest to highest: predefined, instance, group (from t
 4. **Pick up:** `POST /runner/jobs/request` runs a single SQL query with `FOR UPDATE SKIP LOCKED`. It selects the oldest pending job whose tags ⊆ the runner's tags (or that is untagged when `run_untagged`), whose project the runner may serve, and whose executor kind the runner supports.
 5. **Run:** the runner streams the trace, and the server checks `remote_state` so it can tell the runner to cancel.
 6. **Finish:** the job's status is set, the pipeline's status is recomputed (GitLab semantics), and the server fires SSE, webhooks, commit status, MR mergeability, and "merge when pipeline succeeds".
-7. **Timeouts:** the job's timeout is the smaller of the job, project, and runner limits. A job with no trace update for 1 hour is marked `stuck_or_timeout_failure`.
+7. **Timeouts and cancel:**
+   - The job's timeout is the smaller of the job, project (`build_timeout`), and runner limits.
+   - A cancel (user, superseded interruptible pipeline) or a timeout does not end a running job at once. The server records `cancel_requested_at` and `cancel_reason` (`canceled` or `timeout`), revokes the job token's git and API access, and answers the runner with `Job-Status: canceled`. The runner then runs `after_script` (≤300 s) and reports its final state.
+   - Whatever the runner reports, the final state is `canceled` for a cancel and `failed` (`stuck_or_timeout_failure`) for a timeout.
+   - A periodic server task (every 15 s) finalizes a job whose runner has not reported 360 s after the cancel or timeout, fails a running job without a keep-alive or trace update for 15 minutes (`runner_system_failure`), and fails a job pending for more than a day (`stuck_or_timeout_failure`).
 
 ## 5. Runner protocol (HTTP/JSON over HTTPS)
 
@@ -87,9 +91,16 @@ Variable precedence, from lowest to highest: predefined, instance, group (from t
 ```
 The response is `{"id": 12, "token": "bgr_..."}`, and the runner stores it in `/etc/bigit-runner/config.toml` (mode 0600).
 
+### Verify and unregister
+- `POST /api/v1/runner/verify` with `{"token":"bgr_..."}` returns `{"id": 12}`; `403` for an unknown token.
+- `DELETE /api/v1/runner` with `{"token":"bgr_..."}` returns `204` and deletes the runner.
+
 ### Request job (long-poll, up to 50 s)
 `POST /api/v1/runner/jobs/request` with `{"token":"bgr_...","last_update":"<cursor>","executors":["docker"],"capacity":3}`
-- `204` means no job is available. The runner retries at once and keeps a jittered backoff on errors.
+- `204` means no job became available within 50 s (at once for a paused runner or `capacity: 0`). The runner retries at once and keeps a jittered backoff on errors.
+- Both `201` and `204` carry the queue cursor in the `X-BiGit-Last-Update` header. The runner echoes it in `last_update`; the server treats it as an opaque hint.
+- Executors: a runner offering `docker` or `shell` gets ordinary jobs; `agent` gets agent-executor jobs. `executors` filters the runner's registered executors (empty means all of them).
+- The pick is one query with `FOR UPDATE SKIP LOCKED`, so two runners never get the same job. A job in a `resource_group` is picked only when no other job of that group in the project runs.
 - `201` returns the job payload:
 ```json
 {
@@ -113,24 +124,45 @@ The response is `{"id": 12, "token": "bgr_..."}`, and the runner stores it in `/
   "features": {"trace_sections": true, "masking": true}
 }
 ```
-`before_script` and `script` are concatenated into one `script` step, the same way GitLab does it.
+- `before_script` and `script` are concatenated into one `script` step, the same way GitLab does it.
+- `git.before_sha` is always a string (forty zeros when there is none).
+- Variables may carry `"raw": true` and artifacts and caches `"untracked": true`; these fields are omitted when false. The runner ignores fields it does not know.
+- `cache[].policy` is always one of `pull`, `push`, `pull-push`: a `$VARIABLE` policy is expanded by the server, and anything else becomes `pull-push`. Literal cache keys are expanded; `key:files` becomes a digest of the files' blob ids at the commit (with the optional `prefix`).
+- The runner masks variable values in the trace itself; the server stores the trace as received.
+
+### Job token
+- `bgj_` + 51 characters, stored only as a SHA-256 hash in `repository_tokens` (`kind = 'job'`), never logged.
+- Git: HTTP basic with login `gitlab-ci-token` gives read-only access to the job's project while the job runs. It is revoked when the job finishes, is canceled or times out.
+- Runner endpoints (trace, state, artifacts, cache) accept the token while the job is `running`, including the after-script window after a cancel or timeout. Any other job's token, a token of another project, or a finished job's token gets `403`, with `Job-Status: <status>` when the job is known.
 
 ### Update trace
-`PATCH /api/v1/runner/jobs/:id/trace`, with headers `JOB-TOKEN` and `Content-Range: bytes <start>-<end>` and the raw bytes as the body.
-- `202` returns the header `Job-Status: running|canceling|canceled` and `X-BiGit-Trace-Update-Interval: 3`.
-- `416` (range mismatch) means the runner resends from the offset the server returns.
+`PATCH /api/v1/runner/jobs/:id/trace`, with headers `JOB-TOKEN` and `Content-Range: bytes <start>-<end>` (`end` inclusive) and the raw bytes as the body (≤1 MiB per request).
+- `202` returns `Range: 0-<size>`, `Job-Status: running|canceled`, and `X-BiGit-Trace-Update-Interval: 3`.
+- `416` (the start is not the current size) returns `Range: 0-<size>`; the runner resends from that offset.
+- Without `Content-Range` and with an empty body, the request only reports the size and the remote state.
+- The server stores the first 16 MiB of a trace; later bytes are counted (the size grows) but dropped.
 - Section markers use GitLab's format, `\e[0Ksection_start:<ts>:<name>[collapsed=true]\r\e[0K`, which lets the UI fold sections.
 
 ### Update state
-`PUT /api/v1/runner/jobs/:id` with `{"token":"bgj_...","state":"success|failed","failure_reason":"script_failure","exit_code":1,"checksum":"crc32:..."}`.
-The runner also sends this every 30 s as a keep-alive while the job runs (`state: running`).
+`PUT /api/v1/runner/jobs/:id` with `{"token":"bgj_...","state":"running|success|failed|canceled","failure_reason":"script_failure","exit_code":1,"checksum":"crc32:%08x"}`.
+- `state: running` is the keep-alive, sent every 30 s while the job runs.
+- `failure_reason` is `script_failure`, `stuck_or_timeout_failure`, `runner_system_failure` or `unknown_failure` (any other GitLab reason is accepted).
+- The response is `{"remote_state": "<status>"}` with the same value in the `Job-Status` header.
+- The checksum is the CRC32 of the whole trace. A mismatch with the stored trace is logged; the job's status is unaffected.
+- `allow_failure: {exit_codes: [...]}` is decided from `exit_code`.
 
 ### Artifacts
-- Upload: `POST /api/v1/runner/jobs/:id/artifacts?artifact_type=archive&artifact_format=zip&expire_in=1w`, as multipart with field `file` and the `JOB-TOKEN` header. The body is streamed to disk and the size is capped.
-- Download from a dependency: `GET /api/v1/runner/jobs/:dep_id/artifacts` with `JOB-TOKEN`. The server checks that the dependency is in the same pipeline, or is a `needs:project` reference the caller is allowed to read.
+- Upload: `POST /api/v1/runner/jobs/:id/artifacts?artifact_type=archive|junit&artifact_format=zip|gzip&expire_in=1w` (`expire_in=never` keeps them), as streamed multipart with one part named `file` and the `JOB-TOKEN` header.
+  - `archive` must be `zip` (≤1 GiB). Archives with unsafe entry names (absolute, `..`, backslashes, drive letters, control characters) or ZIP64 are refused with `400`.
+  - `junit` (gzip, ≤10 MiB) is accepted and not stored yet (CI-12 is P2).
+  - The default expiry is 30 days.
+- Download from a dependency: `GET /api/v1/runner/jobs/:dep_id/artifacts` with the dependent job's own `JOB-TOKEN`. The dependency must be in the caller's pipeline (`404` otherwise). `needs:project` is not supported yet.
 
 ### Cache
-`GET|PUT /api/v1/runner/cache/:project_id/:key` with `JOB-TOKEN`, carrying a zstd-compressed tar body. Cache entries are scoped per project and per `protected` flag, so unprotected refs cannot poison a protected cache.
+`GET|PUT /api/v1/runner/cache/:project_id/:key` with `JOB-TOKEN`, carrying a zstd-compressed tar body (≤2 GiB).
+- Cache entries are scoped per project and per `protected` flag, so unprotected refs cannot poison a protected cache.
+- `GET` returns `404` when there is no entry; a token of another project gets `403`.
+- `PUT` replaces the entry. Entries unused for 30 days are deleted.
 
 ## 6. `bigit-runner` design
 - It is one static binary. Commands: `register`, `run` (daemon), `verify`, `unregister`, and `exec <job>` (debug a local `.bigit-ci.yml`).

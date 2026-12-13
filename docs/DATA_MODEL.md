@@ -125,35 +125,46 @@ snippets(id, project_id null, author_id, title, description, visibility, repo_st
 ```
 
 ## CI/CD
+Migration `20261214010000_ci.sql`. Secrets (`value_enc`, `variables_enc`) are sealed with the master key, bound to `table:column:row`. Tokens are stored as SHA-256 hashes with a short prefix.
 ```
-ci_pipelines(id, project_id, iid, ref, sha, before_sha, source ('push'|'mr'|'tag'|'web'|'schedule'|'api'|'ai'),
-       mr_id null, status, yaml_errors text, user_id, started_at, finished_at, duration_s,
+projects + ci_default_timeout_s int (600..2592000, default 3600), ci_auto_cancel_pending bool default true
+ci_pipelines(id, project_id, iid, ref, tag, sha, before_sha, source ('push'|'merge_request_event'|'web'|'schedule'|'api'|'trigger'|'ai'),
+       mr_id null, schedule_id null, status, warnings, protected, name, info jsonb (PipelineInfo for predefined variables),
+       yaml_errors, variables_enc bytea null, user_id, started_at, finished_at, duration_s, created_at, updated_at,
        unique(project_id,iid))
-ci_stages(id, pipeline_id, name, position, status)
-ci_jobs(id, pipeline_id, project_id, stage_id, name, status
+ci_pipeline_requests(id, project_id, ref, tag, sha, before_sha, source ('push'|'merge_request_event'), mr_id default 0, user_id,
+       state ('queued'|'done'), attempts, locked_until, pipeline_id, unique(project_id,sha,ref,source,mr_id))  -- creation outbox
+ci_stages(id, pipeline_id, name, position, status, unique(pipeline_id,position))
+ci_jobs(id, pipeline_id, project_id, stage_id, stage_position, name, status
        ('created'|'pending'|'running'|'success'|'failed'|'canceled'|'skipped'|'manual'|'scheduled'),
-       when_, allow_failure bool, retry_max, retried_from_id, needs text[], tags text[],
-       spec jsonb,           -- the fully resolved job definition sent to the runner
-       executor_kind ('default'|'agent'),
-       runner_id null, token_hash null (CI_JOB_TOKEN, valid while running),
-       queued_at, started_at, finished_at, failure_reason, exit_code, coverage numeric,
-       timeout_s, user_id)
-ci_job_traces(job_id, chunk_index, data bytea, primary key(job_id, chunk_index))  -- live chunks; archived to disk on finish
-ci_job_artifacts(id, job_id, project_id, kind ('archive'|'metadata'|'trace'|'junit'),
-       file_path, size, sha256, expire_at, locked bool)
-ci_variables(id, scope_type ('instance'|'group'|'project'), scope_id, key, value_enc,
-       masked bool, protected bool, var_type ('env'|'file'), environment_scope default '*')
-ci_pipeline_schedules(id, project_id, description, ref, cron, cron_tz, active, next_run_at, owner_id)
-ci_schedule_variables(id, schedule_id, key, value_enc)
-ci_trigger_tokens(id, project_id, description, token_hash, owner_id)
-ci_runners(id, description, runner_type ('instance'|'group'|'project'), token_hash, token_prefix,
-       tags text[], run_untagged bool, locked bool, paused bool, executors text[],
-       max_concurrent int, version, platform, architecture, ip, contacted_at)
-ci_runner_scopes(runner_id, group_id null, project_id null)
-ci_runner_registration_tokens(id, scope_type, scope_id, token_hash, expires_at)
-ci_cache_entries(project_id, key, path, size, updated_at, primary key(project_id,key))
-commit_statuses(id, project_id, sha, ref, name, status, target_url, pipeline_id null)
+       when_, start_in_s, allow_failure, retried, retried_from_id, auto_retries, needs text[] null, tags text[],
+       resource_group, interruptible, executor_kind ('default'|'agent'), spec jsonb (PlannedJob, no secrets),
+       protected, runner_id, user_id, timeout_s, queued_at, run_at, started_at, finished_at, last_seen_at,
+       cancel_requested_at, cancel_reason ('canceled'|'timeout'), failure_reason, exit_code, coverage,
+       trace_size, trace_checksum, erased_at)
+ci_job_trace_chunks(job_id, "offset", data bytea ≤1 MiB, primary key(job_id,"offset"))   -- first 16 MiB of a trace
+ci_job_artifacts(id, job_id, project_id, kind ('archive'|'junit'), file_format ('zip'|'gzip'), size, sha256,
+       report jsonb, expire_at, locked, unique(job_id,kind))     -- file at StorageKey::artifact(project, job)
+ci_cache_entries(id, project_id, protected, key, secret (file name), size, updated_at, unique(project_id,protected,key))
+ci_resource_locks(project_id, name, job_id unique, primary key(project_id,name))
+ci_variables(id, scope_type ('instance'|'group'|'project'), scope_id (0 for instance), key, value_enc, description,
+       masked, protected, raw, var_type ('env_var'|'file'), environment_scope default '*',
+       unique(scope_type,scope_id,key,environment_scope))
+ci_pipeline_schedules(id, project_id, description, ref, cron, cron_timezone, active, next_run_at, owner_id,
+       last_pipeline_id, deactivated_reason)
+ci_schedule_variables(id, schedule_id, key, value_enc, var_type, unique(schedule_id,key))
+ci_trigger_tokens(id, project_id, description, token_hash, token_prefix, owner_id, last_used_at)
+ci_runners(id, runner_type ('instance'|'group'|'project'), description, token_hash, token_prefix, tags text[],
+       run_untagged, locked, paused, protected_only, executors text[] (docker|shell|agent), max_concurrent,
+       maximum_timeout_s, version, platform, architecture, ip_address, contacted_at, created_by)
+ci_runner_scopes(runner_id, group_id null, project_id null)          -- exactly one of group_id/project_id
+ci_runner_registration_tokens(id, scope_type, scope_id, token_hash, token_prefix, expires_at, revoked_at, created_by)
+       -- one live token per scope
+commit_statuses(id, project_id, sha, ref ('' when none), name, status, description, target_url, pipeline_id null,
+       user_id, unique(project_id,sha,ref,name))
+repository_tokens (kind 'job'): job_id → ci_jobs (cascade); the CI_JOB_TOKEN
 ```
+SQL function `ci_project_visible(viewer, project)`: active user, project not deleted, CI enabled, and Reporter or internal visibility. Triggers notify `pipeline:<id>` (`updated`, `jobs`) and `job:<id>` (`updated`, `trace`).
 
 ## Registry and packages
 ```
@@ -213,7 +224,7 @@ Query rules (see `ARCHITECTURE.md` §12): every hot query has a supporting index
 
 - `issues(project_id, state, updated_at desc)`, `merge_requests(project_id, state, updated_at desc)`, and `merge_requests(source_project_id, source_branch)`.
 - Merge requests: `(project_id, state, iid)` and `(project_id, state, updated_at, id)` / `(project_id, updated_at, id)` for keyset lists, open-only partial indexes on `(source_project_id, source_branch)` and `(project_id, target_branch)` for push refresh, trigram GIN on `title`, `mr_versions(mr_id, id)`, `mr_assignees(user_id, mr_id)`, `mr_reviewers(user_id, mr_id)`, `mr_closing_issues(issue_id)` and `uploads(project_id, id)`.
-- `ci_jobs(status, runner_id) where status='pending'` (partial) and `ci_pipelines(project_id, sha)`.
+- CI: the runner pick scans `ci_jobs_queue (id) INCLUDE (project_id, protected, executor_kind) WHERE status='pending'` in id order; partial indexes for running jobs (`runner_id`, `last_seen_at`), delayed jobs (`run_at`) and stale pending jobs (`queued_at`); `ci_pipelines(project_id, id desc)` plus `(project_id, ref|sha|status, id desc)` for keyset lists; `ci_pipeline_schedules(next_run_at) where active`; `ci_job_artifacts(expire_at) where not locked`.
 - `notes(discussion_id)` and `discussions(noteable_type, noteable_id)`.
 - `audit_events(occurred_at desc)` and `audit_events(actor_id)`.
 - `jobs(state, run_at) where state='queued'` and `jobs(dedup_key) unique where dedup_key is not null`.

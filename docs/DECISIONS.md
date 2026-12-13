@@ -284,3 +284,24 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Merge request list filters take usernames (`assignee_username`, `reviewer_username`). This replaces the earlier decision to filter by user id.
   - Every form that carries a secret renders its submit button disabled on the server and enables it after hydration, so a form cannot be submitted natively before the client handler is attached. Browser test helpers wait for that state before typing.
 - **Consequences:** `only_allow_merge_if_pipeline_succeeds` arrives with CI in M4.
+
+## 2026-12-14 - CI server: pipelines, runner protocol, variables and schedules
+
+- **Context:** M4 server side of CI/CD (pipeline creation, processing, runner protocol, job token, variables, schedules, triggers, statuses, badges, UI API, "merge when pipeline succeeds"). CI_SPEC §5 left the cancel handshake, token lifetimes and several limits open.
+- **Decision:**
+  - Pushes enqueue creation requests (`ci_pipeline_requests`, unique per project, sha, ref, source and merge request) and a server task creates the pipelines off the push path. Pipeline processing runs in one transaction with the pipeline row locked. The periodic work (queue, delayed jobs, timeouts, schedules, expiry) runs in the server every 15 s because the worker has no repository access.
+  - `[ci skip]` / `[skip ci]` create no pipeline (GitLab creates a skipped one). The `ci.skip` push option is not supported: the post-receive input carries no push options. Merge request pipelines are created only when the configuration asks for `merge_request_event`; otherwise the branch pipeline is the merge request's pipeline.
+  - Cancel and timeout: a running job is not finished by the server. It records `cancel_requested_at`/`cancel_reason`, revokes the job token (ending git and API access at once), and answers the runner with `Job-Status: canceled`. The runner endpoints still accept the token while the job is `running`, so `after_script` output, keep-alives and the final state arrive. The final state is forced to `canceled` (cancel) or `failed`/`stuck_or_timeout_failure` (timeout). After 360 s without a report the server finalizes it; 15 minutes without contact is `runner_system_failure`; a job pending for a day is `stuck_or_timeout_failure`.
+  - The job token is a `repository_tokens` row (`kind = 'job'`, `bgj_`), valid for the job timeout plus 300 s plus one hour and revoked when the job ends. Lookups everywhere are by SHA-256 hash of the presented token, so no secret comparison depends on timing.
+  - Resource groups are locked at pick time with `ci_resource_locks` (one running job per project and group name), instead of the library's in-memory admission.
+  - Protected variables reach only jobs of pipelines whose ref is protected (for a merge request pipeline: its source branch; BiGit has no forks yet). Variable values are write-only and audited without values. Schedule variables and run-time pipeline variables are sealed the same way.
+  - Caches are stored by the server as files under the uploads root (`ci-cache/<project>/<random>`): `bigit-storage` has no cache key. Entries are separated by `protected`. `key:files` uses a digest of the files' blob ids at the commit (GitLab uses the last commit that touched them).
+  - Artifacts: archives must be zip; the central directory is read to reject zip-slip names and ZIP64 and to browse, nothing is ever extracted. There is no single-file download from an archive yet. JUnit uploads are accepted and discarded (no XML parser; CI-12 is P2), so an XXE payload is inert.
+  - A trace checksum mismatch is logged only. Traces keep the first 16 MiB; finished traces are deleted after 90 days, unused caches after 30 days.
+  - A paused runner gets `204` at once (not `409`), so runners keep polling without error handling.
+  - The runner payload differs from the runner's `protocol.rs` only by additive fields: `variables[].raw` and `artifacts[]/cache[].untracked` (omitted when false). `git.before_sha` is always a string. `cache[].policy` is expanded on the server and always a literal (`pull`, `push`, `pull-push`). `git.repo_url` embeds the job token as in GitLab.
+  - "Merge when pipeline succeeds" uses separate endpoints (GitLab sets it through the merge endpoint) so the merge contract stays unchanged. The merge runs as the user who set it with every check evaluated again; a failure cancels it with a system note and an audit event, as does a push to the source branch.
+  - The trigger endpoint is authenticated by the trigger token alone (like the one-click unsubscribe) and rate limited per project.
+  - Cron uses `croner` (MIT) with `jiff`'s bundled time-zone database.
+- **Consequences:** cross-project `needs:project` artifacts, JUnit reports, single-file artifact download, the failed-pipeline email body (generic text) and webhooks for pipelines remain open. Caches need a volume shared by all server processes (the uploads volume).
+
