@@ -15,6 +15,7 @@ const project: Models["Project"] = {
   name: "Release",
   full_path: "team/release",
   archived: false,
+  default_branch: "main",
   access_level: 50,
   visibility: "private",
 };

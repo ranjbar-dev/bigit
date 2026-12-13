@@ -24,6 +24,51 @@
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+.repo-markdown {
+  @apply overflow-auto p-5 leading-7 wrap-anywhere sm:p-7;
+}
+.repo-markdown :where(h1, h2, h3, h4, h5, h6) {
+  @apply mt-6 mb-3 font-semibold tracking-tight;
+}
+.repo-markdown :first-child {
+  margin-top: 0;
+}
+.repo-markdown h1 {
+  @apply border-b border-line pb-3 text-2xl;
+}
+.repo-markdown h2 {
+  @apply border-b border-line pb-2 text-xl;
+}
+.repo-markdown h3 {
+  @apply text-lg;
+}
+.repo-markdown :where(p, ol, ul, pre, blockquote, table) {
+  @apply my-3;
+}
+.repo-markdown ul {
+  @apply list-disc pl-6;
+}
+.repo-markdown ol {
+  @apply list-decimal pl-6;
+}
+.repo-markdown a {
+  @apply text-accent underline underline-offset-2;
+}
+.repo-markdown blockquote {
+  @apply border-l-4 border-line pl-4 text-muted;
+}
+.repo-markdown :where(th, td) {
+  @apply border border-line px-3 py-1 text-left;
+}
+.repo-markdown code {
+  @apply rounded bg-zinc-500/10 px-1 py-0.5 text-[13px];
+}
+.repo-markdown pre {
+  @apply overflow-auto rounded-lg bg-zinc-500/10 p-4 leading-6;
+}
+.repo-markdown pre code {
+  @apply bg-transparent p-0;
+}
 .canvas {
   background-image: radial-gradient(
     color-mix(in srgb, var(--muted) 16%, transparent) 0.75px,

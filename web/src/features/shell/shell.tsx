@@ -3,6 +3,8 @@ import { useState, useEffect, type ReactNode } from "react";
 import { Command } from "cmdk";
 import {
   GitBranch,
+  BookOpen,
+  FolderGit2,
   LogIn,
   LogOut,
   Moon,
@@ -24,12 +26,19 @@ import {
   Menu,
   X,
 } from "lucide-react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  skipToken,
+} from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { api, complete, ApiFailure } from "@/lib/api/client";
+import { link } from "@/features/repository/model";
+import { api, complete, ApiFailure, type Models } from "@/lib/api/client";
 import { useAccount } from "@/features/auth/account";
+import { isPublicEntry } from "@/lib/public-entry";
 import {
   Alert,
   Retry,
@@ -55,11 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function Workspace({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const isEntry =
-    pathname === "/password/reset" ||
-    pathname === "/login" ||
-    pathname === "/login/2fa" ||
-    pathname.startsWith("/invite/");
+  const isEntry = isPublicEntry(pathname);
   const account = useAccount(!isEntry);
   const user = isEntry ? undefined : account.data;
   const [open, setOpen] = useState(false);
@@ -117,8 +122,61 @@ function Workspace({ children }: { children: ReactNode }) {
       window.removeEventListener("keydown", shortcut);
     };
   }, [user]);
+  const resourcePath = pathname.slice(1).split("/-/")[0];
+  const { data: resource } = useQuery<Models["Project"] | Models["Group"]>({
+    queryKey: ["resource", resourcePath],
+    queryFn: skipToken,
+  });
+  const project = resource && "visibility" in resource ? resource : undefined;
+  const projectLinks = project
+    ? [
+        {
+          label: "Project overview",
+          href: "/" + project.full_path,
+          icon: FolderGit2,
+        },
+        ...(project.access_level >= 20 || project.visibility === "internal"
+          ? [
+              {
+                label: "Code repository",
+                href: link(project, "tree", project.default_branch),
+                icon: BookOpen,
+              },
+            ]
+          : []),
+        {
+          label: "Project members",
+          href: link(project, "settings", "members"),
+          icon: Users,
+        },
+        ...(project.access_level >= 40
+          ? [
+              {
+                label: "Repository settings",
+                href: link(project, "settings", "repository"),
+                icon: ShieldCheck,
+              },
+            ]
+          : []),
+        ...(project.access_level === 50
+          ? [
+              {
+                label: "Project settings",
+                href: link(project, "settings", "general"),
+                icon: Settings,
+              },
+              {
+                label: "Project tokens",
+                href: link(project, "settings", "access_tokens"),
+                icon: Ticket,
+              },
+            ]
+          : []),
+      ]
+    : [];
   const availableLinks = user
     ? [
+        ...projectLinks,
         { href: "/", label: "Projects", icon: Folders },
         { href: "/explore", label: "Groups", icon: Users },
         { href: "/-/profile/security", label: "Security", icon: ShieldCheck },
@@ -201,7 +259,8 @@ function Workspace({ children }: { children: ReactNode }) {
           aria-label={label}
           aria-current={href === pathname ? "page" : undefined}
           className={cn(
-            "flex h-10 items-center gap-3 rounded-lg px-3 font-medium",
+            "flex min-h-10 items-center gap-3 rounded-lg px-3 font-medium",
+            project && href === "/" && "mt-3 border-t border-line",
             href === pathname
               ? "bg-indigo-50 text-accent dark:bg-indigo-400/10"
               : "text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800",

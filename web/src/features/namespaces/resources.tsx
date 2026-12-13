@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { GroupSecurity } from "@/features/admin/group-security";
 import { useState, useEffect } from "react";
 import { useAccount } from "@/features/auth/account";
@@ -29,9 +30,35 @@ import {
 } from "@/features/shared/form";
 import { usePages, LoadMore } from "@/features/shared/pages";
 
+const Repository = dynamic(
+  () =>
+    import("@/features/repository/repository").then(
+      (module) => module.Repository,
+    ),
+  { loading: () => <Skeleton /> },
+);
+const ProjectTokens = dynamic(
+  () =>
+    import("@/features/repository/tokens").then(
+      (module) => module.ProjectTokens,
+    ),
+  { loading: () => <Skeleton /> },
+);
 type Resource = Models["Project"] | Models["Group"];
 type Kind = "project" | "group";
 const newRoute = { project: "/projects/new", group: "/groups/new" };
+const initialization = projectSchema.extend({
+  initialize_with_readme: z
+    .literal("on")
+    .optional()
+    .transform((value) => value === "on"),
+  gitignore: z
+    .enum(["", "Rust", "Node", "Python"])
+    .transform((value) => value || null),
+  license: z
+    .enum(["", "MIT", "Apache-2.0"])
+    .transform((value) => value || null),
+});
 const groupSchema = projectSchema.pick({ name: true, path: true }).extend({
   parent_id: z.union([z.literal("").transform(() => null), id]),
 });
@@ -195,7 +222,7 @@ export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
                   )
                 : await read(
                     api.POST("/api/v1/projects", {
-                      body: projectSchema.parse(fields),
+                      body: initialization.parse(fields),
                     }),
                   );
               location.assign("/" + created.full_path);
@@ -254,6 +281,33 @@ export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
                   <option value="internal">Internal</option>
                 </Select>
               </Field>
+            )}
+            {!isGroup && (
+              <fieldset className="grid gap-4 border-t border-line pt-4">
+                <h2 className="font-semibold">Initialize repository</h2>
+                <p className="text-sm text-muted">
+                  Leave all options blank to start with an empty repository.
+                </p>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="initialize_with_readme" />
+                  Initialize repository with a README
+                </label>
+                <Field label=".gitignore template">
+                  <Select name="gitignore">
+                    <option value="">None</option>
+                    {["Rust", "Node", "Python"].map((label) => (
+                      <option key={label}>{label}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="License">
+                  <Select name="license">
+                    <option value="">None</option>
+                    <option>MIT</option>
+                    <option>Apache-2.0</option>
+                  </Select>
+                </Field>
+              </fieldset>
             )}
           </Form>
         </Panel>
@@ -451,33 +505,36 @@ export function Overview({
   path,
   members,
   settings = false,
+  route = [],
 }: {
   path: string;
   members: boolean;
   settings?: boolean;
+  route?: string[];
 }) {
   const result = useQuery({
     queryKey: ["resource", path],
     queryFn: () => resolve(path),
   });
   const canonical = result.data?.full_path;
+  const suffix = route.length
+    ? "/-/" + route.map(encodeURIComponent).join("/")
+    : "";
   useEffect(() => {
     if (canonical && canonical !== path)
-      location.replace(
-        "/" +
-          canonical +
-          (members
-            ? "/-/settings/members"
-            : settings
-              ? "/-/settings/general"
-              : ""),
-      );
-  }, [canonical, path, members, settings]);
+      location.replace("/" + canonical + suffix);
+  }, [canonical, path, suffix]);
   if (result.isPending) return <Skeleton />;
   if (result.isError)
     return <Retry error={result.error} refetch={result.refetch} />;
   const item = result.data;
-  if (settings && (!("visibility" in item) || item.access_level !== 50))
+  const tokens = route[0] === "settings" && route[1] === "access_tokens";
+  if (route.length && !members && !("visibility" in item))
+    return <p>Page unavailable</p>;
+  if (
+    (settings || tokens) &&
+    (!("visibility" in item) || item.access_level !== 50)
+  )
     return <p>Page unavailable</p>;
   const full = "/" + item.full_path;
   const segments = item.full_path.split("/");
@@ -501,7 +558,9 @@ export function Overview({
                 <Link
                   href={href}
                   aria-current={
-                    href === full && !members && !settings ? "page" : undefined
+                    href === full && !route.length && !members && !settings
+                      ? "page"
+                      : undefined
                   }
                   className="wrap-anywhere hover:underline"
                 >
@@ -510,10 +569,14 @@ export function Overview({
               </li>
             );
           })}
-          {(members || settings) && (
+          {(members || settings || tokens) && (
             <li className="flex gap-2" aria-current="page">
               <ChevronRight aria-hidden size={12} />
-              {settings ? "General settings" : "Members"}
+              {tokens
+                ? "Access tokens"
+                : settings
+                  ? "General settings"
+                  : "Members"}
             </li>
           )}
         </ol>
@@ -545,33 +608,40 @@ export function Overview({
           </div>
         }
       >
-        {settings && "visibility" in item ? (
+        {tokens && "visibility" in item ? (
+          <ProjectTokens key={item.id} project={item} />
+        ) : settings && "visibility" in item ? (
           <Settings project={item} />
         ) : members ? (
           <Members item={item} />
         ) : "visibility" in item ? (
-          <Panel className="grid gap-4">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <BookMarked size={18} />
-              Project overview
-            </h2>
-            <dl className="flex flex-wrap gap-10">
-              <div>
-                <dt className="text-sm text-muted">Project ID</dt>
-                <dd className="mt-1 font-mono">{item.id}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted">Visibility</dt>
-                <dd className="mt-1 capitalize">{item.visibility}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted">Your access level</dt>
-                <dd className="mt-1">
-                  {roles.get(item.access_level) ?? "Internal access"}
-                </dd>
-              </div>
-            </dl>
-          </Panel>
+          <>
+            <Repository project={item} route={route} />
+            {!route.length && (
+              <Panel className="grid gap-4">
+                <h2 className="flex items-center gap-2 font-semibold">
+                  <BookMarked size={18} />
+                  Project overview
+                </h2>
+                <dl className="flex flex-wrap gap-10">
+                  <div>
+                    <dt className="text-sm text-muted">Project ID</dt>
+                    <dd className="mt-1 font-mono">{item.id}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted">Visibility</dt>
+                    <dd className="mt-1 capitalize">{item.visibility}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted">Your access level</dt>
+                    <dd className="mt-1">
+                      {roles.get(item.access_level) ?? "Internal access"}
+                    </dd>
+                  </div>
+                </dl>
+              </Panel>
+            )}
+          </>
         ) : (
           <Panel className="grid gap-4">
             <h2 className="font-semibold">Group overview</h2>

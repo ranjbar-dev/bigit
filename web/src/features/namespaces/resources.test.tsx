@@ -23,6 +23,7 @@ it.each([0, 10, 20, 30, 40, 50])(
     const client = cache();
     const project: Models["Project"] = {
       archived: false,
+      default_branch: "main",
       name: "Example",
       id: 1,
       namespace_id: 1,
