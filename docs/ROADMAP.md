@@ -33,13 +33,13 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - **Gate:** e2e covers invite → accept → enroll TOTP → create group/subgroup/project → add member. The authz matrix tests pass.
 
 ## M2 — Git hosting
-- [ ] GIT: bare repo init and storage layout, gix read API (tree, blob, commits, diff, blame, compare, refs), archive generation
-- [ ] GIT: smart HTTP (upload-pack/receive-pack, protocol v2), auth (PAT, job token, deploy token)
-- [ ] GIT: embedded SSH server (russh), key auth, and command routing
-- [ ] GIT: `bigit-hooks` + internal pre/post-receive API, protected branches and tags enforcement, push size limits
+- [x] GIT: bare repo init and storage layout, gix read API (tree, blob, commits, diff, blame, compare, refs), archive generation
+- [x] GIT: smart HTTP (upload-pack/receive-pack, protocol v2), auth (PAT, job token, deploy token)
+- [x] GIT: embedded SSH server (russh), key auth, and command routing
+- [x] GIT: `bigit-hooks` + internal pre/post-receive API, protected branches and tags enforcement, push size limits
 - [ ] GIT: commit signature verification (GPG via sequoia, SSH sigs)
-- [ ] BE: branches, tags, and protected-refs API, and project redirects on rename
-- [ ] FE: repo overview, tree, blob (Shiki), blame, commits, commit view, compare, branches, tags, protected branch settings, clone box, file finder
+- [x] BE: branches, tags, and protected-refs API, and project redirects on rename
+- [x] FE: repo overview, tree, blob (Shiki), blame, commits, commit view, compare, branches, tags, protected branch settings, clone box, file finder
 - **Gate:** e2e covers clone, push over HTTPS and SSH, a protected branch rejecting a force-push, browsing a file, and a verified signed commit badge.
 
 ## M3 — Merge requests & issues
