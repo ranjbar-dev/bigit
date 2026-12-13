@@ -21,7 +21,9 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 
 ### Auth and user
 Passkey registration and sign-in start with an empty POST and return `{public_key}` containing the WebAuthn browser options. The challenge is bound to an HttpOnly secure cookie for five minutes. Finish with `{credential}` using browser JSON and include `name` for registration. Registration and deletion require sudo. Login finish returns AuthState. GET /user/webauthn returns the user's key list.
-User includes `enrollment_required`. While true, only sign-in, sign-out, CSRF, sudo, current user and enrollment routes remain available. Group responses include `require_2fa` and `grace_days`. Group policy changes require owner access and sudo.
+Project payloads include `archived`. Project PATCH accepts any of `name`, `path`, `visibility`. Transfer takes `{namespace_id}`. Archive, unarchive and restore use empty bodies and return the project. Delete requires sudo and returns 204. Owners can restore by numeric ID for seven days. Direct member PATCH takes `{access_level}` and returns a member, DELETE returns 204. Project and membership mutations use numeric IDs.
+
+User includes `default_visibility` and `enrollment_required`. While true, only sign-in, sign-out, CSRF, sudo, current user and enrollment routes remain available. Group responses include `require_2fa` and `grace_days`. Group policy changes require owner access and sudo.
 
 Admin list and audit operations require admin sudo. Admin user actions return 204. Instance settings use `{require_2fa,grace_days,default_visibility}`, and group PATCH takes `{require_2fa,grace_days}`. Grace periods range from 0 through 30 days. Audit events list newest first and accept actor ID, exact action, RFC 3339 from/to filters and csv or json format.
 SSH key creation takes `{title,public_key,expires_at?}` and GPG key creation takes `{public_key}`. Token creation takes `{name,scopes,expires_at}` and returns `{token,info}` once. All timestamps use RFC 3339. These lists accept cursor and per_page. Deletion returns 204. All credential management mutations require sudo.

@@ -28,6 +28,7 @@ pub struct AcceptInvite {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct User {
+    pub default_visibility: String,
     pub enrollment_required: bool,
     pub id: i64,
     pub username: String,
@@ -105,6 +106,7 @@ pub struct CreateProject {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
+    pub archived: bool,
     pub access_level: i16,
     pub id: i64,
     pub namespace_id: i64,
@@ -918,6 +920,16 @@ endpoint!(
         add_group_member,
         add_project_member,
         group_members,
+        update_project,
+        delete_project,
+        restore_project,
+        archive_project,
+        unarchive_project,
+        transfer_project,
+        update_group_member,
+        remove_group_member,
+        update_project_member,
+        remove_project_member,
         project_members
     ),
     components(schemas(
@@ -949,6 +961,9 @@ endpoint!(
         Invite,
         CreateGroup,
         Group,
+        UpdateMember,
+        UpdateProject,
+        TransferProject,
         CreateProject,
         Project,
         AddMember,
@@ -958,3 +973,165 @@ endpoint!(
     ))
 )]
 pub struct IdentityApi;
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateProject {
+    pub name: Option<String>,
+    pub path: Option<String>,
+    pub visibility: Option<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TransferProject {
+    pub namespace_id: i64,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateMember {
+    pub access_level: i16,
+}
+endpoint!(
+    update_project,
+    patch,
+    "/api/v1/projects/{id}",
+    params(("id" = i64, Path)),
+    request_body = UpdateProject,
+    responses(
+        (status = 200, body = Project),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    delete_project,
+    delete,
+    "/api/v1/projects/{id}",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    restore_project,
+    post,
+    "/api/v1/projects/{id}/restore",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 200, body = Project),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    archive_project,
+    post,
+    "/api/v1/projects/{id}/archive",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 200, body = Project),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    unarchive_project,
+    post,
+    "/api/v1/projects/{id}/unarchive",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 200, body = Project),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    transfer_project,
+    post,
+    "/api/v1/projects/{id}/transfer",
+    params(("id" = i64, Path)),
+    request_body = TransferProject,
+    responses(
+        (status = 200, body = Project),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    update_group_member,
+    patch,
+    "/api/v1/groups/{id}/members/{user_id}",
+    params(("id" = i64, Path), ("user_id" = i64, Path)),
+    request_body = UpdateMember,
+    responses(
+        (status = 200, body = Member),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    remove_group_member,
+    delete,
+    "/api/v1/groups/{id}/members/{user_id}",
+    params(("id" = i64, Path), ("user_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    update_project_member,
+    patch,
+    "/api/v1/projects/{id}/members/{user_id}",
+    params(("id" = i64, Path), ("user_id" = i64, Path)),
+    request_body = UpdateMember,
+    responses(
+        (status = 200, body = Member),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(
+    remove_project_member,
+    delete,
+    "/api/v1/projects/{id}/members/{user_id}",
+    params(("id" = i64, Path), ("user_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
