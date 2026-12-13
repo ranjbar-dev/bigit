@@ -48,7 +48,7 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
     let restoring = matches!(change, Change::Restore);
     let deleting = matches!(change, Change::Delete);
     let Some(before) = sqlx::query!(
-        r#"SELECT namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",visibility,
+        r#"SELECT namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",visibility,default_branch,
         (archived_at IS NOT NULL) AS "archived!" FROM projects WHERE id=$1 AND
         (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)
         FOR UPDATE"#,
@@ -79,6 +79,7 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         return Ok(Outcome::Conflict);
     }
     let mut next = Project {
+        default_branch: before.default_branch.clone(),
         namespace_id: destination,
         id,
         name: before.name.clone(),

@@ -15,6 +15,7 @@ pub struct Group {
     pub level: i16,
 }
 pub struct Project {
+    pub default_branch: String,
     pub archived: bool,
     pub id: i64,
     pub namespace_id: i64,
@@ -53,7 +54,7 @@ pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Res
       UNION ALL
       (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal' ORDER BY id LIMIT $3)
     )
-    SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!"
+    SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!"
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
     GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
@@ -81,7 +82,7 @@ pub async fn group(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option
 }
 pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option<Project>> {
     let (id, path, _) = key.parts();
-    sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,(archived_at IS NOT NULL) AS "archived!",
+    sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,default_branch,(archived_at IS NOT NULL) AS "archived!",
         effective_level($1,namespace_id,id) as "level!" FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
 }
 
@@ -155,21 +156,37 @@ pub async fn create_project(
     path: &str,
     visibility: String,
 ) -> Result<Project> {
+    let (project, tx) = begin_project(pool, viewer, parent, name, path, visibility).await?;
+    tx.commit().await?;
+    Ok(project)
+}
+
+pub async fn begin_project(
+    pool: &PgPool,
+    viewer: i64,
+    parent: Group,
+    name: String,
+    path: &str,
+    visibility: String,
+) -> Result<(Project, Transaction<'static, Postgres>)> {
     let namespace_id = parent.namespace_id;
     let full_path = format!("{}/{path}", parent.full_path);
     let mut tx = pool.begin().await?;
     let id=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5) RETURNING id",namespace_id,name,path,full_path,visibility).fetch_one(&mut *tx).await?.id;
     created(&mut tx, viewer, "project", id).await?;
-    tx.commit().await?;
-    Ok(Project {
-        archived: false,
-        id,
-        namespace_id,
-        name,
-        full_path,
-        visibility,
-        level: 50,
-    })
+    Ok((
+        Project {
+            default_branch: "main".into(),
+            archived: false,
+            id,
+            namespace_id,
+            name,
+            full_path,
+            visibility,
+            level: 50,
+        },
+        tx,
+    ))
 }
 
 pub async fn members(
@@ -231,7 +248,8 @@ pub async fn change_member(
     if !lock_owner(&mut tx, actor, kind, id).await? {
         return Ok(None);
     }
-    let Some(old)=sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text AS "username!",m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 FOR UPDATE OF m"#,kind,id,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
+    // Scoped bot grants belong to the credential lifecycle, never the members API.
+    let Some(old)=sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text AS "username!",m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 AND NOT u.is_bot FOR UPDATE OF m"#,kind,id,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
     let action = if let Some(new) = level {
         sqlx::query!("UPDATE members SET access_level=$4,updated_at=now() WHERE source_type=$1 AND source_id=$2 AND user_id=$3",kind,id,user,new).execute(&mut *tx).await?;
         "member.update"

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload)\n        SELECT kind,jsonb_build_object('event_id',$1::bigint,'project_id',$2::bigint)\n        FROM unnest(ARRAY['create_pipeline','update_merge_requests','webhooks','index_push','push_mirrors']) AS kind",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "218c612ff99f38dad68c55ec7d07954d029680b2b3d7c90bacf5d8f34336d60f"
+}

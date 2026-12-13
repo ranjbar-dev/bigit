@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH ident AS (SELECT 'bot_' || replace(gen_random_uuid()::text,'-','') AS n)\n INSERT INTO users(username,email,name,is_bot,state) SELECT n::citext,(n||'@bots.invalid')::citext,$1,true,'active' FROM ident RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1a84bdc7f8cc05b8bda06dc56000659180111f12df63d676deee6360d7bd072a"
+}

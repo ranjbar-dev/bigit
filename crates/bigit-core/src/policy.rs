@@ -16,6 +16,7 @@ pub enum Action {
     ManageProject,
 }
 pub enum Resource {
+    SshHostKey,
     Liveness,
     OpenApi,
     Account,
@@ -38,7 +39,7 @@ impl Actor {
 
 pub fn can(actor: Actor, action: Action, resource: Resource) -> bool {
     match (action, resource) {
-        (Action::Read, Resource::Liveness | Resource::OpenApi) => true,
+        (Action::Read, Resource::SshHostKey | Resource::Liveness | Resource::OpenApi) => true,
         (Action::Read | Action::Create, Resource::Account)
         | (Action::Read, Resource::InternalProject) => actor != Actor::Anonymous,
         (Action::Read, Resource::Namespace) => actor >= Actor::Guest,

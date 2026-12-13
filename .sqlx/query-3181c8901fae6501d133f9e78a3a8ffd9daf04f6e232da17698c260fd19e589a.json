@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repository_tokens t SET last_used_at=now() FROM users u,projects p\n WHERE t.token_hash=$1 AND t.project_id=$2 AND p.id=t.project_id AND p.deleted_at IS NULL\n AND t.user_id=u.id AND u.state='active' AND NOT u.is_admin AND t.revoked_at IS NULL AND t.expires_at>now()\n AND ((t.kind IN ('deploy','project') AND u.is_bot) OR\n      (t.kind='job' AND NOT $3 AND NOT u.is_bot AND NOT enrollment_due(u.id)))\n AND (NOT $3 OR p.archived_at IS NULL)\n AND (CASE WHEN $3 THEN 'write_repository' ELSE 'read_repository' END)=ANY(t.scopes)\n RETURNING t.user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repository_tokens",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3181c8901fae6501d133f9e78a3a8ffd9daf04f6e232da17698c260fd19e589a"
+}

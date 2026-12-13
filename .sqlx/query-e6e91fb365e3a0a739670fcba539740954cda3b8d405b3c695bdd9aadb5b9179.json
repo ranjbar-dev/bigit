@@ -1,0 +1,150 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,project_id,kind,pattern,push_access_level,merge_access_level,\n        allow_force_push,allow_delete,require_signed_commits,required_approvals,code_owner_approval\n        FROM protected_refs WHERE project_id=$1 AND id>$2 ORDER BY id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "pattern",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "pattern"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "push_access_level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "push_access_level"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "merge_access_level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "merge_access_level"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "allow_force_push",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "allow_force_push"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "allow_delete",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "allow_delete"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "require_signed_commits",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "require_signed_commits"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "required_approvals",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "required_approvals"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "code_owner_approval",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "code_owner_approval"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e6e91fb365e3a0a739670fcba539740954cda3b8d405b3c695bdd9aadb5b9179"
+}

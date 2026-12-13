@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)\n        VALUES($1,$2,'project',$3,jsonb_build_object('rule_id',$4::bigint,'previous',$5::jsonb,\n        'current',(SELECT to_jsonb(r) FROM protected_refs r WHERE project_id=$3 AND id=$4)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "90e75d6b40832b5d27961bea279476c95769b046a9ea1ed2ce814734785d0794"
+}

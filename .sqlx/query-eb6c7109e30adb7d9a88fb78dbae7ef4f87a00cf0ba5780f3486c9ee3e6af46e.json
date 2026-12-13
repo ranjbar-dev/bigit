@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO members(user_id,source_type,source_id,access_level,expires_at) VALUES($1,'project',$2,$3,to_timestamp($4::bigint))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int2",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb6c7109e30adb7d9a88fb78dbae7ef4f87a00cf0ba5780f3486c9ee3e6af46e"
+}

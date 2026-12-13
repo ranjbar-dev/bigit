@@ -1,8 +1,11 @@
 #![forbid(unsafe_code)]
 pub mod admin;
+pub mod git;
 pub mod identity;
 pub mod keys;
 pub mod namespaces;
+pub mod repository_tokens;
+pub mod signatures;
 pub mod tokens;
 use secrecy::{ExposeSecret, SecretString};
 pub use sqlx::PgPool;

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE protected_refs SET kind=$3,pattern=$4,push_access_level=$5,merge_access_level=$6,\n                allow_force_push=$7,allow_delete=$8,require_signed_commits=$9,required_approvals=$10,\n                code_owner_approval=$11,updated_at=now() WHERE project_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int2",
+        "Int2",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc2690fad2eda55063b0b35d2349c42349f4e4262261f1adb819fb5c7bf847f6"
+}

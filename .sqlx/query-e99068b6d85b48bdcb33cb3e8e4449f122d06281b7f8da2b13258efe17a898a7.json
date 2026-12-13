@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM projects WHERE deleted_at IS NULL AND\n        (full_path=$1::text::citext OR id=(SELECT target_id FROM redirect_routes\n         WHERE source_path=$1::text::citext AND target_type='project'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e99068b6d85b48bdcb33cb3e8e4449f122d06281b7f8da2b13258efe17a898a7"
+}

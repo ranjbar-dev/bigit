@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET failed_attempts=0,updated_at=now() WHERE id=$1\n        AND password_hash=$2 AND state='active' AND NOT is_bot AND NOT enrollment_due(id)\n        AND (locked_until IS NULL OR locked_until<=now()) AND totp_enabled_at IS NULL\n        AND NOT EXISTS (SELECT 1 FROM webauthn_credentials WHERE user_id=$1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a1d7d1be20e5c54ec26c100d1ed229b4509d13151849fe4f3cc43b378a746e3"
+}

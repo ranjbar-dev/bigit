@@ -1,0 +1,234 @@
+//! Repository transport authentication and transactional protected-ref storage.
+use crate::namespaces::Project;
+use serde_json::{Value, json};
+use sqlx::{PgPool, Result};
+
+pub async fn ssh_user(pool: &PgPool, fingerprint: &str) -> Result<Option<i64>> {
+    Ok(sqlx::query!(
+        r#"UPDATE ssh_keys k SET last_used_at=now()
+        FROM users u WHERE k.user_id=u.id AND k.fingerprint_sha256=$1
+          AND (k.expires_at IS NULL OR k.expires_at>now())
+          AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)
+        RETURNING u.id"#,
+        fingerprint
+    )
+    .fetch_optional(pool)
+    .await?
+    .map(|r| r.id))
+}
+
+pub async fn password_allowed(pool: &PgPool, id: i64, password_hash: &str) -> Result<bool> {
+    let result = sqlx::query!(
+        "UPDATE users SET failed_attempts=0,updated_at=now() WHERE id=$1
+        AND password_hash=$2 AND state='active' AND NOT is_bot AND NOT enrollment_due(id)
+        AND (locked_until IS NULL OR locked_until<=now()) AND totp_enabled_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM webauthn_credentials WHERE user_id=$1)",
+        id,
+        password_hash
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Unauthenticated lookup for scoping a credential. Never disclose this ID or
+/// redirect until project() has authorized the resolved user.
+pub async fn project_id(pool: &PgPool, path: &str) -> Result<Option<i64>> {
+    Ok(sqlx::query!(
+        "SELECT id FROM projects WHERE deleted_at IS NULL AND
+        (full_path=$1::text::citext OR id=(SELECT target_id FROM redirect_routes
+         WHERE source_path=$1::text::citext AND target_type='project'))",
+        path
+    )
+    .fetch_optional(pool)
+    .await?
+    .map(|r| r.id))
+}
+
+pub async fn project(
+    pool: &PgPool,
+    actor: i64,
+    path: &str,
+    write: bool,
+) -> Result<Option<Project>> {
+    let Some(id) = project_id(pool, path).await? else {
+        return Ok(None);
+    };
+    access(pool, actor, id, write).await
+}
+
+pub async fn access(pool: &PgPool, actor: i64, id: i64, write: bool) -> Result<Option<Project>> {
+    let row=sqlx::query_as!(Project,r#"SELECT p.id,p.namespace_id,p.name,p.default_branch,
+        p.full_path::text AS "full_path!",p.visibility,(p.archived_at IS NOT NULL) AS "archived!",
+        effective_level($1,p.namespace_id,p.id) AS "level!"
+        FROM projects p JOIN users u ON u.id=$1
+        WHERE p.id=$2 AND p.deleted_at IS NULL AND u.state='active' AND (u.is_bot OR NOT enrollment_due(u.id))"#,actor,id)
+        .fetch_optional(pool).await?;
+    Ok(row.filter(|p| {
+        if write {
+            p.level >= 30 && !p.archived
+        } else {
+            p.visibility == "internal" || p.level >= 20
+        }
+    }))
+}
+
+pub async fn ai_bot(pool: &PgPool, id: i64) -> Result<bool> {
+    Ok(sqlx::query!(
+        r#"SELECT (is_bot AND username='bigit-bot') AS "ai!" FROM users WHERE id=$1"#,
+        id
+    )
+    .fetch_one(pool)
+    .await?
+    .ai)
+}
+
+#[derive(Clone)]
+pub struct Rule {
+    pub id: i64,
+    pub project_id: i64,
+    pub kind: String,
+    pub pattern: String,
+    pub push_access_level: i16,
+    pub merge_access_level: i16,
+    pub allow_force_push: bool,
+    pub allow_delete: bool,
+    pub require_signed_commits: bool,
+    pub required_approvals: i16,
+    pub code_owner_approval: bool,
+}
+
+pub async fn rules(pool: &PgPool, id: i64, after: i64, limit: Option<i64>) -> Result<Vec<Rule>> {
+    sqlx::query_as!(
+        Rule,
+        "SELECT id,project_id,kind,pattern,push_access_level,merge_access_level,
+        allow_force_push,allow_delete,require_signed_commits,required_approvals,code_owner_approval
+        FROM protected_refs WHERE project_id=$1 AND id>$2 ORDER BY id LIMIT $3",
+        id,
+        after,
+        limit
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn change(
+    pool: &PgPool,
+    actor: i64,
+    project: i64,
+    id: Option<i64>,
+    rule: Option<Rule>,
+) -> Result<Option<i64>> {
+    let mut tx = pool.begin().await?;
+    let Some(row) = sqlx::query!(
+        "SELECT namespace_id FROM projects WHERE id=$1 AND deleted_at IS NULL
+        AND archived_at IS NULL FOR UPDATE",
+        project
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(None);
+    };
+    if sqlx::query!(
+        "SELECT effective_level($1,$2,$3) AS level",
+        actor,
+        row.namespace_id,
+        project
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    .level
+    .unwrap_or(0)
+        < 40
+    {
+        return Ok(None);
+    }
+    let before = if let Some(id) = id {
+        let Some(previous) = sqlx::query!(
+            "SELECT to_jsonb(r) AS data FROM protected_refs r
+            WHERE project_id=$1 AND id=$2 FOR UPDATE",
+            project,
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(None);
+        };
+        previous.data
+    } else {
+        None
+    };
+    let (id, action) = match (id, rule) {
+        (None, Some(r)) => {
+            let added=sqlx::query!("INSERT INTO protected_refs(project_id,kind,pattern,push_access_level,merge_access_level,
+                allow_force_push,allow_delete,require_signed_commits,required_approvals,code_owner_approval)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
+                project,r.kind,r.pattern,r.push_access_level,r.merge_access_level,r.allow_force_push,r.allow_delete,
+                r.require_signed_commits,r.required_approvals,r.code_owner_approval).fetch_one(&mut *tx).await?;
+            (added.id, "protected_ref.create")
+        }
+        (Some(id), Some(r)) => {
+            sqlx::query!("UPDATE protected_refs SET kind=$3,pattern=$4,push_access_level=$5,merge_access_level=$6,
+                allow_force_push=$7,allow_delete=$8,require_signed_commits=$9,required_approvals=$10,
+                code_owner_approval=$11,updated_at=now() WHERE project_id=$1 AND id=$2",
+                project,id,r.kind,r.pattern,r.push_access_level,r.merge_access_level,r.allow_force_push,r.allow_delete,
+                r.require_signed_commits,r.required_approvals,r.code_owner_approval).execute(&mut *tx).await?;
+            (id, "protected_ref.update")
+        }
+        (Some(id), None) => {
+            sqlx::query!(
+                "DELETE FROM protected_refs WHERE project_id=$1 AND id=$2",
+                project,
+                id
+            )
+            .execute(&mut *tx)
+            .await?;
+            (id, "protected_ref.delete")
+        }
+        (None, None) => return Ok(None),
+    };
+    sqlx::query!(
+        "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)
+        VALUES($1,$2,'project',$3,jsonb_build_object('rule_id',$4::bigint,'previous',$5::jsonb,
+        'current',(SELECT to_jsonb(r) FROM protected_refs r WHERE project_id=$3 AND id=$4)))",
+        actor,
+        action,
+        project,
+        id,
+        before
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Some(id))
+}
+
+pub async fn pushed(pool: &PgPool, project: i64, actor: i64, updates: Value) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let data = json!({"project_id":project,"user_id":actor,"updates":updates});
+    let event = sqlx::query!(
+        "INSERT INTO events(actor_id,project_id,action,target_type,target_id,data)
+        VALUES($1,$2,'push','project',$2,$3) RETURNING id",
+        actor,
+        project,
+        &data
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)
+        VALUES($1,'repository.push','project',$2,$3)",
+        actor,
+        project,
+        &data
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!("INSERT INTO jobs(kind,payload)
+        SELECT kind,jsonb_build_object('event_id',$1::bigint,'project_id',$2::bigint)
+        FROM unnest(ARRAY['create_pipeline','update_merge_requests','webhooks','index_push','push_mirrors']) AS kind",
+        event.id,project).execute(&mut *tx).await?;
+    tx.commit().await
+}

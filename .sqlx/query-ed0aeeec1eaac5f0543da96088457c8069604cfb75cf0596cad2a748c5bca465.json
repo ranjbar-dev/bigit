@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO protected_refs(project_id,kind,pattern,push_access_level,merge_access_level,\n                allow_force_push,allow_delete,require_signed_commits,required_approvals,code_owner_approval)\n                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "protected_refs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int2",
+        "Int2",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ed0aeeec1eaac5f0543da96088457c8069604cfb75cf0596cad2a748c5bca465"
+}

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repository_tokens t SET revoked_at=now() FROM projects p\n WHERE t.id=$1 AND t.project_id=$2 AND t.kind=$3 AND t.revoked_at IS NULL AND t.kind<>'job'\n AND p.id=t.project_id AND effective_level($4,p.namespace_id,p.id)=50 RETURNING t.user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repository_tokens",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0f9bbd47edbf9e4832bb7fd5442ed4e3f3f7760c42d2adac0e8b3325b90d664d"
+}

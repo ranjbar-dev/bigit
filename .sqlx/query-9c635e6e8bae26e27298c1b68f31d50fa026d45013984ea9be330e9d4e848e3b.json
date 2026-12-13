@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ssh_keys k SET last_used_at=now()\n        FROM users u WHERE k.user_id=u.id AND k.fingerprint_sha256=$1\n          AND (k.expires_at IS NULL OR k.expires_at>now())\n          AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)\n        RETURNING u.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9c635e6e8bae26e27298c1b68f31d50fa026d45013984ea9be330e9d4e848e3b"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.user_id,u.username::text AS \"username!\",m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 FOR UPDATE OF m",
+  "query": "SELECT m.user_id,u.username::text AS \"username!\",m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 AND NOT u.is_bot FOR UPDATE OF m",
   "describe": {
     "columns": [
       {
@@ -45,5 +45,5 @@
       false
     ]
   },
-  "hash": "a274c0f81637eca6e4661c809c984ea4301fc96eb33c4e482a6633993beed791"
+  "hash": "e6f9c7b39d4d00419e63a3a2ade6513d0a5262ba3e716e3452c429a3af05cea3"
 }
