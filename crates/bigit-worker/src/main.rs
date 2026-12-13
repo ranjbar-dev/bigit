@@ -1,35 +1,87 @@
 #![forbid(unsafe_code)]
 use bigit_core::config::Config;
-use bigit_db::{Job, PgPool};
-use std::{collections::HashMap, time::Duration};
+use bigit_crypto::{MasterKey, digest};
+use bigit_db::{Job, PgPool, identity};
+use bigit_mail::Mailer;
+use secrecy::ExposeSecret;
+use std::time::Duration;
 
-type Handler = fn(JobContext<'_>) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>>;
-struct JobContext<'a> {
-    _job: &'a Job,
-    _pool: &'a PgPool,
+struct Worker {
+    pool: PgPool,
+    mailer: Mailer,
+    key: MasterKey,
 }
 
-async fn run(pool: &PgPool, handlers: HashMap<String, Handler>) -> anyhow::Result<()> {
-    let kinds = handlers.keys().cloned().collect::<Vec<_>>();
-    let worker = std::process::id().to_string();
-    loop {
-        if let Some(job) = bigit_db::claim(pool, &worker, &kinds).await? {
-            let success = tokio::time::timeout(
-                Duration::from_secs(55),
-                handlers[&job.kind](JobContext {
-                    _job: &job,
-                    _pool: pool,
-                }),
-            )
-            .await
-            .unwrap_or(false);
-            if !bigit_db::finish(pool, &job, success).await? {
-                tracing::warn!(id = job.id, "lost job lease");
+impl Worker {
+    async fn email(&self, job: &Job) -> anyhow::Result<()> {
+        let data = &job.payload;
+        let event = data["event"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("invalid event"))?;
+        if event == "reset" {
+            let nonce = data["nonce"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("invalid nonce"))?;
+            let id = data["reset_id"]
+                .as_i64()
+                .ok_or_else(|| anyhow::anyhow!("invalid reset id"))?;
+            let token = self.key.reset_token(nonce)?;
+            if let Some(email) =
+                identity::reset_address(&self.pool, id, &digest(token.expose_secret())).await?
+            {
+                self.mailer.send(&email, event, Some(&token)).await?;
+            }
+        } else if event == "invitation" {
+            let nonce = data["nonce"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("invalid nonce"))?;
+            let id = data["invite_id"]
+                .as_i64()
+                .ok_or_else(|| anyhow::anyhow!("invalid invitation id"))?;
+            let token = self.key.invite_token(nonce)?;
+            if let Some(email) =
+                identity::invitation_address(&self.pool, id, &digest(token.expose_secret())).await?
+            {
+                self.mailer.send(&email, event, Some(&token)).await?;
             }
         } else {
-            tokio::select! {
-                _=tokio::signal::ctrl_c()=>return Ok(()),
-                _=tokio::time::sleep(Duration::from_secs(2))=>{}
+            let user_id = data["user_id"]
+                .as_i64()
+                .ok_or_else(|| anyhow::anyhow!("invalid user id"))?;
+            if event == "token_expiry" {
+                let token_id = data["token_id"]
+                    .as_i64()
+                    .ok_or_else(|| anyhow::anyhow!("invalid token id"))?;
+                if !bigit_db::tokens::active(&self.pool, user_id, token_id).await? {
+                    return Ok(());
+                }
+            }
+            let user = identity::account(&self.pool, user_id).await?;
+            self.mailer.send(&user.email, event, None).await?;
+        }
+        Ok(())
+    }
+
+    async fn run(&self) -> anyhow::Result<()> {
+        let kinds = ["send_email".to_owned()];
+        let worker = std::process::id().to_string();
+        loop {
+            if let Some(job) = bigit_db::claim(&self.pool, &worker, &kinds).await? {
+                let success = matches!(
+                    tokio::time::timeout(Duration::from_secs(55), self.email(&job)).await,
+                    Ok(Ok(()))
+                );
+                if !success {
+                    tracing::warn!(id = job.id, "mail delivery failed");
+                }
+                if !bigit_db::finish(&self.pool, &job, success).await? {
+                    tracing::warn!(id = job.id, "lost job lease");
+                }
+            } else {
+                tokio::select! {
+                    _=tokio::signal::ctrl_c()=>return Ok(()),
+                    _=tokio::time::sleep(Duration::from_secs(2))=>{}
+                }
             }
         }
     }
@@ -38,11 +90,17 @@ async fn run(pool: &PgPool, handlers: HashMap<String, Handler>) -> anyhow::Resul
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     bigit_core::init_logging();
-    let config = Config::load()?;
+    let config = tokio::task::spawn_blocking(Config::load).await??;
     let pool = bigit_db::connect(&config.database_url)
         .await
         .map_err(|_| anyhow::anyhow!("database connection failed"))?;
-    run(&pool, HashMap::new())
+    let worker = Worker {
+        pool,
+        mailer: tokio::task::spawn_blocking(Mailer::load).await??,
+        key: MasterKey::load().await?,
+    };
+    worker
+        .run()
         .await
         .map_err(|_| anyhow::anyhow!("queue unavailable"))
 }
