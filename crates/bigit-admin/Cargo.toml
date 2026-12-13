@@ -6,3 +6,19 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+age = { version = "0.13", default-features = false }
+anyhow.workspace = true
+bigit-db.workspace = true
+bigit-core.workspace = true
+bigit-crypto = { version = "=0.1.0", path = "../bigit-crypto" }
+bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
+secrecy.workspace = true
+p256 = "0.14"
+rand = "0.10"
+ssh-key = { version = "0.7", features = ["ed25519"] }
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

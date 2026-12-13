@@ -6,3 +6,17 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+argon2 = "0.5.3"
+chacha20poly1305 = "0.10"
+rand_core = {version = "0.6", features = ["getrandom"]}
+sha2 = "0.10"
+subtle = "2"
+totp-rs = { version = "5", features = ["otpauth","zeroize"] }
+qrcode = {version = "0.14", default-features = false, features = ["svg"]}
+base64 = "0.22"
+secrecy.workspace = true
+thiserror = "2"
+tokio = { workspace = true, features = ["sync"] }
+hmac = "0.12"

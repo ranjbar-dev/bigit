@@ -13,3 +13,6 @@ bigit-db.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
+bigit-crypto = { version = "=0.1.0", path = "../bigit-crypto" }
+bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
+secrecy.workspace = true
