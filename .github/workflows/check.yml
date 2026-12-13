@@ -68,7 +68,7 @@ jobs:
         run: |
           git --version
           command -v ssh ssh-keygen
-          docker compose exec -T server sh -ec 'git --version && git-lfs version && sqv --version && command -v ssh-keygen && test -x /usr/local/bin/bigit-hooks && test -w /data/repos && test -r "$BIGIT__SSH__HOST_KEY_FILE"'
+          docker compose exec -T server sh -ec 'git --version && git-lfs version && command -v ssh-keygen && test -x /usr/local/bin/bigit-hooks && test -w /data/repos && test -r "$BIGIT__SSH__HOST_KEY_FILE"'
           pnpm -C e2e exec playwright install --with-deps chromium
           pnpm -C e2e exec playwright test
       - if: always()

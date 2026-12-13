@@ -9,9 +9,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     mkdir /out && cp target/release/bigit-server target/release/bigit-worker target/release/bigit-admin target/release/bigit-registry target/release/bigit-hooks /out/
 
 FROM cgr.dev/chainguard/wolfi-base:latest@sha256:bfabb3bc945076de490603cd5bd0592c5cc1ae32b5f98450816754a08bd0ab3b AS runtime
-COPY --from=toolchain /usr/bin/sqv /usr/local/bin/sqv
-RUN apk add --no-cache gpg ca-certificates git git-lfs openssh-keygen so:libnettle.so.8 so:libhogweed.so.6 so:libgmp.so.10 && \
-    sqv --version && git --version && git-lfs version && command -v ssh-keygen
+RUN apk add --no-cache ca-certificates git git-lfs openssh-keygen && \
+    git --version && git-lfs version && command -v ssh-keygen
 RUN addgroup -S -g 10001 bigit && adduser -S -D -H -u 10001 -G bigit bigit && \
     mkdir -p /data/repos /ssh && chown 10001:10001 /data/repos /ssh && chmod 0700 /data/repos /ssh
 USER 10001:10001
