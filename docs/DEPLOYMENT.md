@@ -90,7 +90,7 @@ Create these records in the `nshub.net` zone (DNS only). Set the server's revers
 
 Do not publish an MX or null MX record. BiGit receives no mail, and a null MX would make receivers reject the sender domain. The host firewall must allow outbound TCP 25. Docker cannot restrict the relay's egress by port; add a `DOCKER-USER` rule if required.
 
-The worker cannot use the relay yet. Its mail client trusts only the public web PKI roots, so it rejects the relay's internal certificate (`UnknownIssuer`). It needs support for a trusted CA file before it is enabled. The worker stays disabled in production until delivery is verified.
+The worker reaches the relay with mandatory STARTTLS. `BIGIT__SMTP__CA_FILE` points it at `mail_ca.pem`, and with that variable set it accepts only certificates that chain to this CA (the public web PKI roots are not trusted for the relay). The worker stays disabled in production until delivery is verified.
 
 ## 6. First administrator
 

@@ -14,12 +14,12 @@ Last updated: 2026-12-13, at commit `8554cf4`.
 | AUTH-2 | P0 | M1 | IMPLEMENTED | `identity` | `/user/totp/*`, `/-/profile/security` | identity tests, e2e | Re-run gates | 2a6bdc1 |
 | AUTH-3 | P0 | M1 | IMPLEMENTED | `identity/passkeys.rs` | `/auth/webauthn/*`, `/user/webauthn/*` | `e2e/passkeys.spec.ts` | Re-run gates | 2a6bdc1 |
 | AUTH-4 | P0 | M1 | IMPLEMENTED | `identity`, `admin.rs` | `/admin/settings`, group PATCH | enforcement tests | Re-run gates | c036e7d |
-| AUTH-5 | P0 | M1 | IN PROGRESS | `identity`, `bigit-db` | `/user/sessions`, `/-/profile/sessions` | identity tests | Profile, avatar, theme and locale persistence (in progress) | 97025b2 |
+| AUTH-5 | P0 | M1 | VERIFIED (local) | `identity`, `identity/profile.rs`, `bigit-db/src/profile.rs` | `/user`, `/user/sessions`, `/-/profile/*` | profile and identity tests, `e2e/profile.spec.ts` (17/17 suite) | Production deployment | 753779e, f0f62ae |
 | AUTH-6 | P0 | M1 | IMPLEMENTED | `tokens.rs` | `/user/tokens`, `/-/profile/tokens` | token tests | Re-run gates | 26ff2ad |
 | AUTH-7 | P1 | M2 | IMPLEMENTED | `repo_tokens.rs` | `/projects/:id/access_tokens`, `/deploy_tokens` | transport tests | Group access tokens; re-run gates | 1b32661 |
 | AUTH-8 | P0 | M1/M2 | IMPLEMENTED | `ssh_keys.rs` | `/user/ssh_keys`, `/-/profile/ssh-keys` | key tests | Deploy keys per project (verify) | 26ff2ad |
-| AUTH-9 | P1 | M2 | IMPLEMENTED | `bigit-git/src/openpgp.rs` (rPGP), `signatures.rs` | commit signature endpoint | `bigit-git/tests/openpgp.rs`, `signatures::tests`, `e2e/pgp.spec.ts` | Run `e2e/pgp.spec.ts` on a rebuilt Compose stack | 53e8135 |
-| AUTH-10 | P0 | M1 | IN PROGRESS | `identity`, `bigit-mail`, `bigit-worker` | `/auth/password/*`, `/auth/invitations/*`, `/user/email*` | identity tests, e2e | Verified email change (in progress); production SMTP | 97025b2 |
+| AUTH-9 | P1 | M2 | VERIFIED (local) | `bigit-git/src/openpgp.rs` (rPGP), `signatures.rs` | commit signature endpoint | `bigit-git/tests/openpgp.rs`, `signatures::tests`, `e2e/pgp.spec.ts` on the rebuilt Compose stack | Production deployment | 53e8135 |
+| AUTH-10 | P0 | M1 | IMPLEMENTED | `identity`, `bigit-mail`, `bigit-worker` | `/auth/password/*`, `/auth/invitations/*`, `/user/email*`, `PUT /user/password` | identity and profile tests, `e2e/profile.spec.ts` (email and password change through Mailpit) | Production mail relay delivery to the internet is untested | 753779e |
 | AUTH-11 | P0 | M1 | IMPLEMENTED | `identity` rate limiter | login, MFA, token endpoints | identity tests | Re-run gates | 2a6bdc1 |
 
 ## 4.2 Groups, projects, and permissions
@@ -116,7 +116,7 @@ Last updated: 2026-12-13, at commit `8554cf4`.
 
 | ID | P | M | Status | Remaining work |
 |---|---|---|---|---|
-| NOT-1 | P0 | M1/M3 | IN PROGRESS | Security emails exist; notification settings in progress; event emails in M3 |
+| NOT-1 | P0 | M1/M3 | IN PROGRESS | Security emails and notification levels implemented and browser-tested; event emails in M3 |
 | NOT-2 | P1 | M3 | NOT STARTED | To-do inbox |
 | HOOK-1 | P0 | M6 | NOT STARTED | Webhooks with HMAC, retries, delivery log |
 | HOOK-2 | P0 | M6 | NOT STARTED | SSRF guard and allowlist |
@@ -151,7 +151,7 @@ Last updated: 2026-12-13, at commit `8554cf4`.
 | 5.1 Security controls | IN PROGRESS | Pure-Rust OpenPGP; hosted CI is red on every run; controls for M3 through M9 features; ZAP, fuzzing, image scan and signing in M9 |
 | 5.2 Performance | IN PROGRESS | Query plans recorded for M1 and M2; k6 load test in M9 |
 | 5.3 Reliability and operations | IN PROGRESS | Worker disabled in production; metrics, monitoring profile, backup and restore commands |
-| 5.4 UX | IN PROGRESS | Profile experience in progress; shell polish, accessibility audit, responsive pass |
+| 5.4 UX | IN PROGRESS | Profile experience implemented and browser-tested at 375 and 1280 px; shell polish, accessibility audit, responsive pass |
 
 ## Production
 

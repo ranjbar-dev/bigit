@@ -1,7 +1,11 @@
 #![forbid(unsafe_code)]
 use lettre::{
     Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
-    transport::smtp::authentication::Credentials,
+    transport::smtp::{
+        AsyncSmtpTransportBuilder,
+        authentication::Credentials,
+        client::{Certificate, CertificateStore, Tls, TlsParameters},
+    },
 };
 use secrecy::{ExposeSecret, SecretString};
 use std::{env, time::Duration};
@@ -62,6 +66,17 @@ pub struct Mailer {
     from: lettre::message::Mailbox,
 }
 
+/// A relay with a private certificate: STARTTLS stays mandatory and the certificate
+/// must chain to the given CA only, not to the public web PKI.
+fn private_relay(host: &str, ca_pem: &[u8]) -> Result<AsyncSmtpTransportBuilder, MailError> {
+    let tls = TlsParameters::builder(host.to_owned())
+        .certificate_store(CertificateStore::None)
+        .add_root_certificate(Certificate::from_pem(ca_pem).map_err(|_| MailError::Configuration)?)
+        .build_rustls()
+        .map_err(|_| MailError::Configuration)?;
+    Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host).tls(Tls::Required(tls)))
+}
+
 impl Mailer {
     pub fn load() -> Result<Self, MailError> {
         let host = env::var("BIGIT__SMTP__HOST").map_err(|_| MailError::Configuration)?;
@@ -72,6 +87,9 @@ impl Mailer {
         let transport =
             if host == "mailpit" && port == 1025 && origin().starts_with("http://localhost:") {
                 AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
+            } else if let Some(file) = env::var_os("BIGIT__SMTP__CA_FILE") {
+                let pem = std::fs::read(file).map_err(|_| MailError::Configuration)?;
+                private_relay(&host, &pem)?
             } else {
                 AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)
                     .map_err(|_| MailError::Configuration)?
@@ -160,5 +178,111 @@ mod tests {
         assert!(!valid_email(&format!("{}@example.test", "a".repeat(250))));
         assert!(valid_name("Ada Lovelace") && !valid_name("  ") && !valid_name("a\u{7}b"));
         assert!(!valid_name(&"n".repeat(129)));
+    }
+}
+
+#[cfg(test)]
+mod relay_tests {
+    use super::*;
+    use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
+    use std::sync::Arc;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio_rustls::rustls::{ServerConfig, pki_types::PrivateKeyDer};
+
+    struct Authority {
+        pem: String,
+        key: KeyPair,
+        params: CertificateParams,
+    }
+
+    fn authority() -> Authority {
+        let key = KeyPair::generate().unwrap();
+        let mut params = CertificateParams::new(Vec::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        let pem = params.clone().self_signed(&key).unwrap().pem();
+        Authority { pem, key, params }
+    }
+
+    /// A STARTTLS-only SMTP endpoint whose certificate for `localhost` is issued by `ca`.
+    async fn relay(ca: &Authority) -> u16 {
+        let key = KeyPair::generate().unwrap();
+        let issuer = rcgen::Issuer::from_params(&ca.params, &ca.key);
+        let cert = CertificateParams::new(vec!["localhost".into()])
+            .unwrap()
+            .signed_by(&key, &issuer)
+            .unwrap();
+        // The test peer uses the same ring provider as the mail client under test.
+        #[expect(
+            deprecated,
+            reason = "rustls deprecates ring for lacking post-quantum key exchange"
+        )]
+        let provider = tokio_rustls::rustls::crypto::ring::default_provider();
+        let config = ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![cert.der().clone()],
+                PrivateKeyDer::try_from(key.serialize_der()).unwrap(),
+            )
+            .unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut plain = BufReader::new(socket);
+            let mut line = String::new();
+            plain.write_all(b"220 relay ESMTP\r\n").await.unwrap();
+            plain.read_line(&mut line).await.unwrap();
+            plain
+                .write_all(b"250-relay\r\n250 STARTTLS\r\n")
+                .await
+                .unwrap();
+            line.clear();
+            plain.read_line(&mut line).await.unwrap();
+            assert!(line.starts_with("STARTTLS"));
+            plain.write_all(b"220 go ahead\r\n").await.unwrap();
+            let Ok(tls) = acceptor.accept(plain.into_inner()).await else {
+                return;
+            };
+            let mut tls = BufReader::new(tls);
+            loop {
+                line.clear();
+                if tls.read_line(&mut line).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let reply: &[u8] = if line.starts_with("QUIT") {
+                    b"221 bye\r\n"
+                } else {
+                    b"250 ok\r\n"
+                };
+                if tls.write_all(reply).await.is_err() {
+                    return;
+                }
+            }
+        });
+        port
+    }
+
+    #[tokio::test]
+    async fn a_private_relay_is_trusted_only_through_its_own_authority() {
+        let ca = authority();
+        let port = relay(&ca).await;
+        let trusted = private_relay("localhost", ca.pem.as_bytes())
+            .unwrap()
+            .port(port)
+            .build::<Tokio1Executor>();
+        assert!(trusted.test_connection().await.unwrap());
+
+        // A certificate from any other authority is refused during STARTTLS.
+        let port = relay(&authority()).await;
+        let other = private_relay("localhost", ca.pem.as_bytes())
+            .unwrap()
+            .port(port)
+            .build::<Tokio1Executor>();
+        assert!(other.test_connection().await.is_err());
+
+        assert!(private_relay("localhost", b"not a certificate").is_err());
     }
 }

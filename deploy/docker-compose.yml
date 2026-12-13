@@ -83,10 +83,12 @@ services:
       BIGIT__SMTP__FROM: "BiGit <noreply@bigit.nshub.net>"
       BIGIT__SMTP__USERNAME: bigit
       BIGIT__SMTP__PASSWORD_FILE: /run/secrets/smtp_password
+      BIGIT__SMTP__CA_FILE: /run/secrets/mail_ca
     secrets:
       - {source: app_url, target: /app-secret/url}
       - {source: secret_key, target: bigit_secret_key}
       - smtp_password
+      - mail_ca
   mail:
     image: bigit-mail:${BIGIT_VERSION:-dev}
     build: *mail-build
@@ -168,6 +170,7 @@ secrets:
   secret_key: {file: ./secrets/secret_key}
   smtp_password: {file: ./secrets/smtp_password}
   smtp_auth: {file: ./secrets/smtp_auth}
+  mail_ca: {file: ./secrets/mail_ca.pem}
   mail_tls_cert: {file: ./secrets/mail_tls_cert}
   mail_tls_key: {file: ./secrets/mail_tls_key}
   dkim_private_key: {file: ./secrets/dkim_private_key}
