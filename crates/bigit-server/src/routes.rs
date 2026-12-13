@@ -116,7 +116,15 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
     if status.is_client_error() || status.is_server_error() {
         let challenge = response.headers().get(header::WWW_AUTHENTICATE).cloned();
         let allow = response.headers().get(header::ALLOW).cloned();
+        // Runner protocol state on 403/416 (CI_SPEC §5).
+        let kept: Vec<_> = ["job-status", "range", "x-bigit-trace-update-interval"]
+            .into_iter()
+            .filter_map(|k| response.headers().get(k).cloned().map(|v| (k, v)))
+            .collect();
         response = AppError(status).into_response();
+        for (k, v) in kept {
+            response.headers_mut().insert(k, v);
+        }
         if let Some(v) = challenge {
             response.headers_mut().insert(header::WWW_AUTHENTICATE, v);
         }
@@ -183,6 +191,7 @@ pub fn app() -> Router {
     let router = crate::uploads::register(router);
     let router = crate::notify::register(router);
     let router = crate::events::register(router);
+    let router = crate::ci::register(router);
     let router = router
         .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))
@@ -194,6 +203,8 @@ pub fn app() -> Router {
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
         ));
+    // The runner protocol streams artifacts and long-polls: outside the limits above.
+    let router = crate::ci::runner::register(router);
     crate::transport::register(router).layer(middleware::from_fn(envelope))
 }
 

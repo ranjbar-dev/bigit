@@ -32,7 +32,10 @@ pub fn register(router: Router) -> Router {
 }
 
 pub(crate) fn issue_secret(prefix: &str) -> Result<SecretString> {
-    if !matches!(prefix, "bgt_" | "bgp_" | "bgd_" | "bgj_") {
+    if !matches!(
+        prefix,
+        "bgt_" | "bgp_" | "bgd_" | "bgj_" | "bgr_" | "bgrt_" | "bgtt_"
+    ) {
         return Err(ERROR);
     }
     const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";

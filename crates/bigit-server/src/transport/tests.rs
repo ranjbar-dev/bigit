@@ -418,11 +418,27 @@ async fn real_git_deploy_scope_revocation_and_expiry(pool: PgPool) {
     server.check_write(&write, false).await;
 }
 
-async fn job(pool: &PgPool, server: &GitHttp, job_id: i64, scope: &str) -> (i64, SecretString) {
+/// A running CI job (pipeline `iid`) with a job token for `scope`.
+async fn job(pool: &PgPool, server: &GitHttp, iid: i64, scope: &str) -> (i64, SecretString) {
     let token = crate::tokens::issue_secret("bgj_").unwrap();
     let raw = token.expose_secret();
-    // M2 exposes job-token resolution. Seed the same hashed credential the CI
-    // service will issue, with a real owner as the job actor.
+    // Seed the same hashed credential the CI service issues, with a real owner as the
+    // job actor and a real (running) job behind it.
+    let pipeline = sqlx::query_scalar!(
+        "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)
+        VALUES($1,$2,'main',repeat('a',40),'push','running','{}',$3) RETURNING id",
+        server.project,
+        iid,
+        server.owner
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let stage = sqlx::query_scalar!("INSERT INTO ci_stages(pipeline_id,name,position,status) VALUES($1,'test',0,'running') RETURNING id",
+        pipeline).fetch_one(pool).await.unwrap();
+    let job_id = sqlx::query_scalar!("INSERT INTO ci_jobs(pipeline_id,project_id,stage_id,stage_position,name,status,when_,spec,user_id)
+        VALUES($1,$2,$3,0,'build','running','on_success','{}',$4) RETURNING id",
+        pipeline, server.project, stage, server.owner).fetch_one(pool).await.unwrap();
     let id=sqlx::query_scalar!("INSERT INTO repository_tokens(project_id,user_id,kind,name,token_hash,token_prefix,scopes,job_id,expires_at)
         VALUES($1,$2,'job','build',$3,$4,ARRAY[$5::text],$6,now()+interval '1 hour') RETURNING id",
         server.project,server.owner,&bigit_crypto::digest(raw)[..],&raw[..8],scope,job_id)

@@ -154,6 +154,7 @@ impl Mailer {
             ("lock",None)=>("Your BiGit account was locked","Too many failed attempts locked your account for 30 minutes. Contact your administrator if you did not try to sign in.".into()),
             ("login",None)=>("New sign-in to BiGit","Your account was used to sign in. If this was unexpected, revoke the session and contact your administrator.".into()),
             ("totp",None)=>("BiGit two-factor authentication enabled","Two-factor authentication was enabled for your account. Contact your administrator if this was unexpected.".into()),
+            ("pipeline_failed",None)=>("BiGit pipeline failed",format!("A pipeline you started has failed. Open BiGit to see the failed jobs.\n\n{}/dashboard\n",origin())),
             _=>return Err(MailError::Configuration)
         };
         let mail = Message::builder()

@@ -608,6 +608,7 @@ dependencies = [
  "async-compression",
  "axum",
  "base64 0.22.1",
+ "bigit-ci",
  "bigit-core",
  "bigit-crypto",
  "bigit-db",
@@ -616,8 +617,10 @@ dependencies = [
  "bigit-markdown",
  "bigit-storage",
  "crc32fast",
+ "croner",
  "futures-util",
  "http-body-util",
+ "jiff 1.1.1",
  "p256",
  "png",
  "russh",
@@ -1213,6 +1216,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "croner"
+version = "5.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b31650150973fc52943712f572527a0f2ae876d33730e2971d3b78ba4dec181"
+dependencies = [
+ "chrono",
+ "jiff 1.1.1",
+ "serde",
 ]
 
 [[package]]
@@ -3726,6 +3740,7 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core 1.1.1",
  "jiff-static 1.1.1",
+ "jiff-tzdb 1.0.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",

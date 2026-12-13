@@ -292,6 +292,8 @@ impl Hub {
             }
             Channel::Issue(id) => ("issue", id),
             Channel::MergeRequest(id) => ("mr", id),
+            Channel::Pipeline(id) => ("pipeline", id),
+            Channel::Job(id) => ("job", id),
         };
         let users: Vec<i64> = {
             let r = self.registry();
@@ -348,9 +350,19 @@ impl Hub {
             Topic::MergeRequest(id) => Some(*id),
             _ => None,
         });
-        let (issues, mrs) = tokio::try_join!(
+        let pipelines = ids(|t| match t {
+            Topic::Pipeline(id) => Some(*id),
+            _ => None,
+        });
+        let jobs = ids(|t| match t {
+            Topic::Job(id) => Some(*id),
+            _ => None,
+        });
+        let (issues, mrs, pipelines, jobs) = tokio::try_join!(
             db::readable(&self.pool, user, "issue", &issues),
             db::readable(&self.pool, user, "mr", &mrs),
+            db::readable(&self.pool, user, "pipeline", &pipelines),
+            db::readable(&self.pool, user, "job", &jobs),
         )
         .map_err(|_| Status::INTERNAL_SERVER_ERROR)?;
         Ok(topics
@@ -359,6 +371,8 @@ impl Hub {
                 Topic::Issue(id) => issues.contains(id),
                 Topic::MergeRequest(id) => mrs.contains(id),
                 Topic::Todos => true,
+                Topic::Pipeline(id) => pipelines.contains(id),
+                Topic::Job(id) => jobs.contains(id),
             })
             .map(|t| Channel::of(*t, user))
             .collect())

@@ -3,6 +3,7 @@ mod admin;
 #[cfg(test)]
 mod authorization_tests;
 mod browse;
+mod ci;
 mod events;
 mod identity;
 mod issues;
@@ -33,6 +34,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::planning::PlanningApi::openapi());
         schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
         schema.merge(bigit_server::notifications::NotificationApi::openapi());
+        schema.merge(bigit_server::pipelines::CiApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }
@@ -76,6 +78,7 @@ async fn main() -> Result<()> {
     let host_key = transport::start(pool.clone()).await?;
     let hub = events::Hub::new(pool.clone(), events::Limits::default());
     hub.start(events_pool);
+    ci::tasks::spawn(pool.clone());
     tracing::info!("listening");
     let closing = hub.clone();
     axum::serve(

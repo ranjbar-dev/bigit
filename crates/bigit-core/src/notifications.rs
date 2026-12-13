@@ -222,14 +222,15 @@ pub fn still_wanted(level: Level, subscribed: Option<bool>, reason: Reason) -> b
 /// The most topics one event stream may subscribe to.
 pub const MAX_TOPICS: usize = 50;
 
-/// A topic a client subscribes to. `pipeline:<id>` and `job:<id>` are reserved for M4
-/// and refused until then.
+/// A topic a client subscribes to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Topic {
     Issue(i64),
     MergeRequest(i64),
     /// The signed-in user's to-do count.
     Todos,
+    Pipeline(i64),
+    Job(i64),
 }
 
 impl Topic {
@@ -245,6 +246,8 @@ impl Topic {
         match kind {
             "issue" => Some(Self::Issue(id)),
             "mr" => Some(Self::MergeRequest(id)),
+            "pipeline" => Some(Self::Pipeline(id)),
+            "job" => Some(Self::Job(id)),
             _ => None,
         }
     }
@@ -254,6 +257,8 @@ impl Topic {
             Self::Issue(id) => format!("issue:{id}"),
             Self::MergeRequest(id) => format!("mr:{id}"),
             Self::Todos => "todos".into(),
+            Self::Pipeline(id) => format!("pipeline:{id}"),
+            Self::Job(id) => format!("job:{id}"),
         }
     }
 }
@@ -286,6 +291,10 @@ pub enum Change {
     Versions,
     /// The to-do count.
     Count,
+    /// A pipeline's jobs (status, retries).
+    Jobs,
+    /// A job's log grew.
+    Trace,
 }
 
 impl Change {
@@ -297,6 +306,8 @@ impl Change {
             Self::Approvals => "approvals",
             Self::Versions => "versions",
             Self::Count => "count",
+            Self::Jobs => "jobs",
+            Self::Trace => "trace",
         }
     }
 }
@@ -307,6 +318,8 @@ pub enum Channel {
     Issue(i64),
     MergeRequest(i64),
     Todos(i64),
+    Pipeline(i64),
+    Job(i64),
 }
 
 impl Channel {
@@ -316,6 +329,8 @@ impl Channel {
             Topic::Issue(id) => Self::Issue(id),
             Topic::MergeRequest(id) => Self::MergeRequest(id),
             Topic::Todos => Self::Todos(user),
+            Topic::Pipeline(id) => Self::Pipeline(id),
+            Topic::Job(id) => Self::Job(id),
         }
     }
     pub fn topic(self) -> Topic {
@@ -323,6 +338,8 @@ impl Channel {
             Self::Issue(id) => Topic::Issue(id),
             Self::MergeRequest(id) => Topic::MergeRequest(id),
             Self::Todos(_) => Topic::Todos,
+            Self::Pipeline(id) => Topic::Pipeline(id),
+            Self::Job(id) => Topic::Job(id),
         }
     }
 }
@@ -339,11 +356,17 @@ pub fn change(payload: &str) -> Option<(Channel, Change)> {
         "approvals" => Change::Approvals,
         "versions" => Change::Versions,
         "count" => Change::Count,
+        "jobs" => Change::Jobs,
+        "trace" => Change::Trace,
         _ => return None,
     };
     let channel = match (kind, change) {
         ("issue", Change::Updated | Change::Notes | Change::Reactions) => Channel::Issue(id),
-        ("mr", c) if c != Change::Count => Channel::MergeRequest(id),
+        ("mr", c) if !matches!(c, Change::Count | Change::Jobs | Change::Trace) => {
+            Channel::MergeRequest(id)
+        }
+        ("pipeline", Change::Updated | Change::Jobs) => Channel::Pipeline(id),
+        ("job", Change::Updated | Change::Trace) => Channel::Job(id),
         ("todos", Change::Count) => Channel::Todos(id),
         _ => return None,
     };
@@ -519,8 +542,9 @@ mod tests {
             "mr:-1",
             "mr:+1",
             "mr:1x",
-            "pipeline:1",
-            "job:2",
+            "pipeline:0",
+            "job:x",
+            "runner:2",
             "todos:1",
             "issue:99999999999999999999",
             "mr:1,,mr:2",
@@ -531,6 +555,11 @@ mod tests {
         assert_eq!(topics(&many.join(",")), None);
         assert_eq!(topics(&many[..50].join(",")).map(|t| t.len()), Some(50));
         assert_eq!(Topic::MergeRequest(5).name(), "mr:5");
+        assert_eq!(
+            topics("pipeline:4,job:9"),
+            Some(vec![Topic::Pipeline(4), Topic::Job(9)])
+        );
+        assert_eq!(Topic::Job(9).name(), "job:9");
     }
 
     #[test]
@@ -552,11 +581,21 @@ mod tests {
             "todos:4:notes",
             "mr:x:notes",
             "mr:1",
-            "pipeline:1:updated",
+            "pipeline:1:trace",
+            "job:1:jobs",
+            "mr:1:trace",
             "mr:1:count",
         ] {
             assert_eq!(change(bad), None, "{bad}");
         }
+        assert_eq!(
+            change("pipeline:3:jobs"),
+            Some((Channel::Pipeline(3), Change::Jobs))
+        );
+        assert_eq!(
+            change("job:5:trace"),
+            Some((Channel::Job(5), Change::Trace))
+        );
         assert_eq!(Channel::of(Topic::Todos, 8), Channel::Todos(8));
         assert_eq!(Channel::Todos(8).topic(), Topic::Todos);
     }

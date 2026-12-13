@@ -310,8 +310,9 @@ async fn requests_are_checked(pool: PgPool) {
     assert_eq!(bearer.status(), 401);
     for bad in [
         "",
-        "pipeline:1",
-        "job:1",
+        "pipeline:0",
+        "job:x",
+        "runner:1",
         "issue:0",
         "issue:x",
         "mr:-1",

@@ -272,6 +272,8 @@ async fn evaluate(a: &Authorized, p: &Project, m: &Row) -> Result<Evaluation> {
         db::valid_approvals(&a.pool, m.id, p.id, p.namespace_id),
     )
     .map_err(internal)?;
+    let (pipeline_required, pipeline_succeeded) =
+        crate::ci::process::merge_facts(&a.pool, p.id, m.id, &m.source_branch, &m.head_sha).await?;
     let facts = Facts {
         open: is_open(m),
         draft: m.draft,
@@ -287,6 +289,8 @@ async fn evaluate(a: &Authorized, p: &Project, m: &Row) -> Result<Evaluation> {
         approvals_required: prot.approvals_required,
         approvals_given: approvals,
         code_owner_required: prot.code_owner,
+        pipeline_required,
+        pipeline_succeeded,
     };
     let checks = rules::checks(&facts);
     Ok(Evaluation {
@@ -362,6 +366,39 @@ async fn mergeability(
 
 // ---------------------------------------------------------------------------------------
 // Merge.
+
+/// `(user may merge, every check but the pipeline passes)`, for "merge when pipeline
+/// succeeds".
+pub(crate) async fn mergeable_except_pipeline(
+    a: &Authorized,
+    p: &Project,
+    m: &Row,
+) -> Result<(bool, bool)> {
+    let e = evaluate(a, p, m).await?;
+    Ok((
+        e.user_can_merge,
+        e.checks
+            .iter()
+            .all(|c| c.status != "failed" || c.name == "ci_must_pass"),
+    ))
+}
+
+/// Merges as `user` at `sha` ("merge when pipeline succeeds"): the user's access and every
+/// merge check are evaluated now, exactly as for a merge request from that user.
+pub(crate) async fn merge_as(
+    pool: &PgPool,
+    user: i64,
+    project: i64,
+    iid: i64,
+    sha: &str,
+) -> Result<()> {
+    let a = Authorized::for_user(pool.clone(), user);
+    let input: api::MergeInput =
+        serde_json::from_value(serde_json::json!({ "sha": sha })).map_err(|_| ERROR)?;
+    merge(a, Path((project.to_string(), iid)), Json(input))
+        .await
+        .map(|_| ())
+}
 
 fn message(text: Option<String>, default: String) -> Result<String> {
     let text = text.unwrap_or(default);

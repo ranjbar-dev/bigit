@@ -152,6 +152,10 @@ pub struct Facts {
     /// A matching protection rule requires code-owner approval (not supported: always
     /// fails, see DECISIONS).
     pub code_owner_required: bool,
+    /// The project requires a successful pipeline (`only_merge_if_pipeline_succeeds`).
+    pub pipeline_required: bool,
+    /// The newest pipeline of the head commit succeeded.
+    pub pipeline_succeeded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -176,8 +180,7 @@ fn check(name: &'static str, ok: bool, active: bool, message: &'static str) -> C
     }
 }
 
-/// The ordered checks shown in the merge widget (GitLab's identifiers). Pipeline checks
-/// are not part of M3.
+/// The ordered checks shown in the merge widget (GitLab's identifiers).
 pub fn checks(f: &Facts) -> Vec<Check> {
     vec![
         check("not_open", f.open, true, "Merge request must be open"),
@@ -216,6 +219,12 @@ pub fn checks(f: &Facts) -> Vec<Check> {
             f.approvals_given >= f.approvals_required,
             f.approvals_required > 0,
             "All required approvals must be given",
+        ),
+        check(
+            "ci_must_pass",
+            f.pipeline_succeeded,
+            f.pipeline_required,
+            "Pipeline must succeed",
         ),
         check(
             "code_owner_approval",

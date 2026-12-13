@@ -31,7 +31,7 @@ use std::collections::HashMap;
 
 mod diffs;
 mod discussions;
-mod merge;
+pub(crate) mod merge;
 pub(crate) mod refresh;
 mod suggestions;
 mod tasks;

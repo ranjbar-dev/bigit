@@ -43,7 +43,7 @@ pub fn register(app: Router) -> Router {
 /// The object store root: `BIGIT__STORAGE_ROOT` (default `/data/storage`), one volume so
 /// that temporary files and objects share a file system. Tests use a per-process
 /// temporary directory.
-fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     #[cfg(test)]
     {
         std::env::temp_dir().join(format!("bigit-test-storage-{}", std::process::id()))
@@ -56,7 +56,7 @@ fn root() -> PathBuf {
     }
 }
 
-async fn storage() -> Result<&'static LocalDisk> {
+pub(crate) async fn storage() -> Result<&'static LocalDisk> {
     static STORAGE: OnceCell<LocalDisk> = OnceCell::const_new();
     STORAGE
         .get_or_try_init(|| async { LocalDisk::new(root()).await })

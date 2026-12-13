@@ -86,6 +86,15 @@ impl Bucket {
 }
 
 impl Authorized {
+    /// Acts as `viewer` outside a request (e.g. "merge when pipeline succeeds").
+    pub(crate) fn for_user(pool: PgPool, viewer: i64) -> Self {
+        Self {
+            sudo: false,
+            viewer,
+            pool,
+            window: Default::default(),
+        }
+    }
     /// Count one write against the viewer's bucket; 429 with `Retry-After` when exhausted.
     pub(crate) async fn limit(&self, bucket: Bucket) -> Result<()> {
         let key = bigit_crypto::digest(&format!("{}|user|{}", bucket.name(), self.viewer));

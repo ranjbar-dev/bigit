@@ -303,6 +303,8 @@ pub(crate) async fn post_receive(pool: &PgPool, input: &HookInput) -> HookResult
     if allowed {
         // The refs already moved: merge request bookkeeping must not fail the push.
         crate::merge_requests::refresh::pushed(pool, input).await;
+        // Pipelines are queued here and created off the push path.
+        crate::ci::create::pushed(pool, input).await;
     }
     HookResult {
         allowed,
