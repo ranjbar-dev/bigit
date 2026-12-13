@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (EXISTS(SELECT 1 FROM users WHERE email=$1::text::citext AND id<>$2)\n            OR EXISTS(SELECT 1 FROM user_emails WHERE email=$1::text::citext AND user_id<>$2)) AS \"taken!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d67436dbdc8ece078a7545f32212cd186081183cde608a3f63ae6dd30afb78b3"
+}

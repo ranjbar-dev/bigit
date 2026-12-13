@@ -1,0 +1,772 @@
+use super::*;
+use crate::identity::tests::{TestSession, signed_in};
+use axum::{
+    Extension,
+    body::{Body, to_bytes},
+    http::Request,
+};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+async fn call(
+    pool: &PgPool,
+    method: &str,
+    uri: &str,
+    session: Option<&TestSession>,
+    body: Value,
+    extra: &[(&str, &str)],
+) -> Response {
+    let mut req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("origin", bigit_mail::origin())
+        .header("content-type", "application/json");
+    if let Some(s) = session {
+        req = req
+            .header("cookie", &s.cookie)
+            .header("x-csrf-token", &s.csrf);
+    }
+    for (k, v) in extra {
+        req = req.header(*k, *v);
+    }
+    crate::routes::app()
+        .layer(Extension(pool.clone()))
+        .oneshot(req.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn api(
+    pool: &PgPool,
+    method: &str,
+    path: &str,
+    s: Option<&TestSession>,
+    body: Value,
+) -> Response {
+    call(pool, method, &format!("/api/v1{path}"), s, body, &[]).await
+}
+
+async fn bytes(resp: Response) -> Vec<u8> {
+    to_bytes(resp.into_body(), 4 << 20).await.unwrap().to_vec()
+}
+
+async fn ok(resp: Response) -> Value {
+    assert_eq!(resp.status(), 200);
+    serde_json::from_slice(&bytes(resp).await).unwrap()
+}
+
+fn image(width: u32, height: u32, color: png::ColorType, text: bool) -> Vec<u8> {
+    let channels = match color {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::GrayscaleAlpha => 2,
+        _ => 1,
+    };
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(color);
+    encoder.set_depth(png::BitDepth::Eight);
+    if color == png::ColorType::Indexed {
+        encoder.set_palette(vec![0, 0, 0, 255, 0, 0]);
+        encoder.set_trns(vec![0, 255]);
+    }
+    if text {
+        encoder
+            .add_text_chunk("Comment".into(), "secret-metadata".into())
+            .unwrap();
+        encoder
+            .add_ztxt_chunk("Author".into(), "hidden-author".into())
+            .unwrap();
+    }
+    let mut writer = encoder.write_header().unwrap();
+    let data: Vec<u8> = (0..width * height * channels)
+        .map(|i| {
+            if color == png::ColorType::Indexed {
+                (i % 2) as u8
+            } else {
+                (i % 251) as u8
+            }
+        })
+        .collect();
+    writer.write_image_data(&data).unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+/// A tiny file whose header claims an enormous canvas.
+fn dimension_bomb() -> Vec<u8> {
+    let mut bytes = image(1, 1, png::ColorType::Rgba, false);
+    bytes[16..20].copy_from_slice(&100_000u32.to_be_bytes());
+    bytes[20..24].copy_from_slice(&100_000u32.to_be_bytes());
+    let crc = crc32fast::hash(&bytes[12..29]);
+    bytes[29..33].copy_from_slice(&crc.to_be_bytes());
+    bytes
+}
+
+fn decode(bytes: &[u8]) -> (png::OutputInfo, Vec<u8>, usize) {
+    let decoder = png::Decoder::new(Cursor::new(bytes));
+    let mut reader = decoder.read_info().unwrap();
+    let chunks = reader.info().uncompressed_latin1_text.len()
+        + reader.info().compressed_latin1_text.len()
+        + reader.info().utf8_text.len();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    buf.truncate(info.buffer_size());
+    (info, buf, chunks)
+}
+
+#[test]
+fn avatars_are_reencoded_without_metadata() {
+    let original = image(16, 8, png::ColorType::Rgba, true);
+    assert!(original.windows(4).any(|w| w == b"tEXt"));
+    let clean = reencode_avatar(&original).unwrap();
+    for marker in [
+        &b"tEXt"[..],
+        b"zTXt",
+        b"iTXt",
+        b"secret-metadata",
+        b"hidden-author",
+    ] {
+        assert!(!clean.windows(marker.len()).any(|w| w == marker));
+    }
+    let (a, pixels_a, _) = decode(&original);
+    let (b, pixels_b, chunks) = decode(&clean);
+    assert_eq!(
+        (b.width, b.height, b.color_type),
+        (a.width, a.height, a.color_type)
+    );
+    assert_eq!(pixels_a, pixels_b);
+    assert_eq!(chunks, 0);
+    // Palette with transparency is expanded to 8-bit RGBA.
+    let indexed = reencode_avatar(&image(4, 4, png::ColorType::Indexed, false)).unwrap();
+    assert_eq!(decode(&indexed).0.color_type, png::ColorType::Rgba);
+    for (w, h) in [(512, 1), (1, 512)] {
+        assert!(reencode_avatar(&image(w, h, png::ColorType::Grayscale, false)).is_some());
+    }
+    for bad in [
+        image(513, 1, png::ColorType::Grayscale, false),
+        image(1, 513, png::ColorType::Grayscale, false),
+        dimension_bomb(),
+        b"GIF89a\x01\x00\x01\x00".to_vec(),
+        original[..original.len() - 20].to_vec(),
+        vec![],
+    ] {
+        assert!(reencode_avatar(&bad).is_none());
+    }
+    let mut oversize = original.clone();
+    oversize.resize(AVATAR_BYTES + 1, 0);
+    assert!(reencode_avatar(&oversize).is_none());
+    assert!(decode_avatar("not base64!").is_none());
+}
+
+async fn create_group(pool: &PgPool, owner: &TestSession, path: &str) -> i64 {
+    ok(api(
+        pool,
+        "POST",
+        "/groups",
+        Some(owner),
+        json!({"name":path,"path":path}),
+    )
+    .await)
+    .await["id"]
+        .as_i64()
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn anonymous_and_policy(pool: PgPool) {
+    let _ = KEY.set(MasterKey::generate().unwrap());
+    let plain = signed_in(&pool, false, false).await;
+    for (method, path, status) in [
+        ("PATCH", "/api/v1/user", 401),
+        ("GET", "/-/avatars/1", 401),
+        ("POST", "/api/v1/user/email", 401),
+        ("POST", "/api/v1/user/email/confirm", 401),
+        ("GET", "/api/v1/user/notification_settings", 401),
+        ("PUT", "/api/v1/user/notification_settings", 401),
+    ] {
+        let resp = call(&pool, method, path, None, json!({}), &[]).await;
+        assert_eq!(resp.status().as_u16(), status, "{method} {path}");
+    }
+    // Email change is a sudo action; the lowest allowed session is a fresh re-authentication.
+    let body = json!({"email":"elsewhere@example.test"});
+    assert_eq!(
+        api(&pool, "POST", "/user/email", Some(&plain), body)
+            .await
+            .status(),
+        403
+    );
+    // Cross-site mutations are refused before reaching the handler.
+    let resp = Request::builder()
+        .method("PATCH")
+        .uri("/api/v1/user")
+        .header("origin", "https://evil.example")
+        .header("cookie", &plain.cookie)
+        .header("x-csrf-token", &plain.csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(json!({"name":"Mallory"}).to_string()))
+        .unwrap();
+    let resp = crate::routes::app()
+        .layer(Extension(pool.clone()))
+        .oneshot(resp)
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 403);
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn profile_round_trip(pool: PgPool) {
+    let me = signed_in(&pool, false, false).await;
+    let other = signed_in(&pool, false, false).await;
+    let before = ok(api(&pool, "GET", "/user", Some(&me), json!({})).await).await;
+    assert_eq!(before["theme"], "system");
+    assert_eq!(before["locale"], "en");
+    assert_eq!(before["avatar_path"], Value::Null);
+    let after = ok(api(
+        &pool,
+        "PATCH",
+        "/user",
+        Some(&me),
+        json!({"name":"  Ada Lovelace ","theme":"dark","locale":"en-gb"}),
+    )
+    .await)
+    .await;
+    assert_eq!(after["name"], "Ada Lovelace");
+    assert_eq!(after["theme"], "dark");
+    assert_eq!(after["locale"], "en-GB");
+    let current = ok(api(&pool, "GET", "/user", Some(&me), json!({})).await).await;
+    assert_eq!(current, after);
+    for body in [
+        json!({"name":""}),
+        json!({"name":"x".repeat(129)}),
+        json!({"name":"bad\u{7}name"}),
+        json!({"theme":"solarized"}),
+        json!({"locale":"en_US"}),
+        json!({"locale":"x".repeat(80)}),
+        json!({"avatar_png":"AAAA","remove_avatar":true}),
+    ] {
+        assert_eq!(
+            api(&pool, "PATCH", "/user", Some(&me), body.clone())
+                .await
+                .status(),
+            400,
+            "{body}"
+        );
+    }
+    // Other users are untouched by my update.
+    let theirs = ok(api(&pool, "GET", "/user", Some(&other), json!({})).await).await;
+    assert_eq!(theirs["theme"], "system");
+    let audited = sqlx::query_scalar!(
+        "SELECT count(*) FROM audit_events WHERE actor_id=$1 AND action='profile.update'",
+        me.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, Some(1));
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn avatar_upload_and_serving(pool: PgPool) {
+    let me = signed_in(&pool, false, false).await;
+    let viewer = signed_in(&pool, false, false).await;
+    let original = image(32, 32, png::ColorType::Rgba, true);
+    let user = ok(api(
+        &pool,
+        "PATCH",
+        "/user",
+        Some(&me),
+        json!({"avatar_png": STANDARD.encode(&original)}),
+    )
+    .await)
+    .await;
+    let path = user["avatar_path"].as_str().unwrap().to_owned();
+    assert!(path.starts_with(&format!("/-/avatars/{}?v=", me.user_id)));
+    // Any signed-in user can display it (member lists); anonymous cannot.
+    for session in [&me, &viewer] {
+        let resp = call(&pool, "GET", &path, Some(session), Value::Null, &[]).await;
+        assert_eq!(resp.status(), 200);
+        let h = resp.headers();
+        assert_eq!(h[header::CONTENT_TYPE], "image/png");
+        assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(
+            h[header::CONTENT_SECURITY_POLICY],
+            "default-src 'none'; sandbox"
+        );
+        assert_eq!(h[header::CACHE_CONTROL], "private, max-age=3600");
+        let etag = h[header::ETAG].to_str().unwrap().to_owned();
+        let body = bytes(resp).await;
+        assert!(!body.windows(4).any(|w| w == b"tEXt" || w == b"zTXt"));
+        assert_eq!(decode(&body).1, decode(&original).1);
+        let cached = call(
+            &pool,
+            "GET",
+            &path,
+            Some(session),
+            Value::Null,
+            &[("if-none-match", etag.as_str())],
+        )
+        .await;
+        assert_eq!(cached.status(), 304);
+        assert!(bytes(cached).await.is_empty());
+    }
+    assert_eq!(
+        call(&pool, "GET", &path, None, Value::Null, &[])
+            .await
+            .status(),
+        401
+    );
+    let missing = format!("/-/avatars/{}", viewer.user_id);
+    assert_eq!(
+        call(&pool, "GET", &missing, Some(&me), Value::Null, &[])
+            .await
+            .status(),
+        404
+    );
+    let mut oversize = original.clone();
+    oversize.resize(AVATAR_BYTES + 1, 7);
+    for bad in [
+        STANDARD.encode(&oversize),
+        STANDARD.encode(b"\xff\xd8\xff\xe0 JFIF not a png"),
+        STANDARD.encode(dimension_bomb()),
+        STANDARD.encode(image(600, 10, png::ColorType::Grayscale, false)),
+        "%%% not base64".to_owned(),
+    ] {
+        assert_eq!(
+            api(
+                &pool,
+                "PATCH",
+                "/user",
+                Some(&me),
+                json!({"avatar_png": bad})
+            )
+            .await
+            .status(),
+            400
+        );
+    }
+    // A rejected upload keeps the previous avatar.
+    assert_eq!(
+        call(&pool, "GET", &path, Some(&me), Value::Null, &[])
+            .await
+            .status(),
+        200
+    );
+    let removed = ok(api(
+        &pool,
+        "PATCH",
+        "/user",
+        Some(&me),
+        json!({"remove_avatar":true}),
+    )
+    .await)
+    .await;
+    assert_eq!(removed["avatar_path"], Value::Null);
+    assert_eq!(
+        call(&pool, "GET", &path, Some(&me), Value::Null, &[])
+            .await
+            .status(),
+        404
+    );
+}
+
+async fn pending_nonce(pool: &PgPool, user: i64) -> Option<String> {
+    sqlx::query_scalar!(
+        "SELECT payload->>'nonce' FROM jobs WHERE payload->>'event'='confirm_email'
+        AND (payload->>'user_id')::bigint=$1 ORDER BY id DESC LIMIT 1",
+        user
+    )
+    .fetch_one(pool)
+    .await
+    .ok()
+    .flatten()
+}
+
+async fn token_for(pool: &PgPool, user: i64) -> String {
+    let nonce = pending_nonce(pool, user).await.unwrap();
+    master()
+        .await
+        .unwrap()
+        .email_token(&nonce)
+        .unwrap()
+        .expose_secret()
+        .to_owned()
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn email_change_flow(pool: PgPool) {
+    let _ = KEY.set(MasterKey::generate().unwrap());
+    let me = signed_in(&pool, false, true).await;
+    let intruder = signed_in(&pool, false, true).await;
+    let old = db::account(&pool, me.user_id).await.unwrap().email;
+    // A second session of mine that must be signed out by the change.
+    let second = signed_in(&pool, false, false).await;
+    sqlx::query!(
+        "UPDATE sessions SET user_id=$1 WHERE user_id=$2",
+        me.user_id,
+        second.user_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second = TestSession {
+        user_id: me.user_id,
+        ..second
+    };
+    for email in ["not-an-address", "a@b.test\r\nBcc: x@y.test", ""] {
+        assert_eq!(
+            api(
+                &pool,
+                "POST",
+                "/user/email",
+                Some(&me),
+                json!({"email":email})
+            )
+            .await
+            .status(),
+            400
+        );
+    }
+    let next = "renamed@example.test";
+    assert_eq!(
+        api(
+            &pool,
+            "POST",
+            "/user/email",
+            Some(&me),
+            json!({"email":next})
+        )
+        .await
+        .status(),
+        204
+    );
+    let payload = sqlx::query_scalar!(
+        "SELECT payload FROM jobs WHERE payload->>'event'='confirm_email' ORDER BY id DESC LIMIT 1"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(payload.as_object().unwrap().len(), 3);
+    let token = token_for(&pool, me.user_id).await;
+    assert!(!payload.to_string().contains(&token));
+    let key = master().await.unwrap();
+    assert_eq!(
+        bigit_db::profile::destination(&pool, me.user_id, &digest(&token))
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(next)
+    );
+    // Only the requesting account can confirm; a stranger's session sees nothing.
+    let confirm = json!({"token": token});
+    assert_eq!(
+        api(
+            &pool,
+            "POST",
+            "/user/email/confirm",
+            Some(&intruder),
+            confirm.clone()
+        )
+        .await
+        .status(),
+        404
+    );
+    assert_eq!(
+        api(&pool, "POST", "/user/email/confirm", None, confirm.clone())
+            .await
+            .status(),
+        401
+    );
+    assert_eq!(
+        api(
+            &pool,
+            "POST",
+            "/user/email/confirm",
+            Some(&me),
+            json!({"token":"short"})
+        )
+        .await
+        .status(),
+        404
+    );
+    assert_eq!(
+        api(
+            &pool,
+            "POST",
+            "/user/email/confirm",
+            Some(&me),
+            confirm.clone()
+        )
+        .await
+        .status(),
+        204
+    );
+    let row = sqlx::query!(
+        r#"SELECT email::text AS "email!", email_verified_at IS NOT NULL AS "verified!" FROM users WHERE id=$1"#,
+        me.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((row.email.as_str(), row.verified), (next, true));
+    let emails = sqlx::query_scalar!(
+        r#"SELECT email::text AS "email!" FROM user_emails WHERE user_id=$1 AND verified_at IS NOT NULL ORDER BY email"#,
+        me.user_id
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(emails.contains(&next.to_owned()) && emails.contains(&old));
+    // Single use; the current session survives, the other one is revoked.
+    assert_eq!(
+        api(&pool, "POST", "/user/email/confirm", Some(&me), confirm)
+            .await
+            .status(),
+        404
+    );
+    assert_eq!(
+        api(&pool, "GET", "/user", Some(&me), json!({}))
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        api(&pool, "GET", "/user", Some(&second), json!({}))
+            .await
+            .status(),
+        401
+    );
+    // The previous address is told, sealed in the queue and bound to the job id.
+    let notice = sqlx::query!(
+        "SELECT id,payload FROM jobs WHERE payload->>'event'='email_changed' AND (payload->>'user_id')::bigint=$1",
+        me.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!notice.payload.to_string().contains(&old));
+    let sealed = notice.payload["recipient"].as_str().unwrap();
+    assert_eq!(
+        key.previous_address(notice.id, sealed)
+            .unwrap()
+            .expose_secret(),
+        old
+    );
+    assert!(key.previous_address(notice.id + 1, sealed).is_err());
+    let audited = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM audit_events WHERE entity_id=$1 AND action IN ('email.change','email.change_requested')"#,
+        me.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 2);
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn email_change_rejections(pool: PgPool) {
+    let _ = KEY.set(MasterKey::generate().unwrap());
+    let me = signed_in(&pool, false, true).await;
+    let other = signed_in(&pool, false, true).await;
+    let taken = db::account(&pool, other.user_id).await.unwrap().email;
+    let jobs = || async {
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM jobs WHERE payload->>'event'='confirm_email'"#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    // Taken (in any case): the same 204, but nothing is stored or sent.
+    for email in [taken.clone(), taken.to_uppercase()] {
+        assert_eq!(
+            api(
+                &pool,
+                "POST",
+                "/user/email",
+                Some(&me),
+                json!({"email":email})
+            )
+            .await
+            .status(),
+            204
+        );
+    }
+    assert_eq!(jobs().await, 0);
+    let pending = || async {
+        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM email_changes"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(pending().await, 0);
+    // Expired.
+    api(
+        &pool,
+        "POST",
+        "/user/email",
+        Some(&me),
+        json!({"email":"later@example.test"}),
+    )
+    .await;
+    let token = token_for(&pool, me.user_id).await;
+    sqlx::query!("UPDATE email_changes SET expires_at=now()-interval '1 second'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        api(
+            &pool,
+            "POST",
+            "/user/email/confirm",
+            Some(&me),
+            json!({"token":token})
+        )
+        .await
+        .status(),
+        404
+    );
+    // A newer request replaces the older one.
+    api(
+        &pool,
+        "POST",
+        "/user/email",
+        Some(&me),
+        json!({"email":"first@example.test"}),
+    )
+    .await;
+    let first = token_for(&pool, me.user_id).await;
+    api(
+        &pool,
+        "POST",
+        "/user/email",
+        Some(&me),
+        json!({"email":"second@example.test"}),
+    )
+    .await;
+    let second = token_for(&pool, me.user_id).await;
+    assert_eq!(pending().await, 1);
+    assert_eq!(
+        api(
+            &pool,
+            "POST",
+            "/user/email/confirm",
+            Some(&me),
+            json!({"token":first})
+        )
+        .await
+        .status(),
+        404
+    );
+    // Someone else claims the address before confirmation.
+    sqlx::query!(
+        "UPDATE users SET email='second@example.test' WHERE id=$1",
+        other.user_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        api(
+            &pool,
+            "POST",
+            "/user/email/confirm",
+            Some(&me),
+            json!({"token":second})
+        )
+        .await
+        .status(),
+        404
+    );
+    assert_ne!(
+        db::account(&pool, me.user_id).await.unwrap().email,
+        "second@example.test"
+    );
+    assert_eq!(pending().await, 0);
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn notification_settings(pool: PgPool) {
+    let me = signed_in(&pool, false, false).await;
+    let guest = signed_in(&pool, false, false).await;
+    let outsider = signed_in(&pool, false, false).await;
+    let path = "/user/notification_settings";
+    let get = |s: &TestSession, query: &str| {
+        let uri = format!("{path}{query}");
+        let pool = pool.clone();
+        let s = TestSession {
+            user_id: s.user_id,
+            cookie: s.cookie.clone(),
+            csrf: s.csrf.clone(),
+        };
+        async move { api(&pool, "GET", &uri, Some(&s), Value::Null).await }
+    };
+    assert_eq!(ok(get(&me, "").await).await["level"], "participating");
+    let set = ok(api(&pool, "PUT", path, Some(&me), json!({"level":"watch"})).await).await;
+    assert_eq!(
+        set,
+        json!({"level":"watch","source_type":null,"source_id":null})
+    );
+    assert_eq!(ok(get(&me, "").await).await["level"], "watch");
+    assert_eq!(ok(get(&outsider, "").await).await["level"], "participating");
+    for body in [
+        json!({"level":"global"}),
+        json!({"level":"loud"}),
+        json!({"level":"watch","source_type":"group"}),
+        json!({"level":"watch","source_id":1}),
+        json!({"level":"watch","source_type":"user","source_id":1}),
+        json!({"level":"watch","source_type":"group","source_id":0}),
+    ] {
+        assert_eq!(
+            api(&pool, "PUT", path, Some(&me), body.clone())
+                .await
+                .status(),
+            400,
+            "{body}"
+        );
+    }
+    assert_eq!(get(&me, "?source_type=group").await.status(), 400);
+    let group = create_group(&pool, &me, "alerts").await;
+    let query = format!("?source_type=group&source_id={group}");
+    assert_eq!(ok(get(&me, &query).await).await["level"], "global");
+    let body = json!({"level":"disabled","source_type":"group","source_id":group});
+    assert_eq!(
+        ok(api(&pool, "PUT", path, Some(&me), body.clone()).await).await,
+        body
+    );
+    assert_eq!(ok(get(&me, &query).await).await["level"], "disabled");
+    let inherit = json!({"level":"global","source_type":"group","source_id":group});
+    assert_eq!(
+        ok(api(&pool, "PUT", path, Some(&me), inherit).await).await["level"],
+        "global"
+    );
+    // Hidden or missing sources are indistinguishable.
+    for query in [
+        query.clone(),
+        "?source_type=group&source_id=999999".into(),
+        "?source_type=project&source_id=999999".into(),
+    ] {
+        assert_eq!(get(&outsider, &query).await.status(), 404, "{query}");
+    }
+    let body = json!({"level":"watch","source_type":"group","source_id":group});
+    assert_eq!(
+        api(&pool, "PUT", path, Some(&outsider), body.clone())
+            .await
+            .status(),
+        404
+    );
+    // The lowest role that can read the group (Guest) may set its level.
+    sqlx::query!(
+        "INSERT INTO members(user_id,source_type,source_id,access_level) VALUES($1,'group',$2,10)",
+        guest.user_id,
+        group
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        ok(api(&pool, "PUT", path, Some(&guest), body).await).await["level"],
+        "watch"
+    );
+    assert_eq!(ok(get(&me, &query).await).await["level"], "global");
+}

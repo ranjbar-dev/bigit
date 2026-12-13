@@ -14,9 +14,11 @@ use tokio::sync::OnceCell;
 
 type ApiResult<T> = Result<T, Status>;
 mod passkeys;
+mod profile;
 
 pub fn register(mut router: Router) -> Router {
     router = passkeys::register(router);
+    router = profile::register(router);
     router = api::login(router, login);
     router = api::logout(router, logout);
     router = api::current_user(router, current);
@@ -278,9 +280,9 @@ impl Cookies {
 
 fn user(row: db::Account) -> User {
     User {
-        avatar_path: None,
-        theme: None,
-        locale: None,
+        avatar_path: row.avatar_path,
+        theme: Some(row.theme),
+        locale: Some(row.locale),
         impersonator_id: None,
         id: row.id,
         username: row.username,

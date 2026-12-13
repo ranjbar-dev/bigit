@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.email::text AS \"previous!\",c.email::text AS \"next!\" FROM users u\n        JOIN email_changes c ON c.user_id=u.id\n        WHERE u.id=$1 AND u.state='active' AND c.token_hash=$2 AND c.expires_at>now()\n        FOR UPDATE OF u,c",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "previous!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "next!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "ad197157a94b8084d7b32cdbaa67da38227e2a826039fb6212bcfb28b36330ce"
+}

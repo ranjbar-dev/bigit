@@ -18,7 +18,27 @@ impl Worker {
         let event = data["event"]
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("invalid event"))?;
-        if event == "reset" {
+        if event == "confirm_email" {
+            let user = data["user_id"]
+                .as_i64()
+                .ok_or_else(|| anyhow::anyhow!("invalid user id"))?;
+            let nonce = data["nonce"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("invalid nonce"))?;
+            let token = self.key.email_token(nonce)?;
+            if let Some(address) =
+                bigit_db::profile::destination(&self.pool, user, &digest(token.expose_secret()))
+                    .await?
+            {
+                self.mailer.send(&address, event, Some(&token)).await?;
+            }
+        } else if event == "email_changed" {
+            let recipient = data["recipient"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("missing recipient"))?;
+            let email = self.key.previous_address(job.id, recipient)?;
+            self.mailer.send(email.expose_secret(), event, None).await?;
+        } else if event == "reset" {
             let nonce = data["nonce"]
                 .as_str()
                 .ok_or_else(|| anyhow::anyhow!("invalid nonce"))?;

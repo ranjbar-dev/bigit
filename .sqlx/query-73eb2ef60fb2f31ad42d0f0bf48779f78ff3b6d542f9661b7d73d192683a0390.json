@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_changes(user_id,email,token_hash,expires_at)\n            VALUES($1,$2::text::citext,$3,now()+interval '30 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "73eb2ef60fb2f31ad42d0f0bf48779f78ff3b6d542f9661b7d73d192683a0390"
+}

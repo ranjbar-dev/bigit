@@ -138,10 +138,13 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
         "default-src 'self'; script-src 'self' 'nonce-{}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
         Uuid::new_v4().simple()
     );
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_str(&csp).map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR))?,
-    );
+    // Handlers serving user content (avatars) set a stricter sandbox policy themselves.
+    if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
+        h.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_str(&csp).map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR))?,
+        );
+    }
     for (key, val) in [
         (
             "strict-transport-security",
@@ -154,9 +157,14 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
         ),
         ("referrer-policy", "strict-origin-when-cross-origin"),
         ("cross-origin-opener-policy", "same-origin"),
-        ("cache-control", "no-store"),
     ] {
         h.insert(key, HeaderValue::from_static(val));
+    }
+    // Only successful responses may opt into caching; everything else is no-store.
+    if !(status.is_success() || status == StatusCode::NOT_MODIFIED)
+        || !h.contains_key(header::CACHE_CONTROL)
+    {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     Ok(response)
 }
@@ -215,7 +223,8 @@ mod tests {
                         .contains("frame-ancestors 'none'")
                 );
                 let body: serde_json::Value =
-                    serde_json::from_slice(&to_bytes(r.into_body(), 65536).await.unwrap()).unwrap();
+                    serde_json::from_slice(&to_bytes(r.into_body(), 1 << 20).await.unwrap())
+                        .unwrap();
                 if path == "/-/health" {
                     assert_eq!(body, json!({"status":"ok"}));
                 } else if path == "/api/v1/ssh_host_key" {

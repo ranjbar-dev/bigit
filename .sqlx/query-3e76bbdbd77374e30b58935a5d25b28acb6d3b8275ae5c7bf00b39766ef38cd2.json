@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification_settings(user_id,source_type,source_id,level) VALUES($1,$2,$3,$4)\n        ON CONFLICT(user_id,source_type,source_id) DO UPDATE SET level=excluded.level RETURNING level",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification_settings",
+            "name": "level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3e76bbdbd77374e30b58935a5d25b28acb6d3b8275ae5c7bf00b39766ef38cd2"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_changes SET expires_at=now()-interval '1 second'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7f33bfbc2d87df9a016600353e147fd3c0d15bd475a6eaba4a52a949dbf667df"
+}

@@ -26,6 +26,7 @@ bigit-crypto = { version = "=0.1.0", path = "../bigit-crypto" }
 bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
 secrecy.workspace = true
 crc32fast = "1"
+png = "0.18"
 time = {version="0.3", features=["parsing","formatting"]}
 
 base64 = "0.22"

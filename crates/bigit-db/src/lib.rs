@@ -4,6 +4,7 @@ pub mod git;
 pub mod identity;
 pub mod keys;
 pub mod namespaces;
+pub mod profile;
 pub mod repository_tokens;
 pub mod signatures;
 pub mod tokens;

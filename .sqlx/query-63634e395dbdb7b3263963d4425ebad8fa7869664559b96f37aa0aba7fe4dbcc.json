@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,username::text AS \"username!\",email::text AS \"email!\",name,is_admin,\n      (totp_enabled_at IS NOT NULL) AS \"totp_enabled!\",enrollment_due(id) AS \"enrollment_required!\",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS \"default_visibility!\" FROM users WHERE id=$1 AND state<>'blocked'",
+  "query": "SELECT id,username::text AS \"username!\",email::text AS \"email!\",name,is_admin,avatar_path,theme,locale,\n      (totp_enabled_at IS NOT NULL) AS \"totp_enabled!\",enrollment_due(id) AS \"enrollment_required!\",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS \"default_visibility!\" FROM users WHERE id=$1 AND state<>'blocked'",
   "describe": {
     "columns": [
       {
@@ -50,18 +50,51 @@
       },
       {
         "ordinal": 5,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_path"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "theme",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "theme"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "totp_enabled!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 9,
         "name": "enrollment_required!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 10,
         "name": "default_visibility!",
         "type_info": "Text",
         "origin": "Expression"
@@ -78,10 +111,13 @@
       null,
       false,
       false,
+      true,
+      false,
+      false,
       null,
       null,
       null
     ]
   },
-  "hash": "0b5a61f30cb1bf2fa590ea799b5a2f6112cb5043cf987892e4089c4c958c5064"
+  "hash": "63634e395dbdb7b3263963d4425ebad8fa7869664559b96f37aa0aba7fe4dbcc"
 }

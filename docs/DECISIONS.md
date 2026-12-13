@@ -101,3 +101,19 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - Standing permissions: push to `origin/master`, redeploy the private instance after each milestone gate, install small host packages and timers, and move `/opt/bigit` to commit-tagged releases.
 
 **Consequences** Running runners on the application host departs from the separate-host recommendation in DEPLOYMENT.md, so daemon and user isolation is mandatory. With provider snapshots as the only backup, recovery granularity is the snapshot interval.
+
+## 2026-12-13 - OpenPGP verification moves to rPGP at a pinned commit
+
+**Context** SECURITY.md §6 requires pure-Rust OpenPGP verification. On 2026-12-13, sequoia-openpgp 2.6.0 with its RustCrypto backend still resolved rsa 0.9.10 (RUSTSEC-2023-0071) and crypto-bigint 0.5.5 (RUSTSEC-2026-0387), and its LGPL-2.0-or-later license is outside the allowlist. The latest rPGP release (`pgp` 0.22.1) fails `cargo audit` with those two advisories plus RUSTSEC-2026-0620. rPGP `main` at `eb05aadd5744d8e633cdffa7c34293e7fb99a147` resolves rsa 0.10, crypto-bigint 0.7 and curve25519-dalek 5, and passes `cargo audit` and the advisories, bans and licenses checks of `cargo deny`. Only the sources check fails, because it is a git dependency.
+
+**Decision** The product owner approved depending on rPGP from `https://github.com/rpgp/rpgp` pinned to that exact commit, with that single repository added to `allow-git` in `deny.toml`. No advisory is ignored. BiGit implements expiry, revocation, key-flag and algorithm policy itself, since rPGP checks only the cryptography. GnuPG and `sqv` leave the runtime image.
+
+**Consequences** The pin moves to the next crates.io release of rPGP as soon as it passes the same checks, and the `allow-git` entry is then removed. Keys whose self-signatures use SHA-1, MD5 or RIPEMD-160 are refused.
+
+## 2026-12-13 - Personal profile
+
+- Avatars are visible to every signed-in user, as in GitLab, because they appear in member lists and activity. Uploads are decoded and re-encoded on the server so only pixel data survives.
+- After a verified email change the previous primary address stays as a verified secondary address. Pending changes do not reserve the address; a confirmation fails if another account claimed it first. Confirmation must happen in a signed-in session of the requesting user and signs out the user's other sessions.
+- Profile edits are refused while two-factor enrollment is being enforced. Only avatar uploads are rate limited on profile updates.
+- The root layout reads the stored theme on the server so the first paint matches the account preference.
+- Usernames cannot be changed by users; the specification defines no such operation.

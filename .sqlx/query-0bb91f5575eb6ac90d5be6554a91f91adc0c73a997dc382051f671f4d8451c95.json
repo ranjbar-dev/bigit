@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT payload->>'nonce' FROM jobs WHERE payload->>'event'='confirm_email'\n        AND (payload->>'user_id')::bigint=$1 ORDER BY id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "?column?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0bb91f5575eb6ac90d5be6554a91f91adc0c73a997dc382051f671f4d8451c95"
+}

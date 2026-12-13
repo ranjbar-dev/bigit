@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT split_part(u.avatar_path,'?v=',2) AS \"version!\",\n        CASE WHEN split_part(u.avatar_path,'?v=',2) IS DISTINCT FROM $2 THEN a.png END AS png\n        FROM users u JOIN user_avatars a ON a.user_id=u.id\n        WHERE u.id=$1 AND u.avatar_path IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "png",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "2c208c85e43ba721d92f314e97221d47d5c3b3029f649e91eb267d3949697c76"
+}

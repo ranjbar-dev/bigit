@@ -148,6 +148,22 @@ impl MasterKey {
     pub fn reset_token(&self, nonce: &str) -> Result<SecretString, Error> {
         self.derive_token(b"bigit:v1:password_reset:", nonce)
     }
+    pub fn email_token(&self, nonce: &str) -> Result<SecretString, Error> {
+        self.derive_token(b"bigit:v1:email_change:", nonce)
+    }
+    pub fn seal_previous_address(&self, job: i64, address: &str) -> Result<String, Error> {
+        let bytes = self.encrypt(&format!("jobs:payload:{job}"), address.as_bytes())?;
+        Ok(URL_SAFE_NO_PAD.encode(bytes))
+    }
+    pub fn previous_address(&self, job: i64, ciphertext: &str) -> Result<SecretString, Error> {
+        let bytes = URL_SAFE_NO_PAD
+            .decode(ciphertext)
+            .map_err(|_| Error::Crypto)?;
+        let value = self.decrypt(&format!("jobs:payload:{job}"), &bytes)?;
+        String::from_utf8(value)
+            .map(SecretString::from)
+            .map_err(|_| Error::Crypto)
+    }
     fn derive_token(&self, domain: &[u8], nonce: &str) -> Result<SecretString, Error> {
         use hmac::{Hmac, Mac};
         let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.0.expose_secret())
@@ -287,6 +303,27 @@ mod tests {
         assert!(key.decrypt("users:totp_secret_enc:2", &enc).is_err());
         enc[0] = 2;
         assert!(key.decrypt("users:totp_secret_enc:1", &enc).is_err());
+    }
+    #[test]
+    fn sealed_addresses_are_bound_to_their_job() {
+        let key = MasterKey(SecretBox::new(Box::new(random().unwrap())));
+        let sealed = key.seal_previous_address(7, "old@example.test").unwrap();
+        assert!(!sealed.contains("example"));
+        assert_eq!(
+            key.previous_address(7, &sealed).unwrap().expose_secret(),
+            "old@example.test"
+        );
+        assert!(key.previous_address(8, &sealed).is_err());
+        assert!(key.previous_address(7, "not base64!").is_err());
+        let a = key.email_token("nonce").unwrap();
+        assert_eq!(
+            a.expose_secret(),
+            key.email_token("nonce").unwrap().expose_secret()
+        );
+        assert_ne!(
+            a.expose_secret(),
+            key.reset_token("nonce").unwrap().expose_secret()
+        );
     }
     #[test]
     fn accepts_one_step_of_drift() {

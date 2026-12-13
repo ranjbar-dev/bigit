@@ -95,6 +95,18 @@ fn authorize(level: i16, internal: bool, action: Action) -> Result<()> {
         Err(Status::FORBIDDEN)
     }
 }
+/// Succeeds only if `viewer` may read the group or project; anything hidden is 404.
+pub(crate) async fn readable(pool: &PgPool, viewer: i64, kind: &str, id: i64) -> Result<()> {
+    let auth = Authorized {
+        sudo: false,
+        viewer,
+        pool: pool.clone(),
+    };
+    auth.source(kind, &id.to_string(), Action::Read)
+        .await
+        .map(|_| ())
+}
+
 impl Authorized {
     pub(crate) async fn repository(&self, id: &str, minimum: i16) -> Result<db::Project> {
         let project = self.project(lookup(id)?, Action::Read).await?;

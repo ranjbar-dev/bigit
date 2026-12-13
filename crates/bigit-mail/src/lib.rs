@@ -14,6 +14,15 @@ pub enum MailError {
     Delivery,
 }
 
+pub fn valid_email(email: &str) -> bool {
+    email.len() <= 254 && !email.chars().any(char::is_control) && email.parse::<Address>().is_ok()
+}
+
+/// Display name rules shared by account creation and profile updates.
+pub fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= 128 && !name.chars().any(char::is_control)
+}
+
 pub fn valid_account(username: &str, email: &str, name: &str) -> bool {
     !username.is_empty()
         && username.len() <= 63
@@ -33,11 +42,8 @@ pub fn valid_account(username: &str, email: &str, name: &str) -> bool {
                 | "search"
                 | "bigit-bot"
         )
-        && email.len() <= 254
-        && email.parse::<Address>().is_ok()
-        && !name.trim().is_empty()
-        && name.chars().count() <= 128
-        && !name.chars().any(char::is_control)
+        && valid_email(email)
+        && valid_name(name)
 }
 
 pub fn origin() -> String {
@@ -105,6 +111,10 @@ impl Mailer {
         token: Option<&SecretString>,
     ) -> Result<(), MailError> {
         let (subject,message)=match (event,token){
+            ("confirm_email",Some(token))=>("Confirm your BiGit email address",format!(
+                "Sign in to the BiGit account that requested this change and open this link within 30 minutes. If you did not request this change, ignore this email.\n\n{}/-/profile/account#confirm_email={}\n",
+                origin(),token.expose_secret())),
+            ("email_changed",None)=>("BiGit email address changed","Your primary email address was changed. Other sessions have been signed out. If you did not request this change, contact your administrator immediately.".into()),
             ("reset",Some(token))=>("Reset your BiGit password",format!("Use this link within 30 minutes to choose a new password. If you did not request this, ignore this message.\n\n{}/password/reset#{}\n",origin(),token.expose_secret())),
             ("password_changed",None)=>("BiGit password changed","Your password was changed. All active sessions have been signed out. Contact your administrator if this was unexpected.".into()),
             ("impersonation",None)=>("BiGit administrator access","An administrator started a read-only session for your account. You can review and revoke active sessions in your security settings.".into()),
@@ -145,5 +155,10 @@ mod tests {
             "User"
         ));
         assert!(!valid_account("Login", "user@example.test", "User"));
+        assert!(valid_email("new@example.test"));
+        assert!(!valid_email("new@example.test\r\nBcc:x@example.test"));
+        assert!(!valid_email(&format!("{}@example.test", "a".repeat(250))));
+        assert!(valid_name("Ada Lovelace") && !valid_name("  ") && !valid_name("a\u{7}b"));
+        assert!(!valid_name(&"n".repeat(129)));
     }
 }

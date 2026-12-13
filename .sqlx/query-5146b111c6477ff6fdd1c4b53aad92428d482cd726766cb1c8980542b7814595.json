@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.email::text AS \"email!\" FROM email_changes c JOIN users u ON u.id=c.user_id\n        WHERE c.user_id=$1 AND c.token_hash=$2 AND c.expires_at>now() AND u.state='active'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5146b111c6477ff6fdd1c4b53aad92428d482cd726766cb1c8980542b7814595"
+}
