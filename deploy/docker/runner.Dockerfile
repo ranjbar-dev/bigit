@@ -3,7 +3,7 @@ WORKDIR /src
 COPY . .
 RUN rustup target add x86_64-unknown-linux-musl && cargo build --release --locked -p bigit-runner --target x86_64-unknown-linux-musl
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS helper
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:bfabb3bc945076de490603cd5bd0592c5cc1ae32b5f98450816754a08bd0ab3b AS helper
 RUN apk add --no-cache git git-lfs zstd ca-certificates
 COPY --from=builder /src/target/x86_64-unknown-linux-musl/release/bigit-runner /usr/local/bin/
 USER 10001:10001
