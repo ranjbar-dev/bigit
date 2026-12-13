@@ -15,7 +15,9 @@ A secure, lean, self-hosted Git platform: repositories, merge requests, issues a
 - [CODEX_PROMPT.md](CODEX_PROMPT.md): the kickoff prompt for Codex CLI
 
 ## Status
-M0 scaffolding is in progress. See [the progress log](docs/PROGRESS.md) for verification results. Authentication and repository hosting are unavailable in this build.
+M0 passed locally. M1 adds account security, invitations, groups, project metadata and administration. Git hosting is scheduled for M2. See [the progress log](docs/PROGRESS.md) for verification results.
+
+Open `http://localhost:3000` for development. Create the first administrator with `docker compose -f deploy/docker-compose.dev.yml exec server bigit-admin create-admin --username admin --email admin@example.test`. Open the one-time URL privately. Mailpit captures development mail at `http://localhost:8025`.
 
 ## Local smoke test
 
@@ -29,7 +31,7 @@ pnpm -C e2e exec playwright install chromium
 pnpm -C e2e exec playwright test
 ```
 
-Open [the sign-in shell](http://127.0.0.1:3000/login). Ctrl+K or ⌘K opens theme commands. Dev ports bind to loopback. PostgreSQL data and generated credentials live in separate named volumes. Preserve them together when stopping or moving the stack.
+Open [sign in](http://localhost:3000/login). Ctrl+K or ⌘K opens theme commands. Dev ports bind to loopback. PostgreSQL data and generated credentials live in separate named volumes. Preserve them together when stopping or moving the stack.
 
 For a native build, use stable Rust and PostgreSQL 16. Set `DATABASE_URL` to a disposable migrated database with permission to create test databases. Use `cargo sqlx migrate run --source crates/bigit-db/migrations` on an empty database. Refresh checked query metadata with `cargo sqlx prepare --workspace -- --all-targets`. The server takes separate `BIGIT__OWNER_URL_FILE` and `BIGIT__DATABASE_URL_FILE` values. The worker needs only the latter. See [deployment notes](docs/DEPLOYMENT.md).
 

@@ -58,3 +58,18 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 **Decision** Agents consult the GitLab FOSS source and docs for behavior, schema, API shapes, CI semantics, and UX before implementing a feature. Only MIT-licensed CE code is used; `ee/` and `jh/` directories are off limits. Logic is reimplemented in Rust and TypeScript, and any verbatim copy keeps the MIT notice in `THIRD_PARTY_NOTICES.md`.
 
 **Consequences** Features match GitLab users' expectations with less guesswork. Our own specs still take precedence, and deliberate differences are recorded here.
+
+## 2026-12-13 ? M1 account security and authorization
+
+- Identity sessions and PATs both check enrollment on each request. The earliest applicable policy deadline wins, including groups above a direct project grant. Changing unrelated instance settings keeps the existing enforcement start. A user who joins after the deadline must enroll immediately. The account and enrollment routes remain available.
+- GitLab CE's user model and project APIs inform role and lifecycle behavior. BiGit limits visibility to private and internal. Administrative access requires a fresh sudo session. Blocking and factor reset invalidate sessions, password resets and PATs in the same transaction as the audit event.
+- GPG public key inspection uses isolated GnuPG with networking disabled. This avoids introducing a vulnerable RSA dependency for M1. Signature verification is separate Git work. The 0BSD license approval applies only to quoted_printable 0.5.2 for SMTP.
+- Production bootstrap creates private credential files. Only the migrator gets the owner URL, only the worker gets SMTP credentials and operators move the backup private key offline. Development uses generated named volumes. The database build explicitly tracks the migrations directory so cached binaries embed newly added migrations.
+
+## 2026-12-13 ? M1 project changes and support access
+
+- Project lifecycle follows the CE project API and transfer service. BiGit requires ownership at both ends of a transfer. Old paths stay reserved so that another project cannot take over existing links. The API checks current access before returning a redirect. Git transport redirects belong to M2.
+- Membership writers lock the resource and relevant ancestors, recheck ownership and record the change in the same transaction. Direct grants cannot be self-edited. An additional owner can change the first owner's grant.
+- The GitLab CE impersonation controller checks that the original administrator remains authorized. BiGit checks that condition on each request and further limits support sessions to read-only access until the original sudo deadline, at most 15 minutes. Starting a support session retires the administrator's session. Logging out requires a fresh sign-in. The affected user receives a security email and can identify and revoke the session.
+- Caddy overwrites the client IP header. Only the configured proxy IP is trusted. Direct connections use the socket peer. This keeps authentication attempts behind a reverse proxy from sharing a single throttle bucket.
+- Existing PostgreSQL indexes on actor and action support reverse scans. The forward migration removes redundant indexes and avoids traversing memberships when there is no active group enforcement.
