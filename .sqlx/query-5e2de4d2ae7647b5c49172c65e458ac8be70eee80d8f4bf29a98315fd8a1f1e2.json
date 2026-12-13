@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO labels_links(label_id,target_type,target_id)\n        SELECT unnest($3::bigint[]),$1,$2 ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5e2de4d2ae7647b5c49172c65e458ac8be70eee80d8f4bf29a98315fd8a1f1e2"
+}

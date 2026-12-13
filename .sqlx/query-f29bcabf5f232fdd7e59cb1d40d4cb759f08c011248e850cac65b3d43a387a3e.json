@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE i.state='opened') AS \"opened!\",\n        count(*) FILTER (WHERE i.state='closed') AS \"closed!\" FROM issues i WHERE i.project_id=$1\n                AND (NOT i.confidential OR $2 OR i.author_id=$3\n                     OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$3))\n                AND ($4::text IS NULL OR i.state=$4)\n                AND ($5::bool IS NULL OR i.confidential=$5)\n                AND ($6::bigint IS NULL OR i.author_id=$6)\n                AND ($7::text IS NULL OR ($7='none') <> EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id))\n                AND ($8::bigint IS NULL OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$8))\n                AND (cardinality($9::text[])=0 OR i.id IN (SELECT ll.target_id FROM labels l\n                     JOIN labels_links ll ON ll.label_id=l.id AND ll.target_type='issue'\n                     WHERE l.title=ANY($9)\n                       AND (l.project_id=$1 OR l.group_id=ANY((SELECT ancestor_group_ids($13))::bigint[]))\n                     GROUP BY ll.target_id HAVING count(DISTINCT l.title)=cardinality($9::text[])))\n                AND ($10::text IS NULL OR ($10='none') <> EXISTS(SELECT 1 FROM labels_links ll\n                     WHERE ll.target_type='issue' AND ll.target_id=i.id))\n                AND ($11::text IS NULL OR ($11='none')=(i.milestone_id IS NULL))\n                AND ($12::text IS NULL OR i.milestone_id IN (SELECT m.id FROM milestones m WHERE m.title=$12\n                     AND (m.project_id=$1 OR m.group_id=ANY((SELECT ancestor_group_ids($13))::bigint[]))))\n                AND ($14::text IS NULL OR i.title ILIKE $14 OR i.description_md ILIKE $14) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "opened!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "closed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8",
+        "Text",
+        "Bool",
+        "Int8",
+        "Text",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "f29bcabf5f232fdd7e59cb1d40d4cb759f08c011248e850cac65b3d43a387a3e"
+}

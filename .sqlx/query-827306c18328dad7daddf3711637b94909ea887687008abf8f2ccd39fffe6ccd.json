@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM reactions WHERE target_type='note' AND target_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "827306c18328dad7daddf3711637b94909ea887687008abf8f2ccd39fffe6ccd"
+}

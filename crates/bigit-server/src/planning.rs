@@ -1,0 +1,849 @@
+//! HTTP contract for issues, labels, milestones, discussions and notes, reactions and
+//! to-dos (M3 planning). Field names follow GitLab's REST API where it has an equivalent.
+use axum::{
+    Router,
+    handler::Handler,
+    routing::{delete, get, patch, post, put},
+};
+use serde::{Deserialize, Serialize};
+use utoipa::{OpenApi, ToSchema};
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UserRef {
+    pub id: i64,
+    pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+}
+
+/// A project label (`project_id`) or a group label (`group_id`). Names containing `::` are
+/// scoped: an issue carries at most one label per scope.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Label {
+    pub id: i64,
+    pub name: String,
+    /// `#rrggbb`
+    pub color: String,
+    /// Readable text color for `color`.
+    pub text_color: String,
+    pub description: String,
+    pub project_id: Option<i64>,
+    pub group_id: Option<i64>,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MilestoneRef {
+    pub id: i64,
+    pub iid: i64,
+    pub title: String,
+    pub state: String,
+    pub due_date: Option<String>,
+    pub project_id: Option<i64>,
+    pub group_id: Option<i64>,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueReferences {
+    /// `#iid`
+    pub short: String,
+    /// `group/project#iid`
+    pub full: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Issue {
+    pub id: i64,
+    pub iid: i64,
+    pub project_id: i64,
+    pub title: String,
+    pub description: String,
+    /// Sanitized HTML rendering of `description`.
+    pub description_html: String,
+    /// `opened` or `closed`
+    pub state: String,
+    pub confidential: bool,
+    pub author: UserRef,
+    pub assignees: Vec<UserRef>,
+    pub labels: Vec<Label>,
+    pub milestone: Option<MilestoneRef>,
+    /// `YYYY-MM-DD`
+    pub due_date: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub closed_at: Option<String>,
+    pub closed_by: Option<UserRef>,
+    pub user_notes_count: i64,
+    pub upvotes: i64,
+    pub downvotes: i64,
+    pub references: IssueReferences,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateIssue {
+    pub title: String,
+    pub description: Option<String>,
+    pub confidential: Option<bool>,
+    /// Label names (project or ancestor group labels). Reporter+.
+    pub labels: Option<Vec<String>>,
+    /// Reporter+.
+    pub assignee_ids: Option<Vec<i64>>,
+    /// Reporter+.
+    pub milestone_id: Option<i64>,
+    /// `YYYY-MM-DD`. Reporter+.
+    pub due_date: Option<String>,
+}
+
+#[derive(Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateIssue {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub confidential: Option<bool>,
+    /// `close` or `reopen`
+    pub state_event: Option<String>,
+    /// Replaces every label. Reporter+ (as are the label, assignee, milestone and due date fields).
+    pub labels: Option<Vec<String>>,
+    pub add_labels: Option<Vec<String>>,
+    pub remove_labels: Option<Vec<String>>,
+    /// `[]` removes every assignee.
+    pub assignee_ids: Option<Vec<i64>>,
+    /// `0` removes the milestone.
+    pub milestone_id: Option<i64>,
+    /// `""` removes the due date.
+    pub due_date: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BulkUpdateIssues {
+    /// At most 100 issue iids of the project.
+    pub iids: Vec<i64>,
+    pub state_event: Option<String>,
+    pub confidential: Option<bool>,
+    pub add_labels: Option<Vec<String>>,
+    pub remove_labels: Option<Vec<String>>,
+    pub assignee_ids: Option<Vec<i64>>,
+    pub milestone_id: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BulkUpdated {
+    /// The iids that exist in the project and were processed.
+    pub iids: Vec<i64>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueStatistics {
+    pub all: i64,
+    pub opened: i64,
+    pub closed: i64,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Note {
+    pub id: i64,
+    pub discussion_id: i64,
+    pub body: String,
+    /// Sanitized HTML rendering of `body`.
+    pub body_html: String,
+    pub author: UserRef,
+    /// System notes record activity (label, milestone, assignee, title, description,
+    /// closed, reopened, confidential, due_date, cross_reference).
+    pub system: bool,
+    pub system_action: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub edited_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Discussion {
+    pub id: i64,
+    /// A plain comment or system note rather than a thread.
+    pub individual_note: bool,
+    pub resolvable: bool,
+    pub resolved: bool,
+    pub resolved_by: Option<UserRef>,
+    pub resolved_at: Option<String>,
+    pub notes: Vec<Note>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NoteBody {
+    pub body: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResolveDiscussion {
+    pub resolved: bool,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Reaction {
+    pub id: i64,
+    /// Emoji short name such as `thumbsup`.
+    pub name: String,
+    pub user: UserRef,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateReaction {
+    pub name: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateLabel {
+    pub name: String,
+    /// `#rgb` or `#rrggbb`
+    pub color: String,
+    pub description: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateLabel {
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Milestone {
+    pub id: i64,
+    pub iid: i64,
+    pub project_id: Option<i64>,
+    pub group_id: Option<i64>,
+    pub title: String,
+    pub description: String,
+    pub description_html: String,
+    /// `active` or `closed`
+    pub state: String,
+    pub start_date: Option<String>,
+    pub due_date: Option<String>,
+    /// The due date has passed.
+    pub expired: bool,
+    pub created_at: String,
+    pub updated_at: String,
+    /// Progress, counting only issues the requester can see.
+    pub open_issues_count: i64,
+    pub closed_issues_count: i64,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateMilestone {
+    pub title: String,
+    pub description: Option<String>,
+    pub start_date: Option<String>,
+    pub due_date: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateMilestone {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// `""` clears the date.
+    pub start_date: Option<String>,
+    /// `""` clears the date.
+    pub due_date: Option<String>,
+    /// `close` or `activate`
+    pub state_event: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TodoProject {
+    pub id: i64,
+    pub full_path: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TodoTarget {
+    pub id: i64,
+    pub iid: i64,
+    pub title: String,
+    pub state: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Todo {
+    pub id: i64,
+    /// `assigned`, `mentioned`, `directly_addressed`, …
+    pub action_name: String,
+    /// `pending` or `done`
+    pub state: String,
+    pub created_at: String,
+    pub author: UserRef,
+    pub project: TodoProject,
+    /// `issue` (merge requests add `mr`)
+    pub target_type: String,
+    pub target: TodoTarget,
+    pub note_id: Option<i64>,
+}
+
+macro_rules! endpoint {
+    ($name:ident,$method:ident,$path:literal,$($spec:tt)*)=>{
+        #[utoipa::path($method,path=$path,$($spec)*)]
+        pub fn $name<H,T>(router:Router,handler:H)->Router
+        where H:Handler<T,()>,T:'static {
+            router.route($path,$method(handler))
+        }
+    }
+}
+
+endpoint!(issues,get,"/api/v1/projects/{id}/issues",params(("id"=String,Path),("state"=Option<String>,Query,description="opened, closed or all"),("labels"=Option<String>,Query,description="Comma-separated label names (all must match), None or Any"),("milestone"=Option<String>,Query,description="Milestone title, None or Any"),("assignee_id"=Option<String>,Query,description="User ID, None or Any"),("assignee_username"=Option<String>,Query),("author_id"=Option<i64>,Query),("author_username"=Option<String>,Query),("search"=Option<String>,Query,description="Matches title and description"),("confidential"=Option<bool>,Query),("order_by"=Option<String>,Query,description="created_at (default) or updated_at"),("sort"=Option<String>,Query,description="desc (default) or asc"),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Issue]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(issue_statistics,get,"/api/v1/projects/{id}/issues_statistics",params(("id"=String,Path),("labels"=Option<String>,Query),("milestone"=Option<String>,Query),("assignee_id"=Option<String>,Query),("assignee_username"=Option<String>,Query),("author_id"=Option<i64>,Query),("author_username"=Option<String>,Query),("search"=Option<String>,Query),("confidential"=Option<bool>,Query)),responses((status=200,body=IssueStatistics),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    create_issue,
+    post,
+    "/api/v1/projects/{id}/issues",
+    params(("id" = String, Path)),
+    request_body = CreateIssue,
+    responses(
+        (status = 200, body = Issue),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    issue,
+    get,
+    "/api/v1/projects/{id}/issues/{iid}",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = Issue),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    update_issue,
+    patch,
+    "/api/v1/projects/{id}/issues/{iid}",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    request_body = UpdateIssue,
+    responses(
+        (status = 200, body = Issue),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    bulk_update_issues,
+    put,
+    "/api/v1/projects/{id}/issues/bulk",
+    params(("id" = String, Path)),
+    request_body = BulkUpdateIssues,
+    responses(
+        (status = 200, body = BulkUpdated),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+
+endpoint!(issue_discussions,get,"/api/v1/projects/{id}/issues/{iid}/discussions",params(("id"=String,Path),("iid"=i64,Path),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Discussion]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    create_issue_discussion,
+    post,
+    "/api/v1/projects/{id}/issues/{iid}/discussions",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    request_body = NoteBody,
+    responses(
+        (status = 200, body = Discussion),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    create_issue_note,
+    post,
+    "/api/v1/projects/{id}/issues/{iid}/notes",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    request_body = NoteBody,
+    responses(
+        (status = 200, body = Note),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    reply_issue_discussion,
+    post,
+    "/api/v1/projects/{id}/issues/{iid}/discussions/{discussion_id}/notes",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("discussion_id" = i64, Path)
+    ),
+    request_body = NoteBody,
+    responses(
+        (status = 200, body = Note),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    update_issue_note,
+    patch,
+    "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("note_id" = i64, Path)
+    ),
+    request_body = NoteBody,
+    responses(
+        (status = 200, body = Note),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Not the author or Maintainer"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    delete_issue_note,
+    delete,
+    "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("note_id" = i64, Path)
+    ),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Not the author or Maintainer"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    resolve_issue_discussion,
+    put,
+    "/api/v1/projects/{id}/issues/{iid}/discussions/{discussion_id}/resolve",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("discussion_id" = i64, Path)
+    ),
+    request_body = ResolveDiscussion,
+    responses(
+        (status = 200, body = Discussion),
+        (status = 400, description = "Not resolvable"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+
+endpoint!(issue_reactions,get,"/api/v1/projects/{id}/issues/{iid}/reactions",params(("id"=String,Path),("iid"=i64,Path),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Reaction]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    add_issue_reaction,
+    post,
+    "/api/v1/projects/{id}/issues/{iid}/reactions",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    request_body = CreateReaction,
+    responses(
+        (status = 200, body = Reaction),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Already reacted or archived project"
+        )
+    )
+);
+endpoint!(
+    remove_issue_reaction,
+    delete,
+    "/api/v1/projects/{id}/issues/{iid}/reactions",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("name" = String, Query)
+    ),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(note_reactions,get,"/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/reactions",params(("id"=String,Path),("iid"=i64,Path),("note_id"=i64,Path),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Reaction]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    add_note_reaction,
+    post,
+    "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/reactions",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("note_id" = i64, Path)
+    ),
+    request_body = CreateReaction,
+    responses(
+        (status = 200, body = Reaction),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Already reacted or archived project"
+        )
+    )
+);
+endpoint!(
+    remove_note_reaction,
+    delete,
+    "/api/v1/projects/{id}/issues/{iid}/notes/{note_id}/reactions",
+    params(
+        ("id" = String, Path),
+        ("iid" = i64, Path),
+        ("note_id" = i64, Path),
+        ("name" = String, Query)
+    ),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+
+endpoint!(project_labels,get,"/api/v1/projects/{id}/labels",params(("id"=String,Path),("search"=Option<String>,Query),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Label]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    create_project_label,
+    post,
+    "/api/v1/projects/{id}/labels",
+    params(("id" = String, Path)),
+    request_body = CreateLabel,
+    responses(
+        (status = 200, body = Label),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Name taken or archived project")
+    )
+);
+endpoint!(
+    update_project_label,
+    patch,
+    "/api/v1/projects/{id}/labels/{label_id}",
+    params(("id" = String, Path), ("label_id" = i64, Path)),
+    request_body = UpdateLabel,
+    responses(
+        (status = 200, body = Label),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Name taken or archived project")
+    )
+);
+endpoint!(
+    delete_project_label,
+    delete,
+    "/api/v1/projects/{id}/labels/{label_id}",
+    params(("id" = String, Path), ("label_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(group_labels,get,"/api/v1/groups/{id}/labels",params(("id"=String,Path),("search"=Option<String>,Query),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Label]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    create_group_label,
+    post,
+    "/api/v1/groups/{id}/labels",
+    params(("id" = String, Path)),
+    request_body = CreateLabel,
+    responses(
+        (status = 200, body = Label),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Name taken")
+    )
+);
+endpoint!(
+    update_group_label,
+    patch,
+    "/api/v1/groups/{id}/labels/{label_id}",
+    params(("id" = String, Path), ("label_id" = i64, Path)),
+    request_body = UpdateLabel,
+    responses(
+        (status = 200, body = Label),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Name taken")
+    )
+);
+endpoint!(
+    delete_group_label,
+    delete,
+    "/api/v1/groups/{id}/labels/{label_id}",
+    params(("id" = String, Path), ("label_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found")
+    )
+);
+
+endpoint!(project_milestones,get,"/api/v1/projects/{id}/milestones",params(("id"=String,Path),("state"=Option<String>,Query,description="active or closed"),("search"=Option<String>,Query),("include_ancestors"=Option<bool>,Query,description="Also list milestones of ancestor groups"),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Milestone]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    project_milestone,
+    get,
+    "/api/v1/projects/{id}/milestones/{milestone_id}",
+    params(("id" = String, Path), ("milestone_id" = i64, Path)),
+    responses(
+        (status = 200, body = Milestone),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    create_project_milestone,
+    post,
+    "/api/v1/projects/{id}/milestones",
+    params(("id" = String, Path)),
+    request_body = CreateMilestone,
+    responses(
+        (status = 200, body = Milestone),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Title taken or archived project"
+        )
+    )
+);
+endpoint!(
+    update_project_milestone,
+    patch,
+    "/api/v1/projects/{id}/milestones/{milestone_id}",
+    params(("id" = String, Path), ("milestone_id" = i64, Path)),
+    request_body = UpdateMilestone,
+    responses(
+        (status = 200, body = Milestone),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Title taken or archived project"
+        )
+    )
+);
+endpoint!(
+    delete_project_milestone,
+    delete,
+    "/api/v1/projects/{id}/milestones/{milestone_id}",
+    params(("id" = String, Path), ("milestone_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(group_milestones,get,"/api/v1/groups/{id}/milestones",params(("id"=String,Path),("state"=Option<String>,Query),("search"=Option<String>,Query),("include_ancestors"=Option<bool>,Query),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Milestone]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    group_milestone,
+    get,
+    "/api/v1/groups/{id}/milestones/{milestone_id}",
+    params(("id" = String, Path), ("milestone_id" = i64, Path)),
+    responses(
+        (status = 200, body = Milestone),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    create_group_milestone,
+    post,
+    "/api/v1/groups/{id}/milestones",
+    params(("id" = String, Path)),
+    request_body = CreateMilestone,
+    responses(
+        (status = 200, body = Milestone),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Title taken")
+    )
+);
+endpoint!(
+    update_group_milestone,
+    patch,
+    "/api/v1/groups/{id}/milestones/{milestone_id}",
+    params(("id" = String, Path), ("milestone_id" = i64, Path)),
+    request_body = UpdateMilestone,
+    responses(
+        (status = 200, body = Milestone),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Title taken")
+    )
+);
+endpoint!(
+    delete_group_milestone,
+    delete,
+    "/api/v1/groups/{id}/milestones/{milestone_id}",
+    params(("id" = String, Path), ("milestone_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found")
+    )
+);
+
+endpoint!(todos,get,"/api/v1/todos",params(("state"=Option<String>,Query,description="pending (default) or done"),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Todo]),(status=400,description="Invalid input"),(status=401,description="Authentication required")));
+endpoint!(
+    todo_done,
+    post,
+    "/api/v1/todos/{id}/done",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204, description = "Marked as done"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    todos_done,
+    post,
+    "/api/v1/todos/mark_all_done",
+    responses(
+        (status = 204, description = "Marked as done"),
+        (status = 401, description = "Authentication required")
+    )
+);
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        issues,
+        issue_statistics,
+        create_issue,
+        issue,
+        update_issue,
+        bulk_update_issues,
+        issue_discussions,
+        create_issue_discussion,
+        create_issue_note,
+        reply_issue_discussion,
+        update_issue_note,
+        delete_issue_note,
+        resolve_issue_discussion,
+        issue_reactions,
+        add_issue_reaction,
+        remove_issue_reaction,
+        note_reactions,
+        add_note_reaction,
+        remove_note_reaction,
+        project_labels,
+        create_project_label,
+        update_project_label,
+        delete_project_label,
+        group_labels,
+        create_group_label,
+        update_group_label,
+        delete_group_label,
+        project_milestones,
+        project_milestone,
+        create_project_milestone,
+        update_project_milestone,
+        delete_project_milestone,
+        group_milestones,
+        group_milestone,
+        create_group_milestone,
+        update_group_milestone,
+        delete_group_milestone,
+        todos,
+        todo_done,
+        todos_done
+    ),
+    components(schemas(
+        UserRef,
+        Label,
+        MilestoneRef,
+        IssueReferences,
+        Issue,
+        CreateIssue,
+        UpdateIssue,
+        BulkUpdateIssues,
+        BulkUpdated,
+        IssueStatistics,
+        Note,
+        Discussion,
+        NoteBody,
+        ResolveDiscussion,
+        Reaction,
+        CreateReaction,
+        CreateLabel,
+        UpdateLabel,
+        Milestone,
+        CreateMilestone,
+        UpdateMilestone,
+        TodoProject,
+        TodoTarget,
+        Todo
+    ))
+)]
+pub struct PlanningApi;

@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 pub mod config;
+pub mod issues;
 pub mod policy;
 pub mod profile;
+pub mod references;
 pub mod refs;
 
 pub fn init_logging() {

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.body_md FROM notes n JOIN discussions d ON d.id=n.discussion_id\n        WHERE n.id=$3 AND d.noteable_type=$1 AND d.noteable_id=$2 AND NOT n.system FOR UPDATE OF n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "body_md",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notes",
+            "name": "body_md"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e249a2989333ea2976a2600aeb805628e84c033caea2547b3ad9584e3c079089"
+}

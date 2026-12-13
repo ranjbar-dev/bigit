@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE issues SET updated_at='2026-01-01T00:00:00Z' WHERE project_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b9ee0322669be3d0d0b416985a3a95c1fab32b2daab3efded5b97440359da8c"
+}

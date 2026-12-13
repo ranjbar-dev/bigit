@@ -67,9 +67,12 @@ commit_signatures(project_id, sha, status ('verified'|'unverified'|'unknown_key'
 
 ## Issues, MRs, and planning
 ```
+internal_ids(usage ('issues'|'merge_requests'|'milestones'|'ci_pipelines'), project_id null, group_id null,
+       last_value, unique nulls not distinct(usage, project_id, group_id))  -- next_iid(): race-free upsert
 labels(id, project_id null, group_id null, title, color, description, -- scoped if title contains '::'
-       unique(project_id, group_id, title))
-milestones(id, project_id null, group_id null, iid, title, description, start_date, due_date, state)
+       unique nulls not distinct(project_id, group_id, title))
+milestones(id, project_id null, group_id null, iid, title, description, start_date, due_date,
+       state ('active'|'closed'), unique(owner, iid), unique(owner, title))
 issues(id, project_id, iid, title, description_md, author_id, state ('opened'|'closed'),
        confidential bool, milestone_id, due_date, closed_at, closed_by_id,
        relative_position bigint, unique(project_id, iid))
@@ -84,16 +87,19 @@ mr_assignees(mr_id, user_id) / mr_reviewers(mr_id, user_id, state ('pending'|'re
 mr_approvals(mr_id, user_id, head_sha, created_at)
 labels_links(label_id, target_type ('issue'|'mr'), target_id)
 discussions(id, project_id, noteable_type ('issue'|'mr'|'commit'|'snippet'), noteable_id,
-            resolvable bool, resolved_at, resolved_by_id)
+            individual_note bool, resolvable bool, resolved_at, resolved_by_id)
 notes(id, discussion_id, author_id, body_md, system bool, -- system = activity entries
+      system_action null,   -- e.g. 'title', 'label', 'cross_reference'
+      source_type null, source_id null,  -- cross-reference origin; hidden if the source is unreadable
       position jsonb null,  -- {old_path,new_path,old_line,new_line,line_range,base_sha,head_sha,start_sha}
-      suggestion_applied_at, edited_at, deleted_at)
+      suggestion_applied_at, edited_at)  -- deleted notes are removed (no deleted_at)
 reactions(id, user_id, target_type, target_id, emoji, unique(user_id,target_type,target_id,emoji))
 issue_links(source_issue_id, target_type, target_id, kind ('closes'|'relates'|'mentions'))
 boards(id, project_id null, group_id null, name)
 board_lists(id, board_id, label_id null, kind ('backlog'|'label'|'closed'), position)
 mr_file_views(mr_id, user_id, path, head_sha)  -- "viewed" checkboxes
-todos(id, user_id, author_id, target_type, target_id, action, state ('pending'|'done'))
+todos(id, user_id, author_id, project_id, target_type, target_id, note_id null, action, state ('pending'|'done'))
+-- SQL helpers: issue_visible(viewer, issue), noteable_visible(viewer, kind, id), ancestor_group_ids(ns)
 ```
 
 ## Wiki and snippets

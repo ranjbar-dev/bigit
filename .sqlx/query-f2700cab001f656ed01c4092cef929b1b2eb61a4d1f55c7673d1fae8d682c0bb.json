@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target_id AS id,\n        count(*) FILTER (WHERE emoji IN ('thumbsup','+1')) AS \"upvotes!\",\n        count(*) FILTER (WHERE emoji IN ('thumbsdown','-1')) AS \"downvotes!\"\n        FROM reactions WHERE target_type=$1 AND target_id=ANY($2)\n        AND emoji IN ('thumbsup','+1','thumbsdown','-1') GROUP BY target_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "reactions",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "upvotes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "downvotes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "f2700cab001f656ed01c4092cef929b1b2eb61a4d1f55c7673d1fae8d682c0bb"
+}

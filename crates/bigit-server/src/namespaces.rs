@@ -156,7 +156,7 @@ fn valid_segment(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
 }
-fn lookup(s: &str) -> Result<Lookup<'_>> {
+pub(crate) fn lookup(s: &str) -> Result<Lookup<'_>> {
     if let Ok(id) = s.parse::<i64>() {
         return (id > 0).then_some(Lookup::Id(id)).ok_or(HIDDEN);
     }

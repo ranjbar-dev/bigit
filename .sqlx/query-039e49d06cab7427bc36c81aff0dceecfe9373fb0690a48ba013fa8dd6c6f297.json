@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO issue_assignees(issue_id,user_id)\n        SELECT $1,u FROM unnest($2::bigint[]) WITH ORDINALITY AS t(u,n) ORDER BY n ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "039e49d06cab7427bc36c81aff0dceecfe9373fb0690a48ba013fa8dd6c6f297"
+}

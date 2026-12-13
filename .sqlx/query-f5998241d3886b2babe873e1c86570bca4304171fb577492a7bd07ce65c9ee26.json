@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM discussions d WHERE d.id=$1 AND NOT EXISTS(SELECT 1 FROM notes WHERE discussion_id=$1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5998241d3886b2babe873e1c86570bca4304171fb577492a7bd07ce65c9ee26"
+}

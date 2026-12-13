@@ -4,6 +4,8 @@ mod admin;
 mod authorization_tests;
 mod browse;
 mod identity;
+mod issues;
+mod markdown;
 mod namespaces;
 mod refs;
 mod repo_tokens;
@@ -23,6 +25,7 @@ async fn main() -> Result<()> {
         let mut schema = routes::Api::openapi();
         schema.merge(bigit_server::contract::IdentityApi::openapi());
         schema.merge(bigit_server::repository::RepositoryApi::openapi());
+        schema.merge(bigit_server::planning::PlanningApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

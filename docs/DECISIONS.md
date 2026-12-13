@@ -170,3 +170,17 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Closing patterns follow GitLab's default and close issues only.
   - Limits: 1 MiB input, 64 nesting levels, 256 footnotes, 1000 distinct references. Ids and fragment links get the `user-content-` prefix.
 - **Consequences:** `<details>` and other raw HTML are unavailable, unlike GitLab. The worker must sweep abandoned upload temp files periodically.
+
+## 2026-12-13 - Issues and planning backend
+
+- **Context:** M3 issues, labels, milestones, notes, reactions and to-dos. The docs left several API behaviours open.
+- **Decision:**
+  - Sending issue metadata (labels, assignees, milestone, due date) without Reporter access returns 403; it is never silently dropped. Unknown label names return 400. Within a label scope the last label wins.
+  - Limits: 20 assignees, 100 KiB of Markdown per description or note, hex colours only.
+  - Non-members of an internal project can create issues and comment but cannot be assigned.
+  - Notes are hard-deleted. Issue threads are resolvable. Creating an issue writes no system note.
+  - Statistics and milestone counts are computed per viewer, so confidential issues are never counted for people who cannot see them. `GET /todos` hides to-dos whose target the user can no longer read.
+  - Unknown query fields return 400.
+  - Issue and note creation are bounded by body size only until the rate limiter supports per-bucket limits; the single 10-per-15-minutes window is too low for comments.
+  - Boards stay in M7. Not in M3: moving issues, discussion lock, deleting issues, a global issues dashboard.
+- **Consequences:** the rate limiter needs per-bucket limits (done with the merge request backend). Postgres JIT adds 40–400 ms to the generic list plans and should be off in the database configuration.

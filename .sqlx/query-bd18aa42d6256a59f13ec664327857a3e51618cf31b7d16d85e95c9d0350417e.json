@@ -1,0 +1,187 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id,i.iid,i.project_id,i.title,i.description_md AS description,i.state,i.confidential,\n        i.author_id,i.milestone_id,to_char(i.due_date,'YYYY-MM-DD') AS due_date,\n        to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        to_char(i.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n        to_char(i.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS closed_at,\n        i.closed_by_id,(extract(epoch FROM i.updated_at)*1000000)::bigint AS \"updated_key!\" FROM issues i WHERE i.project_id=$1\n                AND (NOT i.confidential OR $2 OR i.author_id=$3\n                     OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$3))\n                AND ($4::text IS NULL OR i.state=$4)\n                AND ($5::bool IS NULL OR i.confidential=$5)\n                AND ($6::bigint IS NULL OR i.author_id=$6)\n                AND ($7::text IS NULL OR ($7='none') <> EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id))\n                AND ($8::bigint IS NULL OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$8))\n                AND (cardinality($9::text[])=0 OR i.id IN (SELECT ll.target_id FROM labels l\n                     JOIN labels_links ll ON ll.label_id=l.id AND ll.target_type='issue'\n                     WHERE l.title=ANY($9)\n                       AND (l.project_id=$1 OR l.group_id=ANY((SELECT ancestor_group_ids($13))::bigint[]))\n                     GROUP BY ll.target_id HAVING count(DISTINCT l.title)=cardinality($9::text[])))\n                AND ($10::text IS NULL OR ($10='none') <> EXISTS(SELECT 1 FROM labels_links ll\n                     WHERE ll.target_type='issue' AND ll.target_id=i.id))\n                AND ($11::text IS NULL OR ($11='none')=(i.milestone_id IS NULL))\n                AND ($12::text IS NULL OR i.milestone_id IN (SELECT m.id FROM milestones m WHERE m.title=$12\n                     AND (m.project_id=$1 OR m.group_id=ANY((SELECT ancestor_group_ids($13))::bigint[]))))\n                AND ($14::text IS NULL OR i.title ILIKE $14 OR i.description_md ILIKE $14) AND ($15::bigint IS NULL OR (i.updated_at,i.id)<('epoch'::timestamptz+$15*interval '1 microsecond',$16))\n                ORDER BY i.updated_at DESC,i.id DESC LIMIT $17",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "iid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "iid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "description_md"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "confidential",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "confidential"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "author_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "milestone_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "milestone_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "due_date",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "closed_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "closed_by_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "closed_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "updated_key!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8",
+        "Text",
+        "Bool",
+        "Int8",
+        "Text",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "bd18aa42d6256a59f13ec664327857a3e51618cf31b7d16d85e95c9d0350417e"
+}

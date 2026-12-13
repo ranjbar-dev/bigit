@@ -2,14 +2,19 @@
 pub mod admin;
 pub mod git;
 pub mod identity;
+pub mod issues;
 pub mod keys;
+pub mod labels;
+pub mod milestones;
 pub mod namespaces;
+pub mod notes;
 pub mod profile;
 pub mod repository_tokens;
 pub mod signatures;
+pub mod todos;
 pub mod tokens;
 use secrecy::{ExposeSecret, SecretString};
-pub use sqlx::PgPool;
+pub use sqlx::{Error, PgConnection, PgPool};
 use sqlx::{Result, postgres::PgPoolOptions};
 
 pub async fn connect(url: &SecretString) -> Result<PgPool> {

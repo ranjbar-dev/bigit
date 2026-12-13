@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM milestones WHERE id=$3 AND project_id IS NOT DISTINCT FROM $1 AND group_id IS NOT DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "405cdfa1c1ff55a666e5e4f185c677b4a744075f97267a6077c739ba20128096"
+}

@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discussions SET\n        resolved_at=CASE WHEN NOT $2 THEN NULL WHEN resolved_at IS NULL THEN now() ELSE resolved_at END,\n        resolved_by_id=CASE WHEN NOT $2 THEN NULL WHEN resolved_at IS NULL THEN $3 ELSE resolved_by_id END,\n        updated_at=now() WHERE id=$1\n        RETURNING id,individual_note,resolvable,(resolved_at IS NOT NULL) AS \"resolved!\",resolved_by_id,\n        to_char(resolved_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS resolved_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "individual_note",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "individual_note"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "resolvable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "resolvable"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "resolved!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "resolved_by_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "resolved_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "resolved_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "9d664e7720a129e1e53976ed077fe9b98a7df0f471562704f52f2754092ee67b"
+}

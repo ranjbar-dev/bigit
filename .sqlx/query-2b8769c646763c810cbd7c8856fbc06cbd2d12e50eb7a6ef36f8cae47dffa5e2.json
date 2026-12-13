@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE todos SET state='done',updated_at=now() WHERE user_id=$1 AND state='pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b8769c646763c810cbd7c8856fbc06cbd2d12e50eb7a6ef36f8cae47dffa5e2"
+}

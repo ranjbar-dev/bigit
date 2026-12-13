@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM notes n USING discussions d WHERE n.discussion_id=d.id AND n.id=$3\n        AND d.noteable_type=$1 AND d.noteable_id=$2 AND NOT n.system RETURNING n.discussion_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "discussion_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "notes",
+            "name": "discussion_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8afce032dc7a945357152dc13c4532dbdbbc650ab3c61248293ab5f8aba31adf"
+}

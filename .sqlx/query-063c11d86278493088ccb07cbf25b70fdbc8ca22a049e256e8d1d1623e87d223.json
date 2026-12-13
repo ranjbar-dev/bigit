@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.noteable_id AS id,count(*) AS \"count!\" FROM discussions d\n        JOIN notes n ON n.discussion_id=d.id AND NOT n.system\n        WHERE d.noteable_type=$1 AND d.noteable_id=ANY($2) GROUP BY d.noteable_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "noteable_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "063c11d86278493088ccb07cbf25b70fdbc8ca22a049e256e8d1d1623e87d223"
+}

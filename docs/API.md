@@ -216,3 +216,60 @@ POST /user/email accepts {email} in sudo mode. POST /user/email/confirm accepts 
 PUT /user/password accepts {current_password, new_password} and returns 204. The current password is verified in the request itself with the same constant-time Argon2id check as sign-in; that verification is the re-authentication SECURITY.md §2 requires, so no separate sudo step is needed. The new password follows the reset and invitation policy (12–128 characters, not on the bundled breached-password list) and must differ from the current one. Errors: 400 when the new password is rejected by the policy or equals the current one, 403 when the current password is wrong (also counted towards the account soft-lock), for read-only impersonation sessions and during forced 2FA enrollment, 429 when rate limited. On success, in one transaction, the new hash is stored, every other session is revoked, pending password reset links are spent, the current session is rotated (new session and CSRF cookies, the absolute expiry is kept; read GET /csrf again), the change is audited as `password.change`, and a security email is sent.
 
 GET /user/notification_settings takes optional source_type (project or group) and source_id. PUT takes the same optional fields and level (watch, participating, mention, disabled, or global for inheritance on a specific resource). Both return Notifications. The account default is participating. Security messages always remain enabled.
+
+## Issues and planning (M3)
+
+These routes come from the generated PlanningApi. Access works as follows:
+- **Reading.** Issues need Guest or higher. Any signed-in user can read issues on an internal project.
+- **Confidential issues** are visible only to Reporter or higher, the author and the assignees. Everyone else gets 404, and confidential issues are left out of lists, counts, to-dos and cross-references.
+- **Hidden resources.** If the project is hidden, or its issue tracker is disabled, every route returns 404.
+- **Archived projects** are read-only: mutations return 409.
+- **Personal access tokens** need `read_api` for GET and `api` for other methods.
+
+Issue routes:
+- **Listing.** `GET /projects/:id/issues` accepts these filters: `state` (opened or closed), `confidential`, `author_id`, `author_username`, `assignee_id` (a user ID, `None` or `Any`), `assignee_username`, `labels` (comma-separated; every listed label must match; `None` or `Any`), `milestone` (a title, `None` or `Any`), and `search` (title or description, case-insensitive).
+  - Sorting uses `order_by` (`created_at` or `updated_at`) and `sort` (`asc` or `desc`). The default is `created_at desc`.
+  - Pagination is keyset-based through `cursor` and `per_page` (at most 100), returned in the `Link` and `x-next-cursor` headers. Unknown parameters return 400.
+- **Statistics.** `GET /projects/:id/issues_statistics` takes the same filters and returns `{all, opened, closed}`.
+- **Create and update.** `POST /projects/:id/issues` and `PATCH /projects/:id/issues/:iid`. Their fields are listed in a separate block below.
+- **Bulk.** `PUT /projects/:id/issues/bulk {iids (at most 100), state_event?, add_labels?, remove_labels?, assignee_ids?, milestone_id?}` returns `{iids}` listing the visible issues that were updated. It needs Reporter or higher and runs in one transaction.
+
+Create and update fields:
+- **Content.** `title`, `description`, `state_event` (close or reopen) and `confidential` can be set by the author, an assignee, or Reporter or higher.
+- **Metadata.** `labels`, `add_labels`, `remove_labels`, `assignee_ids` (at most 20), `milestone_id` (0 removes it) and `due_date` (`YYYY-MM-DD`; `""` removes it) need Reporter or higher. If someone without that role sends any of them, the request is rejected with 403; the fields are never silently ignored.
+- **Labels.** Unknown label names return 400. Scoped labels (`scope::value`) are exclusive: the last one in a scope wins.
+- **System notes.** Every change writes its system note in the same transaction.
+
+Discussions and notes, under `/projects/:id/issues/:iid` (any reader can comment):
+- `GET /discussions` returns threads with their notes.
+- `POST /discussions {body}` starts a resolvable thread.
+- `POST /notes {body}` adds an individual comment.
+- `POST /discussions/:did/notes {body}` replies to a thread.
+- `PATCH /notes/:nid` and `DELETE /notes/:nid` work for the note's author or Maintainer and higher.
+- `PUT /discussions/:did/resolve {resolved}` needs the right to update the issue.
+- System notes cannot be replied to, edited or reacted to (404).
+- Note bodies are Markdown up to 100 KiB. Responses include `body_html` sanitized by the server.
+
+Reactions:
+- **Routes.** `GET` and `POST /projects/:id/issues/:iid/reactions` and `.../notes/:nid/reactions`. `POST` takes `{name}`, where the emoji name matches `[a-z0-9_+-]{1,64}`. `DELETE ...?name=` removes the caller's own reaction.
+- **Errors.** A duplicate reaction returns 409. A missing reaction returns 404.
+
+Labels, `GET|POST /projects/:id/labels` and `PATCH|DELETE /projects/:id/labels/:label_id` (the same routes exist under `/groups/:id`):
+- Project lists include labels inherited from ancestor groups. Inherited labels are managed only through their group.
+- Writes need Reporter or higher. Group routes need Guest or higher to read.
+- Colours are `#rgb` or `#rrggbb`. Names cannot contain commas.
+- A duplicate name returns 409.
+
+Milestones, `GET|POST /projects/:id/milestones` and `GET|PATCH|DELETE /projects/:id/milestones/:milestone_id` (the same routes exist under `/groups/:id`):
+- **Listing** accepts `state` (active or closed), `search` and `include_ancestors`.
+- **Updating.** PATCH accepts `state_event` (close or activate). An empty date string clears that date.
+- **Issue counts** cover only the issues the caller can see.
+- **Errors.** A start date after the due date returns 400. A duplicate title returns 409.
+
+To-dos (signed-in users only):
+- `GET /todos?state=pending|done` returns only to-dos whose target the user can still read, newest first, with keyset pagination.
+- `POST /todos/:id/done` returns 204, or 404 if the to-do belongs to someone else.
+- `POST /todos/mark_all_done` returns 204.
+- To-dos are created when a user is assigned, and when a user who can read the issue is mentioned. A mention on the first line of the text counts as directly addressed. Commenting on or updating an issue marks the actor's pending to-dos for that issue as done.
+
+Rate limits: issue and note creation are not throttled per user yet, but bodies are capped at 100 KiB (see DECISIONS).
