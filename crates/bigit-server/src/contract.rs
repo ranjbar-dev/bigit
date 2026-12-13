@@ -886,6 +886,12 @@ endpoint!(
         passkeys,
         delete_passkey,
         impersonate,
+        access_tokens,
+        create_access_token,
+        revoke_access_token,
+        deploy_tokens,
+        create_deploy_token,
+        revoke_deploy_token,
         admin_users,
         block_user,
         unblock_user,
@@ -1153,6 +1159,67 @@ endpoint!(
         (status = 400, description = "Invalid target"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+
+endpoint!(access_tokens,get,"/api/v1/projects/{id}/access_tokens",params(("id"=i64,Path),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[TokenInfo]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    create_access_token,
+    post,
+    "/api/v1/projects/{id}/access_tokens",
+    params(("id" = i64, Path)),
+    request_body = CreateToken,
+    responses(
+        (status = 200, body = IssuedToken),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    revoke_access_token,
+    delete,
+    "/api/v1/projects/{id}/access_tokens/{token_id}",
+    params(("id" = i64, Path), ("token_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Revoked"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(deploy_tokens,get,"/api/v1/projects/{id}/deploy_tokens",params(("id"=i64,Path),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[TokenInfo]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    create_deploy_token,
+    post,
+    "/api/v1/projects/{id}/deploy_tokens",
+    params(("id" = i64, Path)),
+    request_body = CreateToken,
+    responses(
+        (status = 200, body = IssuedToken),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    revoke_deploy_token,
+    delete,
+    "/api/v1/projects/{id}/deploy_tokens/{token_id}",
+    params(("id" = i64, Path), ("token_id" = i64, Path)),
+    responses(
+        (status = 204, description = "Revoked"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
         (status = 404, description = "Not found"),
         (status = 429, description = "Rate limited")
     )

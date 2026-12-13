@@ -202,3 +202,7 @@ Project selectors accept a numeric ID or a URL-encoded full path. Encode file pa
 - The internal pre-receive and post-receive routes are available only over the local Unix socket. Both take `{project_id,user_id,updates:[{old_sha,new_sha,ref_name}]}` with a per-push Bearer credential and respond with `{allowed,message}`. They are omitted from the public schema.
 
 Project creation supports optional initialize_with_readme, gitignore (Rust, Node or Python), and license (MIT or Apache-2.0). Project.default_branch identifies the primary branch. RepositoryFile.rendered_html contains sanitized Markdown when applicable. GET /projects/:id/languages maps language names to percentages of recognized source bytes at the default ref.
+
+GET and POST /projects/:id/access_tokens and /projects/:id/deploy_tokens use the personal token request and response schema with a 100-character name limit and repository, registry or package scopes. DELETE appends /:token_id. All require an Owner in sudo mode. Project and deploy credentials are scoped to the issuing project and independent of the issuer's memberships.
+
+GET /api/v1/ssh_host_key is public. It returns `{fingerprint}` with the SHA256 fingerprint of the active Ed25519 host key for `/-/ssh-help`.
