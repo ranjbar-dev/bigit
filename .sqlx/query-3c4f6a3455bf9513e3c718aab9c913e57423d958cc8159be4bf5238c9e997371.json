@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET\n        failed_attempts=CASE WHEN failed_attempts>=19 THEN 0 ELSE failed_attempts+1 END,\n        locked_until=CASE WHEN failed_attempts>=19 THEN now()+interval '30 minutes' END,updated_at=now()\n        WHERE id=$1 AND state='active' AND (locked_until IS NULL OR locked_until<=now())\n        RETURNING (locked_until IS NOT NULL) AS \"locked!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3c4f6a3455bf9513e3c718aab9c913e57423d958cc8159be4bf5238c9e997371"
+}

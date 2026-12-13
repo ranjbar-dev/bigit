@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.full_path::text AS \"full_path!\" FROM namespaces n JOIN groups g ON g.namespace_id=n.id\n        WHERE n.id=$1 AND g.deleted_at IS NULL AND effective_level($2,$3,$4)=50\n        AND (NOT $5 OR effective_level($2,n.id,NULL)=50) FOR SHARE OF n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "21d70387b48852091993aa87667831e59c1e4ed1f25cdd13f7c901ce6d793bc8"
+}

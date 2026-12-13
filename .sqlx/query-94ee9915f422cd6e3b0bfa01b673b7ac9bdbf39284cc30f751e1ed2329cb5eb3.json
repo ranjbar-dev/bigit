@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT prev_hash,row_hash FROM audit_events ORDER BY id LIMIT 10",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "prev_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit_events",
+            "name": "prev_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "row_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit_events",
+            "name": "row_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "94ee9915f422cd6e3b0bfa01b673b7ac9bdbf39284cc30f751e1ed2329cb5eb3"
+}

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions(user_id,token_hash,csrf_hash,ip,user_agent,mfa_verified,sudo_until,expires_at)\n        VALUES ($1,$2,$3,$4::text::inet,$5,$6,CASE WHEN $6 THEN now()+interval '15 minutes' END,\n            coalesce((SELECT expires_at FROM sessions WHERE id=$7),\n            CASE WHEN $6 THEN now()+interval '30 days' ELSE now()+interval '5 minutes' END))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb42229fdd7187d71369886bcdfa6227c49657a652530bf347d42a9a06952231"
+}

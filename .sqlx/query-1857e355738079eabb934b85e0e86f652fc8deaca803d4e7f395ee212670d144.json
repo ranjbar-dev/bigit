@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rate_limit_buckets SET updated_at=now()-interval '15 minutes' WHERE key=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1857e355738079eabb934b85e0e86f652fc8deaca803d4e7f395ee212670d144"
+}

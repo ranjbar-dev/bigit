@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET state='active',updated_at=now() WHERE id=$1 AND state='blocked' AND NOT is_bot",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "71c4c15008df4b34b7b123ebf9b8a86984b6cb9200554ab5778a94810c015462"
+}

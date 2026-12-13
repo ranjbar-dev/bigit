@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 1 AS locked FROM\n                pg_advisory_xact_lock(hashtextextended(least($1::text,$2::text),0)),\n                pg_advisory_xact_lock(hashtextextended(greatest($1::text,$2::text),0)) AS second",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locked",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7ac683d9f24241c5e167552eb8c615252ffdaa1ecbdcfec4ff3d3296c1e4cf54"
+}

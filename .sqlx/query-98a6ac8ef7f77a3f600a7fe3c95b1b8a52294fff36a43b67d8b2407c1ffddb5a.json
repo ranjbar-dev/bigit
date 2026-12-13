@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT email::text as \"email!\" FROM invitations WHERE id=$1 AND token_hash=$2 AND accepted_at IS NULL AND expires_at>now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "98a6ac8ef7f77a3f600a7fe3c95b1b8a52294fff36a43b67d8b2407c1ffddb5a"
+}

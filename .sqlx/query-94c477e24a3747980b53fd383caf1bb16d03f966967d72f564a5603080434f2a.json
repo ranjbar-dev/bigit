@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE members SET expires_at=now() WHERE user_id=$1 AND source_type='group' AND source_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "94c477e24a3747980b53fd383caf1bb16d03f966967d72f564a5603080434f2a"
+}

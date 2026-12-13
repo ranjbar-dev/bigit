@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO members(user_id,source_type,source_id,access_level) VALUES($1,$2,$3,50)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cfdb14df15c96e3265d3c3946de8fae073d65ad7b476508592fe24d6a8289cd2"
+}

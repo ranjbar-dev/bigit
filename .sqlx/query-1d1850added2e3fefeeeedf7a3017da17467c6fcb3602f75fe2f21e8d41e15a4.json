@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET totp_secret_enc=NULL,totp_enabled_at=NULL,totp_last_step=NULL,updated_at=now() WHERE id=$1 AND state='active' AND NOT is_bot",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1d1850added2e3fefeeeedf7a3017da17467c6fcb3602f75fe2f21e8d41e15a4"
+}

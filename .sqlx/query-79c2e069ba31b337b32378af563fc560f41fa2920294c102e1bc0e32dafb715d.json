@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET namespace_id=$2,name=$3,path=$4::text,full_path=$5::text,visibility=$6,\n         archived_at=CASE WHEN $7 THEN coalesce(archived_at,now()) END,\n         deleted_at=CASE WHEN $8 THEN now() END,updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "79c2e069ba31b337b32378af563fc560f41fa2920294c102e1bc0e32dafb715d"
+}

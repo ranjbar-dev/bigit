@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO namespaces(kind,path,full_path,owner_user_id,depth) VALUES('user',lower($1::text),lower($1::text),$2,1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ab32b1a52e737a9e3bcc923b53d0947ae5b981534c2fcdcc9d805da79e58576"
+}

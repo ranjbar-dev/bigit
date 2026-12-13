@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET revoked_at=now(),updated_at=now() WHERE id=$1 AND revoked_at IS NULL AND expires_at>now() AND (NOT $2 OR user_id=$3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "803862b9317d163b71aba1398e59af0ce35e4042b4b58654f3a31798ddf3ae97"
+}

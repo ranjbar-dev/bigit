@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET totp_enabled_at=coalesce(totp_enabled_at,now()),totp_last_step=$2,updated_at=now()\n            WHERE id=$1 AND coalesce(totp_last_step,-1)<$2 AND totp_secret_enc=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "678d7a11bf14bcc9ca584487edcb682283417a3304baee78ac52259a4d8d48ba"
+}

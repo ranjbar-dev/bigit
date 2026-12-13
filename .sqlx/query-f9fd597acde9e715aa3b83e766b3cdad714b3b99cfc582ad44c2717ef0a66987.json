@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions(user_id,token_hash,csrf_hash,mfa_verified,sudo_until,expires_at)\n       VALUES ($1,$2,$3,true,CASE WHEN $4 THEN now()+interval '15 minutes' END,now()+interval '30 days')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9fd597acde9e715aa3b83e766b3cdad714b3b99cfc582ad44c2717ef0a66987"
+}

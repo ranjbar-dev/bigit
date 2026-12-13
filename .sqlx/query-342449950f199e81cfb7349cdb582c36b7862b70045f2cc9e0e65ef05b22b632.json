@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_emails(user_id,email,verified_at) VALUES($1,'key@example.test',now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "342449950f199e81cfb7349cdb582c36b7862b70045f2cc9e0e65ef05b22b632"
+}

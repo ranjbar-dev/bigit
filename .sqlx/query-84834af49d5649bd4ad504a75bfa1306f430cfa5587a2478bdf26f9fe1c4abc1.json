@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE lineage AS (\n        SELECT id,parent_id FROM namespaces WHERE id IN ($1,$2)\n        UNION SELECT n.id,n.parent_id FROM namespaces n JOIN lineage l ON n.id=l.parent_id)\n        SELECT g.id FROM groups g JOIN lineage l ON g.namespace_id=l.id ORDER BY g.id FOR SHARE OF g",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "groups",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "84834af49d5649bd4ad504a75bfa1306f430cfa5587a2478bdf26f9fe1c4abc1"
+}

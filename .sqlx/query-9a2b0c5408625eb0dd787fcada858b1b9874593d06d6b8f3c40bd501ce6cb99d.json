@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT username::text as \"username!\" FROM users WHERE id=$1 AND state='active' AND NOT is_bot FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9a2b0c5408625eb0dd787fcada858b1b9874593d06d6b8f3c40bd501ce6cb99d"
+}

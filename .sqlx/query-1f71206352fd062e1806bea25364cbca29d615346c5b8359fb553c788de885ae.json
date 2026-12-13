@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO instance_settings AS s(key,value,updated_by)\n VALUES('security',$1::jsonb || jsonb_build_object('started_at',now()),$2)\n ON CONFLICT(key) DO UPDATE SET updated_at=now(),updated_by=$2,\n value=CASE WHEN (s.value->>'require_2fa')::boolean AND ($1->>'require_2fa')::boolean\n THEN $1 || jsonb_build_object('started_at',s.value->'started_at') ELSE excluded.value END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f71206352fd062e1806bea25364cbca29d615346c5b8359fb553c788de885ae"
+}

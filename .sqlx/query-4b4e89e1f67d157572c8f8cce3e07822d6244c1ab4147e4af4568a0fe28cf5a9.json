@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET password_hash=coalesce($3,password_hash),updated_at=now(),\n       last_login_at=CASE WHEN $4 THEN now() ELSE last_login_at END,failed_attempts=CASE WHEN $4 THEN 0 ELSE failed_attempts END\n       WHERE id=$1 AND state='active' AND password_hash=$2 AND NOT is_bot AND\n       (totp_enabled_at IS NOT NULL)=$5 AND (locked_until IS NULL OR locked_until<=now())\n       AND EXISTS(SELECT 1 FROM webauthn_credentials WHERE user_id=$1)=$6 RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4b4e89e1f67d157572c8f8cce3e07822d6244c1ab4147e4af4568a0fe28cf5a9"
+}

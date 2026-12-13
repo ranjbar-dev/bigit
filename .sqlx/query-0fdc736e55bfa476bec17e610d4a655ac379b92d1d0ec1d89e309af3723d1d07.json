@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE groups SET require_2fa=$3,two_factor_grace_days=$4,updated_at=now(),\n enforcement_started_at=CASE WHEN NOT $3 THEN NULL ELSE coalesce(enforcement_started_at,now()) END\n WHERE id=$1 AND deleted_at IS NULL AND effective_level($2,namespace_id,NULL)=50",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0fdc736e55bfa476bec17e610d4a655ac379b92d1d0ec1d89e309af3723d1d07"
+}

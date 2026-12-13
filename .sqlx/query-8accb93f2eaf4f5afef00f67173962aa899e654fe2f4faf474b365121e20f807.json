@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT webauthn_handle::text AS \"handle!\", username::text AS \"username!\", name,\n        ARRAY(SELECT credential_id FROM webauthn_credentials WHERE user_id=$1) AS \"exclude!\"\n        FROM users WHERE id=$1 AND state='active' AND NOT is_bot",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "handle!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "exclude!",
+        "type_info": "ByteaArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "8accb93f2eaf4f5afef00f67173962aa899e654fe2f4faf474b365121e20f807"
+}

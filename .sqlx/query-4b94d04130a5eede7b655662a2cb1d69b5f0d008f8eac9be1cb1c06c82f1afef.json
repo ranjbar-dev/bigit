@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO redirect_routes(source_path,target_type,target_id) VALUES($1::text,'project',$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b94d04130a5eede7b655662a2cb1d69b5f0d008f8eac9be1cb1c06c82f1afef"
+}

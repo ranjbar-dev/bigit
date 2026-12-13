@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(action,entity_type,entity_id) VALUES('auth.failure','user',$1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c5a8e69d1bd818b2148ca9de9291953ef04d2301a108ff3bc34216204523df3c"
+}

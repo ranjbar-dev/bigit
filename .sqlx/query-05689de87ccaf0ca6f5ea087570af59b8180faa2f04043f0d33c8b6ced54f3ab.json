@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id) VALUES($1,'token.create','personal_access_token',$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "05689de87ccaf0ca6f5ea087570af59b8180faa2f04043f0d33c8b6ced54f3ab"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webauthn_challenges SET expires_at=now()-interval '1 second'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "8ba1698c77dc490aee03746a965303392b0b9f2e3deeacacc1c72082fb4d88ea"
+}
