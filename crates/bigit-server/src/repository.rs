@@ -1,0 +1,370 @@
+//! Shared HTTP contract for repository operations. Internal hook messages are not public API routes.
+use axum::{
+    Router,
+    handler::Handler,
+    routing::{delete, get, patch, post},
+};
+use serde::{Deserialize, Serialize};
+use utoipa::{OpenApi, ToSchema};
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TreeEntry {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub mode: String,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryFile {
+    pub id: String,
+    pub path: String,
+    pub size: u64,
+    pub encoding: String,
+    pub content: Option<String>,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Commit {
+    pub id: String,
+    pub title: String,
+    pub message: String,
+    pub parent_ids: Vec<String>,
+    pub author_name: String,
+    pub author_email: String,
+    pub authored_at: String,
+    pub committer_name: String,
+    pub committer_email: String,
+    pub committed_at: String,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileDiff {
+    pub old_path: String,
+    pub new_path: String,
+    pub diff: String,
+    pub new_file: bool,
+    pub deleted_file: bool,
+    pub renamed_file: bool,
+    pub binary: bool,
+    pub truncated: bool,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Comparison {
+    pub commits: Vec<Commit>,
+    pub diffs: Vec<FileDiff>,
+    pub truncated: bool,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BlameRange {
+    pub commit: Commit,
+    pub start: u32,
+    pub lines: Vec<String>,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Signature {
+    pub status: String,
+    pub key_id: Option<String>,
+    pub user_id: Option<i64>,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryRef {
+    pub name: String,
+    pub target: String,
+    pub protected: bool,
+    pub default: bool,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateRef {
+    pub name: String,
+    pub ref_name: String,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Protection {
+    pub kind: String,
+    pub pattern: String,
+    pub push_access_level: i16,
+    pub merge_access_level: i16,
+    pub allow_force_push: bool,
+    pub allow_delete: bool,
+    pub require_signed_commits: bool,
+    pub required_approvals: i16,
+    pub code_owner_approval: bool,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProtectedRef {
+    pub id: i64,
+    pub project_id: i64,
+    pub kind: String,
+    pub pattern: String,
+    pub push_access_level: i16,
+    pub merge_access_level: i16,
+    pub allow_force_push: bool,
+    pub allow_delete: bool,
+    pub require_signed_commits: bool,
+    pub required_approvals: i16,
+    pub code_owner_approval: bool,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RefUpdate {
+    pub old_sha: String,
+    pub new_sha: String,
+    pub ref_name: String,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HookInput {
+    pub project_id: i64,
+    pub user_id: i64,
+    pub updates: Vec<RefUpdate>,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HookResult {
+    pub allowed: bool,
+    pub message: String,
+}
+
+macro_rules! endpoint {
+    ($name:ident,$method:ident,$path:literal,$($spec:tt)*)=>{
+        #[utoipa::path($method,path=$path,$($spec)*)]
+        pub fn $name<H,T>(router:Router,handler:H)->Router
+        where H:Handler<T,()>,T:'static {
+            router.route($path,$method(handler))
+        }
+    }
+}
+endpoint!(tree,get,"/api/v1/projects/{id}/repository/tree",params(("id"=String,Path),("ref"=Option<String>,Query),("path"=Option<String>,Query),("recursive"=Option<bool>,Query),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[TreeEntry]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(file,get,"/api/v1/projects/{id}/repository/files/{path}",params(("id"=String,Path),("path"=String,Path),("ref"=Option<String>,Query)),responses((status=200,body=RepositoryFile),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(raw_file,get,"/api/v1/projects/{id}/repository/files/{path}/raw",params(("id"=String,Path),("path"=String,Path),("ref"=Option<String>,Query)),responses((status=200,body=Vec<u8>,content_type="application/octet-stream"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(blame,get,"/api/v1/projects/{id}/repository/blame/{path}",params(("id"=String,Path),("path"=String,Path),("ref"=Option<String>,Query),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[BlameRange]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(commits,get,"/api/v1/projects/{id}/repository/commits",params(("id"=String,Path),("ref"=Option<String>,Query),("path"=Option<String>,Query),("since"=Option<String>,Query),("until"=Option<String>,Query),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[Commit]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(
+    commit,
+    get,
+    "/api/v1/projects/{id}/repository/commits/{sha}",
+    params(("id" = String, Path), ("sha" = String, Path)),
+    responses(
+        (status = 200, body = Commit),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(
+    commit_diff,
+    get,
+    "/api/v1/projects/{id}/repository/commits/{sha}/diff",
+    params(("id" = String, Path), ("sha" = String, Path)),
+    responses(
+        (status = 200, body = [FileDiff]),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(
+    commit_signature,
+    get,
+    "/api/v1/projects/{id}/repository/commits/{sha}/signature",
+    params(("id" = String, Path), ("sha" = String, Path)),
+    responses(
+        (status = 200, body = Signature),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(
+    compare,
+    get,
+    "/api/v1/projects/{id}/repository/compare",
+    params(
+        ("id" = String, Path),
+        ("from" = String, Query),
+        ("to" = String, Query)
+    ),
+    responses(
+        (status = 200, body = Comparison),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(archive_zip,get,"/api/v1/projects/{id}/repository/archive.zip",params(("id"=String,Path),("sha"=Option<String>,Query)),responses((status=200,body=Vec<u8>,content_type="application/octet-stream"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(archive_tar,get,"/api/v1/projects/{id}/repository/archive.tar.gz",params(("id"=String,Path),("sha"=Option<String>,Query)),responses((status=200,body=Vec<u8>,content_type="application/octet-stream"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(branches,get,"/api/v1/projects/{id}/repository/branches",params(("id"=String,Path),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[RepositoryRef]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(
+    create_branch,
+    post,
+    "/api/v1/projects/{id}/repository/branches",
+    params(("id" = String, Path)),
+    request_body = CreateRef,
+    responses(
+        (status = 200, body = RepositoryRef),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(
+    delete_branch,
+    delete,
+    "/api/v1/projects/{id}/repository/branches/{name}",
+    params(("id" = String, Path), ("name" = String, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(tags,get,"/api/v1/projects/{id}/repository/tags",params(("id"=String,Path),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[RepositoryRef]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(
+    create_tag,
+    post,
+    "/api/v1/projects/{id}/repository/tags",
+    params(("id" = String, Path)),
+    request_body = CreateRef,
+    responses(
+        (status = 200, body = RepositoryRef),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(
+    delete_tag,
+    delete,
+    "/api/v1/projects/{id}/repository/tags/{name}",
+    params(("id" = String, Path), ("name" = String, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(protected_refs,get,"/api/v1/projects/{id}/protected_refs",params(("id"=String,Path),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[ProtectedRef]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(
+    protect,
+    post,
+    "/api/v1/projects/{id}/protected_refs",
+    params(("id" = String, Path)),
+    request_body = Protection,
+    responses(
+        (status = 200, body = ProtectedRef),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(
+    change_protection,
+    patch,
+    "/api/v1/projects/{id}/protected_refs/{pid}",
+    params(("id" = String, Path), ("pid" = i64, Path)),
+    request_body = Protection,
+    responses(
+        (status = 200, body = ProtectedRef),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+endpoint!(
+    unprotect,
+    delete,
+    "/api/v1/projects/{id}/protected_refs/{pid}",
+    params(("id" = String, Path), ("pid" = i64, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Insufficient role"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Ref conflict"),
+        (status = 413, description = "Too large")
+    )
+);
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        tree,
+        file,
+        raw_file,
+        blame,
+        commits,
+        commit,
+        commit_diff,
+        commit_signature,
+        compare,
+        archive_zip,
+        archive_tar,
+        branches,
+        create_branch,
+        delete_branch,
+        tags,
+        create_tag,
+        delete_tag,
+        protected_refs,
+        protect,
+        change_protection,
+        unprotect
+    ),
+    components(schemas(
+        TreeEntry,
+        RepositoryFile,
+        Commit,
+        FileDiff,
+        Comparison,
+        BlameRange,
+        Signature,
+        RepositoryRef,
+        CreateRef,
+        Protection,
+        ProtectedRef
+    ))
+)]
+pub struct RepositoryApi;

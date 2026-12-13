@@ -191,3 +191,12 @@ JSON bodies are shaped close to GitLab's (`object_kind`, `project`, `user`, `obj
 ### Public instance metadata
 - GET `/-/health` returns 200 with `{"status":"ok"}` after startup migrations and pool initialization. It reports liveness only.
 - GET `/api/v1/openapi.json` returns the OpenAPI 3.1 document. Neither endpoint discloses account, repository, or infrastructure data.
+
+### Repository conventions (M2)
+
+Project selectors accept a numeric ID or a URL-encoded full path. Encode file paths and ref names as one segment. The repository defaults to the project default branch. Private repositories require Reporter to read. Internal repositories allow authenticated reads. Developers can update unprotected refs, Maintainers manage protection rules, and archived projects are read-only. Hidden repositories return 404.
+
+- Tree, blame, commit, branch, tag and protection lists return arrays with the standard cursor headers. The tree uses `kind` values tree, blob or commit and an octal mode. A file response carries base64 content for files up to 1 MiB and null content otherwise. The raw endpoint returns bytes.
+- Branch and tag creation accepts `{name,ref_name}` with an existing starting revision. Ref responses contain name, target SHA, protected and default. Delete returns 204. Commit signatures use verified, unverified, unknown_key or bad.
+- Protection creation and PATCH take a complete Protection record. Push and merge levels use 0 for nobody or 30, 40, 50 for Developer, Maintainer, Owner. Each matching rule must allow the change. Required approvals and code-owner requirements prevent direct pushes. The generated RepositoryApi defines the data types.
+- The internal pre-receive and post-receive routes are available only over the local Unix socket. Both take `{project_id,user_id,updates:[{old_sha,new_sha,ref_name}]}` with a per-push Bearer credential and respond with `{allowed,message}`. They are omitted from the public schema.
