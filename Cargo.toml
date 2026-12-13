@@ -18,5 +18,5 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "tim
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json"] }
 secrecy = "0.10"
-bigit-core = { path = "crates/bigit-core" }
-bigit-db = { path = "crates/bigit-db" }
+bigit-core = { version = "=0.1.0", path = "crates/bigit-core" }
+bigit-db = { version = "=0.1.0", path = "crates/bigit-db" }

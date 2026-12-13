@@ -6,3 +6,10 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+bigit-core.workspace = true
+bigit-db.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+anyhow.workspace = true

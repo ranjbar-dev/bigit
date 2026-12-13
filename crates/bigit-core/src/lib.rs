@@ -1,1 +1,7 @@
 #![forbid(unsafe_code)]
+pub mod config;
+pub mod policy;
+
+pub fn init_logging() {
+    tracing_subscriber::fmt().json().with_target(false).init();
+}

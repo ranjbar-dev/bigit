@@ -11,3 +11,7 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+
+# No distribution license has been selected for the unpublished workspace.
+[licenses.private]
+ignore = true

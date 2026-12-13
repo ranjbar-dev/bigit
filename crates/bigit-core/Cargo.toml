@@ -6,3 +6,10 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+serde.workspace = true
+secrecy.workspace = true
+toml = "1"
+thiserror = "2"
+tracing-subscriber.workspace = true
