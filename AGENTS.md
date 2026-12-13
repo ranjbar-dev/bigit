@@ -66,6 +66,7 @@ cd e2e && pnpm playwright test
   - Use shadcn/ui components from `web/src/components/ui`, and put feature components in `web/src/features/<area>/`.
   - Validate forms with zod schemas, deriving them from the generated API types where possible.
 - **Git:** small commits in Conventional Commits format (`feat(ci): …`, `fix(auth): …`), and one roadmap task per commit or a few commits per task.
+- **Commit and push after every task:** when a feature or task is done (its gates pass), commit it and push to `origin` (`https://github.com/ranjbar-dev/bigit.git`) right away. Do not leave finished work uncommitted or unpushed. Run `git pull --rebase` before pushing, and never force-push shared branches.
 
 ## Parallel work (multiple agents)
 - **Ownership by workstream:**
@@ -85,3 +86,4 @@ cd e2e && pnpm playwright test
 - Tests are added, and the authz tests cover any new endpoints.
 - The OpenAPI and TS client are regenerated if the API changed, and the docs are updated if behavior differs from the spec.
 - The roadmap checkbox is ticked and a `docs/PROGRESS.md` entry is added.
+- The work is committed and pushed to `origin`.
