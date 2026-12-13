@@ -4,7 +4,7 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 
 ## Conventions
 - **Auth**, tried in this order:
-  1. Session cookie `bigit_session`. Mutations also need the header `X-CSRF-Token`.
+  1. Session cookie `__Host-bigit_session`. Cookie mutations require the matching Origin, `__Host-bigit_csrf` cookie and `X-CSRF-Token` header. GET /csrf returns `{token}`. Read it again after session rotation.
   2. `Authorization: Bearer bgt_...` (PAT, project token, or deploy token).
   3. `JOB-TOKEN: <CI_JOB_TOKEN>`, or HTTP basic auth with user `gitlab-ci-token`.
   4. Runner token (`bgr_...`), only on `/runner/*`.
@@ -20,6 +20,7 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 ## Endpoint catalog
 
 ### Auth and user
+The M1 contract uses `AuthState` after login, invitation acceptance and MFA verification. It contains `mfa_required`, `mfa_methods`, and `user` (null before verification). POST /admin/users takes `{username,email,name}` and queues an email invitation. POST /auth/invitations/:token/accept takes `{password}`. POST /auth/sudo takes `{password}` to reauthenticate. Logout, sudo and session revocation return 204. Other successful operations return 200. See web/openapi.json for the generated request and response schemas.
 ```
 POST   /auth/login                      {login,password} → {mfa_required, mfa_methods} | session
 POST   /auth/mfa/totp                   {code}
@@ -44,6 +45,7 @@ GET    /users?search= ; GET /users/:username
 ```
 
 ### Groups and projects
+Group creation takes `{name,path,parent_id?}` where parent_id identifies a group. Project creation takes `{name,path,namespace_id,visibility}`. Supply the namespace_id from the group response. Membership creation takes `{user_id,access_level}` using 10 Guest, 20 Reporter, 30 Developer, 40 Maintainer or 50 Owner.
 ```
 GET|POST /groups ; GET|PATCH|DELETE /groups/:id ; POST /groups/:id/transfer
 GET    /groups/:id/subgroups|projects|members|labels|milestones|boards

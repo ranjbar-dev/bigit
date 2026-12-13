@@ -8,7 +8,9 @@ use utoipa::OpenApi;
 async fn main() -> Result<()> {
     let command = std::env::args().nth(1);
     if command.as_deref() == Some("openapi") {
-        println!("{}", routes::Api::openapi().to_pretty_json()?);
+        let mut schema = routes::Api::openapi();
+        schema.merge(bigit_server::contract::IdentityApi::openapi());
+        println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }
     bigit_core::init_logging();
