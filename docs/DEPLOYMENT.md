@@ -107,7 +107,8 @@ The command creates a pending administrator and prints a single-use setup URL va
 On each runner host:
 ```bash
 curl -fsSL https://bigit.nshub.net/-/runner/install.sh | sh     # installs bigit-runner (signed binary, checksum verified)
-sudo bigit-runner register --url https://bigit.nshub.net --registration-token bgrt_... \
+# The registration token is read from a protected file or BIGIT_REGISTRATION_TOKEN, never from the command line.
+sudo bigit-runner register --url https://bigit.nshub.net --registration-token-file /etc/bigit-runner/registration-token \
      --executor docker --tags docker,linux --description build-01
 sudo systemctl enable --now bigit-runner
 ```

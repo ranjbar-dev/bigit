@@ -249,3 +249,17 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Each runner payload variable carries a `raw` flag in addition to the fields in the CI_SPEC example.
   - The cargo-fuzz crate under `crates/bigit-ci/fuzz` is outside the workspace and cannot carry `forbid(unsafe_code)`, because the `fuzz_target!` macro generates a `no_mangle` function. It contains no hand-written unsafe code and is never built into a release.
 - **Consequences:** fuzz targets were type-checked but not run on the Windows workstation; seeded stress tests run under `cargo test` instead. Running the fuzzers on Linux remains open for M9.
+
+## 2026-12-14 - Runner
+
+- **Context:** `bigit-runner` (M4) implements CI_SPEC §5 and §6. Several protocol details were ambiguous.
+- **Decision:**
+  - Protocol readings: `Content-Range` ends are inclusive; a 416 on a trace append carries `Range: 0-N`, meaning resend from byte N; a server-side cancel is signalled by the `Job-Status` response header; the long-poll cursor travels in `X-BiGit-Last-Update`; verify and unregister send `{token}`; state updates carry a CRC32 checksum of the trace.
+  - Formats: artifacts are zip, JUnit reports are concatenated gzip, the cache is a zstd-compressed tar.
+  - The registration token is accepted only from a file or the environment, never from the command line.
+  - `SafeClient` does not apply to the runner. It talks only to the operator-configured server over HTTPS (plain HTTP only to loopback), with redirects off.
+  - The helper image is never pulled by default, so a public image cannot squat its name. The helper runs as root with only CHOWN, DAC_OVERRIDE and FOWNER and a read-only root file system.
+  - Job containers drop all capabilities, set `no-new-privileges`, get pids, memory and CPU limits and a per-job network, and never receive the Docker socket unless the operator enables it explicitly. Service containers get plain job variables only, never masked or file variables.
+  - The shell executor is Unix only, refuses to run as root and must be enabled per runner for trusted projects.
+  - Not implemented: `bigit-runner exec`, egress restriction, Git LFS smudge, `DOCKER_AUTH_CONFIG`.
+- **Consequences:** the rootless Docker path is verified at deployment, not on the workstation.
