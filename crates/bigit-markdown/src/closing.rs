@@ -1,6 +1,7 @@
 //! Issue closing patterns ("Closes #1", "Fixes group/project#2").
 //!
-//! Ported from the idea behind GitLab CE's default `issue_closing_pattern`:
+//! Ported from GitLab CE's default `issue_closing_pattern` (MIT; the keyword alternation
+//! is adapted from it, see THIRD_PARTY_NOTICES.md):
 //! a closing keyword (`close`, `closes`, `closed`, `closing`, `fix`, `fixes`, `fixed`,
 //! `fixing`, `resolve`, `resolves`, `resolved`, `resolving`, `implement`, `implements`,
 //! `implemented`, `implementing`; first letter in either case), an optional colon, one or
