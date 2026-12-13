@@ -263,3 +263,13 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - The shell executor is Unix only, refuses to run as root and must be enabled per runner for trusted projects.
   - Not implemented: `bigit-runner exec`, egress restriction, Git LFS smudge, `DOCKER_AUTH_CONFIG`.
 - **Consequences:** the rootless Docker path is verified at deployment, not on the workstation.
+
+## 2026-12-14 - Job containers run as a non-root user
+
+- **Context:** the PRD and SECURITY.md require Docker executor jobs to run as a non-root user by default. The first runner build kept the image's own user.
+- **Decision:**
+  - The job script runs as uid:gid `1000:1000` with no capabilities. `[runners.docker] user` accepts a numeric `uid:gid` or `"image"`; `"image"` and `"0:0"` are explicit opt-outs that log a warning at startup and in every job trace.
+  - The helper container still runs as root with only CHOWN, DAC_OVERRIDE and FOWNER, because it must hand the build directory to the job user. Its own scratch directory stays root-owned so a job cannot plant files for it.
+  - Service containers keep their image's user, because typical service images need it.
+  - `after_script` runs after a cancel and after a timeout, capped at 300 seconds. GitLab does not run it after a timeout by default. It does not run on a forced runner shutdown.
+- **Consequences:** job scripts that install system packages fail unless the runner operator opts out for that runner. The server keeps accepting trace uploads while a job is being cancelled.
