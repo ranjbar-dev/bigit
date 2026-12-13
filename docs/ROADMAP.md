@@ -10,15 +10,15 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 ---
 
 ## M0 — Scaffolding (foundation, done first and sequentially)
-- [ ] OPS: Cargo workspace with all crates from ARCHITECTURE.md §2 as stubs, `rust-toolchain.toml` (stable), `deny.toml`, `#![forbid(unsafe_code)]`
-- [ ] OPS: `web/` Next.js 15 + TS strict + Tailwind v4 + shadcn/ui init, ESLint and Prettier, Vitest, Playwright in `/e2e`
-- [ ] OPS: `deploy/docker-compose.dev.yml` (postgres, trivy, mailpit), plus `deploy/docker-compose.yml` and `Caddyfile` for production
-- [ ] OPS: Dockerfiles (multi-stage, non-root) for `bigit` and `bigit-web` and for `bigit-runner` + helper
-- [ ] OPS: GitHub/BiGit CI pipeline running all gates, `cargo deny`, `cargo audit`, and `pnpm audit`
-- [ ] BE: config loading (TOML + env + `_FILE` secrets), tracing, error type → problem+json, Axum app skeleton with middleware stack (request-id, timeouts, body limit, security headers), `/-/health`
-- [ ] BE: SQLx pool + first migration + `jobs` queue + worker loop skeleton
-- [ ] BE: utoipa OpenAPI generation, then FE: `pnpm gen:api` typed client
-- [ ] FE: app shell (top bar, sidebar, theme toggle, command palette stub), login page layout
+- [x] OPS: Cargo workspace with all crates from ARCHITECTURE.md §2 as stubs, `rust-toolchain.toml` (stable), `deny.toml`, `#![forbid(unsafe_code)]`
+- [x] OPS: `web/` Next.js 15 + TS strict + Tailwind v4 + shadcn/ui init, ESLint and Prettier, Vitest, Playwright in `/e2e`
+- [x] OPS: `deploy/docker-compose.dev.yml` (postgres, trivy, mailpit), plus `deploy/docker-compose.yml` and `Caddyfile` for production
+- [x] OPS: Dockerfiles (multi-stage, non-root) for `bigit` and `bigit-web` and for `bigit-runner` + helper
+- [x] OPS: GitHub/BiGit CI pipeline running all gates, `cargo deny`, `cargo audit`, and `pnpm audit`
+- [x] BE: config loading (TOML + env + `_FILE` secrets), tracing, error type → problem+json, Axum app skeleton with middleware stack (request-id, timeouts, body limit, security headers), `/-/health`
+- [x] BE: SQLx pool + first migration + `jobs` queue + worker loop skeleton
+- [x] BE: utoipa OpenAPI generation, then FE: `pnpm gen:api` typed client
+- [x] FE: app shell (top bar, sidebar, theme toggle, command palette stub), login page layout
 - **Gate:** `docker compose -f deploy/docker-compose.dev.yml up` starts the stack. Health is green, and the web shell renders.
 
 ## M1 — Identity, groups, projects, admin basics
