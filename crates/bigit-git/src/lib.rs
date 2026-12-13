@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
 mod gpg;
+pub mod read;
+pub mod repo;
+pub mod signature;
 pub use gpg::{GpgKey, parse_gpg};
 use ssh_key::{
     HashAlg, PublicKey,
