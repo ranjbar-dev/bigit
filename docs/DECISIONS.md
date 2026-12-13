@@ -237,3 +237,15 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Page content renders inside a small function component in the shell. Rendering streamed content directly inside a host element triggered a React 19 hydration replay error (#418) on `/login` and `/invite`.
   - Browser tests share two pooled accounts created in global setup, so a full run stays within the 10 invitation acceptances per 15 minutes.
 - **Consequences:** merge request tab counts and project merge settings in the UI wait for their endpoints (follow-up).
+
+## 2026-12-14 - CI configuration library
+
+- **Context:** M4 needs the `.bigit-ci.yml` parser, lint, planner and job state machine (`bigit-ci`). CI_SPEC leaves limits and several GitLab keywords open.
+- **Decision:**
+  - YAML is parsed with `saphyr-parser`; `serde_yaml` is deprecated. YAML 1.2 core schema applies, so `yes`/`no` stay strings. Duplicate keys warn and the last one wins.
+  - Variable precedence follows CI_SPEC: YAML job variables beat project variables (GitLab does the opposite). Expansion is one level; `%VAR%` is not supported.
+  - Unsupported keywords fail lint with a precise message instead of being ignored: `trigger`, `release`, `pages`, `secrets`, `inherit`, `hooks`, `id_tokens`, `identity`, `!reference`, remote, template and component includes, wildcard local includes, `needs:project`, `needs:pipeline`, `rules:needs`, `retry:exit_codes`, `workflow:auto_cancel`, `cache:fallback_keys`, `artifacts:expose_as`. Top-level `image`, `services`, `cache`, `before_script` and `after_script` must move under `default:`.
+  - Limits: 1 MiB of configuration including includes, 50 includes, 500 jobs, `parallel` 2–50, 50 matrix jobs, 50 needs, `extends` 10 hops, timeout up to 30 days, retry up to 2, masked values at least 8 characters. Regexes use the linear-time engine with size limits.
+  - Each runner payload variable carries a `raw` flag in addition to the fields in the CI_SPEC example.
+  - The cargo-fuzz crate under `crates/bigit-ci/fuzz` is outside the workspace and cannot carry `forbid(unsafe_code)`, because the `fuzz_target!` macro generates a `no_mangle` function. It contains no hand-written unsafe code and is never built into a release.
+- **Consequences:** fuzz targets were type-checked but not run on the Windows workstation; seeded stress tests run under `cargo test` instead. Running the fuzzers on Linux remains open for M9.
