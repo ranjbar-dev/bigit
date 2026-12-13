@@ -4,7 +4,7 @@
 
 The deployment below describes the target release. The current Compose files build the server, worker and web shell from source. The registry, Git transport, administrator CLI and runner are unavailable until their milestones. Do not expose the M0 stack publicly.
 
-Compose generates random database credentials in two persistent volumes on first launch. The server uses the owner URL for migrations and a separate application URL for its runtime pool. The worker only receives the application volume. PostgreSQL provisions the login before migrations grant table permissions. Preserve both volumes with the database. The remaining release secrets belong to the M1 admin initializer.
+Compose generates random database credentials in two persistent volumes on first launch. PostgreSQL provisions the login before migrations grant table permissions. A one-shot `bigit-server migrate` container receives the owner URL on the internal network. Compose starts `bigit-server serve` only after migration succeeds. The API and worker receive only the application volume. Preserve both volumes with the database. The remaining release secrets belong to the M1 admin initializer.
 
 Native services read `BIGIT_CONFIG` (default `/etc/bigit/bigit.toml`). M0 recognizes `listen`, `owner_url_file` and `database_url_file`. Environment equivalents use the `BIGIT__` prefix and uppercase names. A direct URL can be supplied through the environment without the `_FILE` suffix. Configuring both sources for one secret is an error. Never put a database URL in TOML.
 

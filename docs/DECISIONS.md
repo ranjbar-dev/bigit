@@ -34,3 +34,11 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 **Decision** Use native GNU Rust, local PostgreSQL 16, a hoisted pnpm layout and Chrome for independent verification. Use a repository-local Codex author because Git had no identity or upstream. Keep unpublished workspace crates private pending a project license. Cargo Deny checks third-party licenses. Pin a patched PostCSS dependency for Next.js 15 and use SQLx 0.9.1.
 
 **Consequences** Native checks do not establish container readiness. The Compose gate remains mandatory before M1. No vulnerability advisory is suppressed.
+
+## 004 — Isolate the migration credential (2026-12-13)
+
+**Context** Dropping the migration pool still left a readable owner credential in the API container.
+
+**Decision** Run the migration command in a short-lived container on the internal network. The API waits for its success and refuses owner credentials in serve mode. Native startup without a subcommand retains the combined flow.
+
+**Consequences** Migration failure blocks API startup. The API and worker run without the owner volume. The same server image supplies both commands.

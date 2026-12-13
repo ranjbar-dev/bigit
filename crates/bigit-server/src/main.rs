@@ -6,19 +6,34 @@ use utoipa::OpenApi;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("openapi") {
+    let command = std::env::args().nth(1);
+    if command.as_deref() == Some("openapi") {
         println!("{}", routes::Api::openapi().to_pretty_json()?);
         return Ok(());
     }
     bigit_core::init_logging();
+    if command.as_deref() == Some("migrate") {
+        return bigit_db::migrate(&Config::migration_url()?)
+            .await
+            .map_err(|_| anyhow::anyhow!("migration failed"));
+    }
     let config = Config::load()?;
-    let owner = config
-        .owner_url
-        .as_ref()
-        .context("migration credentials required")?;
-    bigit_db::migrate(owner)
-        .await
-        .map_err(|_| anyhow::anyhow!("migration failed"))?;
+    match command.as_deref() {
+        Some("serve") => anyhow::ensure!(
+            config.owner_url.is_none(),
+            "serve must not receive migration credentials"
+        ),
+        None => {
+            let owner = config
+                .owner_url
+                .as_ref()
+                .context("migration credentials required")?;
+            bigit_db::migrate(owner)
+                .await
+                .map_err(|_| anyhow::anyhow!("migration failed"))?;
+        }
+        _ => anyhow::bail!("invalid command"),
+    }
     let pool = bigit_db::connect(&config.database_url)
         .await
         .map_err(|_| anyhow::anyhow!("database unavailable"))?;

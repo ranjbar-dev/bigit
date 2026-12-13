@@ -43,17 +43,27 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bigit_owner", "-d", "bigit"]
       interval: 3s
       retries: 30
-  server:
+  migrate:
     <<: *app
+    restart: "no"
+    command: ["migrate"]
+    networks: [internal]
     depends_on:
       postgres: {condition: service_healthy}
     environment:
-      BIGIT__LISTEN: 0.0.0.0:8080
-      BIGIT__DATABASE_URL_FILE: /app-secret/url
       BIGIT__OWNER_URL_FILE: /owner-secret/url
     volumes:
-      - app:/app-secret:ro
       - owner:/owner-secret:ro
+  server:
+    <<: *app
+    command: ["serve"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      BIGIT__LISTEN: 0.0.0.0:8080
+      BIGIT__DATABASE_URL_FILE: /app-secret/url
+    volumes:
+      - app:/app-secret:ro
   worker:
     <<: *app
     entrypoint: ["/usr/local/bin/bigit-worker"]

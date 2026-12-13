@@ -39,10 +39,10 @@ fn secret(value: Option<String>, file: Option<String>) -> Result<Option<SecretSt
     Ok(Some(raw.into()))
 }
 
-impl Config {
-    pub fn load() -> Result<Self, Error> {
+impl Settings {
+    fn load() -> Result<Self, Error> {
         let path = env::var("BIGIT_CONFIG").unwrap_or_else(|_| "/etc/bigit/bigit.toml".into());
-        let settings: Settings = match fs::read_to_string(Path::new(&path)) {
+        Ok(match fs::read_to_string(Path::new(&path)) {
             Ok(s) => toml::from_str(&s).map_err(|_| Error::Invalid)?,
             Err(e)
                 if e.kind() == std::io::ErrorKind::NotFound
@@ -51,9 +51,29 @@ impl Config {
                 Settings::default()
             }
             Err(_) => return Err(Error::Read),
-        };
+        })
+    }
+
+    fn owner_url(&self) -> Result<Option<SecretString>, Error> {
+        secret(
+            env::var("BIGIT__OWNER_URL").ok(),
+            env::var("BIGIT__OWNER_URL_FILE")
+                .ok()
+                .or_else(|| self.owner_url_file.clone()),
+        )
+    }
+}
+
+impl Config {
+    pub fn migration_url() -> Result<SecretString, Error> {
+        Settings::load()?.owner_url()?.ok_or(Error::Invalid)
+    }
+
+    pub fn load() -> Result<Self, Error> {
+        let settings = Settings::load()?;
         let get = |name: &str| env::var(name).ok();
         Ok(Self {
+            owner_url: settings.owner_url()?,
             listen: get("BIGIT__LISTEN")
                 .map(|s| s.parse().map_err(|_| Error::Invalid))
                 .transpose()?
@@ -64,10 +84,6 @@ impl Config {
                 get("BIGIT__DATABASE_URL_FILE").or(settings.database_url_file),
             )?
             .ok_or(Error::Invalid)?,
-            owner_url: secret(
-                get("BIGIT__OWNER_URL"),
-                get("BIGIT__OWNER_URL_FILE").or(settings.owner_url_file),
-            )?,
         })
     }
 }
