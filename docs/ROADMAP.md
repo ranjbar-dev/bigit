@@ -22,14 +22,14 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - **Gate:** `docker compose -f deploy/docker-compose.dev.yml up` starts the stack. Health is green, and the web shell renders.
 
 ## M1 — Identity, groups, projects, admin basics
-- [ ] BE: users, sessions, login, logout, CSRF, password hashing, rate limiting
-- [ ] BE: TOTP, recovery codes, WebAuthn (register, login, passwordless), sudo mode, 2FA enforcement
-- [ ] BE: PATs with scopes and expiry, SSH key CRUD, GPG key CRUD
-- [ ] BE: namespaces and groups (nested), projects CRUD, members, the policy engine with a permission matrix test
-- [ ] BE: audit log (hash chain, trigger) wired into every auth and admin action
-- [ ] BE: SMTP mailer, invitations, password reset, email verification, security notification emails
-- [ ] BE: admin users, settings, and audit endpoints, plus the `bigit admin create-admin|init` CLI
-- [ ] FE: login + 2FA + passkey flows, profile pages (security, tokens, keys, sessions), group and project creation, members UI, admin users, settings, and audit
+- [x] BE: users, sessions, login, logout, CSRF, password hashing, rate limiting
+- [x] BE: TOTP, recovery codes, WebAuthn (register, login, passwordless), sudo mode, 2FA enforcement
+- [x] BE: PATs with scopes and expiry, SSH key CRUD, GPG key CRUD
+- [x] BE: namespaces and groups (nested), projects CRUD, members, the policy engine with a permission matrix test
+- [x] BE: audit log (hash chain, trigger) wired into every auth and admin action
+- [x] BE: SMTP mailer, invitations, password reset, email verification, security notification emails
+- [x] BE: admin users, settings, and audit endpoints, plus the `bigit admin create-admin|init` CLI
+- [x] FE: login + 2FA + passkey flows, profile pages (security, tokens, keys, sessions), group and project creation, members UI, admin users, settings, and audit
 - **Gate:** e2e covers invite → accept → enroll TOTP → create group/subgroup/project → add member. The authz matrix tests pass.
 
 ## M2 — Git hosting
