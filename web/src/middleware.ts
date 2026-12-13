@@ -1,13 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isPublicEntry } from "./lib/public-entry";
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const publicEntry =
-    pathname === "/password/reset" ||
-    pathname === "/login" ||
-    pathname === "/login/2fa" ||
-    pathname.startsWith("/invite/");
   const needsLogin =
-    !publicEntry && !request.cookies.has("__Host-bigit_session");
+    !isPublicEntry(pathname) && !request.cookies.has("__Host-bigit_session");
   const nonce = btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))),
   );

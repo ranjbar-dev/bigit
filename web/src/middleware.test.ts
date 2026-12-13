@@ -5,6 +5,16 @@ import { middleware } from "./middleware";
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+it("allows anonymous SSH verification without opening key management", () => {
+  const help = middleware(new NextRequest("https://example.org/-/ssh-help"));
+  expect(help.status).toBe(200);
+  expect(help.headers.get("cache-control")).toContain("no-store");
+  for (const route of ["/-/profile/ssh-keys", "/-/ssh-help/private"]) {
+    expect(
+      middleware(new NextRequest("https://example.org" + route)).status,
+    ).toBe(307);
+  }
+});
 it("redirects on the public origin without including query values", () => {
   vi.stubEnv("BIGIT__EXTERNAL_URL", "https://example.org");
   const response = middleware(

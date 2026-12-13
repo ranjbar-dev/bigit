@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,9 +16,7 @@ import { usePages, LoadMore } from "@/features/shared/pages";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { CurrentPassword, sudo } from "./sudo";
 
-const scopes = [
-  "read_api",
-  "api",
+const projectScopes = [
   "read_repository",
   "write_repository",
   "read_registry",
@@ -25,6 +24,7 @@ const scopes = [
   "read_package",
   "write_package",
 ] as const;
+const scopes = ["read_api", "api", ...projectScopes] as const;
 const name = z.string().trim().min(1).max(128);
 const expiry = z.iso
   .date()
@@ -40,6 +40,12 @@ const tokenSchema = z.object({
     "Select a date within the next 365 days.",
   ),
   scopes: z.array(z.enum(scopes)).min(1, "Choose at least one scope."),
+});
+const scopedTokenSchema = tokenSchema.extend({
+  name: name
+    .max(100)
+    .regex(/^[^\p{Cc}]+$/u, "Use a name without control characters."),
+  scopes: z.array(z.enum(projectScopes)).min(1, "Choose at least one scope."),
 });
 const sshSchema = z.object({
   title: name,
@@ -89,15 +95,20 @@ const options = {
 type Kind = keyof typeof options;
 type Credential = Models["TokenInfo"] | Models["SshKey"] | Models["GpgKey"];
 
-function AddCredential({
+export function AddCredential({
   kind,
   refresh,
   close,
+  createScopedToken,
 }: {
   kind: Kind;
   refresh: () => Promise<unknown>;
   close: () => void;
+  createScopedToken?: (
+    body: Models["CreateToken"],
+  ) => Promise<Models["IssuedToken"]>;
 }) {
+  const allowedScopes = createScopedToken ? projectScopes : scopes;
   const [issued, setIssued] = useState<string>();
   if (issued)
     return (
@@ -122,14 +133,16 @@ function AddCredential({
         submit={token ? "Create token" : "Add " + options[kind].label}
         onSave={async (fields) => {
           if (token) {
-            const body = tokenSchema.parse({
+            const body = (
+              createScopedToken ? scopedTokenSchema : tokenSchema
+            ).parse({
               ...fields,
-              scopes: scopes.filter((scope) => fields[scope] === "on"),
+              scopes: allowedScopes.filter((scope) => fields[scope] === "on"),
             });
-            await sudo(fields.password);
-            const result = await read(
-              api.POST("/api/v1/user/tokens", { body }),
-            );
+            if (!createScopedToken) await sudo(fields.password);
+            const result = createScopedToken
+              ? await createScopedToken(body)
+              : await read(api.POST("/api/v1/user/tokens", { body }));
             setIssued(result.token);
           } else if (kind === "ssh") {
             const body = sshSchema.parse(fields);
@@ -146,13 +159,17 @@ function AddCredential({
       >
         {kind !== "gpg" && (
           <Field label={token ? "Token name" : "Title"}>
-            <Input name={token ? "name" : "title"} maxLength={128} required />
+            <Input
+              name={token ? "name" : "title"}
+              maxLength={createScopedToken ? 100 : 128}
+              required
+            />
           </Field>
         )}
         {token ? (
           <fieldset className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 font-medium">Scopes</legend>
-            {scopes.map((scope) => (
+            {allowedScopes.map((scope) => (
               <label
                 key={scope}
                 className="flex items-center gap-2 font-mono text-xs"
@@ -191,20 +208,22 @@ function AddCredential({
             <Input type="date" name="expires_at" required={token} />
           </Field>
         )}
-        <CurrentPassword />
+        {!createScopedToken && <CurrentPassword />}
       </Form>
     </Panel>
   );
 }
 
-function CredentialRow({
+export function CredentialRow({
   item,
   kind,
   refresh,
+  revokeScopedToken,
 }: {
   item: Credential;
   kind: Kind;
   refresh: () => Promise<unknown>;
+  revokeScopedToken?: (tokenId: number) => Promise<void>;
 }) {
   const [confirm, setConfirm] = useState(false);
   const primary =
@@ -221,6 +240,13 @@ function CredentialRow({
         <div className="grid min-w-0 flex-1 gap-2 wrap-anywhere">
           <strong className="font-medium">{primary}</strong>
           <span className="font-mono text-xs text-muted">{secondary}</span>
+          {"scopes" in item && (
+            <span className="text-xs text-muted">
+              {item.last_used_at
+                ? "Last used " + new Date(item.last_used_at).toLocaleString()
+                : "Never used"}
+            </span>
+          )}
           {"expires_at" in item && item.expires_at && (
             <span className="text-xs text-muted">
               Expires {new Date(item.expires_at).toLocaleString()}
@@ -240,17 +266,27 @@ function CredentialRow({
         <Form
           submit={"Revoke " + options[kind].label}
           onSave={async (fields) => {
-            await sudo(fields.password);
-            await complete(
-              api.DELETE(options[kind].remove, {
-                params: { path: { id: item.id } },
-              }),
-            );
+            if (revokeScopedToken) await revokeScopedToken(item.id);
+            else {
+              await sudo(fields.password);
+              await complete(
+                api.DELETE(options[kind].remove, {
+                  params: { path: { id: item.id } },
+                }),
+              );
+            }
             setConfirm(false);
             await refresh();
           }}
         >
-          <CurrentPassword />
+          {revokeScopedToken ? (
+            <p className="wrap-anywhere">
+              Revoke {primary}? Any integration using this token will lose
+              access immediately.
+            </p>
+          ) : (
+            <CurrentPassword />
+          )}
         </Form>
       )}
     </li>
@@ -278,6 +314,11 @@ export function Credentials({ kind }: { kind: Kind }) {
         </Button>
       }
     >
+      {kind === "ssh" && (
+        <Link className="w-fit text-accent hover:underline" href="/-/ssh-help">
+          Verify SSH host key
+        </Link>
+      )}
       {adding && (
         <AddCredential
           kind={kind}
