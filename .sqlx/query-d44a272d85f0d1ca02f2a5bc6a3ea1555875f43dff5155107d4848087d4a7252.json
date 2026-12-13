@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_variables SET description=$2,masked=$3,protected=$4,raw=$5,var_type=$6,environment_scope=$7,updated_at=now()\n WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d44a272d85f0d1ca02f2a5bc6a3ea1555875f43dff5155107d4848087d4a7252"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT merge_when_pipeline_succeeds FROM merge_requests WHERE id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "merge_when_pipeline_succeeds",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "merge_when_pipeline_succeeds"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "43592b0b0c31ff4fd8afa3f16dfd5257bec616668d1cfc0f1a280770c26ac719"
+}

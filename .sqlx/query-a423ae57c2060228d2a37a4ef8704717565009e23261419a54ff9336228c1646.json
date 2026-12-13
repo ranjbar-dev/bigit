@@ -1,0 +1,172 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,pipeline_id,project_id,status,retried,auto_retries,spec,protected,user_id,when_,trace_size,\n cancel_reason,allow_failure FROM ci_jobs WHERE id=$1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "pipeline_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "retried",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "retried"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "auto_retries",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "auto_retries"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "spec",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "spec"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "protected",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "protected"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "when_",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "when_"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "trace_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "trace_size"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "cancel_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "cancel_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "allow_failure",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "allow_failure"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "a423ae57c2060228d2a37a4ef8704717565009e23261419a54ff9336228c1646"
+}

@@ -36,6 +36,9 @@ impl Listener {
 
 /// The users among `users` who can currently read the issue or merge request.
 pub async fn readers(pool: &PgPool, kind: &str, target: i64, users: &[i64]) -> Result<Vec<i64>> {
+    if matches!(kind, "pipeline" | "job") {
+        return crate::ci::event_readers(pool, kind, target, users).await;
+    }
     sqlx::query_scalar!(
         r#"SELECT x.u AS "u!" FROM unnest($3::bigint[]) AS x(u)
         JOIN users usr ON usr.id=x.u AND usr.state='active'
@@ -68,6 +71,9 @@ pub async fn ended_sessions(pool: &PgPool, sessions: &[i64]) -> Result<Vec<i64>>
 
 /// The targets among `targets` (issue or merge request ids) that `user` can read.
 pub async fn readable(pool: &PgPool, user: i64, kind: &str, targets: &[i64]) -> Result<Vec<i64>> {
+    if matches!(kind, "pipeline" | "job") {
+        return crate::ci::event_readable(pool, user, kind, targets).await;
+    }
     sqlx::query_scalar!(
         r#"SELECT x.id AS "id!" FROM unnest($3::bigint[]) AS x(id)
         WHERE noteable_visible($1,$2,x.id)"#,

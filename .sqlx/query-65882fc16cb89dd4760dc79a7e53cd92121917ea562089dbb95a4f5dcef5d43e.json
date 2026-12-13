@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "(SELECT id AS \"id!\",pipeline_id AS \"pipeline_id!\",'timeout' AS \"action!\" FROM ci_jobs WHERE status='running'\n   AND cancel_requested_at IS NULL AND started_at+make_interval(secs=>coalesce(timeout_s,3600))<now() LIMIT $3)\n UNION ALL\n (SELECT id,pipeline_id,CASE WHEN cancel_reason='timeout' THEN 'finish_timeout' ELSE 'finish_canceled' END\n   FROM ci_jobs WHERE status='running' AND cancel_requested_at<now()-make_interval(secs=>$2::bigint) LIMIT $3)\n UNION ALL\n (SELECT id,pipeline_id,'abandoned' FROM ci_jobs WHERE status='running' AND cancel_requested_at IS NULL\n   AND last_seen_at<now()-make_interval(secs=>$1::bigint) LIMIT $3)\n UNION ALL\n (SELECT id,pipeline_id,'stuck' FROM ci_jobs WHERE status='pending' AND queued_at<now()-interval '1 day' LIMIT $3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "pipeline_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "action!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "65882fc16cb89dd4760dc79a7e53cd92121917ea562089dbb95a4f5dcef5d43e"
+}

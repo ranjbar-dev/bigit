@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_trigger_tokens WHERE project_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1edb8d3546c1e2d7ef4e11a9ea1ad5e975fa35b40cd0539dd876046bf42f0d30"
+}

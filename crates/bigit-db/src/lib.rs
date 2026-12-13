@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod admin;
+pub mod ci;
 pub mod events;
 pub mod git;
 pub mod group_lists;

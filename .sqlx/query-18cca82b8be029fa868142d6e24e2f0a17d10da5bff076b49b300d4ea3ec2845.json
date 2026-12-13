@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_pipeline_schedules SET next_run_at=now()-interval '1 minute' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "18cca82b8be029fa868142d6e24e2f0a17d10da5bff076b49b300d4ea3ec2845"
+}

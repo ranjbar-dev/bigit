@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO commit_statuses(project_id,sha,ref,name,status,description,target_url,pipeline_id,user_id)\n VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (project_id,sha,ref,name) DO UPDATE SET status=EXCLUDED.status,\n description=EXCLUDED.description,target_url=EXCLUDED.target_url,pipeline_id=coalesce(EXCLUDED.pipeline_id,commit_statuses.pipeline_id),\n user_id=coalesce(EXCLUDED.user_id,commit_statuses.user_id),updated_at=now() RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cbea1adb38418a3927502faa0bc4bb4bd8bd450de94fa469723f13c6d45cb406"
+}

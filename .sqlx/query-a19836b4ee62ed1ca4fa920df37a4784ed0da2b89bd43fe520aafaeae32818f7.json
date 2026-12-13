@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id AS job_id,j.name,a.size AS \"size?\" FROM ci_jobs j\n LEFT JOIN ci_job_artifacts a ON a.job_id=j.id AND a.kind='archive'\n WHERE j.pipeline_id=$1 AND NOT j.retried AND j.name=ANY($2) ORDER BY j.stage_position,j.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "job_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "size?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_job_artifacts",
+            "name": "size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a19836b4ee62ed1ca4fa920df37a4784ed0da2b89bd43fe520aafaeae32818f7"
+}

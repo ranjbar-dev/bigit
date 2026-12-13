@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT variables_enc FROM ci_pipelines WHERE id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "variables_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "variables_enc"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "79d50446fece1aaf2f28a452a2a5d92f9c6bddb7b9c6c9f3c2c9ad6dd8275ac4"
+}

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT scope_type,scope_id FROM ci_runner_registration_tokens\n WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_runner_registration_tokens",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_runner_registration_tokens",
+            "name": "scope_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "f4f12b28fa6cc571c72436e1ddb39095dbfb3f320228f809873834426c6f896c"
+}

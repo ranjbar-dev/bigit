@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_cache_entries WHERE id IN (SELECT id FROM ci_cache_entries WHERE updated_at<now()-make_interval(days=>$1)\n ORDER BY updated_at LIMIT $2) RETURNING project_id,secret",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_cache_entries",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "secret",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_cache_entries",
+            "name": "secret"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "36343de3b6ec7074320896c5de126951dca86cba323805cc3c5d0678596abcd7"
+}

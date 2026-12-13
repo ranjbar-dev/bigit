@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET merge_when_pipeline_succeeds=true,merge_user_id=$2,updated_at=now()\n WHERE id=$1 AND state='opened' AND head_sha=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24f0f0e4fac042dab479ca8158dea00e0ee4358a7f2d1f6de41f08511e3df48d"
+}

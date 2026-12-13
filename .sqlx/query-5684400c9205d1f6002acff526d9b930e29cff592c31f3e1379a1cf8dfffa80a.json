@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET started_at=now()-interval '2 hours',timeout_s=600 WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5684400c9205d1f6002acff526d9b930e29cff592c31f3e1379a1cf8dfffa80a"
+}

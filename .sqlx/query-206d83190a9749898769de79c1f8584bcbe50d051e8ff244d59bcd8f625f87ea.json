@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id,c.sha,c.ref AS ref_name,c.name,c.status,c.description,c.target_url,c.pipeline_id,\n u.username::text AS \"author_username?\",\n to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(c.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\"\n FROM commit_statuses c LEFT JOIN users u ON u.id=c.user_id WHERE c.project_id=$1 AND c.sha=$2 AND c.id>$3\n ORDER BY c.id LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "sha"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ref_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "ref"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "target_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "target_url"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "pipeline_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "author_username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "updated_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "206d83190a9749898769de79c1f8584bcbe50d051e8ff244d59bcd8f625f87ea"
+}

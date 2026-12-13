@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET last_seen_at=now()-interval '1 hour' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "371921f95f0331365f4f82b9ffb8019724ca8840db9e77abfc4fd3d31f28665b"
+}

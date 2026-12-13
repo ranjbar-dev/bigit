@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_jobs(pipeline_id,project_id,stage_id,stage_position,name,status,when_,start_in_s,\n allow_failure,needs,tags,resource_group,interruptible,executor_kind,spec,protected,user_id)\n SELECT $1,$2,x.stage_id,x.stage_position,x.name,'created',x.\"when\",x.start_in_s,x.allow_failure,\n CASE WHEN jsonb_typeof(x.needs)='array' THEN ARRAY(SELECT jsonb_array_elements_text(x.needs)) END,\n ARRAY(SELECT jsonb_array_elements_text(x.tags)),x.resource_group,x.interruptible,x.executor_kind,x.spec,$3,$4\n FROM jsonb_to_recordset($5::jsonb) AS x(name text,stage_id bigint,stage_position int,\"when\" text,start_in_s int,\n allow_failure boolean,needs jsonb,tags jsonb,resource_group text,interruptible boolean,executor_kind text,spec jsonb)\n RETURNING name,id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0032e0d9bb17a2ca11931b60ca297c1b9197c847d9fda0098c6fb68d298ad146"
+}

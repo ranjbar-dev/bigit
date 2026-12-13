@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_pipeline_schedules(project_id,description,ref,cron,cron_timezone,active,next_run_at,owner_id)\n VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7::bigint),$8) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipeline_schedules",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b1552654103aaa10e77ed624ba0efc1a69ad57ed5390ab6ef027afa358239ccd"
+}

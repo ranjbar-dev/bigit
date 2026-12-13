@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,key,value_enc,var_type FROM ci_schedule_variables WHERE schedule_id=$1 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_schedule_variables",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_schedule_variables",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "value_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_schedule_variables",
+            "name": "value_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "var_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_schedule_variables",
+            "name": "var_type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "968137e8841e140c6da9cc05a2a7e56e6edf02f97d097372b3181d4b1cb44546"
+}

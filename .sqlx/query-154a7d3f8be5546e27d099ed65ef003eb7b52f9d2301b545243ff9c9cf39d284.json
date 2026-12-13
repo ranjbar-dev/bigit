@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (SELECT status FROM ci_pipelines WHERE id=$1)\n UPDATE ci_pipelines p SET status=$2,warnings=$3,updated_at=now(),\n started_at=coalesce(p.started_at,(SELECT min(started_at) FROM ci_jobs WHERE pipeline_id=$1)),\n finished_at=CASE WHEN $2 IN ('success','failed','canceled','skipped') THEN coalesce(p.finished_at,now()) END,\n duration_s=CASE WHEN $2 IN ('success','failed','canceled','skipped') THEN\n   (SELECT sum(extract(epoch FROM finished_at-started_at))::int FROM ci_jobs WHERE pipeline_id=$1 AND NOT retried AND started_at IS NOT NULL AND finished_at IS NOT NULL) END\n FROM old WHERE p.id=$1 RETURNING old.status AS \"old!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "old!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "154a7d3f8be5546e27d099ed65ef003eb7b52f9d2301b545243ff9c9cf39d284"
+}

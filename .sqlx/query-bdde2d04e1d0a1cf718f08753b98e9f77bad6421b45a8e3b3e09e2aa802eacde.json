@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_job_artifacts SET expire_at=now()-interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "bdde2d04e1d0a1cf718f08753b98e9f77bad6421b45a8e3b3e09e2aa802eacde"
+}

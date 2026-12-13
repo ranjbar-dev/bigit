@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_runners SET description=coalesce($2,description),paused=coalesce($3,paused),tags=coalesce($4,tags),\n run_untagged=coalesce($5,run_untagged),protected_only=coalesce($6,protected_only),\n maximum_timeout_s=CASE WHEN $7 THEN $8 ELSE maximum_timeout_s END,updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Bool",
+        "TextArray",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9737dc9ebd18d2b1b913614423a9db95b151a39330c324071a738770cb19f78d"
+}

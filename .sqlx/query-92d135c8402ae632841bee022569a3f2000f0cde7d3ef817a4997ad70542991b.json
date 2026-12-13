@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_pipeline_schedules SET next_run_at=to_timestamp($2::bigint),active=active AND $2::bigint IS NOT NULL,\n updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "92d135c8402ae632841bee022569a3f2000f0cde7d3ef817a4997ad70542991b"
+}

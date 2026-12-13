@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs j SET status=t.s,updated_at=now(),\n queued_at=CASE WHEN t.s='pending' THEN now() ELSE j.queued_at END,\n run_at=CASE WHEN t.s='scheduled' THEN now()+make_interval(secs=>coalesce(t.r,0)) ELSE NULL END,\n finished_at=CASE WHEN t.s IN ('success','failed','canceled','skipped') THEN coalesce(j.finished_at,now()) ELSE NULL END\n FROM unnest($1::bigint[],$2::text[],$3::bigint[]) AS t(i,s,r) WHERE j.id=t.i AND j.status<>t.s RETURNING j.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "TextArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "55f286c902b4f16ff57bbffeb555fe5d4e4ca4a445f108208e303b088a9f6b4f"
+}

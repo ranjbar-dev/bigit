@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"offset\" AS o,data FROM ci_job_trace_chunks WHERE job_id=$1 AND \"offset\"+octet_length(data)>$2\n AND \"offset\"<$2+$3 ORDER BY \"offset\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "o",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_job_trace_chunks",
+            "name": "offset"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "data",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_job_trace_chunks",
+            "name": "data"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d6dcaeeec26765dfeb17b6c1d08ba95eaa08bd37b4a7cfdee0ded79ff1a58442"
+}

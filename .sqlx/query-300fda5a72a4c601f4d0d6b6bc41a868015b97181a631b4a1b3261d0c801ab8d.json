@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_stages s SET status=t.st,updated_at=now() FROM unnest($2::int[],$3::text[]) AS t(p,st)\n WHERE s.pipeline_id=$1 AND s.position=t.p AND s.status<>t.st",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4Array",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "300fda5a72a4c601f4d0d6b6bc41a868015b97181a631b4a1b3261d0c801ab8d"
+}

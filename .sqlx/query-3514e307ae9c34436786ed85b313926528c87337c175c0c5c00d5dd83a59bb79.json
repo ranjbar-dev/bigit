@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET queued_at=now()-interval '2 days' WHERE pipeline_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3514e307ae9c34436786ed85b313926528c87337c175c0c5c00d5dd83a59bb79"
+}

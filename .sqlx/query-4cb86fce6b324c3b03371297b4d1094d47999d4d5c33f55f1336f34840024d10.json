@@ -1,0 +1,149 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id,v.scope_type,v.scope_id,v.key,v.value_enc,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope\n FROM ci_variables v LEFT JOIN groups g ON v.scope_type='group' AND g.id=v.scope_id\n LEFT JOIN namespaces n ON n.id=g.namespace_id\n WHERE (v.scope_type='instance' AND v.scope_id=0)\n    OR (v.scope_type='group' AND v.scope_id=ANY(ancestor_group_ids($2)))\n    OR (v.scope_type='project' AND v.scope_id=$1)\n ORDER BY CASE v.scope_type WHEN 'instance' THEN 0 WHEN 'group' THEN 1 ELSE 2 END,n.depth,v.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "value_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "value_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "masked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "masked"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "protected",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "protected"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "raw",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "raw"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "var_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "var_type"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "environment_scope",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "environment_scope"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4cb86fce6b324c3b03371297b4d1094d47999d4d5c33f55f1336f34840024d10"
+}

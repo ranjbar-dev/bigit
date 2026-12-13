@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET last_seen_at=now() WHERE id=$1 AND status='running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99b395adf2d82283ddfe652e9b7af1f34926b84aaee3f1c4b9643298d611ee7e"
+}

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET status='running',runner_id=$2,timeout_s=$3,started_at=now(),last_seen_at=now(),updated_at=now()\n WHERE id=$1 RETURNING to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"s!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "s!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dd35350336c54e3f9b47a494823ee3dd88bd9b0b1afbd5596e50ff233a70180b"
+}

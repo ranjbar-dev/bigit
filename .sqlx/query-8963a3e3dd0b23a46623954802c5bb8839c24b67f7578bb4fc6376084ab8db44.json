@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_schedule_variables WHERE schedule_id=$1 AND key=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8963a3e3dd0b23a46623954802c5bb8839c24b67f7578bb4fc6376084ab8db44"
+}

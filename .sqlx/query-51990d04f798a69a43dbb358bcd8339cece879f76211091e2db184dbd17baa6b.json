@@ -1,0 +1,151 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,scope_type,scope_id,key,value_enc,description,masked,protected,raw,var_type,environment_scope\n FROM ci_variables WHERE scope_type=$1 AND scope_id=$2 AND key=$3 AND environment_scope=$4 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "value_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "value_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "masked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "masked"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "protected",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "protected"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "raw",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "raw"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "var_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "var_type"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "environment_scope",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "environment_scope"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "51990d04f798a69a43dbb358bcd8339cece879f76211091e2db184dbd17baa6b"
+}

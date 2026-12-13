@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH due AS (SELECT id FROM ci_jobs WHERE status='scheduled' AND run_at<=now() ORDER BY run_at LIMIT $1 FOR UPDATE SKIP LOCKED)\n UPDATE ci_jobs j SET status='pending',queued_at=now(),run_at=NULL,updated_at=now() FROM due WHERE j.id=due.id\n RETURNING j.pipeline_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "pipeline_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cda2ffe935f8c7b555e3a3c0b0808d76e5706eca342b99ab3fd1a4bc0107fddb"
+}

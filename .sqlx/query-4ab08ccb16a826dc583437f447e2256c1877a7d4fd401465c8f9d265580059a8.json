@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_cache_entries SET updated_at=now()-interval '60 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "4ab08ccb16a826dc583437f447e2256c1877a7d4fd401465c8f9d265580059a8"
+}

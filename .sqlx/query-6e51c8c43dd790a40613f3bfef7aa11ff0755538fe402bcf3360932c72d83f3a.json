@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_cache_entries(project_id,protected,key,secret,size) VALUES($1,$2,$3,$4,$5)\n ON CONFLICT (project_id,protected,key) DO UPDATE SET secret=EXCLUDED.secret,size=EXCLUDED.size,updated_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e51c8c43dd790a40613f3bfef7aa11ff0755538fe402bcf3360932c72d83f3a"
+}

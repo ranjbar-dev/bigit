@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_pipeline_schedules SET description=$3,ref=$4,cron=$5,cron_timezone=$6,active=$7,\n next_run_at=to_timestamp($8::bigint),deactivated_reason=CASE WHEN $7 THEN NULL ELSE deactivated_reason END,updated_at=now()\n WHERE project_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e917d6fea6436cc65aea99aa9662f891928595adce68ddc7f3aa0976bf36ec3"
+}

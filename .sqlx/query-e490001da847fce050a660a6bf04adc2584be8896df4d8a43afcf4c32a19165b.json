@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_schedule_variables(schedule_id,key,value_enc,var_type) VALUES($1,$2,'\\x00',$3)\n ON CONFLICT (schedule_id,key) DO UPDATE SET var_type=EXCLUDED.var_type RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_schedule_variables",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e490001da847fce050a660a6bf04adc2584be8896df4d8a43afcf4c32a19165b"
+}

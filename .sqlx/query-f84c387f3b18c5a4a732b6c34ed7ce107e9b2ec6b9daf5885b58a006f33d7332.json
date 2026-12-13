@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT string_agg(details::text,' ') FROM audit_events WHERE action LIKE 'ci_variable.%'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "string_agg",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f84c387f3b18c5a4a732b6c34ed7ce107e9b2ec6b9daf5885b58a006f33d7332"
+}

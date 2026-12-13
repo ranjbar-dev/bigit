@@ -217,6 +217,28 @@ impl MasterKey {
             target_id,
         })
     }
+    /// Seal a value for an encrypted `_enc` column (SECURITY.md §5): XChaCha20-Poly1305
+    /// with the associated data `table:column:row_id`, so a ciphertext cannot be moved to
+    /// another row or column.
+    pub fn seal_column(
+        &self,
+        table: &str,
+        column: &str,
+        row: i64,
+        plain: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        self.encrypt(&format!("{table}:{column}:{row}"), plain)
+    }
+    /// Open a value sealed by [`MasterKey::seal_column`] for the same table, column and row.
+    pub fn open_column(
+        &self,
+        table: &str,
+        column: &str,
+        row: i64,
+        sealed: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        self.decrypt(&format!("{table}:{column}:{row}"), sealed)
+    }
     fn derive_token(&self, domain: &[u8], nonce: &str) -> Result<SecretString, Error> {
         use hmac::{Hmac, Mac};
         let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.0.expose_secret())
@@ -332,6 +354,26 @@ pub struct Enrollment {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn column_seal_is_bound_to_its_row() {
+        let key = MasterKey::generate().unwrap();
+        let sealed = key
+            .seal_column("ci_variables", "value_enc", 7, b"s3cret")
+            .unwrap();
+        assert_eq!(
+            key.open_column("ci_variables", "value_enc", 7, &sealed)
+                .unwrap(),
+            b"s3cret"
+        );
+        assert!(
+            key.open_column("ci_variables", "value_enc", 8, &sealed)
+                .is_err()
+        );
+        assert!(
+            key.open_column("ci_pipelines", "value_enc", 7, &sealed)
+                .is_err()
+        );
+    }
     #[tokio::test]
     async fn password_policy_and_phc() {
         assert!(!permitted(&"a".repeat(11)));

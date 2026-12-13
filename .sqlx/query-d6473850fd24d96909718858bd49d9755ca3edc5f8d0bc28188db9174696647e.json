@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET failure_reason=$2,exit_code=$3,allow_failure=$4,trace_checksum=coalesce($5,trace_checksum) WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d6473850fd24d96909718858bd49d9755ca3edc5f8d0bc28188db9174696647e"
+}

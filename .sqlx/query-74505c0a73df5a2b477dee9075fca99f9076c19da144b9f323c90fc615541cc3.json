@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET ci_config_path=$2,ci_default_timeout_s=$3,ci_auto_cancel_pending=$4,updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "74505c0a73df5a2b477dee9075fca99f9076c19da144b9f323c90fc615541cc3"
+}

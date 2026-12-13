@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND id<$3 AND source IN ('push','merge_request_event')\n AND status IN ('created','pending','running','manual','scheduled') ORDER BY id LIMIT 20",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0e8c5b2693ae976633653f6d67876b51fcb9abbd0664df886ef572d1dff2fd5d"
+}
