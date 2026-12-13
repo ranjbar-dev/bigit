@@ -1,0 +1,454 @@
+use axum::{
+    Json, Router,
+    extract::{FromRequestParts, OriginalUri, Path, Query},
+    http::{HeaderMap, HeaderValue, StatusCode as Status, request::Parts},
+    response::{IntoResponse, Response},
+};
+use bigit_core::policy::{self, Action, Actor, Resource};
+use bigit_db::{
+    PgPool,
+    namespaces::{self as db, Lookup},
+};
+use bigit_server::contract::{
+    self as api, AddMember, CreateGroup, CreateProject, Group, Member, Project,
+};
+use serde::{Deserialize, Serialize};
+
+mod lifecycle;
+pub fn register(mut app: Router) -> Router {
+    app = lifecycle::register(app);
+    app = api::groups(app, groups);
+    app = api::projects(app, projects);
+    app = api::create_group(app, create_group);
+    app = api::create_project(app, create_project);
+    app = api::group(app, group);
+    app = api::project(app, project);
+    app = api::group_members(app, group_members);
+    app = api::project_members(app, project_members);
+    app = api::add_group_member(app, add_group_member);
+    app = api::update_group_member(app, update_group_member);
+    app = api::update_project_member(app, update_project_member);
+    app = api::remove_group_member(app, remove_group_member);
+    app = api::remove_project_member(app, remove_project_member);
+    api::add_project_member(app, add_project_member)
+}
+
+const BAD: Status = Status::BAD_REQUEST;
+const HIDDEN: Status = Status::NOT_FOUND;
+const DB: Status = Status::INTERNAL_SERVER_ERROR;
+type Result<T> = std::result::Result<T, Status>;
+struct Authorized {
+    sudo: bool,
+    viewer: i64,
+    pool: PgPool,
+}
+
+impl<S: Sync> FromRequestParts<S> for Authorized {
+    type Rejection = Status;
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self> {
+        let pool = parts.extensions.get::<PgPool>().ok_or(DB)?.clone();
+        use crate::tokens::RequireScope;
+        let (viewer, sudo) = if !parts.headers.contains_key("cookie")
+            && parts.headers.contains_key("authorization")
+        {
+            let scope = if !matches!(
+                parts.method,
+                axum::http::Method::GET | axum::http::Method::HEAD
+            ) {
+                RequireScope::Api
+            } else {
+                RequireScope::ReadApi
+            };
+            (scope.bearer(&pool, &parts.headers).await?, false)
+        } else {
+            crate::identity::authenticated(parts)
+                .await
+                .map_err(|s| if s == Status::UNAUTHORIZED { HIDDEN } else { s })?
+        };
+        let action = if !matches!(
+            parts.method,
+            axum::http::Method::GET | axum::http::Method::HEAD
+        ) {
+            Action::Create
+        } else {
+            Action::Read
+        };
+        policy::can(Actor::NonMember, action, Resource::Account)
+            .then_some(Self { viewer, pool, sudo })
+            .ok_or(HIDDEN)
+    }
+}
+
+fn authorize(level: i16, internal: bool, action: Action) -> Result<()> {
+    let actor = Actor::from_level(level);
+    let resource = if internal {
+        Resource::InternalProject
+    } else {
+        Resource::Namespace
+    };
+    if !policy::can(actor, Action::Read, resource) {
+        return Err(HIDDEN);
+    }
+    if matches!(action, Action::Read) || policy::can(actor, action, Resource::Namespace) {
+        Ok(())
+    } else {
+        Err(Status::FORBIDDEN)
+    }
+}
+impl Authorized {
+    async fn group(&self, key: Lookup<'_>, action: Action) -> Result<db::Group> {
+        let row = db::group(&self.pool, self.viewer, key)
+            .await
+            .map_err(|_| DB)?
+            .ok_or(HIDDEN)?;
+        authorize(row.level, false, action)?;
+        Ok(row)
+    }
+    async fn project(&self, key: Lookup<'_>, action: Action) -> Result<db::Project> {
+        let row = db::project(&self.pool, self.viewer, key)
+            .await
+            .map_err(|_| DB)?
+            .ok_or(HIDDEN)?;
+        if row.archived && matches!(action, Action::ManageMembers) {
+            authorize(row.level, row.visibility == "internal", Action::Read)?;
+            return Err(Status::CONFLICT);
+        }
+        authorize(row.level, row.visibility == "internal", action)?;
+        Ok(row)
+    }
+    async fn source(&self, kind: &str, key: &str, action: Action) -> Result<i64> {
+        let key = lookup(key)?;
+        match kind {
+            "group" => Ok(self.group(key, action).await?.id),
+            "project" => Ok(self.project(key, action).await?.id),
+            _ => Err(HIDDEN),
+        }
+    }
+}
+fn valid_segment(s: &str) -> bool {
+    (1..=63).contains(&s.len())
+        && s.as_bytes()[0].is_ascii_alphanumeric()
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+}
+fn lookup(s: &str) -> Result<Lookup<'_>> {
+    if let Ok(id) = s.parse::<i64>() {
+        return (id > 0).then_some(Lookup::Id(id)).ok_or(HIDDEN);
+    }
+    if s.len() > 703 || s.split('/').count() > 11 || !s.split('/').all(valid_segment) {
+        return Err(HIDDEN);
+    }
+    Ok(Lookup::Path(s))
+}
+fn validate(name: &str, path: &str) -> Result<()> {
+    if name.trim() != name
+        || name.is_empty()
+        || name.chars().count() > 128
+        || name.chars().any(char::is_control)
+        || !valid_segment(path)
+        || path.bytes().all(|b| b.is_ascii_digit())
+        || matches!(
+            path,
+            "api"
+                | "login"
+                | "invite"
+                | "admin"
+                | "groups"
+                | "projects"
+                | "explore"
+                | "search"
+                | "password"
+                | "favicon"
+                | "users"
+                | "new"
+        )
+    {
+        return Err(BAD);
+    }
+    Ok(())
+}
+fn group_json(g: db::Group) -> Group {
+    Group {
+        access_level: g.level,
+        require_2fa: g.require_2fa,
+        grace_days: g.grace_days,
+        id: g.id,
+        namespace_id: g.namespace_id,
+        name: g.name,
+        full_path: g.full_path,
+        parent_id: g.parent_id,
+    }
+}
+fn project_json(p: db::Project) -> Project {
+    Project {
+        archived: p.archived,
+        access_level: p.level,
+        id: p.id,
+        namespace_id: p.namespace_id,
+        name: p.name,
+        full_path: p.full_path,
+        visibility: p.visibility,
+    }
+}
+fn member_json(m: db::Member) -> Member {
+    Member {
+        user_id: m.user_id,
+        username: m.username,
+        access_level: m.access_level,
+    }
+}
+
+async fn create_group(a: Authorized, Json(input): Json<CreateGroup>) -> Result<Json<Group>> {
+    validate(&input.name, &input.path)?;
+    let parent = match input.parent_id {
+        Some(id) => {
+            let g = a.group(Lookup::Id(id), Action::Create).await?;
+            if g.depth >= 10 {
+                return Err(BAD);
+            }
+            Some(g)
+        }
+        None => None,
+    };
+    db::create_group(&a.pool, a.viewer, parent, input.name, &input.path)
+        .await
+        .map(|g| Json(group_json(g)))
+        .map_err(|e| {
+            if db::is_conflict(&e) {
+                Status::CONFLICT
+            } else {
+                DB
+            }
+        })
+}
+async fn create_project(a: Authorized, Json(input): Json<CreateProject>) -> Result<Json<Project>> {
+    validate(&input.name, &input.path)?;
+    if !matches!(input.visibility.as_str(), "private" | "internal") {
+        return Err(BAD);
+    }
+    let parent = a
+        .group(Lookup::Namespace(input.namespace_id), Action::Create)
+        .await?;
+    db::create_project(
+        &a.pool,
+        a.viewer,
+        parent,
+        input.name,
+        &input.path,
+        input.visibility,
+    )
+    .await
+    .map(|p| Json(project_json(p)))
+    .map_err(|e| {
+        if db::is_conflict(&e) {
+            Status::CONFLICT
+        } else {
+            DB
+        }
+    })
+}
+async fn group(a: Authorized, Path(id): Path<String>) -> Result<Json<Group>> {
+    Ok(Json(group_json(a.group(lookup(&id)?, Action::Read).await?)))
+}
+async fn project(a: Authorized, Path(id): Path<String>) -> Result<Response> {
+    lifecycle::get(a, id).await
+}
+
+#[derive(Deserialize, Default)]
+struct Page {
+    cursor: Option<i64>,
+    per_page: Option<i64>,
+}
+impl Page {
+    fn bounds(&self) -> Result<(i64, i64)> {
+        let cursor = self.cursor.unwrap_or(0);
+        let size = self.per_page.unwrap_or(20);
+        if cursor < 0 || !(1..=100).contains(&size) {
+            return Err(BAD);
+        }
+        Ok((cursor, size + 1))
+    }
+    fn response<T: Serialize>(
+        &self,
+        mut page: Vec<T>,
+        id: impl FnOnce(&T) -> i64,
+        uri: OriginalUri,
+    ) -> Result<Response> {
+        let mut headers = HeaderMap::new();
+        let size = self.per_page.unwrap_or(20) as usize;
+        if page.len() > size {
+            page.truncate(size);
+            let cursor = id(page.last().ok_or(DB)?);
+            headers.insert("x-next-cursor", HeaderValue::from(cursor));
+            let link = format!(
+                "<{}?per_page={size}&cursor={cursor}>; rel=\"next\"",
+                uri.0.path()
+            );
+            headers.insert("link", HeaderValue::from_str(&link).map_err(|_| BAD)?);
+        }
+        Ok((headers, Json(page)).into_response())
+    }
+}
+async fn groups(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Result<Response> {
+    let (after, limit) = page.bounds()?;
+    let rows = db::groups(&a.pool, a.viewer, after, limit)
+        .await
+        .map_err(|_| DB)?;
+    page.response(rows.into_iter().map(group_json).collect(), |g| g.id, uri)
+}
+async fn projects(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Result<Response> {
+    let (after, limit) = page.bounds()?;
+    let rows = db::projects(&a.pool, a.viewer, after, limit)
+        .await
+        .map_err(|_| DB)?;
+    page.response(rows.into_iter().map(project_json).collect(), |p| p.id, uri)
+}
+
+async fn members(
+    kind: &str,
+    a: Authorized,
+    key: String,
+    page: Page,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let id = a.source(kind, &key, Action::Read).await?;
+    let (after, limit) = page.bounds()?;
+    let rows = db::members(&a.pool, kind, id, after, limit)
+        .await
+        .map_err(|_| DB)?;
+    page.response(
+        rows.into_iter().map(member_json).collect(),
+        |m| m.user_id,
+        uri,
+    )
+}
+async fn add_member(
+    kind: &str,
+    a: Authorized,
+    key: String,
+    input: AddMember,
+) -> Result<Json<Member>> {
+    let id = a.source(kind, &key, Action::ManageMembers).await?;
+    if input.user_id <= 0 || Actor::from_level(input.access_level) == Actor::NonMember {
+        return Err(BAD);
+    }
+    let row = db::add_member(
+        &a.pool,
+        a.viewer,
+        kind,
+        id,
+        input.user_id,
+        input.access_level,
+    )
+    .await
+    .map_err(|e| {
+        if db::is_conflict(&e) {
+            Status::CONFLICT
+        } else {
+            DB
+        }
+    })?
+    .ok_or(HIDDEN)?;
+    Ok(Json(member_json(row)))
+}
+async fn group_members(
+    a: Authorized,
+    Path(key): Path<String>,
+    Query(page): Query<Page>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    members("group", a, key, page, uri).await
+}
+async fn project_members(
+    a: Authorized,
+    Path(key): Path<String>,
+    Query(page): Query<Page>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    members("project", a, key, page, uri).await
+}
+async fn add_group_member(
+    a: Authorized,
+    Path(key): Path<String>,
+    Json(input): Json<AddMember>,
+) -> Result<Json<Member>> {
+    add_member("group", a, key, input).await
+}
+async fn add_project_member(
+    a: Authorized,
+    Path(key): Path<String>,
+    Json(input): Json<AddMember>,
+) -> Result<Json<Member>> {
+    add_member("project", a, key, input).await
+}
+
+async fn change_member(
+    a: Authorized,
+    kind: &str,
+    (id, user): (i64, i64),
+    level: Option<i16>,
+) -> Result<Json<Member>> {
+    a.source(kind, &id.to_string(), Action::ManageMembers)
+        .await?;
+    if user == a.viewer
+        || user < 1
+        || level.is_some_and(|n| Actor::from_level(n) == Actor::NonMember)
+    {
+        return Err(BAD);
+    }
+    db::change_member(&a.pool, a.viewer, kind, id, user, level)
+        .await
+        .map_err(|_| DB)?
+        .map(|row| Json(member_json(row)))
+        .ok_or(HIDDEN)
+}
+async fn update_group_member(
+    a: Authorized,
+    Path(ids): Path<(i64, i64)>,
+    Json(body): Json<api::UpdateMember>,
+) -> Result<Json<Member>> {
+    change_member(a, "group", ids, Some(body.access_level)).await
+}
+async fn remove_group_member(a: Authorized, Path(ids): Path<(i64, i64)>) -> Result<Status> {
+    let _ = change_member(a, "group", ids, None).await?;
+    Ok(Status::NO_CONTENT)
+}
+async fn update_project_member(
+    a: Authorized,
+    Path(ids): Path<(i64, i64)>,
+    Json(body): Json<api::UpdateMember>,
+) -> Result<Json<Member>> {
+    change_member(a, "project", ids, Some(body.access_level)).await
+}
+async fn remove_project_member(a: Authorized, Path(ids): Path<(i64, i64)>) -> Result<Status> {
+    let _ = change_member(a, "project", ids, None).await?;
+    Ok(Status::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn path_validation() {
+        for path in [
+            "", "../root", "/root", "a/b", "api", "1", "x.git", "ab\0", "-a", "a\\b",
+        ] {
+            assert!(validate("Name", path).is_err());
+        }
+        assert!(validate("Team One", "team-1").is_ok());
+        assert!(lookup("a/../../b").is_err());
+    }
+    #[test]
+    fn visibility_and_role_thresholds() {
+        for level in [0, 10, 20, 30, 40, 50] {
+            assert_eq!(authorize(level, false, Action::Read).is_ok(), level >= 10);
+            assert!(authorize(level, true, Action::Read).is_ok());
+            assert_eq!(authorize(level, false, Action::Create).is_ok(), level >= 40);
+            assert_eq!(
+                authorize(level, false, Action::ManageMembers).is_ok(),
+                level == 50
+            );
+        }
+        assert_eq!(authorize(0, false, Action::ManageMembers), Err(HIDDEN));
+    }
+}

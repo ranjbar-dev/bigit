@@ -1,5 +1,12 @@
 #![forbid(unsafe_code)]
+mod admin;
+#[cfg(test)]
+mod authorization_tests;
+mod identity;
+mod namespaces;
 mod routes;
+mod ssh_keys;
+mod tokens;
 use anyhow::{Context, Result};
 use bigit_core::config::Config;
 use utoipa::OpenApi;
@@ -15,11 +22,12 @@ async fn main() -> Result<()> {
     }
     bigit_core::init_logging();
     if command.as_deref() == Some("migrate") {
-        return bigit_db::migrate(&Config::migration_url()?)
+        let url = tokio::task::spawn_blocking(Config::migration_url).await??;
+        return bigit_db::migrate(&url)
             .await
             .map_err(|_| anyhow::anyhow!("migration failed"));
     }
-    let config = Config::load()?;
+    let config = tokio::task::spawn_blocking(Config::load).await??;
     match command.as_deref() {
         Some("serve") => anyhow::ensure!(
             config.owner_url.is_none(),
@@ -41,7 +49,19 @@ async fn main() -> Result<()> {
         .map_err(|_| anyhow::anyhow!("database unavailable"))?;
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     drop(config);
+    let proxy = std::env::var("BIGIT__TRUSTED_PROXY_IP")
+        .ok()
+        .map(|v| v.parse())
+        .transpose()
+        .context("invalid trusted proxy address")?;
     tracing::info!("listening");
-    axum::serve(listener, routes::app().layer(axum::Extension(pool))).await?;
+    axum::serve(
+        listener,
+        routes::app()
+            .layer(axum::Extension(pool))
+            .layer(axum::Extension(identity::TrustedProxy(proxy)))
+            .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

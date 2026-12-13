@@ -69,7 +69,9 @@ async fn health(_: Authorized<Health>) -> Json<Liveness> {
 }
 #[utoipa::path(get,path="/api/v1/openapi.json",responses((status=200,body=Object)))]
 async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
-    Json(Api::openapi())
+    let mut schema = Api::openapi();
+    schema.merge(bigit_server::contract::IdentityApi::openapi());
+    Json(schema)
 }
 
 #[derive(OpenApi)]
@@ -81,6 +83,8 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
     let value =
         HeaderValue::from_str(&id).map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR))?;
     request.headers_mut().insert("x-request-id", value.clone());
+    let window = crate::identity::RateWindow::default();
+    request.extensions_mut().insert(window.clone());
     let mut response = next.run(request).await;
     let status = response.status();
     tracing::info!(request_id=%id,status=status.as_u16(),"request");
@@ -93,6 +97,17 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
     }
     let h = response.headers_mut();
     h.insert("x-request-id", value);
+    if let Some(rate) = window.get() {
+        h.insert("ratelimit-limit", HeaderValue::from_static("10"));
+        h.insert(
+            "ratelimit-remaining",
+            HeaderValue::from(u16::from(rate.remaining)),
+        );
+        h.insert("ratelimit-reset", HeaderValue::from(rate.reset_seconds));
+        if !rate.allowed {
+            h.insert(header::RETRY_AFTER, HeaderValue::from(rate.reset_seconds));
+        }
+    }
     let csp = format!(
         "default-src 'self'; script-src 'self' 'nonce-{}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
         Uuid::new_v4().simple()
@@ -121,7 +136,12 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
 }
 
 pub fn app() -> Router {
-    Router::new()
+    let router = crate::identity::register(Router::new());
+    let router = crate::admin::register(router);
+    let router = crate::namespaces::register(router);
+    let router = crate::tokens::register(router);
+    let router = crate::ssh_keys::register(router);
+    router
         .route("/-/health", get(health))
         .route("/api/v1/openapi.json", get(schema))
         .layer(RequestBodyLimitLayer::new(10 * 1024 * 1024))
