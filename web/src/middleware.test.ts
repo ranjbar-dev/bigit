@@ -1,0 +1,28 @@
+import { it, expect, vi, afterEach } from "vitest";
+import { NextRequest } from "next/server";
+import { middleware } from "./middleware";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+it("redirects on the public origin without including query values", () => {
+  vi.stubEnv("BIGIT__EXTERNAL_URL", "https://example.org");
+  const response = middleware(
+    new NextRequest("http://web:3000/team/project?private=1"),
+  );
+  expect(response.status).toBe(307);
+  expect(response.headers.get("location")).toBe(
+    "https://example.org/login?next=%2Fteam%2Fproject",
+  );
+  expect(response.headers.get("content-security-policy")).toContain(
+    "frame-ancestors 'none'",
+  );
+  expect(response.headers.get("cache-control")).toContain("no-store");
+});
+it("does not send invitations in referrer headers", () => {
+  const response = middleware(
+    new NextRequest("https://example.org/invite/" + crypto.randomUUID()),
+  );
+  expect(response.status).toBe(200);
+  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+});

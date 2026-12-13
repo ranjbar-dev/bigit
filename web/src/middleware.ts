@@ -1,5 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const publicEntry =
+    pathname === "/password/reset" ||
+    pathname === "/login" ||
+    pathname === "/login/2fa" ||
+    pathname.startsWith("/invite/");
+  const needsLogin =
+    !publicEntry && !request.cookies.has("__Host-bigit_session");
   const nonce = btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))),
   );
@@ -10,7 +18,14 @@ export function middleware(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", policy);
-  const response = NextResponse.next({ request: { headers } });
+  const login = new URL(
+    "/login",
+    process.env.BIGIT__EXTERNAL_URL || request.url,
+  );
+  login.searchParams.set("next", pathname);
+  const response = needsLogin
+    ? NextResponse.redirect(login)
+    : NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
   response.headers.set(
     "Strict-Transport-Security",
@@ -22,9 +37,15 @@ export function middleware(request: NextRequest) {
   );
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set(
+    "Referrer-Policy",
+    pathname.startsWith("/invite/")
+      ? "no-referrer"
+      : "strict-origin-when-cross-origin",
+  );
+  response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico).*)"],
 };
