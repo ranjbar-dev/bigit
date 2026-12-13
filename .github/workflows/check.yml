@@ -43,6 +43,7 @@ jobs:
           pnpm -C web typecheck
           pnpm -C e2e typecheck
           pnpm -C web test
+          mkdir -p web/.next/cache
           pnpm -C web build 2>&1 | tee "$RUNNER_TEMP/build.log"
           if grep -Eiq 'warning|⚠' "$RUNNER_TEMP/build.log"; then exit 1; fi
         shell: bash
