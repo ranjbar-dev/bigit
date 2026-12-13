@@ -1572,6 +1572,47 @@
         }
       }
     },
+    "/api/v1/projects/{id}/languages": {
+      "get": {
+        "tags": [],
+        "operationId": "languages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/members": {
       "get": {
         "tags": [],
@@ -4384,6 +4425,24 @@
           "visibility"
         ],
         "properties": {
+          "gitignore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "initialize_with_readme": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -4722,6 +4781,7 @@
       "Project": {
         "type": "object",
         "required": [
+          "default_branch",
           "archived",
           "access_level",
           "id",
@@ -4737,6 +4797,9 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "default_branch": {
+            "type": "string"
           },
           "full_path": {
             "type": "string"
@@ -4926,6 +4989,12 @@
           },
           "path": {
             "type": "string"
+          },
+          "rendered_html": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "size": {
             "type": "integer",

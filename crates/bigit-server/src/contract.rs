@@ -98,6 +98,9 @@ pub struct Group {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateProject {
+    pub initialize_with_readme: Option<bool>,
+    pub gitignore: Option<String>,
+    pub license: Option<String>,
     pub name: String,
     pub path: String,
     pub namespace_id: i64,
@@ -107,6 +110,7 @@ pub struct CreateProject {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
+    pub default_branch: String,
     pub archived: bool,
     pub access_level: i16,
     pub id: i64,

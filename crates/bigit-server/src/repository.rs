@@ -19,6 +19,7 @@ pub struct TreeEntry {
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RepositoryFile {
+    pub rendered_html: Option<String>,
     pub id: String,
     pub path: String,
     pub size: u64,
@@ -331,6 +332,7 @@ endpoint!(
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        languages,
         tree,
         file,
         raw_file,
@@ -368,3 +370,5 @@ endpoint!(
     ))
 )]
 pub struct RepositoryApi;
+
+endpoint!(languages,get,"/api/v1/projects/{id}/languages",params(("id"=String,Path)),responses((status=200,body=std::collections::BTreeMap<String,f64>),(status=401,description="Authentication required"),(status=404,description="Not found")));

@@ -431,6 +431,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["languages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/members": {
         parameters: {
             query?: never;
@@ -1106,6 +1122,9 @@ export interface components {
             path: string;
         };
         CreateProject: {
+            gitignore?: string | null;
+            initialize_with_readme?: boolean | null;
+            license?: string | null;
             name: string;
             /** Format: int64 */
             namespace_id: number;
@@ -1202,6 +1221,7 @@ export interface components {
             /** Format: int32 */
             access_level: number;
             archived: boolean;
+            default_branch: string;
             full_path: string;
             /** Format: int64 */
             id: number;
@@ -1257,6 +1277,7 @@ export interface components {
             encoding: string;
             id: string;
             path: string;
+            rendered_html?: string | null;
             /** Format: int64 */
             size: number;
         };
@@ -3304,6 +3325,43 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    languages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
