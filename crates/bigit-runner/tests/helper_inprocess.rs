@@ -260,7 +260,9 @@ async fn wait_services_reports_unreachable_ports() {
     req.wait_timeout = 2;
     helper::run(&req, &VecLog::default()).await.unwrap();
     drop(listener);
-    req.wait_for = vec![open.to_string()];
+    // Port 1 is outside the ephemeral range. Reconnecting to the freed port could
+    // succeed on Linux through a TCP self-connect.
+    req.wait_for = vec!["127.0.0.1:1".to_string()];
     let log = VecLog::default();
     assert!(helper::run(&req, &log).await.is_err());
     assert!(log.text().contains("did not accept connections"));
