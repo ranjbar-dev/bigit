@@ -90,6 +90,20 @@ fn rel_string(root: &Path, path: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// True when a parent directory of `rel` (inside `root`) is a symbolic link,
+/// so that reading `root/rel` would leave the tree.
+fn through_symlink(root: &Path, rel: &str) -> bool {
+    let mut p = root.to_path_buf();
+    let parts: Vec<&str> = rel.split('/').filter(|s| !s.is_empty()).collect();
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
+        p.push(part);
+        if fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Collects the files and directories matched by `patterns` (GitLab
 /// `artifacts:paths` / `cache:paths` semantics: plain paths include whole
 /// directories, globs use `**` for any depth), minus `exclude`.
@@ -139,6 +153,11 @@ pub fn collect(
         };
         if has_glob(&n) {
             globs.push(n);
+            continue;
+        }
+        if through_symlink(root, &n) {
+            out.warnings
+                .push(format!("{p}: path goes through a symbolic link, skipped"));
             continue;
         }
         let path = if n.is_empty() {
@@ -438,6 +457,49 @@ mod tests {
         assert_eq!(normalize_pattern("a/../../x"), None);
         assert_eq!(normalize_pattern("/etc/passwd"), None);
         assert_eq!(normalize_pattern("C:/x"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn never_reads_through_symlinks_out_of_the_tree() {
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("secret"), "s3cret").unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::os::unix::fs::symlink(outside.path(), root.join("link")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret"), root.join("file-link")).unwrap();
+        fs::write(root.join("ok.txt"), "ok").unwrap();
+        let c = collect(
+            root,
+            &[
+                "link/secret".into(),
+                "link".into(),
+                "file-link".into(),
+                "ok.txt".into(),
+                "**/secret".into(),
+            ],
+            &[],
+        )
+        .unwrap();
+        assert!(
+            !c.entries.iter().any(|e| e == "link/secret"),
+            "{:?}",
+            c.entries
+        );
+        assert!(c.warnings.iter().any(|w| w.contains("symbolic link")));
+        let zip_path = outside.path().join("out.zip");
+        write_zip(root, &c.entries, &zip_path).unwrap();
+        let mut z = zip::ZipArchive::new(File::open(&zip_path).unwrap()).unwrap();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let mut buf = String::new();
+            let _ = io::Read::read_to_string(&mut f, &mut buf);
+            assert!(!buf.contains("s3cret"), "{:?}", f.name());
+        }
+        let tar_path = outside.path().join("out.tar.zst");
+        write_tar_zst(root, &c.entries, &tar_path).unwrap();
+        let raw = zstd::decode_all(File::open(&tar_path).unwrap()).unwrap();
+        assert!(!raw.windows(6).any(|w| w == b"s3cret"));
     }
 
     #[test]

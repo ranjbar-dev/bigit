@@ -5,7 +5,8 @@ use crate::client::{Client, ClientError, TraceResponse};
 use crate::executor::{Executor, JobEnv, PhaseError, StepResult};
 use crate::mask::MaskSet;
 use crate::protocol::{
-    FailureReason, JobPayload, JobState, JobUpdate, STEP_AFTER_SCRIPT, STEP_SCRIPT, trace_checksum,
+    FailureReason, JobPayload, JobState, JobUpdate, STEP_AFTER_SCRIPT, STEP_SCRIPT, Step,
+    trace_checksum,
 };
 use crate::trace::{MAX_PATCH_CHUNK, Trace};
 use std::sync::{Arc, Mutex};
@@ -85,6 +86,23 @@ pub struct JobCtx {
     pub settings: Arc<RunnerSettings>,
     /// Slot number among concurrently running jobs (GitLab's concurrent id).
     pub slot: usize,
+    /// Fires when the runner is forced to stop (second signal or grace over).
+    pub force: CancellationToken,
+}
+
+impl JobCtx {
+    /// The same job with a fresh abort signal, used to run `after_script`
+    /// after the job itself was canceled or timed out.
+    fn with_abort(&self, abort: Abort) -> JobCtx {
+        JobCtx {
+            job: self.job.clone(),
+            trace: self.trace.clone(),
+            abort,
+            settings: self.settings.clone(),
+            slot: self.slot,
+            force: self.force.clone(),
+        }
+    }
 }
 
 /// Final result of a job as seen by the runner.
@@ -186,6 +204,7 @@ pub async fn run_job<E: Executor>(
         abort: abort.clone(),
         settings: settings.clone(),
         slot,
+        force: force_stop.clone(),
     };
     let span = tracing::info_span!("job", job_id = job.id, runner = %settings.name);
     let _enter = span.enter();
@@ -313,9 +332,13 @@ async fn run_phases<J: JobEnv>(env: &mut J, ctx: &JobCtx) -> Outcome {
         outcome = match res {
             StepResult::Exit(0) => Outcome::Success,
             StepResult::Exit(c) => Outcome::ScriptFailure(c),
-            StepResult::Aborted => return aborted(ctx),
+            StepResult::Aborted => {
+                after_script_on_abort(env, ctx).await;
+                return aborted(ctx);
+            }
             StepResult::TimedOut => {
                 ctx.abort.trigger(AbortReason::Timeout);
+                after_script_on_abort(env, ctx).await;
                 return aborted(ctx);
             }
             StepResult::System(m) => return Outcome::System(m),
@@ -323,25 +346,10 @@ async fn run_phases<J: JobEnv>(env: &mut J, ctx: &JobCtx) -> Outcome {
     }
     let succeeded = outcome == Outcome::Success;
     if let Some(step) = ctx.job.step(STEP_AFTER_SCRIPT)
-        && !step.script.is_empty()
         && step.when.applies(succeeded)
+        && run_after_script(env, ctx, step, None).await == StepResult::Aborted
     {
-        trace.section_start("after_script", "Running after_script");
-        let limit = step_timeout(if step.timeout == 0 { 300 } else { step.timeout });
-        let res = env.run_step(ctx, step, limit).await;
-        trace.section_end("after_script");
-        match res {
-            StepResult::Exit(0) => {}
-            StepResult::Exit(c) => {
-                trace.warn(&format!("after_script failed with exit code {c}, ignored"))
-            }
-            StepResult::TimedOut => trace.warn(&format!(
-                "after_script timed out after {} seconds",
-                limit.as_secs()
-            )),
-            StepResult::Aborted => return aborted(ctx),
-            StepResult::System(m) => trace.warn(&format!("after_script failed: {m}")),
-        }
+        return aborted(ctx);
     }
     match env.finish(ctx, succeeded).await {
         Ok(()) => outcome,
@@ -356,6 +364,79 @@ async fn run_phases<J: JobEnv>(env: &mut J, ctx: &JobCtx) -> Outcome {
             outcome
         }
     }
+}
+
+/// Default (and fallback) `after_script` timeout, as in GitLab and bigit-ci.
+pub const AFTER_SCRIPT_TIMEOUT: u64 = 300;
+
+/// Runs `after_script` with its own timeout. Failures are reported, never
+/// fatal. Returns the step result (`Exit(0)` when there is nothing to run).
+/// `cap` bounds the timeout (used after a cancel or timeout).
+async fn run_after_script<J: JobEnv>(
+    env: &mut J,
+    ctx: &JobCtx,
+    step: &Step,
+    cap: Option<u64>,
+) -> StepResult {
+    if step.script.is_empty() {
+        return StepResult::Exit(0);
+    }
+    let trace = &ctx.trace;
+    trace.section_start("after_script", "Running after_script");
+    let secs = if step.timeout == 0 {
+        AFTER_SCRIPT_TIMEOUT
+    } else {
+        step.timeout
+    };
+    let limit = Duration::from_secs(cap.map_or(secs, |c| secs.min(c)));
+    let res = env.run_step(ctx, step, limit).await;
+    trace.section_end("after_script");
+    match &res {
+        StepResult::Exit(0) | StepResult::Aborted => {}
+        StepResult::Exit(c) => {
+            trace.warn(&format!("after_script failed with exit code {c}, ignored"))
+        }
+        StepResult::TimedOut => trace.warn(&format!(
+            "after_script timed out after {} seconds",
+            limit.as_secs()
+        )),
+        StepResult::System(m) => trace.warn(&format!("after_script failed: {m}")),
+    }
+    res
+}
+
+/// After a cancel or a timeout during the script, `after_script` still runs
+/// (GitLab 17.0+ does this for cancel; BiGit also does it for timeouts), with
+/// its own timeout and an abort signal that only a forced runner stop fires.
+/// Not run on forced shutdown or when the server no longer knows the job.
+async fn after_script_on_abort<J: JobEnv>(env: &mut J, ctx: &JobCtx) {
+    let reason = ctx.abort.reason();
+    if !matches!(reason, Some(AbortReason::Canceled | AbortReason::Timeout))
+        || ctx.force.is_cancelled()
+    {
+        return;
+    }
+    let Some(step) = ctx.job.step(STEP_AFTER_SCRIPT) else {
+        return;
+    };
+    let abort = Abort::new();
+    let guard = {
+        let (abort, force) = (abort.clone(), ctx.force.clone());
+        tokio::spawn(async move {
+            force.cancelled().await;
+            abort.trigger(AbortReason::Shutdown);
+        })
+    };
+    ctx.trace
+        .info("Running after_script after the job was stopped");
+    run_after_script(
+        env,
+        &ctx.with_abort(abort),
+        step,
+        Some(AFTER_SCRIPT_TIMEOUT),
+    )
+    .await;
+    guard.abort();
 }
 
 fn step_timeout(secs: u64) -> Duration {

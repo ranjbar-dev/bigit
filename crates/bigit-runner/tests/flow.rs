@@ -206,6 +206,7 @@ async fn server_cancellation_stops_the_job_within_seconds() {
         ..Default::default()
     };
     let cleanups = fake.cleanups.clone();
+    let after = fake.after_script_runs.clone();
     let started = std::time::Instant::now();
     let outcome = run_job(
         Arc::new(fake),
@@ -222,6 +223,12 @@ async fn server_cancellation_stops_the_job_within_seconds() {
     assert!(started.elapsed() < Duration::from_secs(5));
     let upd = mock.final_update(3).unwrap();
     assert_eq!(upd["state"], "canceled");
+    assert_eq!(
+        after.load(Ordering::SeqCst),
+        1,
+        "after_script runs on cancel"
+    );
+    assert!(String::from_utf8_lossy(&mock.trace(3)).contains("after_script output"));
     assert_eq!(cleanups.load(Ordering::SeqCst), 1);
 }
 
@@ -234,6 +241,7 @@ async fn job_timeout_is_enforced() {
         script_exit: None,
         ..Default::default()
     };
+    let after = fake.after_script_runs.clone();
     let outcome = run_job(
         Arc::new(fake),
         settings(&mock),
@@ -245,6 +253,11 @@ async fn job_timeout_is_enforced() {
     assert_eq!(
         outcome,
         Outcome::Aborted(bigit_runner::job::AbortReason::Timeout)
+    );
+    assert_eq!(
+        after.load(Ordering::SeqCst),
+        1,
+        "after_script runs after a timeout"
     );
     let upd = mock.final_update(4).unwrap();
     assert_eq!(upd["state"], "failed");
@@ -333,6 +346,7 @@ async fn forced_shutdown_aborts_running_jobs_as_system_failure() {
         ..Default::default()
     });
     let cleanups = fake.cleanups.clone();
+    let after = fake.after_script_runs.clone();
     let poller = tokio::spawn(poll_loop(
         fake,
         settings(&mock),
@@ -362,6 +376,11 @@ async fn forced_shutdown_aborts_running_jobs_as_system_failure() {
     assert_eq!(upd["state"], "failed");
     assert_eq!(upd["failure_reason"], "runner_system_failure");
     assert_eq!(cleanups.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        after.load(Ordering::SeqCst),
+        0,
+        "no after_script on a forced stop"
+    );
 }
 
 #[tokio::test]

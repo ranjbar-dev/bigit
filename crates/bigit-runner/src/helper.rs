@@ -73,6 +73,32 @@ pub struct HelperRequest {
     pub wait_for: Vec<String>,
     #[serde(default)]
     pub wait_timeout: u64,
+    /// Set by the Docker executor: who runs the job's script. `prepare` then
+    /// creates the job's scratch and home directories and hands the build
+    /// directory to that user. `None` for the shell executor.
+    #[serde(default)]
+    pub build_user: Option<BuildUser>,
+}
+
+/// User of the build container, as the helper needs to know it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BuildUser {
+    /// The image's own user, unknown to the runner: files stay world-writable
+    /// (umask 0) as with GitLab's helper.
+    Image,
+    /// A numeric uid:gid: the build tree is chowned to it.
+    Id { uid: u32, gid: u32 },
+}
+
+/// The job's private scratch directory (scripts, file variables), mode 0700.
+pub fn job_scratch_dir(tmp_dir: &str) -> String {
+    format!("{}/job", tmp_dir.trim_end_matches('/'))
+}
+
+/// The job's `HOME`, mode 0700.
+pub fn job_home_dir(tmp_dir: &str) -> String {
+    format!("{}/home", tmp_dir.trim_end_matches('/'))
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -144,6 +170,15 @@ pub async fn prepare(req: &HelperRequest, log: &dyn Log) -> Result<(), HelperErr
     tokio::fs::create_dir_all(&tmp)
         .await
         .map_err(|e| fail(format!("cannot create {}: {e}", tmp.display())))?;
+    #[cfg(unix)]
+    if req.build_user.is_some() {
+        // The helper's own scratch space stays root-owned so the job cannot
+        // plant links for the helper that runs after it.
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
+            .await
+            .map_err(|e| fail(format!("cannot protect {}: {e}", tmp.display())))?;
+    }
     log.section_start("get_sources", "Getting source from Git repository");
     let res = match &req.git {
         Some(git) => get_sources(git, req, &project, &tmp, log).await,
@@ -167,7 +202,64 @@ pub async fn prepare(req: &HelperRequest, log: &dyn Log) -> Result<(), HelperErr
         log.section_end("download_artifacts");
         res?;
     }
+    if let Some(user) = req.build_user {
+        let (project, tmp) = (project.clone(), tmp.clone());
+        tokio::task::spawn_blocking(move || hand_over(user, &project, &tmp))
+            .await
+            .map_err(|e| fail(format!("cannot prepare the build directory: {e}")))??;
+    }
     Ok(())
+}
+
+/// Creates the job's scratch and home directories and gives the build tree
+/// to the job's user. Links are changed themselves (lchown), never followed.
+#[cfg(unix)]
+fn hand_over(user: BuildUser, project: &Path, tmp: &Path) -> Result<(), HelperError> {
+    use std::os::unix::fs::{PermissionsExt, lchown};
+    let tmp_s = tmp.to_string_lossy();
+    let dirs = [
+        PathBuf::from(job_scratch_dir(&tmp_s)),
+        PathBuf::from(job_home_dir(&tmp_s)),
+    ];
+    for d in &dirs {
+        if std::fs::symlink_metadata(d).is_ok() {
+            std::fs::remove_dir_all(d)
+                .map_err(|e| fail(format!("cannot reset {}: {e}", d.display())))?;
+        }
+        std::fs::create_dir(d).map_err(|e| fail(format!("cannot create {}: {e}", d.display())))?;
+    }
+    std::fs::create_dir_all(project)
+        .map_err(|e| fail(format!("cannot create {}: {e}", project.display())))?;
+    match user {
+        BuildUser::Image => {
+            // Unknown user: world-writable with the sticky bit, as /tmp.
+            for d in &dirs {
+                std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o1777))
+                    .map_err(|e| fail(format!("cannot set mode on {}: {e}", d.display())))?;
+            }
+        }
+        BuildUser::Id { uid, gid } => {
+            let chown = |p: &Path| {
+                lchown(p, Some(uid), Some(gid))
+                    .map_err(|e| fail(format!("cannot chown {}: {e}", p.display())))
+            };
+            for d in &dirs {
+                chown(d)?;
+                std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700))
+                    .map_err(|e| fail(format!("cannot set mode on {}: {e}", d.display())))?;
+            }
+            for e in walkdir::WalkDir::new(project).follow_links(false) {
+                let e = e.map_err(|e| fail(format!("cannot walk the build directory: {e}")))?;
+                chown(e.path())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn hand_over(_user: BuildUser, _project: &Path, _tmp: &Path) -> Result<(), HelperError> {
+    Err(fail("the build directory can only be prepared on Unix"))
 }
 
 pub async fn finish(req: &HelperRequest, log: &dyn Log) -> Result<(), HelperError> {
@@ -771,12 +863,6 @@ pub async fn wait_services(req: &HelperRequest, log: &dyn Log) -> Result<(), Hel
 
 /// Entry point of `bigit-runner helper`: one JSON request line on stdin.
 pub async fn main_from_stdin() -> i32 {
-    #[cfg(unix)]
-    {
-        // Files the helper creates must stay writable for job images that run
-        // as another user (GitLab's helper does the same).
-        rustix::process::umask(rustix::fs::Mode::empty());
-    }
     let mut line = String::new();
     let mut stdin = tokio::io::BufReader::new(tokio::io::stdin());
     use tokio::io::AsyncBufReadExt;
@@ -791,6 +877,17 @@ pub async fn main_from_stdin() -> i32 {
             return 2;
         }
     };
+    #[cfg(unix)]
+    {
+        // With a known job user the tree is chowned to it, so files keep
+        // normal permissions. With the image's (unknown) user they must stay
+        // writable by anyone, as GitLab's helper does.
+        let mask = match req.build_user {
+            Some(BuildUser::Id { .. }) => rustix::fs::Mode::from_raw_mode(0o022),
+            _ => rustix::fs::Mode::empty(),
+        };
+        rustix::process::umask(mask);
+    }
     match run(&req, &StdoutLog).await {
         Ok(()) => 0,
         Err(e) => {
@@ -878,10 +975,19 @@ mod tests {
             max_extract_size: 1,
             wait_for: vec![],
             wait_timeout: 0,
+            build_user: Some(BuildUser::Id {
+                uid: 1000,
+                gid: 1000,
+            }),
         };
         assert!(!format!("{req:?}").contains("bgj_secret"));
         let json = serde_json::to_string(&req).unwrap();
         let back: HelperRequest = serde_json::from_str(&json).unwrap();
         assert_eq!(back.token.expose(), "bgj_secret");
+        assert_eq!(back.build_user, req.build_user);
+        assert!(
+            json.contains(r#""build_user":{"kind":"id","uid":1000,"gid":1000}"#),
+            "{json}"
+        );
     }
 }

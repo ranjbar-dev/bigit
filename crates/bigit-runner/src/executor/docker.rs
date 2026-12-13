@@ -15,8 +15,8 @@ use super::{
     Executor, JobEnv, JobVar, PhaseError, StepResult, clone_url, helper_request, job_vars,
     project_dir, script_vars,
 };
-use crate::config::{DockerConfig, RunnerConfig, VolumeSpec, parse_volume};
-use crate::helper::HelperAction;
+use crate::config::{DockerConfig, JobUser, RunnerConfig, VolumeSpec, parse_volume};
+use crate::helper::{BuildUser, HelperAction, job_home_dir, job_scratch_dir};
 use crate::job::JobCtx;
 use crate::protocol::{PullPolicy, Step};
 use crate::script;
@@ -148,6 +148,9 @@ impl DockerExecutor {
         }
         if cfg.allow_docker_socket {
             tracing::error!(runner = %runner.name, "allow_docker_socket = true: jobs may be given the container runtime socket and can then control the daemon");
+        }
+        for w in cfg.security_warnings() {
+            tracing::warn!(runner = %runner.name, "{w}");
         }
         let volumes = cfg
             .volumes
@@ -500,6 +503,13 @@ impl DockerEnv {
         Ok(())
     }
 
+    fn build_user(&self) -> BuildUser {
+        match self.sh.cfg.job_user() {
+            JobUser::Image => BuildUser::Image,
+            JobUser::Id { uid, gid } => BuildUser::Id { uid, gid },
+        }
+    }
+
     fn host_config(&self, role: Role) -> HostConfig {
         let cfg = &self.sh.cfg;
         let caps = self.sh.caps;
@@ -530,11 +540,8 @@ impl DockerEnv {
         }
         let cap_add: Vec<String> = match role {
             Role::Helper => HELPER_CAPS.iter().map(|s| (*s).to_owned()).collect(),
-            _ => cfg
-                .cap_add
-                .iter()
-                .map(|c| c.trim_start_matches("CAP_").to_ascii_uppercase())
-                .collect(),
+            Role::Build => cfg.build_cap_add(),
+            Role::Service => cfg.service_cap_add(),
         };
         let memory = cfg.memory.filter(|_| caps.memory).map(|m| m.0 as i64);
         let tmpfs = (role == Role::Helper)
@@ -577,6 +584,9 @@ impl DockerEnv {
         }
         if self.sh.cfg.privileged {
             trace.warn("This runner runs job containers in privileged mode");
+        }
+        for w in self.sh.cfg.security_warnings() {
+            trace.warn(&w);
         }
         let job_policies = ctx
             .job
@@ -766,7 +776,9 @@ impl DockerEnv {
         req: &crate::helper::HelperRequest,
         what: &str,
     ) -> StepResult {
-        let mut line = match serde_json::to_vec(req) {
+        let mut req = req.clone();
+        req.build_user = Some(self.build_user());
+        let mut line = match serde_json::to_vec(&req) {
             Ok(v) => v,
             Err(e) => return StepResult::System(format!("cannot encode helper request: {e}")),
         };
@@ -964,9 +976,12 @@ impl JobEnv for DockerEnv {
 
     async fn run_step(&mut self, ctx: &JobCtx, step: &Step, limit: Duration) -> StepResult {
         let vars = script_vars(&self.vars);
+        // Scripts and file variables live in the job's private scratch
+        // directory, which belongs to the job's user.
+        let scratch = job_scratch_dir(&self.tmp_dir);
         let (body, warnings) = script::build(&script::ScriptSpec {
             vars: &vars,
-            tmp_dir: &self.tmp_dir,
+            tmp_dir: &scratch,
             project_dir: &self.project_dir,
             commands: &step.script,
         });
@@ -980,16 +995,20 @@ impl JobEnv for DockerEnv {
                 "Variable {k} contains a NUL byte and is not exported"
             ));
         }
-        let path = format!("{}/{}.sh", self.tmp_dir, step.name);
+        let path = format!("{scratch}/{}.sh", step.name);
         let stdin = script::bootstrap(&body, &path).into_bytes();
         self.steps += 1;
         let name = format!("{}-build-{}", self.prefix, self.steps);
         let entrypoint = ctx.job.image.as_ref().and_then(|i| i.entrypoint.clone());
+        let job_user = self.sh.cfg.job_user();
         let container = ContainerCreateBody {
             image: Some(self.image.clone()),
             entrypoint,
             cmd: Some(vec!["sh".to_owned()]),
-            user: self.sh.cfg.user.clone(),
+            user: job_user.docker_user(),
+            // A uid without a passwd entry would get HOME=/ (not writable).
+            env: (!job_user.may_be_root())
+                .then(|| vec![format!("HOME={}", job_home_dir(&self.tmp_dir))]),
             working_dir: Some(self.project_dir.clone()),
             labels: Some(self.labels(Role::Build)),
             host_config: Some(self.host_config(Role::Build)),

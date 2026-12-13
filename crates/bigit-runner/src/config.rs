@@ -248,12 +248,20 @@ pub struct DockerConfig {
     /// job then controls the daemon. Off by default.
     #[serde(default)]
     pub allow_docker_socket: bool,
-    /// Capabilities added back after `--cap-drop ALL` for job and service containers.
-    #[serde(default = "default_cap_add")]
-    pub cap_add: Vec<String>,
-    /// Force a user for job containers (`uid[:gid]`); empty keeps the image's user.
+    /// Capabilities added back after `--cap-drop ALL`. Unset means
+    /// [`DEFAULT_CAP_ADD`] for service containers and for a build container that
+    /// runs as root, and nothing for a build container that runs as a non-root
+    /// `user` (capabilities do nothing for such a process). When set, the list
+    /// applies to services, and to the build container only if it runs as root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user: Option<String>,
+    pub cap_add: Option<Vec<String>>,
+    /// User the job's script runs as in the build container: a numeric
+    /// `uid:gid` (default [`DEFAULT_JOB_USER`], never root by default), or
+    /// `"image"` to keep the image's own user (root for most images).
+    /// `"image"` and a uid of 0 are opt-outs and log a warning. Service
+    /// containers always keep their image's user.
+    #[serde(default = "default_job_user")]
+    pub user: String,
     /// Helper image (git, the runner binary). Must be trusted: it receives the job token.
     #[serde(default = "default_helper_image")]
     pub helper_image: String,
@@ -288,8 +296,8 @@ impl Default for DockerConfig {
             network_per_job: true,
             volumes: Vec::new(),
             allow_docker_socket: false,
-            cap_add: default_cap_add(),
-            user: None,
+            cap_add: None,
+            user: default_job_user(),
             helper_image: default_helper_image(),
             helper_pull_policy: default_helper_pull_policy(),
             helper_server_url: None,
@@ -317,10 +325,62 @@ fn default_pids_limit() -> i64 {
 fn yes() -> bool {
     true
 }
-fn default_cap_add() -> Vec<String> {
-    ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
-        .map(String::from)
-        .to_vec()
+/// Capabilities added back for root containers when `cap_add` is unset.
+pub const DEFAULT_CAP_ADD: &[&str] = &["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"];
+
+/// Default user of the job's script: an unprivileged uid:gid that exists in
+/// no particular image (`HOME` is set to a per-job directory).
+pub const DEFAULT_JOB_USER: &str = "1000:1000";
+
+fn default_job_user() -> String {
+    DEFAULT_JOB_USER.to_owned()
+}
+
+/// Who the job's script runs as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobUser {
+    /// The image's own user (`user = "image"`).
+    Image,
+    /// A numeric uid:gid.
+    Id { uid: u32, gid: u32 },
+}
+
+impl JobUser {
+    pub fn parse(s: &str) -> Result<JobUser, String> {
+        let s = s.trim();
+        if s == "image" {
+            return Ok(JobUser::Image);
+        }
+        let (u, g) = s.split_once(':').ok_or_else(|| {
+            format!(
+                "invalid user `{s}`: use a numeric `uid:gid` (for example `1000:1000`) or `image`"
+            )
+        })?;
+        let num = |v: &str| {
+            (!v.is_empty() && v.len() <= 10 && v.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| v.parse::<u32>().ok())
+                .flatten()
+        };
+        match (num(u), num(g)) {
+            (Some(uid), Some(gid)) => Ok(JobUser::Id { uid, gid }),
+            _ => Err(format!(
+                "invalid user `{s}`: use a numeric `uid:gid` (for example `1000:1000`) or `image`"
+            )),
+        }
+    }
+
+    /// True unless the script runs as a known non-root uid.
+    pub fn may_be_root(self) -> bool {
+        !matches!(self, JobUser::Id { uid, .. } if uid != 0)
+    }
+
+    /// The value for Docker's `User` field (`None` keeps the image's user).
+    pub fn docker_user(self) -> Option<String> {
+        match self {
+            JobUser::Image => None,
+            JobUser::Id { uid, gid } => Some(format!("{uid}:{gid}")),
+        }
+    }
 }
 fn default_helper_image() -> String {
     "bigit-runner-helper:latest".to_owned()
@@ -688,8 +748,8 @@ impl DockerConfig {
         for v in &self.volumes {
             parse_volume(v, self.allow_docker_socket)?;
         }
-        for c in &self.cap_add {
-            let c = c.trim_start_matches("CAP_").to_ascii_uppercase();
+        for c in self.cap_add.iter().flatten() {
+            let c = c.to_ascii_uppercase().trim_start_matches("CAP_").to_owned();
             if !ALLOWED_CAPS.contains(&c.as_str()) {
                 return Err(invalid(format!(
                     "capability `{c}` cannot be added; allowed: {}",
@@ -697,14 +757,7 @@ impl DockerConfig {
                 )));
             }
         }
-        if let Some(u) = &self.user
-            && (u.is_empty()
-                || !u
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '-')))
-        {
-            return Err(invalid(format!("invalid user `{u}`")));
-        }
+        JobUser::parse(&self.user).map_err(invalid)?;
         if let Some(h) = &self.helper_server_url {
             validate_server_url(h)?;
         }
@@ -722,6 +775,62 @@ impl DockerConfig {
 
     pub fn nano_cpus(&self) -> Option<i64> {
         self.cpus.as_deref().and_then(|c| parse_cpus(c).ok())
+    }
+
+    /// The configured job user; [`DockerConfig::validate`] rejects bad values,
+    /// so an invalid one here falls back to the safe default.
+    pub fn job_user(&self) -> JobUser {
+        JobUser::parse(&self.user).unwrap_or(JobUser::Id {
+            uid: 1000,
+            gid: 1000,
+        })
+    }
+
+    fn caps_or_default(&self) -> Vec<String> {
+        match &self.cap_add {
+            Some(list) => list
+                .iter()
+                .map(|c| c.to_ascii_uppercase().trim_start_matches("CAP_").to_owned())
+                .collect(),
+            None => DEFAULT_CAP_ADD.iter().map(|c| (*c).to_owned()).collect(),
+        }
+    }
+
+    /// Capabilities added to the build container: none when the script runs
+    /// as a non-root user.
+    pub fn build_cap_add(&self) -> Vec<String> {
+        if self.job_user().may_be_root() {
+            self.caps_or_default()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Capabilities added to service containers (which keep their image user).
+    pub fn service_cap_add(&self) -> Vec<String> {
+        self.caps_or_default()
+    }
+
+    /// Warnings about opt-outs from the secure defaults, logged at startup and
+    /// shown in every job's trace.
+    pub fn security_warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        match self.job_user() {
+            JobUser::Image => out.push(
+                "user = \"image\": job scripts run as the image's own user, which is root for most images".to_owned(),
+            ),
+            JobUser::Id { uid: 0, .. } => {
+                out.push(format!("user = \"{}\": job scripts run as root", self.user.trim()))
+            }
+            JobUser::Id { .. } => {
+                if self.cap_add.as_ref().is_some_and(|c| !c.is_empty()) {
+                    out.push(
+                        "cap_add is not applied to the build container because job scripts run as a non-root user; it applies to services only".to_owned(),
+                    );
+                }
+            }
+        }
+        out
     }
 }
 
@@ -885,10 +994,61 @@ volumes = []                    # never /var/run/docker.sock
     }
 
     #[test]
+    fn job_user_defaults_to_non_root_without_capabilities() {
+        let d = DockerConfig::default();
+        assert_eq!(d.user, "1000:1000");
+        assert_eq!(
+            d.job_user(),
+            JobUser::Id {
+                uid: 1000,
+                gid: 1000
+            }
+        );
+        assert!(!d.job_user().may_be_root());
+        assert_eq!(d.job_user().docker_user().as_deref(), Some("1000:1000"));
+        assert!(d.build_cap_add().is_empty());
+        assert_eq!(d.service_cap_add(), DEFAULT_CAP_ADD);
+        assert!(d.security_warnings().is_empty());
+        // A config without `user` gets the default.
+        let cfg = Config::parse(SPEC_EXAMPLE).unwrap();
+        assert_eq!(
+            cfg.runners[0].docker().job_user(),
+            JobUser::Id {
+                uid: 1000,
+                gid: 1000
+            }
+        );
+
+        let image = DockerConfig {
+            user: "image".into(),
+            ..DockerConfig::default()
+        };
+        assert_eq!(image.job_user().docker_user(), None);
+        assert_eq!(image.build_cap_add(), DEFAULT_CAP_ADD);
+        assert!(image.security_warnings()[0].contains("image's own user"));
+
+        let root = DockerConfig {
+            user: "0:0".into(),
+            cap_add: Some(vec!["cap_chown".into()]),
+            ..DockerConfig::default()
+        };
+        assert_eq!(root.build_cap_add(), vec!["CHOWN"]);
+        assert!(root.security_warnings()[0].contains("run as root"));
+
+        let caps_ignored = DockerConfig {
+            cap_add: Some(vec!["NET_BIND_SERVICE".into()]),
+            ..DockerConfig::default()
+        };
+        assert!(caps_ignored.build_cap_add().is_empty());
+        assert_eq!(caps_ignored.service_cap_add(), vec!["NET_BIND_SERVICE"]);
+        assert!(caps_ignored.security_warnings()[0].contains("services only"));
+    }
+
+    #[test]
     fn docker_validation() {
         let mut d = DockerConfig::default();
         d.validate().unwrap();
-        d.cap_add.push("SYS_ADMIN".into());
+        d.cap_add = Some(vec!["SYS_ADMIN".into()]);
         assert!(d.validate().is_err());
         let mut d = DockerConfig {
             network_per_job: false,
@@ -896,10 +1056,24 @@ volumes = []                    # never /var/run/docker.sock
         };
         assert!(d.validate().is_err());
         d.network_per_job = true;
-        d.user = Some("1000:1000".into());
-        d.validate().unwrap();
-        d.user = Some("root; rm".into());
-        assert!(d.validate().is_err());
+        for ok in ["1000:1000", "image", "0:0", "65534:65534"] {
+            d.user = ok.into();
+            d.validate().unwrap();
+        }
+        for bad in [
+            "root; rm",
+            "root",
+            "1000",
+            "1000:",
+            ":1000",
+            "-1:0",
+            "a:b",
+            "99999999999:0",
+            "",
+        ] {
+            d.user = bad.into();
+            assert!(d.validate().is_err(), "{bad}");
+        }
         let d = DockerConfig {
             memory: Some(ByteSize(1024)),
             ..DockerConfig::default()

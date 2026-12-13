@@ -32,18 +32,25 @@ fn helper_image() -> String {
         .unwrap_or_else(|_| "bigit-runner-helper:test".to_owned())
 }
 
+/// Prints a loud skip notice; with `BIGIT_RUNNER_REQUIRE_DOCKER=1` a skip
+/// fails the test instead.
+fn skip(reason: String) -> Option<Docker> {
+    let banner = "!".repeat(78);
+    eprintln!("\n{banner}\n!!! DOCKER TEST SKIPPED: {reason}\n{banner}\n");
+    if std::env::var_os("BIGIT_RUNNER_REQUIRE_DOCKER").is_some() {
+        panic!("BIGIT_RUNNER_REQUIRE_DOCKER is set but the test cannot run: {reason}");
+    }
+    None
+}
+
 /// Returns a daemon connection, or `None` (and prints why) to skip.
 async fn docker_or_skip() -> Option<Docker> {
     let docker = match connect(&DockerConfig::default()) {
         Ok(d) => d,
-        Err(e) => {
-            eprintln!("SKIPPED: cannot connect to Docker: {e}");
-            return None;
-        }
+        Err(e) => return skip(format!("cannot connect to Docker: {e}")),
     };
     if let Err(e) = docker.ping().await {
-        eprintln!("SKIPPED: Docker daemon not reachable: {e}");
-        return None;
+        return skip(format!("Docker daemon not reachable: {e}"));
     }
     if docker
         .inspect_image(
@@ -53,11 +60,11 @@ async fn docker_or_skip() -> Option<Docker> {
         .await
         .is_err()
     {
-        eprintln!(
-            "SKIPPED: helper image {} not found (build deploy/docker/runner.Dockerfile --target helper)",
+        return skip(format!(
+            "helper image {} not found (docker build -f deploy/docker/runner.Dockerfile --target helper -t {} .)",
+            helper_image(),
             helper_image()
-        );
-        return None;
+        ));
     }
     for img in ["alpine:3.21", "nginx:1.27-alpine"] {
         if docker
@@ -65,8 +72,7 @@ async fn docker_or_skip() -> Option<Docker> {
             .await
             .is_err()
         {
-            eprintln!("SKIPPED: test image {img} not present (docker pull {img})");
-            return None;
+            return skip(format!("test image {img} not present (docker pull {img})"));
         }
     }
     Some(docker)
@@ -195,8 +201,17 @@ async fn full_job_with_service_artifacts_cache_and_hardening() {
         "grep -E '^(CapEff|NoNewPrivs)' /proc/self/status",
         "test ! -e /var/run/docker.sock && test ! -e /run/docker.sock && echo no-docker-socket",
         "echo \"pwd=$(pwd)\"",
+        "echo \"ids=$(id -u):$(id -g)\"",
+        "echo \"home=$HOME\" && touch \"$HOME/.probe\" && echo home-writable",
+        "touch build-dir-file && echo build-dir-writable",
+        "if touch /root-probe 2>/dev/null; then echo ROOT-FS-WRITABLE; else echo root-fs-not-writable; fi",
+        "if touch /builds/sibling 2>/dev/null; then echo BUILDS-ROOT-WRITABLE; else echo builds-root-not-writable; fi",
+        "if touch \"$CI_PROJECT_DIR.tmp/planted\" 2>/dev/null; then echo HELPER-TMP-WRITABLE; else echo helper-tmp-protected; fi",
+        "echo \"filevar=$(stat -c '%a %u:%g' \"$MY_FILE\") dir=$(stat -c '%a %u' \"$(dirname \"$MY_FILE\")\")\"",
+        "echo \"readme=$(stat -c '%u' README.md)\"",
         "cat \"$MY_FILE\"; echo",
         "mkdir -p out .cache && echo artifact-content > out/result.txt && echo cached > .cache/data",
+        "ln -s /etc/passwd out/passwd-link",
         "sleep 3"
     ]);
     v["variables"]
@@ -266,10 +281,27 @@ async fn full_job_with_service_artifacts_cache_and_hardening() {
         "service reachable by alias: {text}"
     );
     assert!(text.contains("NoNewPrivs:\t1"), "{text}");
-    // CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID = bits 0,1,3,6,7.
-    assert!(text.contains("CapEff:\t00000000000000cb"), "{text}");
+    // A non-root script has no effective capabilities.
+    assert!(text.contains("CapEff:\t0000000000000000"), "{text}");
     assert!(text.contains("no-docker-socket"), "{text}");
     assert!(text.contains("pwd=/builds/team/api"), "{text}");
+    assert!(text.contains("ids=1000:1000"), "{text}");
+    assert!(text.contains("home=/builds/team/api.tmp/home"), "{text}");
+    assert!(text.contains("home-writable"), "{text}");
+    assert!(text.contains("build-dir-writable"), "{text}");
+    assert!(text.contains("root-fs-not-writable"), "{text}");
+    assert!(text.contains("builds-root-not-writable"), "{text}");
+    assert!(text.contains("helper-tmp-protected"), "{text}");
+    // File variables: readable by the job's user only.
+    assert!(
+        text.contains("filevar=600 1000:1000 dir=700 1000"),
+        "{text}"
+    );
+    assert!(
+        text.contains("readme=1000"),
+        "sources belong to the job user: {text}"
+    );
+    assert!(!text.contains("WARNING: user ="), "{text}");
     assert!(text.contains("file-var-content"), "{text}");
     assert!(text.contains("after-script-ran"), "{text}");
     let upd = mock.final_update(100).unwrap();
@@ -288,6 +320,20 @@ async fn full_job_with_service_artifacts_cache_and_hardening() {
         .read_to_string(&mut s)
         .unwrap();
     assert_eq!(s, "artifact-content\n");
+    assert!(
+        z.by_name("out/passwd-link").is_err(),
+        "symlinks are not archived"
+    );
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).unwrap();
+        let mut buf = String::new();
+        let _ = f.read_to_string(&mut buf);
+        assert!(
+            !buf.contains("root:x:0:0"),
+            "{} leaks /etc/passwd",
+            f.name().unwrap_or_default()
+        );
+    }
     assert!(mock.with(|s| s.cache.contains_key(&(7, "k1".to_owned()))));
 
     // Hardening as applied by the daemon.
@@ -311,6 +357,10 @@ async fn full_job_with_service_artifacts_cache_and_hardening() {
         assert!(!m.source.unwrap_or_default().contains("docker.sock"));
     }
     assert!(hc.binds.unwrap_or_default().is_empty());
+    assert!(
+        hc.cap_add.unwrap_or_default().is_empty(),
+        "no capabilities for a non-root script"
+    );
     if caps.pids {
         assert_eq!(hc.pids_limit, Some(4096));
     }
@@ -321,6 +371,91 @@ async fn full_job_with_service_artifacts_cache_and_hardening() {
         assert_eq!(hc.nano_cpus, Some(1_000_000_000));
     }
 
+    // A second job restores the cache and the first job's artifacts, and the
+    // non-root script can read and change both.
+    let zip = archive.data.clone();
+    mock.with(|s| s.artifacts.insert(100, zip));
+    let mut v = job_json(105, &mock.url(), &[]);
+    v["steps"][0]["script"] = serde_json::json!([
+        "echo \"cache=$(cat .cache/data) art=$(cat out/result.txt)\"",
+        "echo more >> .cache/data && echo more >> out/result.txt && echo restored-writable",
+        "echo \"owners=$(stat -c '%u' .cache/data) $(stat -c '%u' out/result.txt)\""
+    ]);
+    v["cache"] = serde_json::json!([{"key": "k1", "paths": [".cache/"], "policy": "pull", "when": "on_success"}]);
+    v["dependencies"] =
+        serde_json::json!([{"job_id": 100, "name": "build", "artifact_file": {"size": 1}}]);
+    let job = register_job(&mock, &v);
+    let outcome = run_job(exec, settings(&rc), job, 0, CancellationToken::new()).await;
+    let text = String::from_utf8_lossy(&mock.trace(105)).into_owned();
+    assert_eq!(outcome, Outcome::Success, "{text}");
+    assert!(text.contains("cache=cached art=artifact-content"), "{text}");
+    assert!(text.contains("restored-writable"), "{text}");
+    assert!(text.contains("owners=1000 1000"), "{text}");
+
+    assert_eq!(leftovers(&docker, &name).await, (0, 0, 0));
+}
+
+/// Collects log output of the current thread (where the test future runs).
+#[derive(Clone, Default)]
+struct LogBuf(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for LogBuf {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn image_user_opt_out_runs_as_image_user_with_a_warning() {
+    let Some(docker) = docker_or_skip().await else {
+        return;
+    };
+    let mock = start(&bind()).await;
+    let name = runner_name();
+    let mut rc = runner_config(&name, &mock);
+    rc.docker.as_mut().unwrap().user = "image".into();
+    let logs = LogBuf::default();
+    let exec = {
+        let w = logs.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || w.clone())
+            .with_ansi(false)
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        Arc::new(DockerExecutor::new(&rc).await.unwrap())
+    };
+    let startup = String::from_utf8_lossy(&logs.0.lock().unwrap()).into_owned();
+    assert!(
+        startup.contains("WARN") && startup.contains("user = \"image\""),
+        "startup warning: {startup}"
+    );
+    let v = job_json(
+        106,
+        &mock.url(),
+        &[
+            "echo \"ids=$(id -u):$(id -g)\"",
+            "grep CapEff /proc/self/status",
+            "touch written && echo build-dir-writable",
+            "echo \"filevar-dir=$(stat -c '%a' \"$CI_PROJECT_DIR.tmp/job\")\"",
+        ],
+    );
+    let job = register_job(&mock, &v);
+    let outcome = run_job(exec, settings(&rc), job, 0, CancellationToken::new()).await;
+    let text = String::from_utf8_lossy(&mock.trace(106)).into_owned();
+    assert_eq!(outcome, Outcome::Success, "{text}");
+    assert!(
+        text.contains("ids=0:0"),
+        "alpine's own user is root: {text}"
+    );
+    assert!(text.contains("WARNING: user = \"image\""), "{text}");
+    // Root keeps the default add-list: CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID.
+    assert!(text.contains("CapEff:\t00000000000000cb"), "{text}");
+    assert!(text.contains("build-dir-writable"), "{text}");
+    assert!(text.contains("filevar-dir=1777"), "{text}");
     assert_eq!(leftovers(&docker, &name).await, (0, 0, 0));
 }
 
@@ -382,6 +517,11 @@ async fn timeout_kills_the_job_and_cleans_up() {
         mock.final_update(102).unwrap()["failure_reason"],
         "stuck_or_timeout_failure"
     );
+    let text = String::from_utf8_lossy(&mock.trace(102)).into_owned();
+    assert!(
+        text.contains("after-script-ran"),
+        "after_script runs after a timeout: {text}"
+    );
     assert_eq!(leftovers(&docker, &name).await, (0, 0, 0));
 }
 
@@ -420,6 +560,11 @@ async fn server_cancel_stops_the_container_and_cleans_up() {
     assert_eq!(outcome, Outcome::Aborted(AbortReason::Canceled));
     assert!(asked.elapsed() < Duration::from_secs(30));
     assert_eq!(mock.final_update(103).unwrap()["state"], "canceled");
+    let text = String::from_utf8_lossy(&mock.trace(103)).into_owned();
+    assert!(
+        text.contains("after-script-ran"),
+        "after_script runs after a cancel: {text}"
+    );
     assert_eq!(leftovers(&docker, &name).await, (0, 0, 0));
 }
 

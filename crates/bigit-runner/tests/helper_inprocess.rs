@@ -51,6 +51,7 @@ fn request(mock: &Mock, dir: &std::path::Path, action: HelperAction) -> HelperRe
         max_extract_size: 1 << 30,
         wait_for: vec![],
         wait_timeout: 0,
+        build_user: None,
     }
 }
 

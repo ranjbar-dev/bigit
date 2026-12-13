@@ -286,6 +286,7 @@ pub fn helper_request(
         max_extract_size: ctx.settings.max_extract_size,
         wait_for: Vec::new(),
         wait_timeout: 0,
+        build_user: None,
     }
 }
 
