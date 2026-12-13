@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/bigit-*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json"] }
+secrecy = "0.10"
+bigit-core = { path = "crates/bigit-core" }
+bigit-db = { path = "crates/bigit-db" }

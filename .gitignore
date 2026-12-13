@@ -1,0 +1,14 @@
+/.local/
+/target/
+.env
+.env.*
+!.env.example
+/deploy/secrets/
+/deploy/data/
+node_modules/
+.next/
+*.tsbuildinfo
+test-results/
+playwright-report/
+coverage/
+*.log
