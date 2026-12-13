@@ -16,8 +16,9 @@ p256 = "0.14"
 p384 = "0.14"
 p521 = "0.14"
 tempfile = "3"
-wait-timeout = "0.2"
 time = {version = "0.3", features = ["formatting","parsing"]}
 thiserror = "2"
+# Pinned until a crates.io release passes cargo audit and cargo deny (DECISIONS.md).
+pgp = { git = "https://github.com/rpgp/rpgp", rev = "eb05aadd5744d8e633cdffa7c34293e7fb99a147", version = "0.22.1", default-features = false }
 
 gix = {version="0.91",default-features=false,features=["sha1","revision","blame","blob-diff","parallel"]}

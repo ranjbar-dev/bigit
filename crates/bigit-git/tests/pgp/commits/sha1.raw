@@ -1,0 +1,22 @@
+tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+parent 46b1c2262041ce688dc4c66f51f968000992b24c
+author Fixture rsa <rsa@example.test> 1797175659 +0000
+committer Fixture rsa <rsa@example.test> 1797175659 +0000
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ iQIzBAABAgAdFiEEMNamv5iSHMgTRZKaqUggPFTda0gFAmseuXIACgkQqUggPFTd
+ a0jrGA//Z7KHBfjwkeXvn2ySgHlVghlS6JsQosXmVUlYT3DvSjEHMzWfUEuYkwY0
+ p4MxjgB3rTmPes6XXEilVn22cmDMb1DpLYDCtCQtsEr/1dWfj/KsX9wvOkdvOdyr
+ jXQLXyIantsho2Dv/aZIIFDJonz5FXakBhP+3X0sYxbmzjgC4MqcK3sNu3HQjxBK
+ 9Hk7hVSX5ok3W5/F7s949/Hm7HRLdo9dNg74vlYfZaAYUW20P89mV47O3lQAKy6r
+ QuYt/ioP7GgCCiT0X1PTjiP5nlyniK/cTzJzqtBejlF6S2yCMrgbziB4MgsPljUx
+ nkV72RPuMrfgSe/GoWmEY/VuiQFhHZByHUVzduF5Tzh4maYWzXjr0Dl2RD9JzwL9
+ 1wfdxnWyaxTDR7WfOkKat+4SuU16zN38cWa+CBmBtE5rpyAfY61t97Rj/FUoVoYr
+ cOeYFId0Xtzmsa+2TEd+G2pZre6/mTDeWBgtG7aDN+JH8shBz0/jdmghsUmUKy4c
+ xJG+8mefzwsf+sQGfwTM6Xv+ZwGvB9M1LZzmPPwliAetf3HYfvOjUDWGVeaZD3L9
+ E7VuBTxrbhe4aiKgEvpBuIOXeBI3BR7/snXSSjnf583lCa+Dc1HNBM4dHqfZbma4
+ Z3K2ZUyoQ75mh6i4uAJNjIYQVXCWGHL3qAcXAHN8/w2y1Pq3VIg=
+ =qaLt
+ -----END PGP SIGNATURE-----
+
+fixture sha1

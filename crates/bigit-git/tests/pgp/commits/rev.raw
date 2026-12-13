@@ -1,0 +1,13 @@
+tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+parent cbb61d0ec8146e9881418c1973145d3fca27a234
+author Fixture rev <rev@example.test> 1797175659 +0000
+committer Fixture rev <rev@example.test> 1797175659 +0000
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ iHUEABYKAB0WIQQ9skmufffbFuAwNDHPIJT7jhzU2QUCax65cQAKCRDPIJT7jhzU
+ 2f6TAQDDFWAiMitsJZWO2e74GAtRuOwHUi7ezZ1528iHmlkckAEA0Uh7yVmv07qI
+ 11tyArOqGEbXB4dLBDR6qYEqJL4XAwg=
+ =lOfD
+ -----END PGP SIGNATURE-----
+
+fixture rev

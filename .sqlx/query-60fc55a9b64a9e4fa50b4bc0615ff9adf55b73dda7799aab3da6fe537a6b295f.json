@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gpg_keys(user_id,key_id,fingerprint,public_key,emails)\n                 VALUES($1,$2,$3,$4,ARRAY['ed@example.test'])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "60fc55a9b64a9e4fa50b4bc0615ff9adf55b73dda7799aab3da6fe537a6b295f"
+}

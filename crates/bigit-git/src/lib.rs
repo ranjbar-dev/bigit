@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 
-mod gpg;
+pub mod openpgp;
 pub mod read;
 pub mod repo;
 pub mod signature;
-pub use gpg::{GpgKey, parse_gpg};
+pub use openpgp::{GpgKey, parse_gpg};
 use ssh_key::{
     HashAlg, PublicKey,
     public::{EcdsaPublicKey, KeyData},

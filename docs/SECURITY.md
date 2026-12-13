@@ -69,7 +69,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 - `receive.fsckObjects=true` is set on every repo, to reject malformed objects.
 - Server-side pre-receive checks: protected refs, signed-commit requirements, a maximum push size, and a block on pushing files over 100 MB unless they go through LFS.
 - Signed commit verification:
-  - GPG signatures are checked against the user's keys, using `sequoia-openpgp` (pure Rust).
+  - GPG signatures are checked against the user's keys, using pure-Rust OpenPGP (rPGP). BiGit itself enforces expiry, revocation, key flags and the key and hash algorithm policy at the signature's creation time.
   - SSH signatures are checked against the user's SSH signing keys.
   - Results are cached in `commit_signatures`.
 

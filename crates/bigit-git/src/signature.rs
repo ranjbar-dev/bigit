@@ -1,14 +1,12 @@
 //! Detached signature verification over Git's exact canonical commit bytes.
+pub use crate::openpgp::{Reject, verify_pgp, verify_pgp_at};
 use crate::repo;
 use ssh_key::{HashAlg, PublicKey, SshSig};
 use std::{
-    fs,
     io::{self, Read},
     path::Path,
-    process::{Command, Stdio},
-    time::Duration,
+    process::Stdio,
 };
-use wait_timeout::ChildExt;
 
 pub enum Proof {
     Unsigned,
@@ -55,7 +53,9 @@ pub fn inspect_at(root: &Path, sha: &str, quarantine: Option<&Path>) -> io::Resu
     Ok(parse(&raw))
 }
 
-fn parse(raw: &[u8]) -> Proof {
+/// Splits a raw commit object into its proof. OpenPGP proofs carry the armored
+/// signature and the exact signed payload (the object without its `gpgsig` header).
+pub fn parse(raw: &[u8]) -> Proof {
     let hash = gix::hash::Kind::Sha1;
     let Ok(commit) = gix::objs::CommitRef::from_bytes(raw, hash) else {
         return Proof::Invalid;
@@ -91,36 +91,5 @@ fn parse(raw: &[u8]) -> Proof {
     Proof::Ssh {
         fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
         email,
-    }
-}
-
-/// Each verifier receives only the public key being tested, without a user keyring.
-pub fn verify_pgp(key: &str, signature: &[u8], message: &[u8]) -> io::Result<bool> {
-    let home = tempfile::tempdir()?;
-    fs::write(home.path().join("key.asc"), key)?;
-    fs::write(home.path().join("sig.asc"), signature)?;
-    fs::write(home.path().join("commit"), message)?;
-    let mut cmd = Command::new("sqv");
-    cmd.env_clear();
-    for name in ["PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"] {
-        if let Some(v) = std::env::var_os(name) {
-            cmd.env(name, v);
-        }
-    }
-    let mut child = cmd
-        .current_dir(home.path())
-        .env("HOME", home.path())
-        .args(["--keyring", "key.asc", "sig.asc", "commit"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
-    match child.wait_timeout(Duration::from_secs(5))? {
-        Some(status) => Ok(status.success()),
-        None => {
-            let _ = child.kill();
-            let _ = child.wait();
-            Ok(false)
-        }
     }
 }

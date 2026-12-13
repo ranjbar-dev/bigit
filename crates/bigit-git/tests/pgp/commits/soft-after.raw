@@ -1,0 +1,13 @@
+tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+parent 9810ea40c6fa89ba50c98987b80a0a711b8b74a2
+author Fixture soft <soft@example.test> 1797002859 +0000
+committer Fixture soft <soft@example.test> 1797002859 +0000
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ iHUEABYKAB0WIQSodQVQAhybJCGiW6hX130nkMtkpgUCaxwWawAKCRBX130nkMtk
+ pkWlAQC/hGH97ryi2knyfNmktruPxwi9V5elD8eRWTUDjUaDSgD5Aa5y0NuvcTV+
+ lyDkdiwpbUJrY7WQ6lhGy6lcy5bgvgU=
+ =HuVz
+ -----END PGP SIGNATURE-----
+
+fixture soft-after

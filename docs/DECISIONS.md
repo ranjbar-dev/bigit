@@ -110,6 +110,13 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 
 **Consequences** The pin moves to the next crates.io release of rPGP as soon as it passes the same checks, and the `allow-git` entry is then removed. Keys whose self-signatures use SHA-1, MD5 or RIPEMD-160 are refused.
 
+**Implementation notes** (`bigit-git/src/openpgp.rs`)
+- Certificates are accepted only as one `PUBLIC KEY BLOCK` of at most 128 KiB whose packets are one primary public key followed by subkeys, signatures, user IDs or user attributes. Secret key packets, unparseable packets and anything else reject the upload. Signatures must be exactly one signature packet in one `SIGNATURE` block.
+- Validity is judged at the signature's creation time from the newest verified self-signature at or before it. Hard revocations (no reason, compromised, unknown) void every signature. Superseded or retired revocations void only later ones. Signing subkeys need a valid back-signature, and a self-signature without the signing key flag confers no signing capability. Signatures more than five minutes in the future or past their own expiry are bad. The key and hash policy matches the former GnuPG rules.
+- Uploads store a minimal re-armored certificate (verified self-signatures and bound subkeys only) in place of GnuPG's `export-minimal` output. Keys stored earlier by GnuPG still verify.
+- `commit_signatures.key_id` keeps the uploaded primary key ID, as before. The verifier also returns the fingerprint of the key that made the signature, but the API shape does not change.
+- rPGP parses untrusted input, so both entry points catch panics and report the input as invalid. The server maps a failed blocking task to `bad` for signatures and 400 for uploads.
+
 ## 2026-12-13 - Personal profile
 
 - Avatars are visible to every signed-in user, as in GitLab, because they appear in member lists and activity. Uploads are decoded and re-encoded on the server so only pixel data survives.

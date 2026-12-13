@@ -37,7 +37,8 @@ async fn parse<T: Send + 'static>(
         f()
     })
     .await
-    .map_err(|_| INTERNAL)?
+    // A panicking parser means the input was malformed.
+    .map_err(|_| BAD)?
     .map_err(|e| match e {
         KeyError::Invalid => BAD,
         KeyError::Unavailable => Status::SERVICE_UNAVAILABLE,

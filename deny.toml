@@ -15,6 +15,7 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+allow-git = ["https://github.com/rpgp/rpgp"]
 
 # No distribution license has been selected for the unpublished workspace.
 [licenses.private]

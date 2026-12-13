@@ -1,0 +1,17 @@
+tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+parent 7a3ef82806979ce5365e2ff72118ce7ab40cca53
+author Fixture rsa2k <rsa2k@example.test> 1797175659 +0000
+committer Fixture rsa2k <rsa2k@example.test> 1797175659 +0000
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ iQEzBAABCgAdFiEEoI9pJ7Mu8/y8FBK0KZ2l5K/T2ZUFAmseuW8ACgkQKZ2l5K/T
+ 2ZXL1wgAx3TkS2Ee7EIk7nrSDnwWVqqG5+Xi8GmMU90xc8vkRSyLdLN/NDzPTzFz
+ pR96uP+sYIA4p0h4yc2oM6NlVHFULXZV7fhwXTQQx59I789+tXJ1kiYpOzBPbqXK
+ X/VCNRPaLFfxnxoqz/MUj8yw4mTgHuS3A6Wd38zaYf98RHZzFXxRKBvWxk3eiT5m
+ w48vrDZvRcFVOuLvnj/meBAL89cLtv2GJiM2yjR/T72fNNgI51yLTGfxen9vsqUD
+ 8XHIeLcH4B9XlOJtXcUAARQAVxOPC71QHGmirWopQ/7IXk7YowOUcPF6FbLlUDTm
+ 0Uu6GbVP8xiJNZHyBm7h23LDFHOPbw==
+ =ckfX
+ -----END PGP SIGNATURE-----
+
+fixture rsa2k
