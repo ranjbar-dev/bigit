@@ -199,7 +199,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 
 - **Context:** M3 merge requests, upload endpoints, reference linking and the rate limiter.
 - **Decision:**
-  - Only same-project merge requests exist; forks are out of scope for 1.0 planning in M3.
+  - Merge requests are same-project only. MR-1 allows fork sources "if forking is enabled", and BiGit has no forking feature.
   - Policy for ref moves BiGit performs: a merge uses the protected branch's merge access level, counts the merge request's approvals towards `required_approvals` and requires every source commit to be verified where signed commits are required (the commit BiGit creates is exempt). Applying a suggestion uses the push level with the created commit exempt. Rebase uses the normal push policy.
   - Approvals name the head SHA they were given for and reset when the source branch is pushed.
   - Merges take a row lock (stale after 5 minutes) and a compare-and-swap ref update, so of two simultaneous merges one succeeds and the other gets 409.
