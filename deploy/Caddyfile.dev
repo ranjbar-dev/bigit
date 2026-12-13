@@ -1,8 +1,28 @@
 {
 	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+(git_transport) {
+	@git path_regexp git ^/.+\.git(/.*)?$
+	handle @git {
+		reverse_proxy server:8080 {
+			flush_interval -1
+		}
+	}
+}
+
+https://localhost:8443 {
+	tls internal
+	import git_transport
+	handle {
+		respond 404
+	}
 }
 
 :3000 {
+	import git_transport
 	handle /api/* {
 		reverse_proxy server:8080
 	}

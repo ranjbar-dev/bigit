@@ -28,10 +28,12 @@ services:
       - {source: owner_url, target: /owner-secret/url}
   server:
     extends: {file: docker-compose.common.yml, service: server}
+    ports: ["${BIGIT__SSH__PUBLIC_PORT:-22}:2222"]
     environment:
       BIGIT__TRUSTED_PROXY_IP: 172.29.244.254
       BIGIT__SECRET_KEY_FILE: /run/secrets/bigit_secret_key
     secrets:
+      - {source: ssh_host_key, target: /ssh/ssh_host_ed25519_key}
       - {source: app_url, target: /app-secret/url}
       - {source: secret_key, target: bigit_secret_key}
   worker:
@@ -86,11 +88,13 @@ networks:
   edge: {}
   public: {}
 volumes:
+  repos: {}
   pg: {}
   trivy: {}
   caddy_data: {}
   caddy_config: {}
 secrets:
+  ssh_host_key: {file: ./secrets/ssh_host_ed25519_key}
   db_password: {file: ./secrets/db_password}
   app_password: {file: ./secrets/app_password}
   owner_url: {file: ./secrets/owner_url}
