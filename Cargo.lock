@@ -486,6 +486,8 @@ version = "0.1.0"
 dependencies = [
  "ammonia",
  "comrak",
+ "regex",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

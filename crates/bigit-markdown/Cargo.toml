@@ -10,3 +10,5 @@ workspace = true
 [dependencies]
 comrak = {version="0.52",default-features=false}
 ammonia = "4"
+regex = {version="1", default-features=false, features=["std","perf","unicode-perl"]}
+thiserror = "2"
