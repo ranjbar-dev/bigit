@@ -238,7 +238,7 @@ it("offers sidebar editors only to roles that may use them and rolls back refusa
   const patch = vi.spyOn(api, "PATCH").mockResolvedValue({
     response: new Response(null, { status: 403 }),
     data: undefined,
-  } as never);
+  });
   const { toast } = await import("sonner");
   const guest = { ...project, access_level: 10 };
   const client = mount(

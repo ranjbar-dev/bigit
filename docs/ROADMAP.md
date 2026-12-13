@@ -47,7 +47,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] BE: issues, labels (scoped), milestones, assignees, notes and discussions, reactions, to-dos, cross-references
 - [x] BE + GIT: MRs with versions, diff API (with positions), mergeability checks (merge-tree), merge, squash, and FF/rebase, approvals, suggestions apply, `Closes #` on merge
 - [x] BE: email notifications plus notification settings, and the SSE event stream
-- [ ] FE: issue list and detail, MR list, create, and detail (overview, commits, changes), the diff viewer with inline comments and suggestions, the merge widget, the Markdown editor, and the to-do inbox
+- [x] FE: issue list and detail, MR list, create, and detail (overview, commits, changes), the diff viewer with inline comments and suggestions, the merge widget, the Markdown editor, and the to-do inbox
 - **Gate:** e2e covers opening an MR, commenting inline, applying a suggestion, approving, merging (all 3 methods), and the linked issue closing.
 
 ## M4 — CI/CD & runner
