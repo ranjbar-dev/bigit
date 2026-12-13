@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { ThemeProvider } from "next-themes";
 import { Shell } from "@/features/shell/shell";
 export const metadata = {
-  title: "BiGit · Sign in",
+  title: "BiGit",
   robots: { index: false, follow: false },
 };
 export default async function Layout({
