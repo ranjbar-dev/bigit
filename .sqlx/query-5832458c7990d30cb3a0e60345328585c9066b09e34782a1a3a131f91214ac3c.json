@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload,dedup_key)\n        SELECT 'send_email',$1::jsonb||jsonb_build_object('user_id',r.u,'reason',r.reason),\n            'notify:'||$2::bigint||':'||r.u\n        FROM unnest($3::bigint[],$4::text[]) AS r(u,reason)\n        JOIN users usr ON usr.id=r.u AND usr.state='active' AND NOT usr.is_bot\n            AND usr.email_verified_at IS NOT NULL\n        WHERE noteable_visible(r.u,$5,$6)\n        ON CONFLICT (dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb",
+        "Int8",
+        "Int8Array",
+        "TextArray",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5832458c7990d30cb3a0e60345328585c9066b09e34782a1a3a131f91214ac3c"
+}

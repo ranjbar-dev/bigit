@@ -62,8 +62,14 @@ pub fn invite_url(token: &SecretString) -> SecretString {
     format!("{}/invite/{}", origin(), token.expose_secret()).into()
 }
 
+enum Transport {
+    Smtp(AsyncSmtpTransport<Tokio1Executor>),
+    #[cfg(feature = "capture")]
+    Capture(lettre::transport::stub::AsyncStubTransport),
+}
+
 pub struct Mailer {
-    transport: AsyncSmtpTransport<Tokio1Executor>,
+    transport: Transport,
     from: lettre::message::Mailbox,
 }
 
@@ -112,10 +118,12 @@ impl Mailer {
             transport
         };
         Ok(Self {
-            transport: transport
-                .port(port)
-                .timeout(Some(Duration::from_secs(20)))
-                .build(),
+            transport: Transport::Smtp(
+                transport
+                    .port(port)
+                    .timeout(Some(Duration::from_secs(20)))
+                    .build(),
+            ),
             from: env::var("BIGIT__SMTP__FROM")
                 .unwrap_or_else(|_| "BiGit <bigit@nshub.net>".into())
                 .parse()
@@ -154,13 +162,48 @@ impl Mailer {
             .subject(subject)
             .body(message)
             .map_err(|_| MailError::Configuration)?;
-        self.transport
-            .send(mail)
-            .await
-            .map_err(|_| MailError::Delivery)?;
-        Ok(())
+        self.deliver(mail).await
+    }
+
+    /// Hand a built message to the transport.
+    pub async fn deliver(&self, mail: Message) -> Result<(), MailError> {
+        let sent = match &self.transport {
+            Transport::Smtp(smtp) => smtp.send(mail).await.is_ok(),
+            #[cfg(feature = "capture")]
+            Transport::Capture(stub) => stub.send(mail).await.is_ok(),
+        };
+        if sent {
+            Ok(())
+        } else {
+            Err(MailError::Delivery)
+        }
+    }
+
+    /// A mailer that keeps messages in memory instead of sending them.
+    #[cfg(feature = "capture")]
+    pub fn capture() -> Self {
+        Self {
+            transport: Transport::Capture(lettre::transport::stub::AsyncStubTransport::new_ok()),
+            from: "BiGit <bigit@example.test>".parse().expect("valid sender"),
+        }
+    }
+
+    /// Messages handed to a capturing mailer: envelope recipients and the raw message.
+    #[cfg(feature = "capture")]
+    pub async fn captured(&self) -> Vec<(Vec<String>, String)> {
+        match &self.transport {
+            Transport::Capture(stub) => stub
+                .messages()
+                .await
+                .into_iter()
+                .map(|(envelope, raw)| (envelope.to().iter().map(|a| a.to_string()).collect(), raw))
+                .collect(),
+            Transport::Smtp(_) => Vec::new(),
+        }
     }
 }
+
+pub mod notification;
 
 #[cfg(test)]
 mod tests {

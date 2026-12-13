@@ -102,7 +102,28 @@ pub(crate) async fn project(a: &Authorized, id: &str, write: bool) -> Result<Pro
     Ok(p)
 }
 
-async fn readable(a: &Authorized, p: &Project, iid: i64) -> Result<Row> {
+/// A notification about merge request `id`, written by `actor`, with no users named.
+pub(crate) fn notice<'a>(
+    action: &'a str,
+    actor: i64,
+    project_id: i64,
+    id: i64,
+) -> bigit_db::notifications::Notice<'a> {
+    bigit_db::notifications::Notice {
+        action,
+        actor,
+        project_id,
+        target_type: "mr",
+        target_id: id,
+        note_id: None,
+        mentioned: &[],
+        assigned: &[],
+        reviewers: &[],
+        previous: &[],
+    }
+}
+
+pub(crate) async fn readable(a: &Authorized, p: &Project, iid: i64) -> Result<Row> {
     db::get(&a.pool, p.id, iid)
         .await
         .map_err(internal)?

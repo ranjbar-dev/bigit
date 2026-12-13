@@ -6,6 +6,7 @@ use axum::extract::{Path, Query};
 use bigit_db::{
     PgConnection, issues as issue_db,
     notes::{self as notes_db, Noteable},
+    notifications::Notice,
     todos::{self as todo_db, Origin},
 };
 use serde::Deserialize;
@@ -429,7 +430,18 @@ async fn create(
         project_id: p.id,
         project_path: &p.full_path,
     };
-    crate::mentions::record(&mut tx, &source_ref, a.viewer, None, &description, None).await?;
+    let mentioned =
+        crate::mentions::record(&mut tx, &source_ref, a.viewer, None, &description, None).await?;
+    crate::notify::queue(
+        &mut tx,
+        Notice {
+            mentioned: &mentioned,
+            assigned: &assignee_ids,
+            reviewers: &reviewer_ids,
+            ..super::notice("new_merge_request", a.viewer, p.id, mr)
+        },
+    )
+    .await?;
     let mut texts = vec![description.clone()];
     texts.extend(messages);
     let closing = closing_issue_ids(&mut tx, a.viewer, p.id, texts).await?;
@@ -634,6 +646,9 @@ async fn update(
         }
     }
     let mut new_assignees = Vec::new();
+    // `(now, before)` when the assignees or reviewers changed.
+    let mut reassigned: Option<(Vec<i64>, Vec<i64>)> = None;
+    let mut rerequested: Option<Vec<i64>> = None;
     if let Some(ids) = &assignees {
         let before = db::current_assignees(&mut tx, m.id)
             .await
@@ -655,6 +670,7 @@ async fn update(
                 .await
                 .map_err(internal)?;
             new_assignees = added.iter().map(|u| u.id).collect();
+            reassigned = Some((ids, before.iter().map(|b| b.id).collect()));
             notes.push(("assignee", text));
         }
     }
@@ -680,6 +696,7 @@ async fn update(
                 .await
                 .map_err(internal)?;
             new_reviewers = added.iter().map(|u| u.id).collect();
+            rerequested = Some(before.iter().map(|b| b.id).collect());
             notes.push(("reviewer", text));
         }
     }
@@ -745,6 +762,35 @@ async fn update(
     todo_db::review_requested(&mut tx, &origin, &new_reviewers)
         .await
         .map_err(internal)?;
+    let base = super::notice("", a.viewer, p.id, m.id);
+    if let Some(action) = state_change {
+        let action = if action == "closed" {
+            "close"
+        } else {
+            "reopen"
+        };
+        crate::notify::queue(&mut tx, Notice { action, ..base }).await?;
+    }
+    if let Some((now, before)) = &reassigned {
+        let n = Notice {
+            action: "reassign",
+            assigned: now,
+            previous: before,
+            ..base
+        };
+        crate::notify::queue(&mut tx, n).await?;
+    }
+    if let Some(before) = &rerequested
+        && !new_reviewers.is_empty()
+    {
+        let n = Notice {
+            action: "review_requested",
+            reviewers: &new_reviewers,
+            previous: before,
+            ..base
+        };
+        crate::notify::queue(&mut tx, n).await?;
+    }
     if description_changed {
         let source = crate::mentions::Source {
             kind: "mr",
@@ -753,7 +799,7 @@ async fn update(
             project_id: p.id,
             project_path: &p.full_path,
         };
-        crate::mentions::record(
+        let mentioned = crate::mentions::record(
             &mut tx,
             &source,
             a.viewer,
@@ -762,6 +808,14 @@ async fn update(
             Some(&m.description),
         )
         .await?;
+        if !mentioned.is_empty() {
+            let n = Notice {
+                action: "new_mentions",
+                mentioned: &mentioned,
+                ..base
+            };
+            crate::notify::queue(&mut tx, n).await?;
+        }
         let mut texts = vec![description.clone()];
         texts.extend(messages);
         let closing = closing_issue_ids(&mut tx, a.viewer, p.id, texts).await?;

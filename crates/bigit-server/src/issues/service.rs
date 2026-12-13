@@ -4,8 +4,25 @@ use super::*;
 use bigit_db::PgConnection;
 use bigit_db::{
     notes::{self as notes_db, Noteable},
+    notifications::Notice,
     todos::{self as todo_db, Origin},
 };
+
+/// A notification about issue `id`, written by `actor`, with no users named.
+pub(crate) fn notice<'a>(action: &'a str, actor: i64, project_id: i64, id: i64) -> Notice<'a> {
+    Notice {
+        action,
+        actor,
+        project_id,
+        target_type: "issue",
+        target_id: id,
+        note_id: None,
+        mentioned: &[],
+        assigned: &[],
+        reviewers: &[],
+        previous: &[],
+    }
+}
 
 /// A validated change set. `None` leaves a field untouched.
 #[derive(Default)]
@@ -144,7 +161,7 @@ pub(super) async fn mentions(
     note_id: Option<i64>,
     text: &str,
     previous: Option<&str>,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let source = crate::mentions::Source {
         kind: "issue",
         id,
@@ -152,8 +169,7 @@ pub(super) async fn mentions(
         project_id: scope.id,
         project_path: &scope.full_path,
     };
-    crate::mentions::record(db, &source, actor, note_id, text, previous).await?;
-    Ok(())
+    crate::mentions::record(db, &source, actor, note_id, text, previous).await
 }
 
 pub(super) struct NewIssue {
@@ -224,7 +240,7 @@ pub(super) async fn create(pool: &PgPool, scope: &Scope, actor: i64, new: NewIss
     todo_db::assigned(&mut tx, &origin, &assignee_ids)
         .await
         .map_err(internal)?;
-    mentions(
+    let mentioned = mentions(
         &mut tx,
         scope,
         actor,
@@ -232,6 +248,15 @@ pub(super) async fn create(pool: &PgPool, scope: &Scope, actor: i64, new: NewIss
         None,
         &new.description,
         None,
+    )
+    .await?;
+    crate::notify::queue(
+        &mut tx,
+        Notice {
+            mentioned: &mentioned,
+            assigned: &assignee_ids,
+            ..notice("new_issue", actor, scope.id, id)
+        },
     )
     .await?;
     tx.commit().await.map_err(internal)?;
@@ -387,6 +412,7 @@ pub(super) async fn apply(
     }
 
     let mut new_assignees = Vec::new();
+    let mut reassigned: Option<Vec<i64>> = None;
     if let Some(ids) = &patch.assignees {
         let wanted = validated_assignees(tx, scope, ids).await?;
         let added: Vec<&db::Named> = wanted
@@ -405,6 +431,7 @@ pub(super) async fn apply(
                 .await
                 .map_err(internal)?;
             new_assignees = added.iter().map(|a| a.id).collect();
+            reassigned = Some(ids);
             notes.push(("assignee", text));
             changed = true;
         }
@@ -446,8 +473,26 @@ pub(super) async fn apply(
     todo_db::assigned(tx, &origin, &new_assignees)
         .await
         .map_err(internal)?;
+    let base = notice("", actor, scope.id, issue.id);
+    if closed != was_closed {
+        let action = if closed { "close" } else { "reopen" };
+        crate::notify::queue(tx, Notice { action, ..base }).await?;
+    }
+    if let Some(current) = &reassigned {
+        let previous: Vec<i64> = assignees.iter().map(|a| a.id).collect();
+        crate::notify::queue(
+            tx,
+            Notice {
+                action: "reassign",
+                assigned: current,
+                previous: &previous,
+                ..base
+            },
+        )
+        .await?;
+    }
     if description_changed {
-        mentions(
+        let mentioned = mentions(
             tx,
             scope,
             actor,
@@ -457,6 +502,17 @@ pub(super) async fn apply(
             Some(&issue.description),
         )
         .await?;
+        if !mentioned.is_empty() {
+            crate::notify::queue(
+                tx,
+                Notice {
+                    action: "new_mentions",
+                    mentioned: &mentioned,
+                    ..base
+                },
+            )
+            .await?;
+        }
     }
     Ok(Some(()))
 }

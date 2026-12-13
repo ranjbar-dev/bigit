@@ -15,7 +15,7 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 - **Idempotency:** mutating CI and registry calls accept `Idempotency-Key`.
 - **Rate limits:** throttled operations include `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the window restarts). Exhausted buckets include `Retry-After` in seconds. Requests over the limit get a 429.
 - **Permissions:** return 404 (not 403) for resources the caller cannot see, so private resources do not leak.
-- **Realtime:** `GET /-/events/stream?topics=pipeline:123,job:456,mr:789` (SSE, session auth).
+- **Realtime:** `GET /-/events/stream?topics=issue:123,mr:789,todos` (SSE, session auth; see "Notifications and realtime events"). `pipeline:` and `job:` topics arrive with CI in M4.
 
 ## Endpoint catalog
 
@@ -47,7 +47,9 @@ GET|POST|DELETE /user/sessions[/:id]
 GET|POST|DELETE /user/tokens[/:id]       (POST returns the plaintext token exactly once)
 GET|POST|DELETE /user/ssh_keys[/:id]
 GET|POST|DELETE /user/gpg_keys[/:id]
-GET|PUT  /user/notification_settings
+GET|PUT  /user/notification_settings ; GET /user/notification_settings/overrides
+GET /projects/:id/issues/:iid/subscription ; POST .../subscribe|unsubscribe (same for merge_requests)
+POST   /notifications/unsubscribe/:token   (one-click unsubscribe from a notification email)
 GET    /todos ; POST /todos/:id/done ; POST /todos/mark_all_done
 GET    /users?search= ; GET /users/:username
 ```
@@ -220,6 +222,24 @@ POST /user/email accepts {email} in sudo mode. POST /user/email/confirm accepts 
 PUT /user/password accepts {current_password, new_password} and returns 204. The current password is verified in the request itself with the same constant-time Argon2id check as sign-in; that verification is the re-authentication SECURITY.md §2 requires, so no separate sudo step is needed. The new password follows the reset and invitation policy (12–128 characters, not on the bundled breached-password list) and must differ from the current one. Errors: 400 when the new password is rejected by the policy or equals the current one, 403 when the current password is wrong (also counted towards the account soft-lock), for read-only impersonation sessions and during forced 2FA enrollment, 429 when rate limited. On success, in one transaction, the new hash is stored, every other session is revoked, pending password reset links are spent, the current session is rotated (new session and CSRF cookies, the absolute expiry is kept; read GET /csrf again), the change is audited as `password.change`, and a security email is sent.
 
 GET /user/notification_settings takes optional source_type (project or group) and source_id. PUT takes the same optional fields and level (watch, participating, mention, disabled, or global for inheritance on a specific resource). Both return Notifications. The account default is participating. Security messages always remain enabled.
+
+### Notifications and realtime events (M3)
+These routes come from the generated NotificationApi.
+
+**Subscriptions.** `GET /projects/:id/(issues|merge_requests)/:iid/subscription` returns `{subscribed}`; `POST .../subscribe` and `POST .../unsubscribe` set it and return the same shape (GitLab returns the whole issue; BiGit returns only the flag). Anyone who can read the issue or merge request may use them (issues: Guest, or the author or an assignee for confidential issues; merge requests: Reporter); everyone else gets 404. Tokens need `read_api` for GET and `api` for POST. Toggles count against the per-user `edit` bucket. Without an explicit choice a user is subscribed while they participate (author, assignee, reviewer, commenter or mentioned). A subscription sends every notification about the target whatever the level, including `disabled`; an explicit unsubscribe stops everything except being mentioned again.
+
+**Overrides.** `GET /user/notification_settings/overrides?cursor=&per_page=` (signed-in session, like the other notification settings) lists `[{source_type, source_id, level, name, full_path}]` for every group and project whose level is not `global`, ordered by `(source_type, source_id)` with keyset pagination (`X-Next-Cursor` is `group:<id>` or `project:<id>`). Groups and projects the user can no longer read are left out.
+
+**Emails.** Notification emails are plain text, sent from the worker to the verified primary address of active, non-bot users who can read the target when the email is sent. Recipients follow GitLab: participants at `participating` and `watch`, project and group members with `watch`, subscribers, and directly involved users (mentioned, newly assigned, review requested) at any level but `disabled`; never the user who made the change. Events: new issue or merge request, new comment (including diff comments), new mentions in an edited description, reassignment, review requested, close, reopen, merge, approve, unapprove and new commits pushed to a merge request. Headers: `Message-ID`/`In-Reply-To`/`References` thread every email about an issue or merge request under its first one; `List-Id: <path.to.project.<project id>.<host>>`; `X-BiGit-Project`, `X-BiGit-Project-Id`, `X-BiGit-Project-Path`, `X-BiGit-Issue-ID`/`-IID` or `X-BiGit-MergeRequest-ID`/`-IID`, `X-BiGit-NotificationReason` (`assigned`, `review_requested`, `mentioned`, `subscribed`, absent otherwise); `Auto-Submitted: auto-generated`, `Precedence: bulk`, `X-Auto-Response-Suppress: All`; and `List-Unsubscribe: <https://…/api/v1/notifications/unsubscribe/TOKEN>` with `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058).
+
+**One-click unsubscribe.** `POST /notifications/unsubscribe/:token` needs no session, cookie, Origin or CSRF token (mail programs post it unattended), which makes it the one route outside the policy extractor. The token is the credential: sealed with the instance master key (XChaCha20-Poly1305, purpose-bound), naming one user and one issue or merge request, valid for 60 days. It answers 204 for any valid token (also when repeated or when the target is gone) and unsubscribes that user from that target only; unknown, altered or expired tokens get 404. 60 requests per client address and hour, then 429.
+
+**Event stream.** `GET /-/events/stream?topics=` takes 1–50 comma-separated topics: `issue:<id>` and `mr:<id>` (database ids, not iids) and `todos` (the caller's own to-do count). Only a signed-in browser session is accepted (no tokens): 401 otherwise, 400 for a malformed or unsupported topic, 429 beyond 10 open streams per user or 50 per client address, 503 while the server shuts down. Topics the caller cannot read are accepted and stay silent, exactly like targets that do not exist. Access is checked again for every event, and a stream whose session ends (sign-out, revocation, expiry, blocked account) is closed within 30 seconds. Streams end after 30 minutes; the browser's `EventSource` reconnects on its own. Responses carry `Cache-Control: no-store`, `X-Accel-Buffering: no` and are never compressed. Events:
+- `ready` `{"topics":[…]}` first, echoing the requested topics (with `retry: 5000`).
+- `update` `{"topic":"issue:123","change":"updated|notes|reactions|approvals|versions|count"}`: something changed and was committed. Refetch it: `updated` → the issue or merge request; `notes` → its discussions; `reactions` → award emoji; `approvals` → `/approvals`; `versions` → versions, commits and changes; `count` → `GET /todos` count.
+- `resync` `{}`: events may have been lost (the client was too slow, or the server lost its database listener). Refetch everything shown.
+- Comment lines every 20 seconds keep the connection open.
+There is no `Last-Event-ID` replay: after any reconnect, refetch what is on screen.
 
 ## Issues and planning (M3)
 

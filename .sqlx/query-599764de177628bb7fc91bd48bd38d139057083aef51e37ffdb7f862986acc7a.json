@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH p AS (\n            SELECT id,ancestor_group_ids(namespace_id) AS groups FROM projects\n            WHERE id=$1 AND deleted_at IS NULL\n        ), part AS (\n            SELECT user_id FROM noteable_participants($2,$3)\n        ), watch AS (\n            SELECT m.user_id FROM p JOIN members m\n                ON (m.source_type='project' AND m.source_id=p.id)\n                OR (m.source_type='group' AND m.source_id=ANY(p.groups))\n            WHERE m.expires_at IS NULL OR m.expires_at>now()\n            UNION\n            SELECT s.user_id FROM notification_settings s\n            WHERE s.source_type='project' AND s.source_id=$1 AND s.level='watch'\n        ), subs AS (\n            SELECT user_id,subscribed FROM subscriptions WHERE target_type=$2 AND target_id=$3\n        ), cand AS (\n            SELECT user_id FROM part WHERE $5\n            UNION SELECT user_id FROM watch WHERE $6\n            UNION SELECT user_id FROM subs\n            UNION SELECT unnest($7::bigint[])\n        )\n        SELECT c.user_id AS \"user_id!\",\n            EXISTS(SELECT 1 FROM part WHERE part.user_id=c.user_id) AS \"participant!\",\n            EXISTS(SELECT 1 FROM watch WHERE watch.user_id=c.user_id) AS \"watcher!\",\n            (SELECT subs.subscribed FROM subs WHERE subs.user_id=c.user_id) AS subscribed,\n            notification_level(c.user_id,$1) AS \"level!\"\n        FROM cand c CROSS JOIN p\n        WHERE c.user_id IS NOT NULL AND c.user_id<>$4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "participant!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "watcher!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "subscribed",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "level!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Bool",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "599764de177628bb7fc91bd48bd38d139057083aef51e37ffdb7f862986acc7a"
+}

@@ -6,6 +6,13 @@ use bigit_mail::Mailer;
 use secrecy::ExposeSecret;
 use std::time::Duration;
 
+mod notify;
+#[cfg(test)]
+mod tests;
+
+/// Job kinds this worker runs.
+const KINDS: [&str; 2] = ["send_email", "notify"];
+
 struct Worker {
     pool: PgPool,
     mailer: Mailer,
@@ -18,7 +25,9 @@ impl Worker {
         let event = data["event"]
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("invalid event"))?;
-        if event == "confirm_email" {
+        if event == "notification" {
+            self.notification(job).await?;
+        } else if event == "confirm_email" {
             let user = data["user_id"]
                 .as_i64()
                 .ok_or_else(|| anyhow::anyhow!("invalid user id"))?;
@@ -82,22 +91,36 @@ impl Worker {
         Ok(())
     }
 
+    async fn handle(&self, job: &Job) -> anyhow::Result<()> {
+        match job.kind.as_str() {
+            "notify" => self.fan_out(job).await,
+            _ => self.email(job).await,
+        }
+    }
+
+    /// Claim and run one due job. `Ok(false)` when the queue has nothing due.
+    async fn step(&self, worker: &str) -> anyhow::Result<bool> {
+        let kinds = KINDS.map(str::to_owned);
+        let Some(job) = bigit_db::claim(&self.pool, worker, &kinds).await? else {
+            return Ok(false);
+        };
+        let success = matches!(
+            tokio::time::timeout(Duration::from_secs(55), self.handle(&job)).await,
+            Ok(Ok(()))
+        );
+        if !success {
+            tracing::warn!(id = job.id, kind = %job.kind, "job failed");
+        }
+        if !bigit_db::finish(&self.pool, &job, success).await? {
+            tracing::warn!(id = job.id, "lost job lease");
+        }
+        Ok(true)
+    }
+
     async fn run(&self) -> anyhow::Result<()> {
-        let kinds = ["send_email".to_owned()];
         let worker = std::process::id().to_string();
         loop {
-            if let Some(job) = bigit_db::claim(&self.pool, &worker, &kinds).await? {
-                let success = matches!(
-                    tokio::time::timeout(Duration::from_secs(55), self.email(&job)).await,
-                    Ok(Ok(()))
-                );
-                if !success {
-                    tracing::warn!(id = job.id, "mail delivery failed");
-                }
-                if !bigit_db::finish(&self.pool, &job, success).await? {
-                    tracing::warn!(id = job.id, "lost job lease");
-                }
-            } else {
+            if !self.step(&worker).await? {
                 tokio::select! {
                     _=tokio::signal::ctrl_c()=>return Ok(()),
                     _=tokio::time::sleep(Duration::from_secs(2))=>{}

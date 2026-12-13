@@ -135,6 +135,8 @@ async fn run(pool: &PgPool, input: &HookInput) -> Result<()> {
             bigit_db::todos::resolve_all(&mut tx, "mr", id)
                 .await
                 .map_err(internal)?;
+            let notice = super::notice("merge", input.user_id, p.id, id);
+            crate::notify::queue(&mut tx, notice).await?;
         }
         tx.commit().await.map_err(internal)?;
     }
@@ -311,5 +313,7 @@ async fn new_version(pool: &PgPool, p: &Project, m: &Row, head: String, actor: i
     db::set_closing_issues(&mut tx, m.id, &closing)
         .await
         .map_err(internal)?;
+    let notice = super::notice("push", actor, p.id, m.id);
+    crate::notify::queue(&mut tx, notice).await?;
     tx.commit().await.map_err(internal)
 }

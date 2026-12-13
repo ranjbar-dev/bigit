@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x.id AS \"id!\" FROM unnest($1::bigint[]) AS x(id)\n        WHERE NOT EXISTS (\n            SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id\n            WHERE s.id=x.id AND s.revoked_at IS NULL AND s.expires_at>now()\n            AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'\n        )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "631bb8a54f4427f4fa5a1c5885e806163658c2365de2630dce4cc6aa5ed81f28"
+}

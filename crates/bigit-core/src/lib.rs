@@ -2,6 +2,7 @@
 pub mod config;
 pub mod issues;
 pub mod merge_requests;
+pub mod notifications;
 pub mod policy;
 pub mod profile;
 pub mod references;

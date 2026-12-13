@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.email::text AS \"email!\",notification_level(u.id,p.id) AS \"level!\",\n            (SELECT s.subscribed FROM subscriptions s\n             WHERE s.target_type=$4 AND s.target_id=$5 AND s.user_id=u.id) AS subscribed,\n            a.name AS actor_name,a.username::text AS \"actor_username!\",\n            p.name AS project_name,p.full_path::text AS \"project_path!\",\n            coalesce(i.iid,m.iid) AS \"iid!\",coalesce(i.title,m.title) AS \"title!\",\n            coalesce(i.description_md,m.description_md) AS \"description!\",\n            m.source_branch AS \"source_branch?\",m.target_branch AS \"target_branch?\",\n            n.body_md AS \"note?\"\n        FROM users u\n        JOIN projects p ON p.id=$3 AND p.deleted_at IS NULL\n        JOIN users a ON a.id=$2\n        LEFT JOIN issues i ON $4='issue' AND i.id=$5 AND i.project_id=p.id\n        LEFT JOIN merge_requests m ON $4='mr' AND m.id=$5 AND m.project_id=p.id\n        LEFT JOIN LATERAL (\n            SELECT n.body_md FROM notes n JOIN discussions d ON d.id=n.discussion_id\n            WHERE n.id=$6 AND NOT n.system AND d.noteable_type=$4 AND d.noteable_id=$5\n        ) n ON true\n        WHERE u.id=$1 AND u.state='active' AND NOT u.is_bot AND u.email_verified_at IS NOT NULL\n        AND (i.id IS NOT NULL OR m.id IS NOT NULL)\n        AND noteable_visible(u.id,$4,$5)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "level!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "subscribed",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "actor_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "actor_username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "project_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "project_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "iid!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "description!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "source_branch?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "source_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "target_branch?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "target_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "note?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notes",
+            "name": "body_md"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      false,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a9e84991c92a6fecc78c4f36430dffd8b9b73340ad39c58dff7de5251c475709"
+}

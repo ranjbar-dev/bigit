@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(\n            (SELECT subscribed FROM subscriptions WHERE target_type=$2 AND target_id=$3 AND user_id=$1),\n            EXISTS(SELECT 1 FROM noteable_participants($2,$3) p WHERE p.user_id=$1)) AS \"subscribed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subscribed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ce1434e893ba3e7fc066d45850a170c6e5f80033bb5aa5cbf88845427a1afce1"
+}

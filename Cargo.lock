@@ -472,6 +472,7 @@ dependencies = [
 name = "bigit-mail"
 version = "0.1.0"
 dependencies = [
+ "bigit-core",
  "lettre",
  "rcgen",
  "secrecy",
@@ -562,6 +563,8 @@ dependencies = [
  "bigit-db",
  "bigit-mail",
  "secrecy",
+ "serde_json",
+ "sqlx",
  "tokio",
  "tracing",
 ]

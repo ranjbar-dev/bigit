@@ -27,7 +27,8 @@ pub(crate) struct Source<'a> {
 }
 
 /// Record mentions and cross-references for `text` (written by `actor`, optionally in
-/// note `note_id`); `previous` is the text before an edit. Returns what `text` mentions.
+/// note `note_id`); `previous` is the text before an edit. Returns the usernames `text`
+/// mentions that `previous` did not (they are notified).
 pub(crate) async fn record(
     db: &mut PgConnection,
     src: &Source<'_>,
@@ -35,7 +36,7 @@ pub(crate) async fn record(
     note_id: Option<i64>,
     text: &str,
     previous: Option<&str>,
-) -> Result<Mentions> {
+) -> Result<Vec<String>> {
     let mut texts = vec![text.to_owned()];
     if let Some(p) = previous {
         texts.push(p.to_owned());
@@ -63,7 +64,7 @@ pub(crate) async fn record(
             .map_err(internal)?;
     }
     cross_reference(db, src, actor, &refs).await?;
-    Ok(refs)
+    Ok(users)
 }
 
 /// "mentioned in issue #x" / "mentioned in merge request !x" on every issue and merge

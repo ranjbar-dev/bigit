@@ -16,3 +16,8 @@ anyhow.workspace = true
 bigit-crypto = { version = "=0.1.0", path = "../bigit-crypto" }
 bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
 secrecy.workspace = true
+
+[dev-dependencies]
+bigit-mail = { version = "=0.1.0", path = "../bigit-mail", features = ["capture"] }
+serde_json.workspace = true
+sqlx = {version="0.9.1",default-features=false,features=["postgres","runtime-tokio","macros","migrate"]}

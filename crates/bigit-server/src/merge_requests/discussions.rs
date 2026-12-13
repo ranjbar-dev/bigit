@@ -255,7 +255,14 @@ async fn post(
         project_id: p.id,
         project_path: &p.full_path,
     };
-    crate::mentions::record(&mut tx, &source, a.viewer, Some(note), &body, None).await?;
+    let mentioned =
+        crate::mentions::record(&mut tx, &source, a.viewer, Some(note), &body, None).await?;
+    let notice = bigit_db::notifications::Notice {
+        note_id: Some(note),
+        mentioned: &mentioned,
+        ..super::notice("new_note", a.viewer, p.id, m.id)
+    };
+    crate::notify::queue(&mut tx, notice).await?;
     tx.commit().await.map_err(internal)?;
     Ok((p, m, discussion, note))
 }

@@ -35,6 +35,12 @@ https://localhost:8443 {
 	handle /-/uploads/* {
 		reverse_proxy server:8080
 	}
+	# Server-sent events: forward each event immediately, never buffer or compress.
+	handle /-/events/* {
+		reverse_proxy server:8080 {
+			flush_interval -1
+		}
+	}
 	handle {
 		reverse_proxy web:3000
 	}

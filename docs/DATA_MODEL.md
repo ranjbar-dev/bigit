@@ -181,12 +181,19 @@ webhooks(id, scope_type ('project'|'group'), scope_id, url, secret_enc, events t
 webhook_deliveries(id, webhook_id, event, request_headers jsonb, request_body jsonb,
          response_status, response_body_excerpt, duration_ms, attempt, delivered_at)
 notification_settings(user_id, source_type null, source_id null, level ('global'|'watch'|'participating'|'mention'|'disabled'))
+subscriptions(user_id, target_type ('issue'|'mr'), target_id, project_id, subscribed bool,
+         created_at, updated_at)  -- PK (target_type, target_id, user_id); explicit choices only
+         -- functions: noteable_participants(kind, id), notification_level(user, project)
+         --   (project setting, else nearest ancestor group, else account, else participating)
+         -- triggers on issues, merge_requests, discussions, notes, reactions, mr_approvals,
+         --   mr_versions and todos call pg_notify('bigit_events', '<topic>:<change>') (ids only)
 events(id, actor_id, project_id, action, target_type, target_id, data jsonb)  -- activity feed
 audit_events(id, occurred_at, actor_id null, actor_ip inet, actor_ua, action, entity_type, entity_id,
          details jsonb, prev_hash bytea, row_hash bytea)  -- append-only, hash-chained
          -- REVOKE UPDATE, DELETE from app role; a trigger rejects UPDATE/DELETE
 instance_settings(key primary key, value jsonb, updated_by, updated_at)
-jobs(id, kind, payload jsonb, run_at, attempts, max_attempts, locked_by, locked_until, last_error, state)
+jobs(id, kind, payload jsonb, run_at, attempts, max_attempts, locked_by, locked_until, last_error, state,
+         dedup_key null unique)  -- kinds: send_email, notify (notification fan-out)
 rate_limit_buckets(key primary key, tokens real, updated_at)  -- or in-memory (governor) for single-node
 ```
 
@@ -209,5 +216,6 @@ Query rules (see `ARCHITECTURE.md` §12): every hot query has a supporting index
 - `ci_jobs(status, runner_id) where status='pending'` (partial) and `ci_pipelines(project_id, sha)`.
 - `notes(discussion_id)` and `discussions(noteable_type, noteable_id)`.
 - `audit_events(occurred_at desc)` and `audit_events(actor_id)`.
-- `jobs(state, run_at) where state='queued'`.
+- `jobs(state, run_at) where state='queued'` and `jobs(dedup_key) unique where dedup_key is not null`.
+- Notifications: `subscriptions` primary key `(target_type, target_id, user_id)` plus `(user_id)` and `(project_id)`, `notification_settings(source_type, source_id, level) where source_type is not null` (watchers of a source), and `todos(target_type, target_id, user_id) where action in ('mentioned','directly_addressed')` (participants).
 - GIN trigram indexes on `projects.full_path`, `users.username`, and `issues.title` for quick autocomplete.

@@ -58,6 +58,44 @@
         }
       }
     },
+    "/-/events/stream": {
+      "get": {
+        "tags": [],
+        "operationId": "event_stream",
+        "parameters": [
+          {
+            "name": "topics",
+            "in": "query",
+            "description": "Comma-separated: `issue:<id>`, `mr:<id>`, `todos` (at most 50)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events: `ready`, `update` and `resync`",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or unsupported topic"
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "429": {
+            "description": "Too many open streams"
+          }
+        }
+      }
+    },
     "/-/health": {
       "get": {
         "tags": [],
@@ -1819,6 +1857,34 @@
           },
           "409": {
             "description": "Title taken"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/unsubscribe/{token}": {
+      "post": {
+        "tags": [],
+        "operationId": "email_unsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Token from the List-Unsubscribe header of a notification email",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unsubscribed from the issue or merge request the email was about"
+          },
+          "404": {
+            "description": "Unknown, altered or expired token"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
@@ -3695,6 +3761,95 @@
         }
       }
     },
+    "/api/v1/projects/{id}/issues/{iid}/subscribe": {
+      "post": {
+        "tags": [],
+        "operationId": "subscribe_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/issues/{iid}/subscription": {
+      "get": {
+        "tags": [],
+        "operationId": "issue_subscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/issues/{iid}/tasks": {
       "put": {
         "tags": [],
@@ -3756,6 +3911,52 @@
           },
           "422": {
             "description": "No task item at this index"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/issues/{iid}/unsubscribe": {
+      "post": {
+        "tags": [],
+        "operationId": "unsubscribe_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -6284,6 +6485,95 @@
         }
       }
     },
+    "/api/v1/projects/{id}/merge_requests/{iid}/subscribe": {
+      "post": {
+        "tags": [],
+        "operationId": "subscribe_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/subscription": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_subscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/merge_requests/{iid}/suggestions/batch_apply": {
       "post": {
         "tags": [],
@@ -6524,6 +6814,52 @@
           },
           "409": {
             "description": "Merge request not open, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/merge_requests/{iid}/unsubscribe": {
+      "post": {
+        "tags": [],
+        "operationId": "unsubscribe_merge_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -8944,6 +9280,55 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/user/notification_settings/overrides": {
+      "get": {
+        "tags": [],
+        "operationId": "notification_overrides",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (`group:<id>` or `project:<id>`)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationOverride"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
           }
         }
       }
@@ -12071,6 +12456,38 @@
         },
         "additionalProperties": false
       },
+      "NotificationOverride": {
+        "type": "object",
+        "description": "A group or project whose notification level differs from `global` (inherit).",
+        "required": [
+          "source_type",
+          "source_id",
+          "level",
+          "name",
+          "full_path"
+        ],
+        "properties": {
+          "full_path": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "description": "`watch`, `participating`, `mention` or `disabled`"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source_type": {
+            "type": "string",
+            "description": "`group` or `project`"
+          }
+        },
+        "additionalProperties": false
+      },
       "Notifications": {
         "type": "object",
         "required": [
@@ -12638,6 +13055,19 @@
             "type": "string"
           }
         }
+      },
+      "Subscription": {
+        "type": "object",
+        "description": "Whether the caller receives notifications about an issue or merge request beyond\ntheir notification level: an explicit choice, or participation by default.",
+        "required": [
+          "subscribed"
+        ],
+        "properties": {
+          "subscribed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "Todo": {
         "type": "object",

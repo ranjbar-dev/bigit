@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod admin;
+pub mod events;
 pub mod git;
 pub mod identity;
 pub mod issues;
@@ -9,6 +10,7 @@ pub mod merge_requests;
 pub mod milestones;
 pub mod namespaces;
 pub mod notes;
+pub mod notifications;
 pub mod profile;
 pub mod references;
 pub mod repository_tokens;

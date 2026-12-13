@@ -3,12 +3,14 @@ mod admin;
 #[cfg(test)]
 mod authorization_tests;
 mod browse;
+mod events;
 mod identity;
 mod issues;
 mod markdown;
 mod mentions;
 mod merge_requests;
 mod namespaces;
+mod notify;
 mod refs;
 mod repo_tokens;
 mod routes;
@@ -30,6 +32,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::repository::RepositoryApi::openapi());
         schema.merge(bigit_server::planning::PlanningApi::openapi());
         schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
+        schema.merge(bigit_server::notifications::NotificationApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }
@@ -60,6 +63,9 @@ async fn main() -> Result<()> {
     let pool = bigit_db::connect(&config.database_url)
         .await
         .map_err(|_| anyhow::anyhow!("database unavailable"))?;
+    // The realtime listener holds its own connection, outside the request pool.
+    let events_pool = bigit_db::events::listener_pool(&config.database_url)
+        .map_err(|_| anyhow::anyhow!("database unavailable"))?;
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     drop(config);
     let proxy = std::env::var("BIGIT__TRUSTED_PROXY_IP")
@@ -68,15 +74,51 @@ async fn main() -> Result<()> {
         .transpose()
         .context("invalid trusted proxy address")?;
     let host_key = transport::start(pool.clone()).await?;
+    let hub = events::Hub::new(pool.clone(), events::Limits::default());
+    hub.start(events_pool);
     tracing::info!("listening");
+    let closing = hub.clone();
     axum::serve(
         listener,
         routes::app()
+            .layer(axum::Extension(hub))
             .layer(axum::Extension(host_key))
             .layer(axum::Extension(pool))
             .layer(axum::Extension(identity::TrustedProxy(proxy)))
             .into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
+    .with_graceful_shutdown(async move {
+        shutdown().await;
+        // Long-lived event streams end now so in-flight requests can drain.
+        closing.close();
+    })
     .await?;
     Ok(())
+}
+
+/// SIGTERM (container stop) or Ctrl-C. Never resolves if signals cannot be installed.
+async fn shutdown() {
+    let interrupt = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let terminate = async {
+            match signal(SignalKind::terminate()) {
+                Ok(mut term) => {
+                    term.recv().await;
+                }
+                Err(_) => std::future::pending::<()>().await,
+            }
+        };
+        tokio::select! {
+            _ = terminate => {}
+            _ = interrupt => {}
+        }
+    }
+    #[cfg(not(unix))]
+    interrupt.await;
 }

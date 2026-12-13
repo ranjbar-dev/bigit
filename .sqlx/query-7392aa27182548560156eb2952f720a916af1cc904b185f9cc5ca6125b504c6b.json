@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO todos(user_id,author_id,project_id,target_type,target_id,action)\n        VALUES($1,$2,(SELECT project_id FROM issues WHERE id=$3),'issue',$3,'mentioned')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7392aa27182548560156eb2952f720a916af1cc904b185f9cc5ca6125b504c6b"
+}

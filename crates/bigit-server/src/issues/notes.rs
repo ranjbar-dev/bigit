@@ -181,7 +181,7 @@ async fn post(
     bigit_db::todos::resolve_for(&mut tx, a.viewer, "issue", issue.id)
         .await
         .map_err(internal)?;
-    super::service::mentions(
+    let mentioned = super::service::mentions(
         &mut tx,
         &scope,
         a.viewer,
@@ -189,6 +189,15 @@ async fn post(
         Some(note),
         &body,
         None,
+    )
+    .await?;
+    crate::notify::queue(
+        &mut tx,
+        bigit_db::notifications::Notice {
+            note_id: Some(note),
+            mentioned: &mentioned,
+            ..super::service::notice("new_note", a.viewer, scope.id, issue.id)
+        },
     )
     .await?;
     tx.commit().await.map_err(internal)?;

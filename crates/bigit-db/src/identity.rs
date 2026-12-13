@@ -447,7 +447,7 @@ pub async fn login(
     tx.commit().await
 }
 
-fn idle_days() -> Result<i32> {
+pub(crate) fn idle_days() -> Result<i32> {
     match std::env::var("BIGIT__SESSION_IDLE_DAYS") {
         Err(std::env::VarError::NotPresent) => Ok(7),
         value => value

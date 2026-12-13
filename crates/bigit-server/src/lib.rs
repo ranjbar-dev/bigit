@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod code_review;
 pub mod contract;
+pub mod notifications;
 pub mod planning;
 pub mod repository;

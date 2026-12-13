@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET is_bot=(id=$1),state=CASE WHEN id=$2 THEN 'blocked' ELSE state END,\n        email_verified_at=CASE WHEN id=$3 THEN NULL ELSE email_verified_at END WHERE id=ANY($4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6f1fe37595f4324d2e8035064fae6d0253197011cd0be5d62b564f8dc3724b5"
+}

@@ -54,7 +54,7 @@ fn crypto_error(error: crypto::Error) -> Status {
 
 static KEY: OnceCell<MasterKey> = OnceCell::const_new();
 
-async fn master() -> ApiResult<&'static MasterKey> {
+pub(crate) async fn master() -> ApiResult<&'static MasterKey> {
     KEY.get_or_try_init(MasterKey::load)
         .await
         .map_err(crypto_error)
@@ -135,6 +135,10 @@ pub(crate) struct Authorized<R> {
 impl<R> Authorized<R> {
     pub(crate) fn principal(&self) -> ApiResult<&db::Principal> {
         self.principal.as_ref().ok_or(Status::UNAUTHORIZED)
+    }
+    /// The client address (the trusted proxy's `X-BiGit-Client-IP`, else the peer).
+    pub(crate) fn ip(&self) -> &str {
+        &self.ip
     }
     fn new_session<'a>(&'a self, cookies: &'a Cookies) -> db::NewSession<'a> {
         db::NewSession {

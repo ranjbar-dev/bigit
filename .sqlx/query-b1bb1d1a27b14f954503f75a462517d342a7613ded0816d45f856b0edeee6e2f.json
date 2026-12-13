@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO subscriptions(user_id,target_type,target_id,project_id,subscribed)\n        VALUES($1,$2,$3,$4,$5)\n        ON CONFLICT(target_type,target_id,user_id) DO UPDATE SET subscribed=excluded.subscribed,updated_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1bb1d1a27b14f954503f75a462517d342a7613ded0816d45f856b0edeee6e2f"
+}

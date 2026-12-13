@@ -138,6 +138,16 @@ pub async fn verify_password(
 
 pub struct MasterKey(SecretBox<[u8; 32]>);
 
+const UNSUBSCRIBE: &str = "bigit:v1:unsubscribe";
+
+/// The decoded content of a valid unsubscribe token.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Unsubscribe {
+    pub user_id: i64,
+    pub target_type: &'static str,
+    pub target_id: i64,
+}
+
 impl MasterKey {
     pub fn generate() -> Result<Self, Error> {
         Ok(Self(SecretBox::new(Box::new(random()?))))
@@ -163,6 +173,49 @@ impl MasterKey {
         String::from_utf8(value)
             .map(SecretString::from)
             .map_err(|_| Error::Crypto)
+    }
+    /// A stateless one-click unsubscribe token for `user` from one issue or merge request,
+    /// valid until `expires` (Unix seconds). The payload is sealed with the master key under
+    /// its own associated data, so the token is opaque, cannot be forged or altered, and is
+    /// accepted for nothing else.
+    pub fn seal_unsubscribe(
+        &self,
+        user: i64,
+        target_type: &str,
+        target: i64,
+        expires: i64,
+    ) -> Result<SecretString, Error> {
+        if !matches!(target_type, "issue" | "mr") {
+            return Err(Error::Crypto);
+        }
+        let plain = format!("{user}:{target_type}:{target}:{expires}");
+        let bytes = self.encrypt(UNSUBSCRIBE, plain.as_bytes())?;
+        Ok(URL_SAFE_NO_PAD.encode(bytes).into())
+    }
+    /// Open an unsubscribe token; `None` if it is malformed, forged or expired at `now`.
+    pub fn open_unsubscribe(&self, token: &str, now: i64) -> Option<Unsubscribe> {
+        if token.len() > 160 {
+            return None;
+        }
+        let bytes = URL_SAFE_NO_PAD.decode(token).ok()?;
+        let plain = String::from_utf8(self.decrypt(UNSUBSCRIBE, &bytes).ok()?).ok()?;
+        let mut parts = plain.split(':');
+        let user = parts.next()?.parse().ok()?;
+        let target_type = match parts.next()? {
+            "issue" => "issue",
+            "mr" => "mr",
+            _ => return None,
+        };
+        let target_id = parts.next()?.parse().ok()?;
+        let expires: i64 = parts.next()?.parse().ok()?;
+        if parts.next().is_some() || expires <= now {
+            return None;
+        }
+        Some(Unsubscribe {
+            user_id: user,
+            target_type,
+            target_id,
+        })
     }
     fn derive_token(&self, domain: &[u8], nonce: &str) -> Result<SecretString, Error> {
         use hmac::{Hmac, Mac};
@@ -324,6 +377,45 @@ mod tests {
             a.expose_secret(),
             key.reset_token("nonce").unwrap().expose_secret()
         );
+    }
+    #[test]
+    fn unsubscribe_tokens_are_sealed_and_expire() {
+        let key = MasterKey::generate().unwrap();
+        let token = key.seal_unsubscribe(7, "issue", 42, 1000).unwrap();
+        let text = token.expose_secret();
+        let raw = URL_SAFE_NO_PAD.decode(text).unwrap();
+        assert!(!String::from_utf8_lossy(&raw).contains("issue"));
+        let longest = key
+            .seal_unsubscribe(i64::MAX, "issue", i64::MAX, i64::MAX)
+            .unwrap();
+        assert!(longest.expose_secret().len() <= 160);
+        assert_eq!(
+            key.open_unsubscribe(text, 999),
+            Some(Unsubscribe {
+                user_id: 7,
+                target_type: "issue",
+                target_id: 42
+            })
+        );
+        // Expired, altered, foreign-key and other-purpose tokens are refused.
+        assert_eq!(key.open_unsubscribe(text, 1000), None);
+        let mut bytes = URL_SAFE_NO_PAD.decode(text).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        assert_eq!(
+            key.open_unsubscribe(&URL_SAFE_NO_PAD.encode(bytes), 0),
+            None
+        );
+        let other = MasterKey::generate().unwrap();
+        assert_eq!(other.open_unsubscribe(text, 0), None);
+        let sealed = key.seal_previous_address(7, "7:issue:42:1000").unwrap();
+        assert_eq!(key.open_unsubscribe(&sealed, 0), None);
+        assert_eq!(key.open_unsubscribe(&"A".repeat(161), 0), None);
+        assert!(key.seal_unsubscribe(7, "project", 1, 1000).is_err());
+        // Two tokens for the same payload differ (random nonce), both valid.
+        let again = key.seal_unsubscribe(7, "issue", 42, 1000).unwrap();
+        assert_ne!(again.expose_secret(), text);
+        assert!(key.open_unsubscribe(again.expose_secret(), 0).is_some());
     }
     #[test]
     fn accepts_one_step_of_drift() {

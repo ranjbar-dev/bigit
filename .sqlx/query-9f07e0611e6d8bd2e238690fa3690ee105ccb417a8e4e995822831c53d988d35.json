@@ -1,0 +1,69 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.source_type AS \"source_type!\",s.source_id AS \"source_id!\",s.level,\n            coalesce(g.name,pr.name) AS \"name!\",coalesce(gn.full_path::text,pr.full_path::text) AS \"full_path!\"\n        FROM notification_settings s\n        LEFT JOIN groups g ON s.source_type='group' AND g.id=s.source_id AND g.deleted_at IS NULL\n        LEFT JOIN namespaces gn ON gn.id=g.namespace_id\n        LEFT JOIN projects pr ON s.source_type='project' AND pr.id=s.source_id AND pr.deleted_at IS NULL\n        WHERE s.user_id=$1 AND s.source_type IS NOT NULL AND s.level<>'global'\n        AND ($2::text IS NULL OR (s.source_type,s.source_id)>($2,$3::bigint))\n        AND CASE WHEN s.source_type='group'\n            THEN g.id IS NOT NULL AND effective_level($1,g.namespace_id,NULL)>=10\n            ELSE pr.id IS NOT NULL AND (pr.visibility='internal' OR effective_level($1,pr.namespace_id,pr.id)>=10)\n        END\n        ORDER BY s.source_type,s.source_id LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification_settings",
+            "name": "source_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "source_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "notification_settings",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "level",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification_settings",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "9f07e0611e6d8bd2e238690fa3690ee105ccb417a8e4e995822831c53d988d35"
+}

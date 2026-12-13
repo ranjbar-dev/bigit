@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x.u AS \"u!\" FROM unnest($3::bigint[]) AS x(u)\n        JOIN users usr ON usr.id=x.u AND usr.state='active'\n        WHERE noteable_visible(x.u,$1,$2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "u!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f398ed948033a44717c260f394c4fa8c9e6690837189d8b4e463c16b55e037e6"
+}

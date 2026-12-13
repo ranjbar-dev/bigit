@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload)\n        SELECT 'notify',jsonb_build_object('action',$1::text,'actor_id',$2::bigint,\n            'project_id',$3::bigint,'target_type',$4::text,'target_id',$5::bigint,'note_id',$6::bigint,\n            'mentioned',coalesce((SELECT jsonb_agg(u.id ORDER BY u.id) FROM users u\n                WHERE u.username=ANY($7::text[]::citext[])),'[]'::jsonb),\n            'assigned',to_jsonb($8::bigint[]),'reviewers',to_jsonb($9::bigint[]),\n            'previous',to_jsonb($10::bigint[]))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "TextArray",
+        "Int8Array",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2e289b808e2c4940b79f57674c318080c27064225416fcc8166e7b4499d92078"
+}

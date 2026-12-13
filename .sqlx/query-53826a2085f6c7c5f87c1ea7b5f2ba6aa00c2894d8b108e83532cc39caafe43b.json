@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO subscriptions(user_id,target_type,target_id,project_id,subscribed)\n        SELECT u.id,$2,$3,coalesce(i.project_id,m.project_id),false FROM users u\n        LEFT JOIN issues i ON $2='issue' AND i.id=$3\n        LEFT JOIN merge_requests m ON $2='mr' AND m.id=$3\n        WHERE u.id=$1 AND coalesce(i.project_id,m.project_id) IS NOT NULL\n        ON CONFLICT(target_type,target_id,user_id) DO UPDATE SET subscribed=false,updated_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "53826a2085f6c7c5f87c1ea7b5f2ba6aa00c2894d8b108e83532cc39caafe43b"
+}

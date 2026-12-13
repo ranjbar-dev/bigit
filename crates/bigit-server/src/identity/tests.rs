@@ -22,6 +22,12 @@ pub(crate) async fn argon_serial() -> tokio::sync::MutexGuard<'static, ()> {
     LOCK.lock().await
 }
 
+/// The process-wide master key, generated once for the test binary.
+pub(crate) fn master_key() -> &'static MasterKey {
+    let _ = KEY.set(MasterKey::generate().unwrap());
+    KEY.get().unwrap()
+}
+
 pub(crate) async fn signed_in(pool: &PgPool, admin: bool, sudo: bool) -> TestSession {
     let username = format!("user_{}", uuid::Uuid::new_v4().simple());
     let email = format!("{username}@example.test");
