@@ -1,0 +1,232 @@
+use super::*;
+use russh::{
+    Channel, ChannelId, MethodKind, MethodSet,
+    keys::{Algorithm, PrivateKey},
+    server::{self, Auth, ChannelOpenHandle, Msg, Server, Session, VerifiedPublicKey},
+};
+
+pub(super) async fn start(pool: PgPool) -> anyhow::Result<crate::routes::HostKey> {
+    let path =
+        std::env::var_os("BIGIT__SSH__HOST_KEY_FILE").context("missing SSH host key location")?;
+    let key = tokio::task::spawn_blocking(move || {
+        PrivateKey::read_openssh_file(std::path::Path::new(&path))
+    })
+    .await??;
+    anyhow::ensure!(
+        key.algorithm() == Algorithm::Ed25519 && !key.is_encrypted(),
+        "Ed25519 SSH host key required"
+    );
+    let port = std::env::var("BIGIT__SSH__PORT")
+        .ok()
+        .map(|v| v.parse::<u16>())
+        .transpose()?
+        .unwrap_or(2222);
+    let addr = std::env::var("BIGIT__SSH__LISTEN").unwrap_or_else(|_| format!("0.0.0.0:{port}"));
+    let listener = tokio::net::TcpListener::bind(addr.parse::<std::net::SocketAddr>()?).await?;
+    let fingerprint = key
+        .public_key()
+        .fingerprint(russh::keys::HashAlg::Sha256)
+        .to_string();
+    serve(pool, key, listener, Storage(bigit_git::repo::root()));
+    Ok(crate::routes::HostKey { fingerprint })
+}
+
+pub(super) fn serve(
+    pool: PgPool,
+    key: PrivateKey,
+    listener: tokio::net::TcpListener,
+    storage: Storage,
+) {
+    let mut methods = MethodSet::empty();
+    methods.push(MethodKind::PublicKey);
+    let config = server::Config {
+        methods,
+        keys: vec![key],
+        max_auth_attempts: 6,
+        inactivity_timeout: Some(Duration::from_secs(180)),
+        ..Default::default()
+    };
+    tokio::spawn(async move {
+        if GitServer(pool, storage)
+            .run_on_socket(config.into(), &listener)
+            .await
+            .is_err()
+        {
+            tracing::error!("SSH listener terminated");
+        }
+    });
+}
+
+struct GitServer(PgPool, Storage);
+impl Server for GitServer {
+    type Handler = Connection;
+    fn new_client(&mut self, _: Option<std::net::SocketAddr>) -> Connection {
+        Connection {
+            storage: self.1.clone(),
+            pool: self.0.clone(),
+            fingerprint: None,
+            channel: None,
+            v2: false,
+            opened: false,
+        }
+    }
+}
+
+struct Connection {
+    storage: Storage,
+    pool: PgPool,
+    fingerprint: Option<String>,
+    channel: Option<Channel<Msg>>,
+    v2: bool,
+    opened: bool,
+}
+
+fn parse(command: &[u8]) -> Option<(Service, &str)> {
+    let (name, path) = std::str::from_utf8(command).ok()?.split_once(" '")?;
+    let path = path.strip_suffix(".git'")?;
+    let path = path.strip_prefix('/').unwrap_or(path);
+    path_ok(path).then_some((Service::parse(name)?, path))
+}
+impl Connection {
+    async fn authorize(&self, command: &[u8]) -> Option<Authorized<Access>> {
+        let (service, path) = parse(command)?;
+        // Recheck key validity when opening a pack, even on an idle connection.
+        let user = db::ssh_user(&self.pool, self.fingerprint.as_ref()?)
+            .await
+            .ok()??;
+        let project = db::project(&self.pool, user, path, service == Service::Push)
+            .await
+            .ok()??;
+        Some(Authorized(Access {
+            storage: self.storage.clone(),
+            pool: self.pool.clone(),
+            project: project.id,
+            user,
+            service,
+            v2: self.v2 && service == Service::Fetch,
+        }))
+    }
+}
+
+impl server::Handler for Connection {
+    type Error = russh::Error;
+
+    async fn auth_publickey(
+        &mut self,
+        user: &str,
+        key: VerifiedPublicKey<'_>,
+    ) -> Result<Auth, Self::Error> {
+        if user != "git" {
+            return Ok(Auth::reject());
+        }
+        let Ok(text) = key.public_key.to_openssh() else {
+            return Ok(Auth::reject());
+        };
+        let Ok(parsed) = bigit_git::parse_ssh("ssh", &text, None) else {
+            return Ok(Auth::reject());
+        };
+        if !matches!(
+            db::ssh_user(&self.pool, &parsed.fingerprint).await,
+            Ok(Some(_))
+        ) {
+            return Ok(Auth::reject());
+        }
+        self.fingerprint = Some(parsed.fingerprint);
+        Ok(Auth::Accept)
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if !self.opened && self.fingerprint.is_some() {
+            self.opened = true;
+            self.channel = Some(channel);
+            reply.accept().await;
+        }
+        Ok(())
+    }
+
+    async fn env_request(
+        &mut self,
+        id: ChannelId,
+        name: &str,
+        value: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if self.channel.as_ref().is_some_and(|c| c.id() == id)
+            && name == "GIT_PROTOCOL"
+            && value == "version=2"
+        {
+            self.v2 = true;
+            session.channel_success(id)
+        } else {
+            session.channel_failure(id)
+        }
+    }
+    async fn shell_request(
+        &mut self,
+        id: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_failure(id)?;
+        session.close(id)
+    }
+    async fn exec_request(
+        &mut self,
+        id: ChannelId,
+        data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let Some(channel) = self.channel.take().filter(|c| c.id() == id) else {
+            return session.channel_failure(id);
+        };
+        let Some(Authorized(access)) = self.authorize(data).await else {
+            session.channel_failure(id)?;
+            return session.close(id);
+        };
+        let Ok(pack) = access.spawn(Mode::Ssh).await else {
+            session.channel_failure(id)?;
+            return session.close(id);
+        };
+        session.channel_success(id)?;
+        let handle = session.handle();
+        tokio::spawn(async move {
+            let (input, output) = tokio::io::split(channel.into_stream());
+            let status = u32::from(pack.exchange(input, output).await.is_err());
+            let _ = handle.exit_status_request(id, status).await;
+            let _ = handle.eof(id).await;
+            let _ = handle.close(id).await;
+        });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restrict_exec_to_git_commands_and_unambiguous_paths() {
+        assert!(matches!(
+            parse(b"git-receive-pack '/org/sub/repo.git'"),
+            Some((Service::Push, "org/sub/repo"))
+        ));
+        assert!(matches!(
+            parse(b"git-upload-pack 'org/repo.git'"),
+            Some((Service::Fetch, "org/repo"))
+        ));
+        for data in [
+            "sh",
+            "git-upload-pack 'org/../repo.git'",
+            "git-upload-pack '//org/repo.git'",
+            "git-upload-pack 'org/repo.git'; id",
+            "git-upload-pack 'org%2Frepo.git'",
+            "git-upload-pack --help",
+            "git-receive-pack 'org/repo.git'\n",
+        ] {
+            assert!(parse(data.as_bytes()).is_none());
+        }
+    }
+}

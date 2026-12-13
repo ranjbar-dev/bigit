@@ -90,7 +90,7 @@ fn check_csrf(headers: &HeaderMap, principal: &db::Principal) -> ApiResult<()> {
 #[derive(Clone, Copy)]
 pub struct TrustedProxy(pub Option<std::net::IpAddr>);
 
-fn client_ip(parts: &Parts) -> std::net::IpAddr {
+pub(crate) fn client_ip(parts: &Parts) -> std::net::IpAddr {
     let Some(peer) = parts
         .extensions
         .get::<ConnectInfo<SocketAddr>>()
