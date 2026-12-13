@@ -1,0 +1,164 @@
+# Requirements status
+
+Traceability for every requirement in `PRD.md`. Statuses: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, BLOCKED.
+
+A requirement is VERIFIED only after its behavior was tested in the current assignment (automated gate or a real client), with the commit named. IMPLEMENTED means the code exists and the previous session reported passing gates, but it has not been re-verified here yet.
+
+Last updated: 2026-12-13, at commit `8554cf4`.
+
+## 4.1 Accounts and authentication
+
+| ID | P | M | Status | Implementation | API / routes | Tests | Remaining work | Commit |
+|---|---|---|---|---|---|---|---|---|
+| AUTH-1 | P0 | M1 | IMPLEMENTED | `bigit-server/src/identity`, `bigit-crypto` | `POST /auth/login`, `/login` | identity tests, `e2e/identity.spec.ts` | Re-run gates | 2a6bdc1 |
+| AUTH-2 | P0 | M1 | IMPLEMENTED | `identity` | `/user/totp/*`, `/-/profile/security` | identity tests, e2e | Re-run gates | 2a6bdc1 |
+| AUTH-3 | P0 | M1 | IMPLEMENTED | `identity/passkeys.rs` | `/auth/webauthn/*`, `/user/webauthn/*` | `e2e/passkeys.spec.ts` | Re-run gates | 2a6bdc1 |
+| AUTH-4 | P0 | M1 | IMPLEMENTED | `identity`, `admin.rs` | `/admin/settings`, group PATCH | enforcement tests | Re-run gates | c036e7d |
+| AUTH-5 | P0 | M1 | IN PROGRESS | `identity`, `bigit-db` | `/user/sessions`, `/-/profile/sessions` | identity tests | Profile, avatar, theme and locale persistence (in progress) | 97025b2 |
+| AUTH-6 | P0 | M1 | IMPLEMENTED | `tokens.rs` | `/user/tokens`, `/-/profile/tokens` | token tests | Re-run gates | 26ff2ad |
+| AUTH-7 | P1 | M2 | IMPLEMENTED | `repo_tokens.rs` | `/projects/:id/access_tokens`, `/deploy_tokens` | transport tests | Group access tokens; re-run gates | 1b32661 |
+| AUTH-8 | P0 | M1/M2 | IMPLEMENTED | `ssh_keys.rs` | `/user/ssh_keys`, `/-/profile/ssh-keys` | key tests | Deploy keys per project (verify) | 26ff2ad |
+| AUTH-9 | P1 | M2 | BLOCKED | `signatures.rs` (sqv + Nettle) | commit signature endpoint | `e2e/pgp.spec.ts` | Pure-Rust OpenPGP provider (investigation in progress) | ce5d6c5 |
+| AUTH-10 | P0 | M1 | IN PROGRESS | `identity`, `bigit-mail`, `bigit-worker` | `/auth/password/*`, `/auth/invitations/*`, `/user/email*` | identity tests, e2e | Verified email change (in progress); production SMTP | 97025b2 |
+| AUTH-11 | P0 | M1 | IMPLEMENTED | `identity` rate limiter | login, MFA, token endpoints | identity tests | Re-run gates | 2a6bdc1 |
+
+## 4.2 Groups, projects, and permissions
+
+| ID | P | M | Status | Implementation | API / routes | Tests | Remaining work | Commit |
+|---|---|---|---|---|---|---|---|---|
+| GRP-1 | P0 | M1 | IMPLEMENTED | `namespaces.rs` | `/groups`, `/groups/new` | namespace tests, e2e | Re-run gates | 53ff7ef |
+| GRP-2 | P0 | M1 | IMPLEMENTED | `bigit-core` policy | members endpoints | permission matrix | Re-run gates | 53ff7ef |
+| GRP-3 | P0 | M1 | IMPLEMENTED | `namespaces.rs` | `/projects` | authz tests | Re-run gates | 53ff7ef |
+| GRP-4 | P1 | M1/M2 | IMPLEMENTED | `namespaces/lifecycle.rs`, `transport.rs` | transfer, rename, redirects | lifecycle tests, `e2e/git.spec.ts` | Re-run gates | 0f69ce2 |
+| GRP-5 | P1 | M1 | IMPLEMENTED | `namespaces/lifecycle.rs` | archive, delete, restore | lifecycle tests | Purge job after 7 days (verify) | 28d2933 |
+
+## 4.3 Repositories
+
+| ID | P | M | Status | Implementation | API / routes | Tests | Remaining work | Commit |
+|---|---|---|---|---|---|---|---|---|
+| REPO-1 | P0 | M2 | IMPLEMENTED | `repository.rs`, `bigit-git` | project create | browse tests | Re-run gates | 6dd0e08 |
+| REPO-2 | P0 | M2 | IMPLEMENTED | `transport.rs`, `transport/ssh.rs` | smart HTTP, SSH | `e2e/git.spec.ts` | Re-run gates | 0f69ce2 |
+| REPO-3 | P0 | M2 | IMPLEMENTED | `browse.rs`, `web` repo pages | repository endpoints, `/-/tree`, `/-/blob` | browse tests | Re-run gates | 4e1a508 |
+| REPO-4 | P0 | M2 | IMPLEMENTED | `refs.rs` | branches, tags | refs tests | Re-run gates | 1b32661 |
+| REPO-5 | P0 | M2 | IMPLEMENTED | `refs/hooks.rs`, `bigit-hooks` | protected_refs | refs tests, e2e | Required MR approvals depend on M3 | 1b32661 |
+| REPO-6 | P1 | M7 | NOT STARTED | | | | Git LFS batch, transfer, locks | |
+| REPO-7 | P1 | M7 | NOT STARTED | | | | Import from GitLab and GitHub | |
+| REPO-8 | P1 | M7 | NOT STARTED | | | | Pull and push mirroring | |
+| REPO-9 | P2 | M7 | NOT STARTED | | | | Web file edit | |
+| REPO-10 | P2 | M7 | NOT STARTED | | | | Releases | |
+
+## 4.4 Merge requests and code review
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| MR-1 | P0 | M3 | NOT STARTED | MR create with metadata |
+| MR-2 | P0 | M3 | NOT STARTED | Diff view, file tree, viewed state |
+| MR-3 | P0 | M3 | NOT STARTED | Inline comments, threads, suggestions |
+| MR-4 | P0 | M3 | NOT STARTED | Approvals and reset on push |
+| MR-5 | P0 | M3/M4 | NOT STARTED | Merge, squash, fast-forward, merge when pipeline succeeds |
+| MR-6 | P0 | M3 | NOT STARTED | Mergeability checks |
+| MR-7 | P0 | M4 | NOT STARTED | Inline pipeline status |
+| MR-8 | P1 | M3 | NOT STARTED | Versions compare |
+| MR-9 | P0 | M3 | NOT STARTED | Close, reopen, `Closes #` |
+
+## 4.5 Issues, boards, wiki, and snippets
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| ISS-1 | P0 | M3 | NOT STARTED | Issues with labels, milestone, confidentiality |
+| ISS-2 | P0 | M3 | NOT STARTED | Comments, timeline, mentions, references, reactions |
+| ISS-3 | P0 | M3 | NOT STARTED | Filters, saved sorts, bulk edit |
+| ISS-4 | P1 | M3 | NOT STARTED | Milestones with progress |
+| ISS-5 | P1 | M7 | NOT STARTED | Kanban boards |
+| ISS-6 | P2 | M7 | NOT STARTED | Issue and MR templates |
+| WIKI-1 | P1 | M7 | NOT STARTED | Git-backed wiki |
+| SNIP-1 | P1 | M7 | NOT STARTED | Snippets |
+
+## 4.6 CI/CD
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| CI-1 | P0 | M4 | NOT STARTED | YAML subset parser and validator |
+| CI-2 | P0/P1 | M4 | NOT STARTED | Triggers including schedules |
+| CI-3 | P0 | M4 | NOT STARTED | Keyword semantics |
+| CI-4 | P0 | M4 | NOT STARTED | Runner with Docker and shell executors |
+| CI-5 | P0 | M4 | NOT STARTED | Live logs, sections, masking |
+| CI-6 | P0 | M4 | NOT STARTED | Artifacts |
+| CI-7 | P1 | M4 | NOT STARTED | Cache |
+| CI-8 | P0 | M4 | NOT STARTED | Variables and secrets |
+| CI-9 | P0 | M4 | NOT STARTED | Job token (read-only Git acceptance exists from M2) |
+| CI-10 | P1 | M4 | NOT STARTED | Badges and commit status |
+| CI-11 | P0 | M4 | NOT STARTED | Retry, cancel, play |
+| CI-12 | P2 | M4 | NOT STARTED | JUnit summary on MRs |
+
+## 4.7 Container registry
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| REG-1 | P0 | M5 | NOT STARTED | OCI Distribution 1.1 conformance |
+| REG-2 | P0 | M5 | NOT STARTED | Project-path naming |
+| REG-3 | P0 | M5 | NOT STARTED | Token auth (ES256) |
+| REG-4 | P0 | M5 | NOT STARTED | Registry UI |
+| REG-5 | P1 | M5 | NOT STARTED | Cleanup policies and GC |
+| REG-6 | P1 | M5 | NOT STARTED | Trivy scanning |
+| REG-7 | P1 | M5 | NOT STARTED | Cosign verification and pull block |
+
+## 4.8 Package registries
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| PKG-1 | P1 | M6 | NOT STARTED | npm |
+| PKG-2 | P1 | M6 | NOT STARTED | Cargo sparse index |
+| PKG-3 | P1 | M6 | NOT STARTED | Generic packages |
+| PKG-4 | P1 | M6 | NOT STARTED | Package UI |
+
+## 4.9 Notifications, webhooks, and search
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| NOT-1 | P0 | M1/M3 | IN PROGRESS | Security emails exist; notification settings in progress; event emails in M3 |
+| NOT-2 | P1 | M3 | NOT STARTED | To-do inbox |
+| HOOK-1 | P0 | M6 | NOT STARTED | Webhooks with HMAC, retries, delivery log |
+| HOOK-2 | P0 | M6 | NOT STARTED | SSRF guard and allowlist |
+| SRCH-1 | P1 | M6 | NOT STARTED | Global search |
+| SRCH-2 | P1 | M6 | NOT STARTED | Code search |
+
+## 4.10 Administration
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| ADM-1 | P0 | M1 | IMPLEMENTED | Users done; admin groups, projects and runners pages remain |
+| ADM-2 | P0 | M1 | IMPLEMENTED | Re-run gates; later milestones add their events |
+| ADM-3 | P0 | M1 | IN PROGRESS | SMTP, size limits, retention and webhook allowlist settings remain |
+| ADM-4 | P1 | M9 | NOT STARTED | Health page |
+| ADM-5 | P1 | M9 | IN PROGRESS | `init` and `create-admin` exist; backup, restore, recovery, key rotation remain |
+
+## 4.11 AI assist
+
+| ID | P | M | Status | Remaining work |
+|---|---|---|---|---|
+| AI-1 | P1 | M8 | NOT STARTED | MR review |
+| AI-2 | P1 | M8 | NOT STARTED | Bot mentions and implement |
+| AI-3 | P1 | M8 | NOT STARTED | Fix failed pipeline |
+| AI-4 | P2 | M8 | NOT STARTED | Writing helpers |
+| AI-5 | P1 | M8 | NOT STARTED | Guardrails |
+| AI-6 | P1 | M8 | NOT STARTED | AI tasks UI |
+
+## 5. Non-functional
+
+| Area | Status | Remaining work |
+|---|---|---|
+| 5.1 Security controls | IN PROGRESS | Pure-Rust OpenPGP; hosted CI is red on every run; controls for M3 through M9 features; ZAP, fuzzing, image scan and signing in M9 |
+| 5.2 Performance | IN PROGRESS | Query plans recorded for M1 and M2; k6 load test in M9 |
+| 5.3 Reliability and operations | IN PROGRESS | Worker disabled in production; metrics, monitoring profile, backup and restore commands |
+| 5.4 UX | IN PROGRESS | Profile experience in progress; shell polish, accessibility audit, responsive pass |
+
+## Production
+
+| Item | State |
+|---|---|
+| Deployed version | `40e6652` (file copy, images tagged `latest`; move to commit-tagged releases) |
+| Migrations applied | 12 of 13 (profile migration pending) |
+| Services | caddy, postgres, server, web. Worker, registry, Trivy, runners not deployed |
+| Access | Operator IP only |
+| Registry DNS | Not created |
