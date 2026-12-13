@@ -6,3 +6,7 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+comrak = {version="0.52",default-features=false}
+ammonia = "4"

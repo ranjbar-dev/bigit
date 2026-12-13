@@ -8,7 +8,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-ssh-key = {version = "0.7", features = ["crypto"]}
+bigit-core.workspace = true
+ssh-key = {version = "=0.7.0-rc.13", features = ["crypto"]}
 rsa = {version = "0.10", default-features = false}
 ed25519-dalek = {version = "3", default-features = false}
 p256 = "0.14"
@@ -18,3 +19,5 @@ tempfile = "3"
 wait-timeout = "0.2"
 time = {version = "0.3", features = ["formatting","parsing"]}
 thiserror = "2"
+
+gix = {version="0.91",default-features=false,features=["sha1","revision","blame","blob-diff","parallel"]}

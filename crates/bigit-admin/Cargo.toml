@@ -17,7 +17,7 @@ bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
 secrecy.workspace = true
 p256 = "0.14"
 rand = "0.10"
-ssh-key = { version = "0.7", features = ["ed25519"] }
+ssh-key = { version = "=0.7.0-rc.13", features = ["ed25519"] }
 tokio.workspace = true
 
 [dev-dependencies]
