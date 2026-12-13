@@ -37,10 +37,10 @@ const BAD: Status = Status::BAD_REQUEST;
 const HIDDEN: Status = Status::NOT_FOUND;
 const DB: Status = Status::INTERNAL_SERVER_ERROR;
 type Result<T> = std::result::Result<T, Status>;
-struct Authorized {
+pub(crate) struct Authorized {
     sudo: bool,
-    viewer: i64,
-    pool: PgPool,
+    pub(crate) viewer: i64,
+    pub(crate) pool: PgPool,
 }
 
 impl<S: Sync> FromRequestParts<S> for Authorized {
@@ -96,6 +96,19 @@ fn authorize(level: i16, internal: bool, action: Action) -> Result<()> {
     }
 }
 impl Authorized {
+    pub(crate) async fn repository(&self, id: &str, minimum: i16) -> Result<db::Project> {
+        let project = self.project(lookup(id)?, Action::Read).await?;
+        if project.level < 20 && project.visibility != "internal" {
+            return Err(HIDDEN);
+        }
+        if minimum > 20 && project.level < minimum {
+            return Err(Status::FORBIDDEN);
+        }
+        if minimum > 20 && project.archived {
+            return Err(Status::CONFLICT);
+        }
+        Ok(project)
+    }
     async fn group(&self, key: Lookup<'_>, action: Action) -> Result<db::Group> {
         let row = db::group(&self.pool, self.viewer, key)
             .await
@@ -181,6 +194,7 @@ fn group_json(g: db::Group) -> Group {
 }
 fn project_json(p: db::Project) -> Project {
     Project {
+        default_branch: p.default_branch,
         archived: p.archived,
         access_level: p.level,
         id: p.id,
@@ -229,7 +243,25 @@ async fn create_project(a: Authorized, Json(input): Json<CreateProject>) -> Resu
     let parent = a
         .group(Lookup::Namespace(input.namespace_id), Action::Create)
         .await?;
-    db::create_project(
+    if !matches!(
+        input.gitignore.as_deref(),
+        None | Some("Rust" | "Node" | "Python")
+    ) || !matches!(input.license.as_deref(), None | Some("MIT" | "Apache-2.0"))
+    {
+        return Err(BAD);
+    }
+    let account = bigit_db::identity::account(&a.pool, a.viewer)
+        .await
+        .map_err(|_| DB)?;
+    let seed = bigit_git::repo::Seed {
+        name: input.name.clone(),
+        readme: input.initialize_with_readme.unwrap_or(false),
+        license: input.license,
+        gitignore: input.gitignore,
+        username: account.username,
+        email: account.email,
+    };
+    let (project, tx) = db::begin_project(
         &a.pool,
         a.viewer,
         parent,
@@ -238,14 +270,27 @@ async fn create_project(a: Authorized, Json(input): Json<CreateProject>) -> Resu
         input.visibility,
     )
     .await
-    .map(|p| Json(project_json(p)))
     .map_err(|e| {
         if db::is_conflict(&e) {
             Status::CONFLICT
         } else {
             DB
         }
+    })?;
+    let id = project.id;
+    crate::refs::storage::run(move || {
+        #[cfg(test)]
+        let isolated = tempfile::tempdir().map_err(|_| DB)?;
+        #[cfg(test)]
+        let root = isolated.path().to_path_buf();
+        #[cfg(not(test))]
+        let root = bigit_git::repo::root();
+        bigit_git::repo::initialize(&root, id, Some(&seed)).map_err(|_| DB)?;
+        Ok(())
     })
+    .await?;
+    tx.commit().await.map_err(|_| DB)?;
+    Ok(Json(project_json(project)))
 }
 async fn group(a: Authorized, Path(id): Path<String>) -> Result<Json<Group>> {
     Ok(Json(group_json(a.group(lookup(&id)?, Action::Read).await?)))

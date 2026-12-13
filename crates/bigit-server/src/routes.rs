@@ -75,8 +75,29 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     Json(schema)
 }
 
+#[derive(Clone, serde::Serialize, utoipa::ToSchema)]
+pub(crate) struct HostKey {
+    pub fingerprint: String,
+}
+
+struct SshHelp;
+impl Target for SshHelp {
+    const RESOURCE: Resource = Resource::SshHostKey;
+}
+
+#[utoipa::path(get,path="/api/v1/ssh_host_key",responses((status=200,body=HostKey)))]
+async fn host_key(
+    _: Authorized<SshHelp>,
+    axum::Extension(key): axum::Extension<HostKey>,
+) -> Json<HostKey> {
+    Json(key)
+}
+
 #[derive(OpenApi)]
-#[openapi(paths(health, schema), components(schemas(Liveness)))]
+#[openapi(
+    paths(health, schema, host_key),
+    components(schemas(Liveness, HostKey))
+)]
 pub struct Api;
 
 async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError> {
@@ -90,8 +111,12 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
     let status = response.status();
     tracing::info!(request_id=%id,status=status.as_u16(),"request");
     if status.is_client_error() || status.is_server_error() {
+        let challenge = response.headers().get(header::WWW_AUTHENTICATE).cloned();
         let allow = response.headers().get(header::ALLOW).cloned();
         response = AppError(status).into_response();
+        if let Some(v) = challenge {
+            response.headers_mut().insert(header::WWW_AUTHENTICATE, v);
+        }
         if let Some(v) = allow {
             response.headers_mut().insert(header::ALLOW, v);
         }
@@ -139,10 +164,14 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
 pub fn app() -> Router {
     let router = crate::identity::register(Router::new());
     let router = crate::admin::register(router);
+    let router = crate::browse::register(router);
     let router = crate::namespaces::register(router);
     let router = crate::tokens::register(router);
+    let router = crate::repo_tokens::register(router);
     let router = crate::ssh_keys::register(router);
-    router
+    let router = crate::refs::register(router);
+    let router = router
+        .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))
         .route("/api/v1/openapi.json", get(schema))
         .layer(RequestBodyLimitLayer::new(10 * 1024 * 1024))
@@ -151,8 +180,8 @@ pub fn app() -> Router {
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
-        ))
-        .layer(middleware::from_fn(envelope))
+        ));
+    crate::transport::register(router).layer(middleware::from_fn(envelope))
 }
 
 #[cfg(test)]
@@ -166,10 +195,13 @@ mod tests {
         for actor in [
             Anonymous, NonMember, Guest, Reporter, Developer, Maintainer, Owner, Admin,
         ] {
-            for path in ["/-/health", "/api/v1/openapi.json"] {
+            for path in ["/-/health", "/api/v1/openapi.json", "/api/v1/ssh_host_key"] {
                 let request = Request::builder()
                     .uri(path)
                     .extension(actor)
+                    .extension(HostKey {
+                        fingerprint: "SHA256:public".into(),
+                    })
                     .header("x-request-id", "client")
                     .body(Body::empty())
                     .unwrap();
@@ -186,11 +218,31 @@ mod tests {
                     serde_json::from_slice(&to_bytes(r.into_body(), 65536).await.unwrap()).unwrap();
                 if path == "/-/health" {
                     assert_eq!(body, json!({"status":"ok"}));
+                } else if path == "/api/v1/ssh_host_key" {
+                    assert_eq!(body, json!({"fingerprint":"SHA256:public"}));
                 } else {
                     assert!(body["paths"]["/-/health"]["get"].is_object());
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn git_challenge_survives_problem_response() {
+        let req = Request::builder()
+            .uri("/team/repo.git/info/refs?service=git-upload-pack")
+            .body(Body::empty())
+            .unwrap();
+        let res = app().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 401);
+        assert_eq!(
+            res.headers()[header::WWW_AUTHENTICATE],
+            r#"Basic realm="BiGit""#
+        );
+        assert_eq!(
+            res.headers()[header::CONTENT_TYPE],
+            "application/problem+json"
+        );
     }
 
     #[tokio::test]

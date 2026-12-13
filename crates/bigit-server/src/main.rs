@@ -2,11 +2,16 @@
 mod admin;
 #[cfg(test)]
 mod authorization_tests;
+mod browse;
 mod identity;
 mod namespaces;
+mod refs;
+mod repo_tokens;
 mod routes;
+mod signatures;
 mod ssh_keys;
 mod tokens;
+mod transport;
 use anyhow::{Context, Result};
 use bigit_core::config::Config;
 use utoipa::OpenApi;
@@ -55,10 +60,12 @@ async fn main() -> Result<()> {
         .map(|v| v.parse())
         .transpose()
         .context("invalid trusted proxy address")?;
+    let host_key = transport::start(pool.clone()).await?;
     tracing::info!("listening");
     axum::serve(
         listener,
         routes::app()
+            .layer(axum::Extension(host_key))
             .layer(axum::Extension(pool))
             .layer(axum::Extension(identity::TrustedProxy(proxy)))
             .into_make_service_with_connect_info::<std::net::SocketAddr>(),

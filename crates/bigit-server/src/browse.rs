@@ -1,0 +1,415 @@
+use crate::{namespaces::Authorized, refs::storage};
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::{OriginalUri, Path, Query},
+    http::{HeaderValue, StatusCode as Status, header},
+    response::{IntoResponse, Response},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use bigit_git::{
+    read::{self, Reader},
+    repo,
+};
+use bigit_server::repository::{self as api, Commit, RepositoryFile, TreeEntry};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, process::Stdio};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use tokio_util::io::ReaderStream;
+
+mod changes;
+#[cfg(test)]
+mod tests;
+type Result<T> = std::result::Result<T, Status>;
+const BAD: Status = Status::BAD_REQUEST;
+const MISSING: Status = Status::NOT_FOUND;
+const ERROR: Status = Status::INTERNAL_SERVER_ERROR;
+const LARGE: Status = Status::PAYLOAD_TOO_LARGE;
+fn error(e: read::Error) -> Status {
+    match e {
+        read::Error::Missing => MISSING,
+        read::Error::Limit => LARGE,
+        read::Error::Invalid => BAD,
+        _ => ERROR,
+    }
+}
+
+pub fn register(mut r: Router) -> Router {
+    r = api::tree(r, tree);
+    r = api::file(r, file);
+    r = api::raw_file(r, raw);
+    r = api::languages(r, languages);
+    r = api::commit(r, commit);
+    r = api::commits(r, commits);
+    r = api::commit_signature(r, signature);
+    r = api::archive_zip(r, archive::<true>);
+    r = api::archive_tar(r, archive::<false>);
+    r = api::blame(r, changes::blame);
+    r = api::commit_diff(r, changes::diff);
+    api::compare(r, changes::compare)
+}
+
+#[derive(Deserialize, Default)]
+struct Options {
+    #[serde(rename = "ref")]
+    reference: Option<String>,
+    sha: Option<String>,
+    path: Option<String>,
+    recursive: Option<bool>,
+    cursor: Option<usize>,
+    per_page: Option<usize>,
+    since: Option<String>,
+    until: Option<String>,
+}
+#[derive(Clone, Copy)]
+struct Page {
+    offset: usize,
+    count: usize,
+}
+impl Options {
+    fn page(&self) -> Result<Page> {
+        let offset = self.cursor.unwrap_or(0);
+        let count = self.per_page.unwrap_or(20);
+        if offset > 1_000_000 || !(1..=100).contains(&count) {
+            return Err(BAD);
+        }
+        Ok(Page { offset, count })
+    }
+}
+impl Page {
+    fn respond<T: Serialize>(&self, mut rows: Vec<T>, uri: OriginalUri) -> Result<Response> {
+        let more = rows.len() > self.count;
+        rows.truncate(self.count);
+        let mut response = Json(rows).into_response();
+        if more {
+            let next = (self.offset + self.count).to_string();
+            let mut params = uri
+                .query()
+                .unwrap_or_default()
+                .split('&')
+                .filter(|s| !s.starts_with("cursor=") && !s.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            params.push(format!("cursor={next}"));
+            let link = format!("<{}?{}>; rel=\"next\"", uri.path(), params.join("&"));
+            response.headers_mut().insert(
+                "x-next-cursor",
+                HeaderValue::from_str(&next).map_err(|_| ERROR)?,
+            );
+            response
+                .headers_mut()
+                .insert(header::LINK, HeaderValue::from_str(&link).map_err(|_| BAD)?);
+        }
+        Ok(response)
+    }
+}
+fn timestamp(value: Option<&str>) -> Result<Option<i64>> {
+    value
+        .map(|s| {
+            OffsetDateTime::parse(s, &Rfc3339)
+                .map(|v| v.unix_timestamp())
+                .map_err(|_| BAD)
+        })
+        .transpose()
+}
+fn commit_info(row: read::Commit) -> Commit {
+    Commit {
+        id: row.id,
+        title: row.message.lines().next().unwrap_or_default().into(),
+        message: row.message,
+        parent_ids: row.parent_ids,
+        author_name: row.author_name,
+        author_email: row.author_email,
+        authored_at: row.authored_at,
+        committer_name: row.committer_name,
+        committer_email: row.committer_email,
+        committed_at: row.committed_at,
+    }
+}
+async fn tree(
+    auth: Authorized,
+    Path(id): Path<String>,
+    Query(opt): Query<Options>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let p = auth.repository(&id, 20).await?;
+    let page = opt.page()?;
+    let rows = storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let path = opt.path.as_deref().unwrap_or_default();
+        let name = opt.reference.unwrap_or(p.default_branch.clone());
+        let target = match reader.resolve(&name) {
+            Err(read::Error::Missing) if name == p.default_branch && path.is_empty() => {
+                return Ok(vec![]);
+            }
+            result => result.map_err(error)?,
+        };
+        let entries = reader
+            .entries(
+                target,
+                path,
+                opt.recursive.unwrap_or(false),
+                page.offset,
+                page.count + 1,
+            )
+            .map_err(error)?;
+        Ok(entries
+            .into_iter()
+            .map(|e| TreeEntry {
+                id: e.id,
+                name: e.name,
+                path: e.path,
+                kind: e.kind.into(),
+                mode: e.mode,
+            })
+            .collect())
+    })
+    .await?;
+    page.respond(rows, uri)
+}
+async fn file(
+    auth: Authorized,
+    Path((id, path)): Path<(String, String)>,
+    Query(opt): Query<Options>,
+) -> Result<Json<RepositoryFile>> {
+    let p = auth.repository(&id, 20).await?;
+    storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let target = reader
+            .resolve(opt.reference.as_deref().unwrap_or(&p.default_branch))
+            .map_err(error)?;
+        let f = reader.file(target, &path, 1024 * 1024).map_err(error)?;
+        let rendered_html = if path.to_ascii_lowercase().ends_with(".md")
+            || path.to_ascii_lowercase().ends_with(".markdown")
+        {
+            f.content
+                .as_deref()
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .map(bigit_markdown::render)
+        } else {
+            None
+        };
+        Ok(Json(RepositoryFile {
+            id: f.id,
+            size: f.size,
+            path,
+            rendered_html,
+            content: f.content.map(|v| STANDARD.encode(v)),
+            encoding: "base64".into(),
+        }))
+    })
+    .await
+}
+async fn raw(
+    auth: Authorized,
+    Path((id, path)): Path<(String, String)>,
+    Query(opt): Query<Options>,
+) -> Result<Response> {
+    let p = auth.repository(&id, 20).await?;
+    let cmd = storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let target = reader
+            .resolve(opt.reference.as_deref().unwrap_or(&p.default_branch))
+            .map_err(error)?;
+        let f = reader.file(target, &path, 0).map_err(error)?;
+        let mut cmd = repo::command(&root);
+        cmd.args(["cat-file", "blob", &f.id]);
+        Ok(cmd)
+    })
+    .await?;
+    download(cmd, "attachment")
+}
+async fn archive<const ZIP: bool>(
+    auth: Authorized,
+    Path(id): Path<String>,
+    Query(opt): Query<Options>,
+) -> Result<Response> {
+    let p = auth.repository(&id, 20).await?;
+    let cmd = storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let target = reader
+            .resolve(opt.sha.as_deref().unwrap_or(&p.default_branch))
+            .map_err(error)?;
+        let mut cmd = repo::command(&root);
+        cmd.args([
+            "archive",
+            if ZIP {
+                "--format=zip"
+            } else {
+                "--format=tar.gz"
+            },
+            "--prefix=repository/",
+            &target.to_string(),
+        ]);
+        Ok(cmd)
+    })
+    .await?;
+    download(
+        cmd,
+        if ZIP {
+            "attachment; filename=repository.zip"
+        } else {
+            "attachment; filename=repository.tar.gz"
+        },
+    )
+}
+
+fn download(cmd: std::process::Command, disposition: &'static str) -> Result<Response> {
+    static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
+    let permit = STREAMS
+        .try_acquire()
+        .map_err(|_| Status::TOO_MANY_REQUESTS)?;
+    let mut child = tokio::process::Command::from(cmd)
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|_| ERROR)?;
+    let output = child.stdout.take().ok_or(ERROR)?;
+    let stream = ReaderStream::new(output);
+    tokio::spawn(async move {
+        let _permit = permit;
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(300), child.wait()).await;
+    });
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        Body::from_stream(stream),
+    )
+        .into_response())
+}
+
+async fn commit(auth: Authorized, Path((id, sha)): Path<(String, String)>) -> Result<Json<Commit>> {
+    let p = auth.repository(&id, 20).await?;
+    storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let target = reader.resolve(&sha).map_err(error)?;
+        Ok(Json(commit_info(reader.commit(target).map_err(error)?)))
+    })
+    .await
+}
+async fn signature(
+    auth: Authorized,
+    Path((id, sha)): Path<(String, String)>,
+) -> Result<Json<api::Signature>> {
+    let p = auth.repository(&id, 20).await?;
+    let target = storage::run(move || {
+        let root = storage::root(p.id)?;
+        Ok(Reader::open(&root)
+            .map_err(error)?
+            .resolve(&sha)
+            .map_err(error)?
+            .to_string())
+    })
+    .await?;
+    crate::signatures::verify(&auth.pool, p.id, &target, None)
+        .await
+        .map(Json)
+        .map_err(|_| ERROR)
+}
+async fn commits(
+    auth: Authorized,
+    Path(id): Path<String>,
+    Query(opt): Query<Options>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let p = auth.repository(&id, 20).await?;
+    let page = opt.page()?;
+    let rows = storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let name = opt.reference.as_deref().unwrap_or(&p.default_branch);
+        let target = match reader.resolve(name) {
+            Err(read::Error::Missing) if name == p.default_branch => return Ok(vec![]),
+            v => v.map_err(error)?,
+        };
+        let commits = reader
+            .commits(
+                &target.to_string(),
+                opt.path.as_deref(),
+                page.offset,
+                page.count + 1,
+                timestamp(opt.since.as_deref())?,
+                timestamp(opt.until.as_deref())?,
+            )
+            .map_err(error)?;
+        Ok(commits.into_iter().map(commit_info).collect())
+    })
+    .await?;
+    page.respond(rows, uri)
+}
+async fn languages(
+    auth: Authorized,
+    Path(id): Path<String>,
+) -> Result<Json<BTreeMap<String, f64>>> {
+    let p = auth.repository(&id, 20).await?;
+    storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let mut result = BTreeMap::<String, f64>::new();
+        let target = match reader.resolve(&p.default_branch) {
+            Err(read::Error::Missing) => return Ok(Json(result)),
+            v => v.map_err(error)?,
+        };
+        let data = read::bounded(
+            repo::command(&root).args(["ls-tree", "-r", "-l", "-z", &target.to_string()]),
+            16 * 1024 * 1024,
+        )
+        .map_err(error)?;
+        let mut total = 0.0;
+        for row in data.split(|b| *b == 0) {
+            let Ok(s) = std::str::from_utf8(row) else {
+                continue;
+            };
+            let Some((meta, path)) = s.split_once('\t') else {
+                continue;
+            };
+            let Some(size) = meta
+                .split_ascii_whitespace()
+                .nth(3)
+                .and_then(|v| v.parse::<u64>().ok())
+            else {
+                continue;
+            };
+            let Some((_, ext)) = path.rsplit_once('.') else {
+                continue;
+            };
+            let name = match ext {
+                "rs" => "Rust",
+                "ts" | "tsx" => "TypeScript",
+                "js" | "jsx" | "mjs" => "JavaScript",
+                "go" => "Go",
+                "py" => "Python",
+                "java" => "Java",
+                "c" | "h" => "C",
+                "cc" | "cpp" | "hpp" => "C++",
+                "cs" => "C#",
+                "rb" => "Ruby",
+                "php" => "PHP",
+                "html" => "HTML",
+                "css" => "CSS",
+                "sh" => "Shell",
+                "swift" => "Swift",
+                "kt" => "Kotlin",
+                "sql" => "SQL",
+                _ => continue,
+            };
+            *result.entry(name.into()).or_default() += size as f64;
+            total += size as f64;
+        }
+        if total > 0.0 {
+            for n in result.values_mut() {
+                *n = (*n * 10000.0 / total).round() / 100.0;
+            }
+        }
+        Ok(Json(result))
+    })
+    .await
+}
