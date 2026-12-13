@@ -18,7 +18,7 @@ Last updated: 2026-12-13, at commit `8554cf4`.
 | AUTH-6 | P0 | M1 | IMPLEMENTED | `tokens.rs` | `/user/tokens`, `/-/profile/tokens` | token tests | Re-run gates | 26ff2ad |
 | AUTH-7 | P1 | M2 | IMPLEMENTED | `repo_tokens.rs` | `/projects/:id/access_tokens`, `/deploy_tokens` | transport tests | Group access tokens; re-run gates | 1b32661 |
 | AUTH-8 | P0 | M1/M2 | IMPLEMENTED | `ssh_keys.rs` | `/user/ssh_keys`, `/-/profile/ssh-keys` | key tests | Deploy keys per project (verify) | 26ff2ad |
-| AUTH-9 | P1 | M2 | BLOCKED | `signatures.rs` (sqv + Nettle) | commit signature endpoint | `e2e/pgp.spec.ts` | Pure-Rust OpenPGP provider (investigation in progress) | ce5d6c5 |
+| AUTH-9 | P1 | M2 | IMPLEMENTED | `bigit-git/src/openpgp.rs` (rPGP), `signatures.rs` | commit signature endpoint | `bigit-git/tests/openpgp.rs`, `signatures::tests`, `e2e/pgp.spec.ts` | Run `e2e/pgp.spec.ts` on a rebuilt Compose stack | 53e8135 |
 | AUTH-10 | P0 | M1 | IN PROGRESS | `identity`, `bigit-mail`, `bigit-worker` | `/auth/password/*`, `/auth/invitations/*`, `/user/email*` | identity tests, e2e | Verified email change (in progress); production SMTP | 97025b2 |
 | AUTH-11 | P0 | M1 | IMPLEMENTED | `identity` rate limiter | login, MFA, token endpoints | identity tests | Re-run gates | 2a6bdc1 |
 

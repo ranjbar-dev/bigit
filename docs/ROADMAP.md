@@ -37,7 +37,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] GIT: smart HTTP (upload-pack/receive-pack, protocol v2), auth (PAT, job token, deploy token)
 - [x] GIT: embedded SSH server (russh), key auth, and command routing
 - [x] GIT: `bigit-hooks` + internal pre/post-receive API, protected branches and tags enforcement, push size limits
-- [ ] GIT: commit signature verification (GPG via sequoia, SSH sigs)
+- [x] GIT: commit signature verification (GPG via rPGP, SSH sigs)
 - [x] BE: branches, tags, and protected-refs API, and project redirects on rename
 - [x] FE: repo overview, tree, blob (Shiki), blame, commits, commit view, compare, branches, tags, protected branch settings, clone box, file finder
 - **Gate:** e2e covers clone, push over HTTPS and SSH, a protected branch rejecting a force-push, browsing a file, and a verified signed commit badge.
