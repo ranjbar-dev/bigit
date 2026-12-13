@@ -158,3 +158,15 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Server-created commits are not signed. On a branch that requires signed commits, every source commit of the merge request must be verified at merge time; the commit BiGit itself creates for the authenticated merging user is exempt.
   - Revert and cherry-pick are not part of M3.
 - **Consequences:** unreachable merge-check trees accumulate until repository maintenance prunes them (M9 housekeeping).
+
+## 2026-12-13 - Markdown rendering and upload storage
+
+- **Context:** M3 needs the Markdown pipeline and upload storage. The docs left several behaviours open, and ARCHITECTURE §11 stored uploads under `<uuid>/<filename>`, which conflicts with the rule that storage paths come from IDs and hashes only.
+- **Decision:**
+  - Uploads are stored at `uploads/<project_id>/<secret>`; the file name is metadata in the database only. Markdown links use `/uploads/<32 hex>/<name>` and the renderer rewrites them to the route the server chooses.
+  - Raw HTML in Markdown is always escaped. Remote images are never loaded inline and render as links; only uploaded PNG, JPEG, GIF and WebP images render as images.
+  - Uploads are served inline only for sniffed PNG, JPEG, GIF and WebP. Everything else is an attachment, HTML, SVG and XML as `application/octet-stream`, always with `nosniff`, a sandbox CSP and same-origin CORP.
+  - References are linked only when the caller resolved them for the current viewer, so hidden resources stay plain text. Supported: `#`, `!`, `@user`, cross-project forms and commit SHAs. Not supported: `~label`, `%milestone`, `@group` mentions.
+  - Closing patterns follow GitLab's default and close issues only.
+  - Limits: 1 MiB input, 64 nesting levels, 256 footnotes, 1000 distinct references. Ids and fragment links get the `user-content-` prefix.
+- **Consequences:** `<details>` and other raw HTML are unavailable, unlike GitLab. The worker must sweep abandoned upload temp files periodically.
