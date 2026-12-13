@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useAccount } from "@/features/auth/account";
 import { Settings } from "./settings";
 import { projectSchema, id } from "./validation";
+import { planningRoute } from "@/features/issues/model";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookMarked,
@@ -35,6 +36,10 @@ const Repository = dynamic(
     import("@/features/repository/repository").then(
       (module) => module.Repository,
     ),
+  { loading: () => <Skeleton /> },
+);
+const Planning = dynamic(
+  () => import("@/features/issues/planning").then((module) => module.Planning),
   { loading: () => <Skeleton /> },
 );
 const ProjectTokens = dynamic(
@@ -528,6 +533,8 @@ export function Overview({
   if (result.isError)
     return <Retry error={result.error} refetch={result.refetch} />;
   const item = result.data;
+  if (planningRoute(route, !("visibility" in item)))
+    return <Planning item={item} route={route} />;
   const tokens = route[0] === "settings" && route[1] === "access_tokens";
   if (route.length && !members && !("visibility" in item))
     return <p>Page unavailable</p>;

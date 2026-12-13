@@ -184,3 +184,13 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Issue and note creation are bounded by body size only until the rate limiter supports per-bucket limits; the single 10-per-15-minutes window is too low for comments.
   - Boards stay in M7. Not in M3: moving issues, discussion lock, deleting issues, a global issues dashboard.
 - **Consequences:** the rate limiter needs per-bucket limits (done with the merge request backend). Postgres JIT adds 40–400 ms to the generic list plans and should be off in the database configuration.
+
+## 2026-12-13 - Issues and planning UI
+
+- **Context:** M3 issue, label, milestone and to-do pages.
+- **Decision:**
+  - Group planning pages live at `/<group>/-/labels` and `/<group>/-/milestones`. Milestone URLs use the global id, because the API addresses milestones by id.
+  - Sidebar pickers (assignees, labels, milestone) apply each change immediately and roll back with a toast if the server refuses; GitLab applies them when the dropdown closes.
+  - The Markdown editor ships without preview and uploads until those endpoints exist; task checkboxes in rendered text are read-only until the toggle endpoint exists.
+  - The UI only ever injects the server-sanitised `*_html` fields.
+- **Consequences:** preview, uploads, task toggling, the to-do badge count and per-note reaction summaries are added to the UI once the merge request backend lands their endpoints.

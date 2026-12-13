@@ -37,6 +37,7 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 ## Routes (App Router)
 ```
 /                                   → dashboard (your projects, MRs to review, assigned issues, to-dos)
+/dashboard/todos[?state=done]       → to-do list (To Do / Done tabs)
 /login, /login/2fa, /invite/[token], /password/reset
 /explore                            → projects, groups
 /search?q=&scope=
@@ -44,13 +45,17 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /-/admin/{overview,users,groups,projects,runners,settings,audit,health,jobs,ai}
 /groups/new ; /projects/new (blank | template | import)
 /[...path]                          → catch-all resolver: group page or project page
+  group subroutes: /<group>/-/labels   /<group>/-/milestones[/new|/<id>[/edit]]
   project subroutes (after /-/ separator, GitLab-style):
   /<proj>                           → repo overview (README, clone box, last commit, languages)
   /<proj>/-/tree/<ref>/<path>       /-/blob/<ref>/<path>   /-/blame/<ref>/<path>   /-/raw/<ref>/<path>
   /<proj>/-/commits/<ref>           /-/commit/<sha>        /-/compare/<from>...<to>
   /<proj>/-/branches  /-/tags  /-/releases
   /<proj>/-/merge_requests[/new|/<iid>[/diffs|/commits|/pipelines]]
-  /<proj>/-/issues[/new|/<iid>]     /-/boards[/<id>]       /-/milestones  /-/labels
+  /<proj>/-/issues[/new|/<iid>]     /-/boards[/<id>]       /-/milestones[/new|/<id>[/edit]]  /-/labels
+    issue list query (GitLab names): state, search, author_username, assignee_username | assignee_id=None|Any,
+    label_name[] (repeatable, or None|Any), milestone_title (or None|Any), confidential=yes|no,
+    sort=created_date|created_asc|updated_desc|updated_asc, cursor
   /<proj>/-/wikis[/<slug>[/edit|/history]]    /-/snippets
   /<proj>/-/pipelines[/<id>]        /-/jobs/<id>           /-/pipeline_schedules   /-/ci/editor
   /<proj>/-/container_registry[/<repo>]       /-/packages[/<id>]

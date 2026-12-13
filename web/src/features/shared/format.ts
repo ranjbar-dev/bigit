@@ -49,6 +49,44 @@ export function formatDateTime(
   }).format(date);
 }
 
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 31536000],
+  ["month", 2592000],
+  ["week", 604800],
+  ["day", 86400],
+  ["hour", 3600],
+  ["minute", 60],
+];
+/** "3 days ago", "in 2 hours", or "just now", GitLab style. */
+export function formatRelative(
+  value: string | number | Date,
+  locale?: string | null,
+  now = Date.now(),
+) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const seconds = Math.round((date.getTime() - now) / 1000);
+  const format = new Intl.RelativeTimeFormat(safeLocale(locale), {
+    numeric: "auto",
+  });
+  for (const [unit, size] of UNITS)
+    if (Math.abs(seconds) >= size)
+      return format.format(Math.trunc(seconds / size), unit);
+  return format.format(0, "second") === "now"
+    ? "just now"
+    : format.format(0, "second");
+}
+
+/** A calendar date (`YYYY-MM-DD`) without shifting it across time zones. */
+export function formatDate(value: string, locale?: string | null) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  return new Intl.DateTimeFormat(safeLocale(locale), {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(Date.UTC(+match[1], +match[2] - 1, +match[3]));
+}
+
 export function formatNumber(value: number, locale?: string | null) {
   return new Intl.NumberFormat(safeLocale(locale)).format(value);
 }
@@ -66,5 +104,7 @@ export function useFormat() {
     locale: safeLocale(locale),
     dateTime: (value: string | number | Date) => formatDateTime(value, locale),
     number: (value: number) => formatNumber(value, locale),
+    relative: (value: string | number | Date) => formatRelative(value, locale),
+    date: (value: string) => formatDate(value, locale),
   };
 }

@@ -22,6 +22,10 @@ import {
   Plus,
   Menu,
   X,
+  CircleDot,
+  Milestone,
+  Tag,
+  ListTodo,
 } from "lucide-react";
 import {
   QueryClient,
@@ -43,6 +47,8 @@ import {
   ReadOnlySession,
 } from "@/features/shared/form";
 import { cn } from "@/lib/utils";
+import { useFormat } from "@/features/shared/format";
+import { keys } from "@/features/issues/queries";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
@@ -67,6 +73,13 @@ export function Shell({ children }: { children: ReactNode }) {
     </QueryClientProvider>
   );
 }
+
+type NavLink = {
+  href: string;
+  label: string;
+  icon: typeof Users;
+  count?: string;
+};
 
 function Workspace({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -99,6 +112,13 @@ function Workspace({ children }: { children: ReactNode }) {
     if (!isEntry && unauthorized)
       location.replace("/login?next=" + encodeURIComponent(pathname));
   }, [isEntry, unauthorized, pathname]);
+  const resourcePath = pathname.slice(1).split("/-/")[0];
+  const { data: resource } = useQuery<Models["Project"] | Models["Group"]>({
+    queryKey: ["resource", resourcePath],
+    queryFn: skipToken,
+  });
+  const issuesHref =
+    resource && "visibility" in resource ? link(resource, "issues") : undefined;
   useEffect(() => {
     let prefix = 0;
     function shortcut(e: KeyboardEvent) {
@@ -127,26 +147,74 @@ function Workspace({ children }: { children: ReactNode }) {
         Date.now() - prefix < 900
       )
         location.assign("/");
+      if (
+        user &&
+        !user.enrollment_required &&
+        issuesHref &&
+        e.key === "i" &&
+        Date.now() - prefix < 900
+      )
+        location.assign(issuesHref);
       prefix = e.key === "g" ? Date.now() : 0;
     }
     window.addEventListener("keydown", shortcut);
     return () => {
       window.removeEventListener("keydown", shortcut);
     };
-  }, [user]);
-  const resourcePath = pathname.slice(1).split("/-/")[0];
-  const { data: resource } = useQuery<Models["Project"] | Models["Group"]>({
-    queryKey: ["resource", resourcePath],
-    queryFn: skipToken,
-  });
+  }, [user, issuesHref]);
   const project = resource && "visibility" in resource ? resource : undefined;
-  const projectLinks = project
+  const group = resource && !("visibility" in resource) ? resource : undefined;
+  const format = useFormat();
+  // One cheap count request per project, shared with the issue list's totals.
+  const issueCount = useQuery({
+    queryKey: keys.statistics(project?.id ?? 0, {}),
+    enabled: !!project && !!user,
+    queryFn: async () => {
+      const { response, data } = await api.GET(
+        "/api/v1/projects/{id}/issues_statistics",
+        { params: { path: { id: String(project?.id) }, query: {} } },
+      );
+      if (!response.ok || !data) throw new ApiFailure(response.status);
+      return data;
+    },
+  });
+  const issuesHidden =
+    issueCount.error instanceof ApiFailure && issueCount.error.status === 404;
+  const projectLinks: NavLink[] = project
     ? [
         {
           label: "Project overview",
           href: "/" + project.full_path,
           icon: FolderGit2,
         },
+        {
+          label: "Project members",
+          href: link(project, "settings", "members"),
+          icon: Users,
+        },
+        {
+          label: "Labels",
+          href: link(project, "labels"),
+          icon: Tag,
+        },
+        ...(issuesHidden
+          ? []
+          : [
+              {
+                label: "Issues",
+                href: link(project, "issues"),
+                icon: CircleDot,
+                count:
+                  issueCount.data === undefined
+                    ? undefined
+                    : format.number(issueCount.data.opened),
+              },
+              {
+                label: "Milestones",
+                href: link(project, "milestones"),
+                icon: Milestone,
+              },
+            ]),
         ...(project.access_level >= 20 || project.visibility === "internal"
           ? [
               {
@@ -156,11 +224,6 @@ function Workspace({ children }: { children: ReactNode }) {
               },
             ]
           : []),
-        {
-          label: "Project members",
-          href: link(project, "settings", "members"),
-          icon: Users,
-        },
         ...(project.access_level >= 40
           ? [
               {
@@ -185,12 +248,32 @@ function Workspace({ children }: { children: ReactNode }) {
             ]
           : []),
       ]
-    : [];
-  const availableLinks = user
+    : group
+      ? [
+          { label: "Group overview", href: "/" + group.full_path, icon: Users },
+          {
+            label: "Group members",
+            href: "/" + group.full_path + "/-/settings/members",
+            icon: Users,
+          },
+          {
+            label: "Labels",
+            href: "/" + group.full_path + "/-/labels",
+            icon: Tag,
+          },
+          {
+            label: "Milestones",
+            href: "/" + group.full_path + "/-/milestones",
+            icon: Milestone,
+          },
+        ]
+      : [];
+  const availableLinks: NavLink[] = user
     ? [
         ...projectLinks,
         { href: "/", label: "Projects", icon: Folders },
         { href: "/explore", label: "Groups", icon: Users },
+        { href: "/dashboard/todos", label: "To-Do List", icon: ListTodo },
         ...(user.is_admin
           ? [
               {
@@ -220,7 +303,7 @@ function Workspace({ children }: { children: ReactNode }) {
           icon,
         }))
       : [];
-  const links =
+  const links: NavLink[] =
     !impersonating && user?.enrollment_required
       ? [{ href: "/-/profile/security", label: "Security", icon: ShieldCheck }]
       : availableLinks;
@@ -228,6 +311,15 @@ function Workspace({ children }: { children: ReactNode }) {
     impersonating || user?.enrollment_required
       ? []
       : [
+          ...(project && !project.archived && !issuesHidden
+            ? [
+                {
+                  href: link(project, "issues", "new"),
+                  label: "New issue",
+                  icon: Plus,
+                },
+              ]
+            : []),
           { href: "/groups/new", label: "New group", icon: Plus },
           { href: "/projects/new", label: "New project", icon: Plus },
         ];
@@ -247,9 +339,13 @@ function Workspace({ children }: { children: ReactNode }) {
         if (!impersonating) toast.error("Sign out failed. Try again.");
       });
   }
+  const active = (href: string) =>
+    href === pathname ||
+    (/\/-\/(issues|milestones|labels)$/.test(href) &&
+      pathname.startsWith(href + "/"));
   const nav = (collapsed: boolean) => (
     <nav aria-label="Main" className="grid gap-1">
-      {links.map(({ href, label, icon: Icon }) => (
+      {links.map(({ href, label, icon: Icon, count }) => (
         <Link
           key={href}
           href={href}
@@ -257,18 +353,27 @@ function Workspace({ children }: { children: ReactNode }) {
             setMobile(false);
           }}
           title={label}
-          aria-label={label}
-          aria-current={href === pathname ? "page" : undefined}
+          aria-label={
+            count === undefined ? label : label + " (" + count + " open)"
+          }
+          aria-current={active(href) ? "page" : undefined}
           className={cn(
             "flex min-h-10 items-center gap-3 rounded-lg px-3 font-medium",
-            project && href === "/" && "mt-3 border-t border-line",
-            href === pathname
+            (project || group) && href === "/" && "mt-3 border-t border-line",
+            active(href)
               ? "bg-indigo-50 text-accent dark:bg-indigo-400/10"
               : "text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800",
           )}
         >
           <Icon size={16} />
-          {!collapsed && label}
+          {!collapsed && (
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+          )}
+          {!collapsed && count !== undefined && (
+            <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+              {count}
+            </span>
+          )}
         </Link>
       ))}
     </nav>
@@ -362,6 +467,20 @@ function Workspace({ children }: { children: ReactNode }) {
             }}
           >
             <Plus />
+          </Button>
+        )}
+        {user && !impersonating && !user.enrollment_required && (
+          <Button asChild size="icon" variant="ghost">
+            <Link
+              href="/dashboard/todos"
+              aria-label="To-Do List"
+              title="To-Do List"
+              aria-current={
+                pathname === "/dashboard/todos" ? "page" : undefined
+              }
+            >
+              <ListTodo />
+            </Link>
           </Button>
         )}
         <Button

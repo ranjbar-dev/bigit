@@ -27,47 +27,74 @@
 .repo-markdown {
   @apply overflow-auto p-5 leading-7 wrap-anywhere sm:p-7;
 }
-.repo-markdown :where(h1, h2, h3, h4, h5, h6) {
+:is(.repo-markdown, .md) :where(h1, h2, h3, h4, h5, h6) {
   @apply mt-6 mb-3 font-semibold tracking-tight;
 }
-.repo-markdown :first-child {
+:is(.repo-markdown, .md) :first-child {
   margin-top: 0;
 }
-.repo-markdown h1 {
+:is(.repo-markdown, .md) h1 {
   @apply border-b border-line pb-3 text-2xl;
 }
-.repo-markdown h2 {
+:is(.repo-markdown, .md) h2 {
   @apply border-b border-line pb-2 text-xl;
 }
-.repo-markdown h3 {
+:is(.repo-markdown, .md) h3 {
   @apply text-lg;
 }
-.repo-markdown :where(p, ol, ul, pre, blockquote, table) {
+:is(.repo-markdown, .md) :where(p, ol, ul, pre, blockquote, table) {
   @apply my-3;
 }
-.repo-markdown ul {
+:is(.repo-markdown, .md) ul {
   @apply list-disc pl-6;
 }
-.repo-markdown ol {
+:is(.repo-markdown, .md) ol {
   @apply list-decimal pl-6;
 }
-.repo-markdown a {
+:is(.repo-markdown, .md) a {
   @apply text-accent underline underline-offset-2;
 }
-.repo-markdown blockquote {
+:is(.repo-markdown, .md) blockquote {
   @apply border-l-4 border-line pl-4 text-muted;
 }
-.repo-markdown :where(th, td) {
+:is(.repo-markdown, .md) :where(th, td) {
   @apply border border-line px-3 py-1 text-left;
 }
-.repo-markdown code {
+:is(.repo-markdown, .md) code {
   @apply rounded bg-zinc-500/10 px-1 py-0.5 text-[13px];
 }
-.repo-markdown pre {
+:is(.repo-markdown, .md) pre {
   @apply overflow-auto rounded-lg bg-zinc-500/10 p-4 leading-6;
 }
-.repo-markdown pre code {
+:is(.repo-markdown, .md) pre code {
   @apply bg-transparent p-0;
+}
+.md {
+  @apply leading-7 wrap-anywhere;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+:is(.repo-markdown, .md) img {
+  @apply max-w-full rounded-md;
+}
+:is(.repo-markdown, .md) hr {
+  @apply my-4 border-line;
+}
+:is(.repo-markdown, .md) .task-list-item {
+  @apply list-none;
+}
+:is(.repo-markdown, .md) ul:has(> .task-list-item) {
+  @apply pl-1;
+}
+:is(.repo-markdown, .md) .task-list-item-checkbox {
+  @apply mr-2 size-3.5 align-middle accent-indigo-600;
+}
+:is(.repo-markdown, .md) a.gfm {
+  @apply font-medium no-underline hover:underline;
+}
+:is(.repo-markdown, .md) a.gfm-project_member {
+  @apply rounded bg-indigo-500/10 px-1;
 }
 .canvas {
   background-image: radial-gradient(

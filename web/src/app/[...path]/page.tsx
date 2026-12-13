@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Overview } from "@/features/namespaces/resources";
 import { repositoryRoute } from "@/features/repository/model";
+import { planningRoute } from "@/features/issues/model";
 export default async function Resource({
   params,
 }: {
@@ -15,7 +16,7 @@ export default async function Resource({
     parts.length > 11 ||
     parts.some((part) => !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(part)) ||
     (index >= 0 && !route.length) ||
-    !repositoryRoute(route)
+    !(repositoryRoute(route) || planningRoute(route))
   )
     notFound();
   return (
