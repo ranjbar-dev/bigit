@@ -1,7 +1,7 @@
 use axum::{
     Router,
     handler::Handler,
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post, put},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{OpenApi, ToSchema};
@@ -613,9 +613,277 @@ endpoint!(
         (status = 429, description = "Rate limited")
     )
 );
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ForgotPassword {
+    pub email: String,
+}
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResetPassword {
+    pub token: String,
+    pub password: String,
+}
+endpoint!(
+    forgot_password,
+    post,
+    "/api/v1/auth/password/forgot",
+    request_body = ForgotPassword,
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 403, description = "Forbidden"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    reset_password,
+    post,
+    "/api/v1/auth/password/reset",
+    request_body = ResetPassword,
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Invalid reset"),
+        (status = 429, description = "Rate limited")
+    )
+);
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WebauthnChallenge {
+    pub public_key: serde_json::Value,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterPasskey {
+    pub name: String,
+    pub credential: serde_json::Value,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LoginPasskey {
+    pub credential: serde_json::Value,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Passkey {
+    pub id: i64,
+    pub name: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdminUser {
+    pub id: i64,
+    pub username: String,
+    pub email: String,
+    pub name: String,
+    pub is_admin: bool,
+    pub state: String,
+    pub totp_enabled: bool,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    pub require_2fa: bool,
+    pub grace_days: i32,
+    pub default_visibility: String,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupSecurity {
+    pub require_2fa: bool,
+    pub grace_days: i32,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AuditEvent {
+    pub id: i64,
+    pub occurred_at: String,
+    pub actor_id: Option<i64>,
+    pub action: String,
+    pub entity_type: String,
+    pub entity_id: Option<i64>,
+    pub details: serde_json::Value,
+    pub prev_hash: String,
+    pub row_hash: String,
+}
+endpoint!(
+    register_start,
+    post,
+    "/api/v1/user/webauthn/register/start",
+    responses(
+        (status = 200, body = WebauthnChallenge),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    register_finish,
+    post,
+    "/api/v1/user/webauthn/register/finish",
+    request_body = RegisterPasskey,
+    responses(
+        (status = 200, body = Passkey),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    webauthn_login_start,
+    post,
+    "/api/v1/auth/webauthn/login/start",
+    responses(
+        (status = 200, body = WebauthnChallenge),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    webauthn_login_finish,
+    post,
+    "/api/v1/auth/webauthn/login/finish",
+    request_body = LoginPasskey,
+    responses(
+        (status = 200, body = AuthState),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(passkeys,get,"/api/v1/user/webauthn",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Passkey]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    delete_passkey,
+    delete,
+    "/api/v1/user/webauthn/{id}",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(admin_users,get,"/api/v1/admin/users",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[AdminUser]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    block_user,
+    post,
+    "/api/v1/admin/users/{id}/block",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    unblock_user,
+    post,
+    "/api/v1/admin/users/{id}/unblock",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    reset_2fa,
+    post,
+    "/api/v1/admin/users/{id}/reset_2fa",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    settings,
+    get,
+    "/api/v1/admin/settings",
+    responses(
+        (status = 200, body = Settings),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    save_settings,
+    put,
+    "/api/v1/admin/settings",
+    request_body = Settings,
+    responses(
+        (status = 200, body = Settings),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(audit_events,get,"/api/v1/admin/audit_events",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100),("actor"=Option<i64>,Query),("action"=Option<String>,Query),("from"=Option<String>,Query),("to"=Option<String>,Query),("format"=Option<String>,Query)),responses((status=200,body=[AuditEvent]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    group_security,
+    patch,
+    "/api/v1/groups/{id}",
+    params(("id" = i64, Path)),
+    request_body = GroupSecurity,
+    responses(
+        (status = 200, body = GroupSecurity),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        register_start,
+        register_finish,
+        webauthn_login_start,
+        webauthn_login_finish,
+        passkeys,
+        delete_passkey,
+        admin_users,
+        block_user,
+        unblock_user,
+        reset_2fa,
+        settings,
+        save_settings,
+        audit_events,
+        group_security,
+        forgot_password,
+        reset_password,
         ssh_keys,
         create_ssh_keys,
         delete_ssh_keys,
@@ -650,6 +918,16 @@ endpoint!(
         project_members
     ),
     components(schemas(
+        WebauthnChallenge,
+        RegisterPasskey,
+        LoginPasskey,
+        Passkey,
+        AdminUser,
+        Settings,
+        GroupSecurity,
+        AuditEvent,
+        ForgotPassword,
+        ResetPassword,
         AddSshKey,
         SshKey,
         AddGpgKey,
