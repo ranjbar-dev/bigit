@@ -1,4 +1,9 @@
 #![forbid(unsafe_code)]
+pub mod admin;
+pub mod identity;
+pub mod keys;
+pub mod namespaces;
+pub mod tokens;
 use secrecy::{ExposeSecret, SecretString};
 pub use sqlx::PgPool;
 use sqlx::{Result, postgres::PgPoolOptions};

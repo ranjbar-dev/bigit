@@ -1,0 +1,294 @@
+use sqlx::{PgPool, Postgres, Result, Transaction};
+pub mod lifecycle;
+#[cfg(test)]
+mod tests;
+
+pub struct Group {
+    pub require_2fa: bool,
+    pub grace_days: i32,
+    pub id: i64,
+    pub namespace_id: i64,
+    pub name: String,
+    pub full_path: String,
+    pub parent_id: Option<i64>,
+    pub depth: i16,
+    pub level: i16,
+}
+pub struct Project {
+    pub archived: bool,
+    pub id: i64,
+    pub namespace_id: i64,
+    pub name: String,
+    pub full_path: String,
+    pub visibility: String,
+    pub level: i16,
+}
+pub struct Member {
+    pub user_id: i64,
+    pub username: String,
+    pub access_level: i16,
+}
+pub fn is_conflict(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .is_some_and(|e| e.is_unique_violation())
+}
+
+pub async fn groups(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Result<Vec<Group>> {
+    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,a.level as "level!"
+        FROM group_grants($1) a JOIN groups g ON g.id=a.group_id
+        JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
+        WHERE g.id>$2 ORDER BY g.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
+}
+pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Result<Vec<Project>> {
+    sqlx::query_as!(Project,r#"WITH visible AS (
+      (SELECT p.id,g.level FROM group_grants($1) g
+        CROSS JOIN LATERAL (SELECT id FROM projects
+          WHERE namespace_id=g.namespace_id AND id>$2 AND deleted_at IS NULL
+          ORDER BY id LIMIT $3) p
+        ORDER BY p.id LIMIT $3)
+      UNION ALL
+      (SELECT m.source_id,m.access_level FROM members m JOIN projects p ON m.source_id=p.id
+        WHERE m.user_id=$1 AND m.source_type='project' AND m.source_id>$2 AND p.deleted_at IS NULL
+        AND (m.expires_at IS NULL OR m.expires_at>now()) ORDER BY m.source_id LIMIT $3)
+      UNION ALL
+      (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal' ORDER BY id LIMIT $3)
+    )
+    SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!"
+    FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
+    GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
+}
+
+pub enum Lookup<'a> {
+    Id(i64),
+    Path(&'a str),
+    Namespace(i64),
+}
+impl<'a> Lookup<'a> {
+    fn parts(&self) -> (Option<i64>, Option<&'a str>, Option<i64>) {
+        match self {
+            Self::Id(id) => (Some(*id), None, None),
+            Self::Path(path) => (None, Some(*path), None),
+            Self::Namespace(ns) => (None, None, Some(*ns)),
+        }
+    }
+}
+pub async fn group(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option<Group>> {
+    let (id, path, ns) = key.parts();
+    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,
+        effective_level($1,n.id,NULL) as "level!" FROM groups g JOIN namespaces n ON g.namespace_id=n.id
+        LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
+        WHERE g.deleted_at IS NULL AND (g.id=$2 OR n.full_path=$3::text::citext OR n.id=$4)"#,viewer,id,path,ns).fetch_optional(pool).await
+}
+pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option<Project>> {
+    let (id, path, _) = key.parts();
+    sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,(archived_at IS NOT NULL) AS "archived!",
+        effective_level($1,namespace_id,id) as "level!" FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
+}
+
+async fn created(
+    tx: &mut Transaction<'_, Postgres>,
+    viewer: i64,
+    kind: &str,
+    id: i64,
+) -> Result<()> {
+    sqlx::query!(
+        "INSERT INTO members(user_id,source_type,source_id,access_level) VALUES($1,$2,$3,50)",
+        viewer,
+        kind,
+        id
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO audit_events(actor_id,action,entity_type,entity_id) VALUES($1,'create',$2,$3)",
+        viewer,
+        kind,
+        id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+pub async fn create_group(
+    pool: &PgPool,
+    viewer: i64,
+    parent: Option<Group>,
+    name: String,
+    path: &str,
+) -> Result<Group> {
+    let parent_id = parent.as_ref().map(|g| g.id);
+    let ns = parent.as_ref().map(|g| g.namespace_id);
+    let depth = parent.as_ref().map_or(1, |g| g.depth + 1);
+    let full_path = parent.map_or_else(|| path.to_owned(), |g| format!("{}/{path}", g.full_path));
+    let mut tx = pool.begin().await?;
+    let namespace_id=sqlx::query!("INSERT INTO namespaces(kind,path,full_path,parent_id,depth) VALUES('group',$1::text,$2::text,$3,$4) RETURNING id",path,full_path,ns,depth)
+        .fetch_one(&mut *tx).await?.id;
+    let id = sqlx::query!(
+        "INSERT INTO groups(namespace_id,name) VALUES($1,$2) RETURNING id",
+        namespace_id,
+        name
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    .id;
+    created(&mut tx, viewer, "group", id).await?;
+    tx.commit().await?;
+    Ok(Group {
+        require_2fa: false,
+        grace_days: 7,
+        id,
+        namespace_id,
+        parent_id,
+        name,
+        full_path,
+        depth,
+        level: 50,
+    })
+}
+
+pub async fn create_project(
+    pool: &PgPool,
+    viewer: i64,
+    parent: Group,
+    name: String,
+    path: &str,
+    visibility: String,
+) -> Result<Project> {
+    let namespace_id = parent.namespace_id;
+    let full_path = format!("{}/{path}", parent.full_path);
+    let mut tx = pool.begin().await?;
+    let id=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5) RETURNING id",namespace_id,name,path,full_path,visibility).fetch_one(&mut *tx).await?.id;
+    created(&mut tx, viewer, "project", id).await?;
+    tx.commit().await?;
+    Ok(Project {
+        archived: false,
+        id,
+        namespace_id,
+        name,
+        full_path,
+        visibility,
+        level: 50,
+    })
+}
+
+pub async fn members(
+    pool: &PgPool,
+    kind: &str,
+    id: i64,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<Member>> {
+    sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text as "username!",m.access_level
+        FROM members m JOIN users u ON u.id=m.user_id
+        WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id>$3 AND (m.expires_at IS NULL OR m.expires_at>now())
+        ORDER BY m.user_id LIMIT $4"#,kind,id,after,limit).fetch_all(pool).await
+}
+pub async fn add_member(
+    pool: &PgPool,
+    actor: i64,
+    kind: &str,
+    id: i64,
+    user: i64,
+    level: i16,
+) -> Result<Option<Member>> {
+    let mut tx = pool.begin().await?;
+    if !lock_owner(&mut tx, actor, kind, id).await? {
+        return Ok(None);
+    }
+    let Some(row)=sqlx::query!(r#"SELECT username::text as "username!" FROM users WHERE id=$1 AND state='active' AND NOT is_bot FOR SHARE"#,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
+    sqlx::query!(
+        "INSERT INTO members(user_id,source_type,source_id,access_level) VALUES($1,$2,$3,$4)",
+        user,
+        kind,
+        id,
+        level
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details) VALUES($1,'member.add',$2,$3,$4)",actor,kind,id,serde_json::json!({"user_id":user,"access_level":level})).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Some(Member {
+        username: row.username,
+        user_id: user,
+        access_level: level,
+    }))
+}
+
+/// Direct memberships are managed by another owner. No owner can remove their own last grant.
+pub async fn change_member(
+    pool: &PgPool,
+    actor: i64,
+    kind: &str,
+    id: i64,
+    user: i64,
+    level: Option<i16>,
+) -> Result<Option<Member>> {
+    if actor == user {
+        return Ok(None);
+    }
+    let mut tx = pool.begin().await?;
+    if !lock_owner(&mut tx, actor, kind, id).await? {
+        return Ok(None);
+    }
+    let Some(old)=sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text AS "username!",m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 FOR UPDATE OF m"#,kind,id,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
+    let action = if let Some(new) = level {
+        sqlx::query!("UPDATE members SET access_level=$4,updated_at=now() WHERE source_type=$1 AND source_id=$2 AND user_id=$3",kind,id,user,new).execute(&mut *tx).await?;
+        "member.update"
+    } else {
+        sqlx::query!(
+            "DELETE FROM members WHERE source_type=$1 AND source_id=$2 AND user_id=$3",
+            kind,
+            id,
+            user
+        )
+        .execute(&mut *tx)
+        .await?;
+        "member.remove"
+    };
+    let details =
+        serde_json::json!({"user_id":user,"previous":old.access_level,"access_level":level});
+    sqlx::query!("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,$3,$4,$5)",actor,action,kind,id,details).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Some(Member {
+        access_level: level.unwrap_or(old.access_level),
+        ..old
+    }))
+}
+
+async fn lock_owner(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: i64,
+    kind: &str,
+    id: i64,
+) -> Result<bool> {
+    // Serialize concurrent owner changes for the same resource before rechecking authority.
+    let ns = if kind == "project" {
+        sqlx::query!("SELECT namespace_id FROM projects WHERE id=$1 AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE",id).fetch_optional(&mut **tx).await?.map(|r|r.namespace_id)
+    } else {
+        sqlx::query!(
+            "SELECT namespace_id FROM groups WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
+            id
+        )
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|r| r.namespace_id)
+    };
+    let Some(ns) = ns else { return Ok(false) };
+    // A concurrent membership change on any ancestor must finish before the recheck.
+    sqlx::query!("WITH RECURSIVE lineage AS (
+        SELECT id,parent_id FROM namespaces WHERE id=$1
+        UNION SELECT n.id,n.parent_id FROM namespaces n JOIN lineage l ON n.id=l.parent_id)
+        SELECT g.id FROM groups g JOIN lineage l ON g.namespace_id=l.id ORDER BY g.id FOR SHARE OF g",ns).fetch_all(&mut **tx).await?;
+    let project = (kind == "project").then_some(id);
+    Ok(sqlx::query!(
+        "SELECT effective_level($1,$2,$3) AS level",
+        actor,
+        ns,
+        project
+    )
+    .fetch_one(&mut **tx)
+    .await?
+    .level
+        == Some(50))
+}
