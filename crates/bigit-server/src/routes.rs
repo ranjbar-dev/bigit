@@ -208,6 +208,8 @@ pub fn app() -> Router {
     let router = crate::packages::register_api(router);
     let router = crate::boards::register(router);
     let router = crate::repository_edit::register(router);
+    let router = crate::templates::register(router);
+    let router = crate::releases::register(router);
     let router = router
         .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))

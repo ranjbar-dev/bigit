@@ -18,6 +18,7 @@ pub mod packages;
 pub mod profile;
 pub mod references;
 pub mod registry;
+pub mod releases;
 pub mod repository_tokens;
 pub mod search;
 pub mod signatures;

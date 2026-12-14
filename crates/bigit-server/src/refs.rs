@@ -355,7 +355,11 @@ async fn delete<const TAG: bool>(
     edit(&a, p.id, update).await?;
     Ok(Status::NO_CONTENT)
 }
-async fn edit(a: &Authorized, project_id: i64, update: RefUpdate) -> Result<Vec<db::Rule>> {
+pub(crate) async fn edit(
+    a: &Authorized,
+    project_id: i64,
+    update: RefUpdate,
+) -> Result<Vec<db::Rule>> {
     let input = HookInput {
         project_id,
         user_id: a.viewer,
