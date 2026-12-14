@@ -17,6 +17,7 @@ use tracing::{
     Event, Metadata, Subscriber,
     field::{Field, Visit},
     span,
+    subscriber::Interest,
 };
 
 thread_local! {
@@ -42,8 +43,17 @@ impl Visit for Summary {
 }
 
 impl Subscriber for Log {
+    // `sometimes` makes tracing ask `enabled` on every event, so SQLx builds its statement
+    // log only on a thread that is collecting; other tests in the process pay nothing.
+    fn register_callsite(&self, metadata: &'static Metadata<'static>) -> Interest {
+        if metadata.target() == "sqlx::query" {
+            Interest::sometimes()
+        } else {
+            Interest::never()
+        }
+    }
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.target() == "sqlx::query"
+        metadata.target() == "sqlx::query" && COLLECTED.with(|c| c.borrow().is_some())
     }
     fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
         span::Id::from_u64(1)
