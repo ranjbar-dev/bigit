@@ -1524,6 +1524,693 @@
         }
       }
     },
+    "/api/v1/groups/{id}/boards": {
+      "get": {
+        "tags": [],
+        "operationId": "group_boards",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Board"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_group_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBoard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/boards/{board_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "group_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_group_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBoard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_group_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/boards/{board_id}/lists": {
+      "get": {
+        "tags": [],
+        "operationId": "group_board_lists",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "description": "Comma-separated label names (all must match), None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "description": "Milestone title, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches title and description",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confidential",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every list with the count of matching issues the caller can read in the group and its subgroups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoardList"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_group_board_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBoardList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown label or invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The label already has a list"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/boards/{board_id}/lists/{list_id}": {
+      "put": {
+        "tags": [],
+        "operationId": "update_group_board_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBoardList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or not a label list"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_group_board_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Backlog and closed lists are hidden, not deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/boards/{board_id}/lists/{list_id}/issues": {
+      "get": {
+        "tags": [],
+        "operationId": "group_board_list_issues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "description": "Comma-separated label names (all must match), None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "description": "Milestone title, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches title and description",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confidential",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issues of the list from every project of the group and its subgroups that the caller can read, in board order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoardIssue"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/groups/{id}/hooks": {
       "get": {
         "tags": [],
@@ -4242,6 +4929,708 @@
         }
       }
     },
+    "/api/v1/projects/{id}/boards": {
+      "get": {
+        "tags": [],
+        "operationId": "project_boards",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Board"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_project_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBoard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/boards/{board_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "project_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_project_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBoard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_project_board",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/boards/{board_id}/lists": {
+      "get": {
+        "tags": [],
+        "operationId": "project_board_lists",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "description": "Comma-separated label names (all must match), None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "description": "Milestone title, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches title and description",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confidential",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every list with the count of matching issues the caller can read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoardList"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_project_board_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBoardList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown label or invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The label already has a list, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/boards/{board_id}/lists/{list_id}": {
+      "put": {
+        "tags": [],
+        "operationId": "update_project_board_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBoardList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or not a label list"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_project_board_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Backlog and closed lists are hidden, not deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/boards/{board_id}/lists/{list_id}/issues": {
+      "get": {
+        "tags": [],
+        "operationId": "project_board_list_issues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "description": "Comma-separated label names (all must match), None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "description": "Milestone title, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "description": "User ID, None or Any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Matches title and description",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confidential",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issues of the list in board order (relative position, then newest first)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoardIssue"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/ci/lint": {
       "post": {
         "tags": [],
@@ -5638,6 +7027,68 @@
         }
       }
     },
+    "/api/v1/projects/{id}/issues/{iid}/move": {
+      "post": {
+        "tags": [],
+        "operationId": "move_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIssue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardIssue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid lists or neighbours"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The neighbours are no longer adjacent in that order, or archived project"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/issues/{iid}/notes": {
       "post": {
         "tags": [],
@@ -6262,6 +7713,68 @@
           },
           "409": {
             "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/issues/{iid}/reorder": {
+      "put": {
+        "tags": [],
+        "operationId": "reorder_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderIssue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardIssue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid neighbours"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter or higher required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The neighbours are out of order, or archived project"
           }
         }
       }
@@ -12984,6 +14497,509 @@
         }
       }
     },
+    "/api/v1/projects/{id}/releases": {
+      "get": {
+        "tags": [],
+        "operationId": "releases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest released_at first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Release"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRelease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unknown ref or milestone"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the tag is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "A release for the tag exists, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/releases/permalink/latest": {
+      "get": {
+        "tags": [],
+        "operationId": "latest_release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The release with the newest released_at that is not upcoming",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/releases/{tag_name}": {
+      "get": {
+        "tags": [],
+        "operationId": "release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRelease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the tag is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted; the tag is kept"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the tag is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/releases/{tag_name}/assets/links": {
+      "get": {
+        "tags": [],
+        "operationId": "release_links",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseLink"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_release_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewReleaseLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, URL or link type"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the tag is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Duplicate name or URL, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/releases/{tag_name}/assets/links/{link_id}": {
+      "put": {
+        "tags": [],
+        "operationId": "update_release_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReleaseLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, URL or link type"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the tag is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Duplicate name or URL, or archived project"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_release_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the tag is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/repository/archive.tar.gz": {
       "get": {
         "tags": [],
@@ -13447,6 +15463,60 @@
             "description": "Too large"
           }
         }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_commit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new commit; the branch moved like a push",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Commit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action, path or encoding; file exists or is missing; no changes"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the branch is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The branch or a file changed (last_commit_id), or archived project"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
       }
     },
     "/api/v1/projects/{id}/repository/commits/{sha}": {
@@ -13743,6 +15813,185 @@
           },
           "413": {
             "description": "Too large"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "URL-encoded file path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCommitted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, missing file or no changes"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the branch is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The file changed since last_commit_id, or archived project"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "URL-encoded file path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCommitted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or the file exists"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the branch is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The branch changed, or archived project"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "URL-encoded file path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileDeletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted in a new commit"
+          },
+          "400": {
+            "description": "Invalid input or missing file"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required, or the branch is protected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The file changed since last_commit_id, or archived project"
           }
         }
       }
@@ -14343,6 +16592,325 @@
         }
       }
     },
+    "/api/v1/projects/{id}/snippets": {
+      "get": {
+        "tags": [],
+        "operationId": "project_snippets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Snippet"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found or snippets disabled"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_project_snippet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSnippet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snippet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Reporter+ required"
+          },
+          "404": {
+            "description": "Not found or snippets disabled"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "413": {
+            "description": "Too large"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/snippets/{snippet_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "project_snippet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snippet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snippet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_project_snippet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snippet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSnippet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snippet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or no changes"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The author or Maintainer+ required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Concurrent change, or archived project"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_project_snippet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snippet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The author or Maintainer+ required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/snippets/{snippet_id}/files/{ref}/{file_path}/raw": {
+      "get": {
+        "tags": [],
+        "operationId": "project_snippet_raw",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snippet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Same headers as the personal snippet raw endpoint",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/statuses/{sha}": {
       "get": {
         "tags": [],
@@ -14440,6 +17008,102 @@
           },
           "403": {
             "description": "Developer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/templates/{type}": {
+      "get": {
+        "tags": [],
+        "operationId": "templates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "path",
+            "description": "issues or merge_requests",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Templates in .bigit/<type>_templates (then .gitlab/) on the default branch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateEntry"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/templates/{type}/{name}": {
+      "get": {
+        "tags": [],
+        "operationId": "template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
           },
           "404": {
             "description": "Not found"
@@ -14981,6 +17645,515 @@
           },
           "403": {
             "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/wikis": {
+      "get": {
+        "tags": [],
+        "operationId": "wiki_pages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every page, sorted by slug (the sidebar page excluded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WikiPageEntry"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found or the wiki is disabled"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_wiki_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWikiPage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WikiPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title, format or content"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required"
+          },
+          "404": {
+            "description": "Not found or the wiki is disabled"
+          },
+          "409": {
+            "description": "The page exists or the wiki changed concurrently; archived project"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/wikis/attachments": {
+      "post": {
+        "tags": [],
+        "operationId": "create_wiki_attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WikiAttachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty file or invalid name"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Concurrent change, or archived project"
+          },
+          "413": {
+            "description": "Larger than 10 MiB"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/wikis/uploads/{secret}/{filename}": {
+      "get": {
+        "tags": [],
+        "operationId": "wiki_attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PNG, JPEG, GIF and WebP inline, everything else as an attachment; nosniff and a sandbox CSP",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/wikis/{slug}": {
+      "get": {
+        "tags": [],
+        "operationId": "wiki_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "URL-encoded slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "A commit SHA of the wiki",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "render_html",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WikiPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_wiki_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWikiPage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WikiPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or no changes"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Edited since last_commit_sha, the new title exists, or archived project"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_wiki_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted in a new wiki commit"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Developer+ required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Concurrent change, or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/wikis/{slug}/diff": {
+      "get": {
+        "tags": [],
+        "operationId": "wiki_page_diff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Older commit SHA",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Newer commit SHA; defaults to the current version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WikiDiff"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid SHA"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/wikis/{slug}/history": {
+      "get": {
+        "tags": [],
+        "operationId": "wiki_page_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Commits that changed the page, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Commit"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
           },
           "404": {
             "description": "Not found"
@@ -15688,6 +18861,307 @@
           },
           "503": {
             "description": "Search is not available"
+          }
+        }
+      }
+    },
+    "/api/v1/snippets": {
+      "get": {
+        "tags": [],
+        "operationId": "snippets",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's personal snippets, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Snippet"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_snippet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSnippet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snippet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title, visibility or files"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "413": {
+            "description": "Too large"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/snippets/all": {
+      "get": {
+        "tags": [],
+        "operationId": "all_snippets",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Personal snippets the caller can read (their own and internal ones), newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Snippet"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/snippets/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "snippet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snippet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_snippet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSnippet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snippet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or no changes"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Only the author edits a personal snippet"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Concurrent change"
+          },
+          "413": {
+            "description": "Too large"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_snippet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Only the author deletes a personal snippet"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/snippets/{id}/files/{ref}/{file_path}/raw": {
+      "get": {
+        "tags": [],
+        "operationId": "snippet_raw",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ref",
+            "in": "path",
+            "description": "main or a commit SHA",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UTF-8 text as text/plain; anything else as an application/octet-stream attachment; always nosniff with a sandbox CSP",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -17363,6 +20837,190 @@
         },
         "additionalProperties": false
       },
+      "Board": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hide_backlog_list",
+          "hide_closed_list",
+          "lists"
+        ],
+        "properties": {
+          "group_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Set for group boards."
+          },
+          "hide_backlog_list": {
+            "type": "boolean"
+          },
+          "hide_closed_list": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardList"
+            },
+            "description": "Every list, hidden backlog and closed lists included, in display order."
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Set for project boards."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BoardIssue": {
+        "type": "object",
+        "description": "An issue card on a board.",
+        "required": [
+          "id",
+          "iid",
+          "project_id",
+          "title",
+          "state",
+          "confidential",
+          "labels",
+          "assignees",
+          "user_notes_count",
+          "reference",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "assignees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserRef"
+            }
+          },
+          "confidential": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            }
+          },
+          "milestone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MilestoneRef"
+              }
+            ]
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reference": {
+            "type": "string",
+            "description": "`group/project#iid`"
+          },
+          "state": {
+            "type": "string",
+            "description": "`opened` or `closed`"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "user_notes_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BoardList": {
+        "type": "object",
+        "description": "A list (column) of a board. `backlog` (\"Open\") shows open issues carrying none of the\nboard's list labels, `label` shows open issues with its label, `closed` every closed\nissue. Lists are ordered backlog, label lists by `position`, closed.",
+        "required": [
+          "id",
+          "board_id",
+          "list_type",
+          "issues_count"
+        ],
+        "properties": {
+          "board_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issues_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Issues in this list that the caller can read."
+          },
+          "label": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Label",
+                "description": "The list's label (label lists only)."
+              }
+            ]
+          },
+          "list_type": {
+            "type": "string",
+            "description": "`backlog`, `label` or `closed`"
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "0-based order of label lists; `null` for backlog and closed."
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkUpdateIssues": {
         "type": "object",
         "required": [
@@ -17895,6 +21553,58 @@
         },
         "additionalProperties": false
       },
+      "CommitAction": {
+        "type": "object",
+        "description": "One change of a commit. `action`: `create`, `update`, `delete`, `move` or `chmod`.",
+        "required": [
+          "action",
+          "file_path"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "File content for `create` and `update` (optional for `move`)."
+          },
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`text` (default) or `base64`."
+          },
+          "execute_filemode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`chmod` (and `create`): make the file executable."
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "last_commit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest commit touching the file that the editor saw; a newer one is a 409."
+          },
+          "previous_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Source path of a `move`."
+          }
+        },
+        "additionalProperties": false
+      },
       "CommitStatus": {
         "type": "object",
         "required": [
@@ -17994,6 +21704,63 @@
         },
         "additionalProperties": false
       },
+      "CreateBoard": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateBoardList": {
+        "type": "object",
+        "required": [
+          "label_id"
+        ],
+        "properties": {
+          "label_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "A label of the project or of an ancestor group (project boards), or of the group or\nan ancestor (group boards). Appended after the last label list."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateCommit": {
+        "type": "object",
+        "description": "`POST /projects/:id/repository/commits`. The commit author is the caller.",
+        "required": [
+          "branch",
+          "commit_message",
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommitAction"
+            }
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit_message": {
+            "type": "string"
+          },
+          "start_branch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Create `branch` from this branch when it does not exist."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateCommitStatus": {
         "type": "object",
         "required": [
@@ -18029,6 +21796,46 @@
               "null"
             ],
             "description": "An `http(s)` URL."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateFile": {
+        "type": "object",
+        "description": "Create one file (`POST /repository/files/:file_path`).",
+        "required": [
+          "branch",
+          "commit_message",
+          "content"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit_message": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`text` (default) or `base64`."
+          },
+          "execute_filemode": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "start_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -18467,6 +22274,65 @@
         },
         "additionalProperties": false
       },
+      "CreateRelease": {
+        "type": "object",
+        "description": "`POST /projects/:id/releases`. A missing tag is created from `ref` (protected tag\nrules apply).",
+        "required": [
+          "tag_name"
+        ],
+        "properties": {
+          "assets": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewReleaseAssets"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "milestones": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Milestone titles of the project or its groups."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Branch, tag or commit to create the tag from when it does not exist."
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339; defaults to now."
+          },
+          "tag_name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateSigningKey": {
         "type": "object",
         "required": [
@@ -18481,6 +22347,39 @@
           "public_key": {
             "type": "string",
             "description": "One PEM `PUBLIC KEY` block (ECDSA P-256 or Ed25519), e.g. `cosign.pub`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSnippet": {
+        "type": "object",
+        "required": [
+          "title",
+          "files"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewSnippetFile"
+            },
+            "description": "One to ten files."
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`private` (default) or `internal`."
           }
         },
         "additionalProperties": false
@@ -18516,6 +22415,38 @@
         "properties": {
           "description": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateWikiPage": {
+        "type": "object",
+        "description": "`POST /projects/:id/wikis`.",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`markdown` (the only format)."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Commit message; defaults to `Create page: <slug>`."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title; `/` creates directories (`docs/How to` → slug `docs/How-to`)."
           }
         },
         "additionalProperties": false
@@ -18881,6 +22812,56 @@
         "properties": {
           "token": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FileCommitted": {
+        "type": "object",
+        "required": [
+          "file_path",
+          "branch",
+          "commit_id"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit_id": {
+            "type": "string",
+            "description": "The new commit."
+          },
+          "file_path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FileDeletion": {
+        "type": "object",
+        "description": "Delete one file (`DELETE /repository/files/:file_path`).",
+        "required": [
+          "branch",
+          "commit_message"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit_message": {
+            "type": "string"
+          },
+          "last_commit_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -21118,6 +25099,105 @@
         },
         "additionalProperties": false
       },
+      "MoveIssue": {
+        "type": "object",
+        "description": "Move an issue on a board (drag and drop). Moving between label lists swaps the two\nlist labels, moving to the closed list closes the issue (and removes the source list's\nlabel), moving out of it reopens it. `move_before_id` and `move_after_id` are the\nglobal IDs of the neighbouring cards in the target list (above and below).",
+        "required": [
+          "board_id"
+        ],
+        "properties": {
+          "board_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from_list_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "move_after_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The issue that will be directly below the moved issue."
+          },
+          "move_before_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The issue that will be directly above the moved issue."
+          },
+          "to_list_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewReleaseAssets": {
+        "type": "object",
+        "required": [
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewReleaseLink"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewReleaseLink": {
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "link_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "`http` or `https` URL, at most 2048 bytes."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewSnippetFile": {
+        "type": "object",
+        "required": [
+          "file_path",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string",
+            "description": "A file name (no directories), at most 255 bytes."
+          }
+        },
+        "additionalProperties": false
+      },
       "Note": {
         "type": "object",
         "required": [
@@ -22569,6 +26649,139 @@
         },
         "additionalProperties": false
       },
+      "Release": {
+        "type": "object",
+        "required": [
+          "tag_name",
+          "name",
+          "description",
+          "description_html",
+          "created_at",
+          "released_at",
+          "upcoming_release",
+          "commit_id",
+          "milestones",
+          "assets"
+        ],
+        "properties": {
+          "assets": {
+            "$ref": "#/components/schemas/ReleaseAssets"
+          },
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef"
+              }
+            ]
+          },
+          "commit_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "description_html": {
+            "type": "string"
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilestoneRef"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "released_at": {
+            "type": "string"
+          },
+          "tag_name": {
+            "type": "string"
+          },
+          "upcoming_release": {
+            "type": "boolean",
+            "description": "`released_at` is in the future."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReleaseAssets": {
+        "type": "object",
+        "required": [
+          "count",
+          "sources",
+          "links"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseLink"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseSource"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReleaseLink": {
+        "type": "object",
+        "description": "An asset link of a release. `link_type`: `other`, `runbook`, `image` or `package`.",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "link_type"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "link_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReleaseSource": {
+        "type": "object",
+        "description": "A source archive of the release's tag (the repository archive endpoint).",
+        "required": [
+          "format",
+          "url"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "`zip` or `tar.gz`"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RenderedMarkdown": {
         "type": "object",
         "required": [
@@ -22578,6 +26791,27 @@
           "html": {
             "type": "string",
             "description": "Sanitized HTML; references resolve only to items the viewer can read."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReorderIssue": {
+        "type": "object",
+        "description": "GitLab's `PUT /issues/:iid/reorder`: place the issue between two others.",
+        "properties": {
+          "move_after_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "move_before_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         },
         "additionalProperties": false
@@ -23578,6 +27812,122 @@
         },
         "additionalProperties": false
       },
+      "Snippet": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "description_html",
+          "visibility",
+          "author",
+          "files",
+          "repository_path",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "description_html": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnippetFile"
+            }
+          },
+          "head_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current commit of the snippet repository."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` for personal snippets."
+          },
+          "repository_path": {
+            "type": "string",
+            "description": "Clone URL path relative to the instance (`/snippets/<id>.git` or\n`/<project>/snippets/<id>.git`)."
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "description": "`private` or `internal`"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnippetFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "raw_url"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "raw_url": {
+            "type": "string",
+            "description": "API URL of the file's raw content at the current version."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnippetFileAction": {
+        "type": "object",
+        "description": "A change to a snippet's files. `action`: `create`, `update`, `delete` or `move`.",
+        "required": [
+          "action",
+          "file_path"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "previous_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Source name of a `move`."
+          }
+        },
+        "additionalProperties": false
+      },
       "SshKey": {
         "type": "object",
         "required": [
@@ -23662,6 +28012,40 @@
           },
           "summary": {
             "$ref": "#/components/schemas/ScanSummary"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Template": {
+        "type": "object",
+        "required": [
+          "name",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TemplateEntry": {
+        "type": "object",
+        "description": "A description template from the default branch.",
+        "required": [
+          "key",
+          "name"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The file name without `.md`; use it as `:name`."
+          },
+          "name": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -24252,6 +28636,44 @@
         },
         "additionalProperties": false
       },
+      "UpdateBoard": {
+        "type": "object",
+        "properties": {
+          "hide_backlog_list": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "hide_closed_list": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateBoardList": {
+        "type": "object",
+        "required": [
+          "position"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "New 0-based position among the label lists; the others shift."
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateCiSettings": {
         "type": "object",
         "properties": {
@@ -24269,6 +28691,47 @@
             "format": "int32"
           },
           "ci_config_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateFile": {
+        "type": "object",
+        "description": "Replace the content of one file (`PUT /repository/files/:file_path`), keeping its\nmode (use a `chmod` commit action to change it).",
+        "required": [
+          "branch",
+          "commit_message",
+          "content"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit_message": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`text` (default) or `base64`."
+          },
+          "last_commit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest commit touching the file that the editor saw; a newer one is a 409."
+          },
+          "start_branch": {
             "type": [
               "string",
               "null"
@@ -24754,6 +29217,64 @@
         },
         "additionalProperties": false
       },
+      "UpdateRelease": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "milestones": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Replaces the milestones; `[]` removes them."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateReleaseLink": {
+        "type": "object",
+        "properties": {
+          "link_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateRunner": {
         "type": "object",
         "properties": {
@@ -24798,6 +29319,77 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateSnippet": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SnippetFileAction"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateWikiPage": {
+        "type": "object",
+        "description": "`PUT /projects/:id/wikis/:slug`. A new `title` moves the page.",
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_commit_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `last_commit_sha` the editor loaded; a newer change is a 409."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -24990,6 +29582,127 @@
         ],
         "properties": {
           "public_key": {}
+        },
+        "additionalProperties": false
+      },
+      "WikiAttachment": {
+        "type": "object",
+        "required": [
+          "file_name",
+          "file_path",
+          "branch",
+          "link"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "link": {
+            "$ref": "#/components/schemas/WikiAttachmentLink"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WikiAttachmentLink": {
+        "type": "object",
+        "required": [
+          "url",
+          "markdown"
+        ],
+        "properties": {
+          "markdown": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Relative to the wiki (`uploads/<secret>/<name>`), usable in any page."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WikiDiff": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "diff"
+        ],
+        "properties": {
+          "diff": {
+            "type": "string",
+            "description": "Unified diff of the page between the two commits."
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WikiPage": {
+        "type": "object",
+        "required": [
+          "slug",
+          "title",
+          "format",
+          "content",
+          "last_commit_sha"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "last_commit_sha": {
+            "type": "string",
+            "description": "The newest commit that changed the page; send it back as `last_commit_sha` when\nupdating to detect concurrent edits."
+          },
+          "rendered_html": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `render_html=true`: sanitized HTML where `[[Page]]` and relative links point at\nwiki pages."
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WikiPageEntry": {
+        "type": "object",
+        "description": "A page in the wiki's page list.",
+        "required": [
+          "slug",
+          "title",
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "Always `markdown`."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The page path without `.md`: title segments with spaces as hyphens."
+          },
+          "title": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       }
