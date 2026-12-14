@@ -103,6 +103,7 @@ export function LiveUpdates({
   return (
     <div
       role="status"
+      data-live-notice=""
       className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-xl flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-3 shadow-lg"
     >
       <RefreshCw aria-hidden size={16} className="text-accent" />
@@ -133,12 +134,12 @@ export function LiveUpdates({
       )}
       <Button
         variant="ghost"
-        aria-label="Dismiss"
         onClick={() => {
           setDismissed(true);
         }}
       >
-        <X />
+        <X aria-hidden />
+        <span className="sr-only">Dismiss</span>
       </Button>
     </div>
   );

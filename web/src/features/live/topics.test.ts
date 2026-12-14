@@ -56,6 +56,15 @@ describe("area topics", () => {
     expect(
       stale("project:5:merge_requests", ["merge_requests", 5, "list"]),
     ).toBe(true);
+    // The sidebar's open issue and merge request counts.
+    expect(
+      stale("project:5:merge_requests", [
+        "merge_requests",
+        5,
+        "statistics",
+        {},
+      ]),
+    ).toBe(true);
     // Pipelines but not job logs (those have their own topic).
     expect(stale("project:5:pipelines", ["ci", 5, "pipelines", {}])).toBe(true);
     expect(stale("project:5:pipelines", ["ci", 5, "job", 9, "raw"])).toBe(
