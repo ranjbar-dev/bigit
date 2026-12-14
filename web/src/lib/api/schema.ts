@@ -2239,6 +2239,102 @@ export interface paths {
         patch: operations["update_project_milestone"];
         trace?: never;
     };
+    "/api/v1/projects/{id}/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_packages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/packages/generic/{name}/{version}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["download_generic_package"];
+        put: operations["upload_generic_package"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/packages/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["package_settings"];
+        put: operations["update_package_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/packages/{package_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_package"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_project_package"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/packages/{package_id}/package_files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_package_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/packages/{package_id}/package_files/{file_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["download_package_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/pipeline": {
         parameters: {
             query?: never;
@@ -4266,6 +4362,19 @@ export interface components {
         ForgotPassword: {
             email: string;
         };
+        /** @description Answer of a generic upload (without `select=package_file`). */
+        GenericUploaded: {
+            file_name: string;
+            file_sha256: string;
+            /** @description `201 Created`. */
+            message: string;
+            /** Format: int64 */
+            package_file_id: number;
+            /** Format: int64 */
+            package_id: number;
+            /** Format: int64 */
+            size: number;
+        };
         GpgKey: {
             emails: string[];
             fingerprint: string;
@@ -4959,6 +5068,111 @@ export interface components {
              *     webhooks may reach although they are local or private. At most 1000 entries.
              */
             outbound_local_requests_allowlist: string[];
+        };
+        /** @description One version of a package. */
+        Package: {
+            created_at: string;
+            creator?: null | components["schemas"]["PackageUser"];
+            /** Format: int64 */
+            files_count: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description `npm`, `cargo` or `generic`. */
+            package_type: string;
+            pipeline?: null | components["schemas"]["PackagePipeline"];
+            /** Format: int64 */
+            project_id: number;
+            /**
+             * Format: int64
+             * @description Bytes of all files of the version.
+             */
+            size: number;
+            /** @description `default`, `hidden` (generic uploads with `status=hidden`) or `yanked` (cargo). */
+            status: string;
+            updated_at: string;
+            version: string;
+        };
+        /** @description A package version with what its page shows. */
+        PackageDetail: components["schemas"]["Package"] & {
+            /** @description The files of the version (at most 1000). */
+            files: components["schemas"]["PackageFile"][];
+            /**
+             * @description npm: the version's `package.json` fields (without `dist` and `readme`); cargo:
+             *     `{index: <sparse index line>, info: {description, license, homepage, repository,
+             *     documentation, keywords, categories, authors}}`; generic: `{}`.
+             */
+            metadata: Record<string, never>;
+            /** @description The README rendered to sanitized HTML (npm and cargo). */
+            readme_html?: string | null;
+            /**
+             * @description What clients configure: npm `https://…/api/v1/packages/npm/`, cargo
+             *     `sparse+https://…/api/v1/packages/cargo/<top-level namespace>/index/`, generic
+             *     `https://…/api/v1/projects/<id>/packages/generic`.
+             */
+            registry_url: string;
+            /** @description npm dist-tags pointing at this version. */
+            tags: string[];
+            /** @description The newest versions of the package (at most 100), this one included. */
+            versions: components["schemas"]["PackageVersion"][];
+        };
+        PackageFile: {
+            created_at: string;
+            file_name: string;
+            /** @description npm tarballs only. */
+            file_sha1?: string | null;
+            file_sha256: string;
+            /** @description npm tarballs only (hex; the npm `integrity` is its base64). */
+            file_sha512?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            package_id: number;
+            /** Format: int64 */
+            size: number;
+        };
+        /** @description The pipeline whose job published the package (`CI_JOB_TOKEN`). */
+        PackagePipeline: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            iid: number;
+            ref: string;
+            sha: string;
+            status: string;
+        };
+        /** @description The package registry of a project. */
+        PackageSettings: {
+            /** Format: int64 */
+            files_count: number;
+            packages_enabled: boolean;
+            /**
+             * Format: int64
+             * @description The per-project quota in bytes (0: unlimited).
+             */
+            quota_bytes: number;
+            /**
+             * Format: int64
+             * @description Bytes stored by all packages of the project.
+             */
+            used_bytes: number;
+        };
+        PackageSettingsInput: {
+            packages_enabled: boolean;
+        };
+        PackageUser: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            username: string;
+        };
+        /** @description Another version of the same package. */
+        PackageVersion: {
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            status: string;
+            version: string;
         };
         Passkey: {
             created_at: string;
@@ -15540,6 +15754,449 @@ export interface operations {
             };
             /** @description Title taken or archived project */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_packages: {
+        parameters: {
+            query?: {
+                /** @description npm, cargo or generic */
+                package_type?: string;
+                /** @description Case-insensitive substring of the name */
+                package_name?: string;
+                /** @description default, hidden or yanked (default: all but hidden) */
+                status?: string;
+                /** @description Versions with a smaller id (keyset, newest first) */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first; `Link`/`X-Next-Cursor` give the next page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Package"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or packages disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_generic_package: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project id or URL-encoded path */
+                id: string;
+                name: string;
+                /** @description A version, or `latest` for the newest by SemVer */
+                version: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file as an attachment; the SHA-256 is the ETag (HEAD supported) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token lacks a package scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload_generic_package: {
+        parameters: {
+            query?: {
+                /** @description default or hidden (hidden versions are left out of the package list) */
+                status?: string;
+                /** @description package_file: answer the stored file */
+                select?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project id or URL-encoded path */
+                id: string;
+                /** @description 1-255 of `A-Za-z0-9._-`, not starting with `.` or `-` */
+                name: string;
+                /** @description Same rules plus `+`; not `latest` */
+                version: string;
+                /** @description Same rules plus `+~@` */
+                file: string;
+            };
+            cookie?: never;
+        };
+        /** @description The file, streamed */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Stored; with `select=package_file` the body is a PackageFile */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenericUploaded"];
+                };
+            };
+            /** @description Invalid name, version, file name or query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A token is required: PAT (write_package or api), project or deploy token with write_package, or JOB-TOKEN */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developer role or the write_package scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or packages disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version already has a file of that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Larger than the generic package limit, or over the project's quota */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    package_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageSettings"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_package_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageSettingsInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageSettings"];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_package: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                package_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageDetail"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or packages disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_project_package: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                package_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted with its files (audited) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_package_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                package_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted (audited) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_package_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                package_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file as an attachment; the SHA-256 is the ETag */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

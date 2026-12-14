@@ -205,10 +205,26 @@ trusted_signing_keys(id, project_id null, group_id null (both null = instance), 
 image_signatures(repository_id, manifest_digest, sig_digest, verified bool, key_id → trusted_signing_keys (cascade),
        checked_at, primary key(repository_id,manifest_digest,sig_digest))
 SQL function registry_time(timestamptz) → RFC 3339 UTC text
-packages(id, project_id, package_type ('npm'|'cargo'|'generic'), name, version,
-       status ('default'|'hidden'|'yanked'), metadata jsonb, unique(project_id,package_type,name,version))
-package_files(id, package_id, file_name, size, sha256, sha512 null, file_path)
+packages(id, project_id (cascade), package_type ('npm'|'cargo'|'generic'), name, normalized_name
+       (npm: the name; cargo: lowercase with '-' as '_'; generic: the name), version,
+       status ('default'|'hidden'|'yanked'), metadata jsonb (≤1 MiB; npm: version manifest, cargo:
+       {index, info}), readme (≤512 KiB) null, creator_id null, pipeline_id → ci_pipelines (set null),
+       created_at, updated_at, unique(project_id,package_type,name,version);
+       index (project_id, id desc), (project_id, package_type, normalized_name, id),
+       (package_type, normalized_name) include (project_id))
+package_files(id, package_id (cascade), project_id, package_type, file_name, size, sha256 (hex),
+       sha1 null, sha512 null (hex, npm), creator_id null, created_at, unique(package_id,file_name);
+       index (project_id, package_type, sha256))
+       -- no file_path: the object key is derived, packages/<type>/<project_id>/sha256/<aa>/<hex>
+package_tags(project_id, package_type ('npm'), normalized_name, tag, package_id (cascade), updated_at,
+       primary key(project_id,package_type,normalized_name,tag))   -- npm dist-tags
+package_usage(project_id primary key (cascade), bytes, files)       -- maintained by triggers
+package_file_orphans(project_id, package_type, sha256, queued_at, primary key(project_id,package_type,sha256))
+       -- objects that may have lost their last reference; filled by the package_files delete trigger
+       -- and before a publish moves an object into place; drained by the server cleanup task
 ```
+Package names are unique per top-level namespace and type across projects (an npm scope or a cargo
+index spans the namespace): a publish checks this under a transaction advisory lock on the name.
 
 ## Integrations, notifications, and admin
 ```

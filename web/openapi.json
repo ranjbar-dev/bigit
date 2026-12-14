@@ -10606,6 +10606,523 @@
         }
       }
     },
+    "/api/v1/projects/{id}/packages": {
+      "get": {
+        "tags": [],
+        "operationId": "project_packages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package_type",
+            "in": "query",
+            "description": "npm, cargo or generic",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package_name",
+            "in": "query",
+            "description": "Case-insensitive substring of the name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "default, hidden or yanked (default: all but hidden)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Versions with a smaller id (keyset, newest first)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first; `Link`/`X-Next-Cursor` give the next page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Package"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found or packages disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/packages/generic/{name}/{version}/{file}": {
+      "get": {
+        "tags": [],
+        "operationId": "download_generic_package",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id or URL-encoded path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "A version, or `latest` for the newest by SemVer",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file as an attachment; the SHA-256 is the ETag (HEAD supported)",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "401": {
+            "description": "A token is required"
+          },
+          "403": {
+            "description": "The token lacks a package scope"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "upload_generic_package",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id or URL-encoded path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "1-255 of `A-Za-z0-9._-`, not starting with `.` or `-`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Same rules plus `+`; not `latest`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "Same rules plus `+~@`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "default or hidden (hidden versions are left out of the package list)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "select",
+            "in": "query",
+            "description": "package_file: answer the stored file",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The file, streamed",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Stored; with `select=package_file` the body is a PackageFile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericUploaded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, version, file name or query"
+          },
+          "401": {
+            "description": "A token is required: PAT (write_package or api), project or deploy token with write_package, or JOB-TOKEN"
+          },
+          "403": {
+            "description": "Developer role or the write_package scope required"
+          },
+          "404": {
+            "description": "Not found or packages disabled"
+          },
+          "409": {
+            "description": "The version already has a file of that name"
+          },
+          "413": {
+            "description": "Larger than the generic package limit, or over the project's quota"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/packages/settings": {
+      "get": {
+        "tags": [],
+        "operationId": "package_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_package_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/packages/{package_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "project_package",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found or packages disabled"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_project_package",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted with its files (audited)"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/packages/{package_id}/package_files/{file_id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "delete_package_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted (audited)"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/packages/{package_id}/package_files/{file_id}/download": {
+      "get": {
+        "tags": [],
+        "operationId": "download_package_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file as an attachment; the SHA-256 is the ETag",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/pipeline": {
       "post": {
         "tags": [],
@@ -18452,6 +18969,43 @@
         },
         "additionalProperties": false
       },
+      "GenericUploaded": {
+        "type": "object",
+        "description": "Answer of a generic upload (without `select=package_file`).",
+        "required": [
+          "message",
+          "package_id",
+          "package_file_id",
+          "file_name",
+          "size",
+          "file_sha256"
+        ],
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "description": "`201 Created`."
+          },
+          "package_file_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "package_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "GpgKey": {
         "type": "object",
         "required": [
@@ -20728,6 +21282,307 @@
               "type": "string"
             },
             "description": "Hosts (`name`, `*.name`), addresses and CIDR ranges, optionally with `:port`, that\nwebhooks may reach although they are local or private. At most 1000 entries."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Package": {
+        "type": "object",
+        "description": "One version of a package.",
+        "required": [
+          "id",
+          "project_id",
+          "package_type",
+          "name",
+          "version",
+          "status",
+          "created_at",
+          "updated_at",
+          "files_count",
+          "size"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "creator": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PackageUser"
+              }
+            ]
+          },
+          "files_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "package_type": {
+            "type": "string",
+            "description": "`npm`, `cargo` or `generic`."
+          },
+          "pipeline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PackagePipeline"
+              }
+            ]
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of all files of the version."
+          },
+          "status": {
+            "type": "string",
+            "description": "`default`, `hidden` (generic uploads with `status=hidden`) or `yanked` (cargo)."
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackageDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Package"
+          },
+          {
+            "type": "object",
+            "required": [
+              "metadata",
+              "tags",
+              "files",
+              "versions",
+              "registry_url"
+            ],
+            "properties": {
+              "files": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PackageFile"
+                },
+                "description": "The files of the version (at most 1000)."
+              },
+              "metadata": {
+                "type": "object",
+                "description": "npm: the version's `package.json` fields (without `dist` and `readme`); cargo:\n`{index: <sparse index line>, info: {description, license, homepage, repository,\ndocumentation, keywords, categories, authors}}`; generic: `{}`."
+              },
+              "readme_html": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The README rendered to sanitized HTML (npm and cargo)."
+              },
+              "registry_url": {
+                "type": "string",
+                "description": "What clients configure: npm `https://…/api/v1/packages/npm/`, cargo\n`sparse+https://…/api/v1/packages/cargo/<top-level namespace>/index/`, generic\n`https://…/api/v1/projects/<id>/packages/generic`."
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "npm dist-tags pointing at this version."
+              },
+              "versions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PackageVersion"
+                },
+                "description": "The newest versions of the package (at most 100), this one included."
+              }
+            }
+          }
+        ],
+        "description": "A package version with what its page shows."
+      },
+      "PackageFile": {
+        "type": "object",
+        "required": [
+          "id",
+          "package_id",
+          "file_name",
+          "size",
+          "file_sha256",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_sha1": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "npm tarballs only."
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "file_sha512": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "npm tarballs only (hex; the npm `integrity` is its base64)."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "package_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackagePipeline": {
+        "type": "object",
+        "description": "The pipeline whose job published the package (`CI_JOB_TOKEN`).",
+        "required": [
+          "id",
+          "iid",
+          "status",
+          "ref",
+          "sha"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackageSettings": {
+        "type": "object",
+        "description": "The package registry of a project.",
+        "required": [
+          "packages_enabled",
+          "used_bytes",
+          "files_count",
+          "quota_bytes"
+        ],
+        "properties": {
+          "files_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "packages_enabled": {
+            "type": "boolean"
+          },
+          "quota_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The per-project quota in bytes (0: unlimited)."
+          },
+          "used_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes stored by all packages of the project."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackageSettingsInput": {
+        "type": "object",
+        "required": [
+          "packages_enabled"
+        ],
+        "properties": {
+          "packages_enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackageUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackageVersion": {
+        "type": "object",
+        "description": "Another version of the same package.",
+        "required": [
+          "id",
+          "version",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
           }
         },
         "additionalProperties": false

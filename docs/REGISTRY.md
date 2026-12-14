@@ -69,20 +69,32 @@ Container registry page: repository list, tags table (tag, digest short, size, p
 
 ## 2. Package registries (served by bigit-server at `bigit.nshub.net`)
 
-Storage path: `/data/packages/<type>/<project_id>/...`. Permissions: Reporter+ can read and Developer+ can publish, either with a PAT holding `read_package`/`write_package`, a deploy token, or `CI_JOB_TOKEN`.
+Storage: content-addressed per project and type, `packages/<type>/<project_id>/sha256/<aa>/<hex>` on the storage volume (no client input in paths). Uploads stream to `packages/uploads/<random>` with a size cap, are hashed while streaming (SHA-256; SHA-1 and SHA-512 for npm), checked, and moved into place in the transaction that records them. A server task deletes objects that lost their last reference (1 h grace) and uploads abandoned for a day.
+
+Permissions: Reporter+ can read, Developer+ can publish (and yank crates), Maintainer+ can deprecate, unpublish and delete. Clients use tokens only (never passwords): a PAT with `read_package`/`write_package` (or `read_api`/`api`), a deploy or project token with those scopes, or `CI_JOB_TOKEN` (read and publish in its own project only; the package links to the pipeline). Accepted forms: `Authorization: Bearer`, a bare `Authorization` token (cargo), `Basic` with the token as password, and the `JOB-TOKEN`, `PRIVATE-TOKEN`, `DEPLOY-TOKEN` headers. No credential gives 401, a token without a package scope 403, and a project the caller cannot see 404, each in the client's own error format. Unknown tokens count against the strict per-address bucket; publishes against a per-user bucket (600 per hour). A project with `packages_enabled = false` answers 404.
+
+Limits (environment): `BIGIT__PACKAGES__MAX_NPM_BYTES` (tarball, default 256 MiB), `BIGIT__PACKAGES__MAX_CARGO_BYTES` (default 128 MiB), `BIGIT__PACKAGES__MAX_GENERIC_BYTES` (default 5 GiB), `BIGIT__PACKAGES__PROJECT_QUOTA_BYTES` (default 50 GiB, 0 = unlimited). Archives are inspected as streams (never extracted): at most 1 GiB inflated and 100 000 entries; absolute paths, `..`, links and devices are refused. Versions are immutable: re-publishing an existing version is refused.
+
+A package name belongs to one project per top-level namespace and type, because an npm scope and a cargo index span the namespace.
 
 ### npm
-- Endpoint: `https://bigit.nshub.net/api/v1/packages/npm/` at the instance level, which resolves `@scope` to a group whose path equals the scope. A project-level endpoint `/api/v1/projects/:id/packages/npm/` also exists.
-- Supported: `GET /:package` (packument), `GET /:package/-/:file.tgz`, `PUT /:package` (publish with attachments), and `dist-tags` (`GET`, `PUT`, `DELETE`). `npm deprecate` and `unpublish` are supported for Maintainer+.
-- Package names must be scoped (`@group/name`), and the scope must match a group the user can publish to.
-- `.npmrc` example: `@team:registry=https://bigit.nshub.net/api/v1/packages/npm/` + `//bigit.nshub.net/api/v1/packages/npm/:_authToken=${BIGIT_TOKEN}`
+- Endpoints: instance level `https://bigit.nshub.net/api/v1/packages/npm/` resolves `@scope` to the top-level group or user namespace whose path equals the scope, then to the project holding the package; project level `/api/v1/projects/:id/packages/npm/` (scope must equal the project's top-level namespace).
+- A first publish at the instance level goes to the token's own project (project, deploy and job tokens), else to the namespace's `packages` project, created on first use when the publisher is a group Maintainer.
+- Supported: `GET /:package` (packument, abbreviated with `Accept: application/vnd.npm.install-v1+json`, ETag), `GET /:package/-/:file.tgz`, `PUT /:package` (publish: one version and one tarball; `dist.integrity`/`dist.shasum`, the declared length and the tarball's `package.json` must match), `dist-tags` (`GET`, `PUT`, `DELETE`; `latest` cannot be removed), `npm deprecate` and `npm unpublish` (Maintainer+), `npm whoami`, `npm ping`. No upstream proxy.
+- Package names must be scoped (`@group/name`) and valid npm names; versions strict SemVer.
+- `.npmrc`:
+  ```
+  @team:registry=https://bigit.nshub.net/api/v1/packages/npm/
+  //bigit.nshub.net/api/v1/packages/npm/:_authToken=${BIGIT_TOKEN}
+  ```
 
 ### Cargo
-- The registry is per group. It is a sparse index at `sparse+https://bigit.nshub.net/api/v1/packages/cargo/<group_path>/index/`.
-- `config.json` returns `{"dl": ".../api/v1/crates", "api": "https://bigit.nshub.net/api/v1/packages/cargo/<group_path>", "auth-required": true}`.
-- Supported: `PUT /api/v1/crates/new`, `DELETE /api/v1/crates/:name/:version/yank`, `PUT .../unyank`, `GET /api/v1/crates/:name/:version/download`, and `GET /api/v1/crates?q=` (search). Owners endpoints are stubbed.
-- The publish target project is chosen through crate metadata `package.metadata.bigit.project`, or defaults to the group's `packages` project, which is created on first use.
-- `~/.cargo/config.toml`:
+- One sparse index per top-level or nested namespace: `sparse+https://bigit.nshub.net/api/v1/packages/cargo/<namespace_path>/index/`. Index files are built per request (yanks show at once) with a strong ETag.
+- `config.json` returns `{"dl": ".../api/v1/packages/cargo/<ns>/api/v1/crates", "api": "https://bigit.nshub.net/api/v1/packages/cargo/<ns>", "auth-required": true}`; without a token it answers 401 with `WWW-Authenticate: Cargo login_url="…/-/profile/tokens"`.
+- Supported: `PUT /api/v1/crates/new`, `DELETE /api/v1/crates/:name/:version/yank`, `PUT .../unyank` (Developer+), `GET /api/v1/crates/:name/:version/download`, and `GET /api/v1/crates?q=` (search). Owners endpoints answer an error: access follows project membership.
+- Publish checks: crate name (ASCII, 64 chars, not a Windows reserved name), SemVer (unique ignoring build metadata; names collide case-insensitively with `-` = `_`), dependencies, features (`dep:` and `?/` go to `features2`, index `v: 2`), and the `.crate`: one top-level `<name>-<version>/` directory whose `Cargo.toml` names the same crate and version. `cksum` is the SHA-256 of the stored file.
+- The target project: the project already holding the crate, else `package.metadata.bigit.project` (a path inside the namespace, relative or full), else the token's own project, else the namespace's `packages` project (created on first use by a group Maintainer).
+- `~/.cargo/config.toml` (token in `CARGO_REGISTRIES_BIGIT_TOKEN` or `cargo login --registry bigit`):
   ```toml
   [registries.bigit]
   index = "sparse+https://bigit.nshub.net/api/v1/packages/cargo/team/index/"
@@ -90,11 +102,12 @@ Storage path: `/data/packages/<type>/<project_id>/...`. Permissions: Reporter+ c
   ```
 
 ### Generic
-- `PUT /api/v1/projects/:id/packages/generic/:name/:version/:file` uploads a file.
-  - An optional `?status=hidden` hides the package.
-  - The upload is streamed and can be up to 5 GB.
-  - The response includes the SHA-256.
-- `GET` on the same path downloads the file. A `:version` of `latest` resolves to the newest version by semver order.
+- `PUT /api/v1/projects/:id/packages/generic/:name/:version/:file` uploads a file (Developer+).
+  - Names, versions and file names: 1-255 of `A-Za-z0-9._-` (versions also `+`, files also `+~@`), not starting with `.` or `-`; `latest` is not a version.
+  - An optional `?status=hidden` hides the version from the package list; `?select=package_file` answers the stored file (GitLab compatibility).
+  - The upload is streamed and can be up to 5 GB. The response includes `file_sha256`. A file name already present in the version gives 409.
+- `GET`/`HEAD` on the same path downloads the file (attachment, `nosniff`, ETag = SHA-256). A `:version` of `latest` resolves to the newest version by SemVer order.
+- `curl --fail -H "PRIVATE-TOKEN: $BIGIT_TOKEN" --upload-file tool.tar.gz https://bigit.nshub.net/api/v1/projects/42/packages/generic/tool/1.2.3/tool.tar.gz`; in CI use `-H "JOB-TOKEN: $CI_JOB_TOKEN"`.
 
 ### Package UI
 The package list shows type, name, latest version, and updated time. Each package page has a version list, files with their size and SHA-256, a rendered README (npm and cargo), install snippets per type, delete (Maintainer+), and the pipeline that published it.

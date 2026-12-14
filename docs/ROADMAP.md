@@ -68,7 +68,8 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - **Gate:** the conformance suite passes. `docker login/push/pull` with a PAT and with `CI_JOB_TOKEN` (Kaniko in a pipeline) work. A scan appears, and an unsigned pull is blocked when the policy is on.
 
 ## M6 — Packages, webhooks, search
-- [ ] REG: npm, cargo (sparse index), and generic package registries, plus the packages UI
+- [x] REG: npm, cargo (sparse index), and generic package registries (backend, UI API and real-client tests)
+- [ ] FE: packages UI (list, package page with files, README, install snippets, delete, settings)
 - [x] BE: webhooks (events, HMAC, retries, delivery log, redeliver) with SafeClient SSRF protection
 - [x] BE: Tantivy search (projects, issues, MRs, users, code on the default branch), index jobs
 - [ ] FE: webhook settings and delivery log, global search page and palette integration, code search results with highlights

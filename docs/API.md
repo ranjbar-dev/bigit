@@ -176,11 +176,28 @@ GET|POST /admin/signing_keys ; DELETE /admin/signing_keys/:key_id               
 GET /v2/ ; GET /v2/<name>/tags/list?n=&last= ; GET|HEAD|PUT|DELETE /v2/<name>/manifests/<tag|digest>
 GET|HEAD|DELETE /v2/<name>/blobs/<digest> (Range) ; POST /v2/<name>/blobs/uploads/[?digest=|?mount=&from=]
 GET|PATCH|PUT|DELETE /v2/<name>/blobs/uploads/<id> ; GET /v2/<name>/referrers/<digest>?artifactType= ; /v2/_catalog → 404
-GET  /projects/:id/packages ; GET|DELETE /projects/:id/packages/:pkg_id
--- protocol endpoints:
-/api/v1/packages/npm/{scope-or-project}/...        (npm registry API)
-/api/v1/packages/cargo/{group_path}/index/...      (sparse index) ; /api/v1/packages/cargo/{group_path}/api/v1/crates/new|... 
-PUT|GET /api/v1/projects/:id/packages/generic/:name/:version/:file
+GET  /projects/:id/packages?package_type=npm|cargo|generic&package_name=&status=default|hidden|yanked&cursor=&per_page=
+     → [Package] newest first (keyset on id; X-Next-Cursor/Link); hidden versions only with status=hidden   (Reporter+)
+GET  /projects/:id/packages/:pkg_id → PackageDetail {…Package, metadata, readme_html, tags, files, versions, registry_url}   (Reporter+)
+DELETE /projects/:id/packages/:pkg_id ; DELETE /projects/:id/packages/:pkg_id/package_files/:file_id   (Maintainer, audited)
+GET  /projects/:id/packages/:pkg_id/package_files/:file_id/download   (Reporter+; attachment, nosniff, ETag = sha256)
+GET|PUT /projects/:id/packages/settings  {packages_enabled} → {packages_enabled, used_bytes, files_count, quota_bytes}
+     (GET Reporter+, PUT Maintainer, audited); with packages off the package pages and protocols answer 404
+-- protocol endpoints (token auth only: PAT read_package/write_package or read_api/api, deploy/project token with
+-- read_package/write_package, CI_JOB_TOKEN (its own project); Bearer, bare Authorization (cargo), Basic with the
+-- token as password, JOB-TOKEN, PRIVATE-TOKEN, DEPLOY-TOKEN; no credential → 401, scope missing → 403,
+-- hidden project → 404; Reporter reads, Developer publishes and yanks, Maintainer deprecates/unpublishes/deletes):
+/api/v1/packages/npm/... and /api/v1/projects/:id/packages/npm/...   (npm registry API, errors {"error": "..."})
+     GET|PUT /@scope%2fname[/-rev/:rev] ; DELETE /@scope%2fname/-rev/:rev ; GET /@scope/name/-/:file.tgz ;
+     DELETE /@scope/name/-/:file.tgz/-rev/:rev ; GET /-/package/@scope%2fname/dist-tags ;
+     PUT|DELETE /-/package/@scope%2fname/dist-tags/:tag ; GET /-/whoami ; GET /-/ping
+/api/v1/packages/cargo/:namespace_path/index/config.json|1/a|2/ab|3/a/abc|ab/cd/abcd   (sparse index, ETag)
+/api/v1/packages/cargo/:namespace_path/api/v1/crates/new (PUT) | ?q=&per_page= (GET) | :name/:version/download (GET)
+     | :name/:version/yank (DELETE) | :name/:version/unyank (PUT)   (errors {"errors":[{"detail": "..."}]})
+PUT|GET|HEAD /api/v1/projects/:id/packages/generic/:name/:version/:file[?status=hidden][&select=package_file]
+     PUT → 201 {message, package_id, package_file_id, file_name, size, file_sha256} (or the PackageFile with
+     select=package_file); 409 when the version already has that file; 413 over the size cap or quota;
+     GET :version=latest → newest by SemVer. Problem+json errors.
 ```
 
 ### Webhooks, search, and admin
