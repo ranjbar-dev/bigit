@@ -15,6 +15,7 @@ import {
 } from "@/features/shared/form";
 import { LoadMore } from "@/features/shared/pages";
 import { api, read, complete, type Models } from "@/lib/api/client";
+import { TagRelease } from "@/features/releases/tag";
 import { useGitPages, useRefs } from "./pages";
 import { link, type Project } from "./model";
 
@@ -161,6 +162,7 @@ export function Refs({ project, tags }: { project: Project; tags: boolean }) {
                     </Link>
                   </Button>
                 )}
+                {tags && <TagRelease project={project} tag={ref.name} />}
                 {canEdit && !ref.default && (
                   <Button
                     variant="outline"

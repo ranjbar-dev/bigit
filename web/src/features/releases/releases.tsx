@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useInfiniteQuery,
   useQuery,
@@ -500,7 +500,10 @@ export function ReleaseEditor({
   const id = useId();
   const tags = useRefs(project, true);
   const milestones = useActiveMilestones(project);
-  const [tag, setTag] = useState(release?.tag_name ?? "");
+  const params = useSearchParams();
+  const [tag, setTag] = useState(
+    release?.tag_name ?? params.get("tag_name") ?? "",
+  );
   const [ref, setRef] = useState(project.default_branch);
   const [name, setName] = useState(release?.name ?? "");
   const [description, setDescription] = useState(release?.description ?? "");
@@ -668,7 +671,7 @@ export function ReleaseEditor({
           }}
         >
           <fieldset disabled={saving} className="grid min-w-0 gap-5">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <label className="grid gap-1.5">
                   <span className="font-medium">Tag name</span>
