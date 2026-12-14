@@ -20,7 +20,7 @@ use bigit_git::{
 use bigit_server::{content_api as api, repository::Commit};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 type Result<T> = std::result::Result<T, Status>;
 const BAD: Status = Status::BAD_REQUEST;
