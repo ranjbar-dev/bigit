@@ -619,7 +619,7 @@ describe("runners and settings", () => {
       vi.spyOn(api, "GET").mockResolvedValue({
         response: new Response(null),
         data: [runner],
-      } as never);
+      });
       const client = new QueryClient({
         defaultOptions: { queries: { retry: false } },
       });
