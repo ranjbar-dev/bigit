@@ -525,6 +525,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - `POST /admin/users` answers 409 when the username or email address is already in use, instead of 400. Other database errors are 500, not 400.
   - The SSH server enables russh's `mlkem768x25519-sha256` key exchange and prefers it. Classical X25519 stays available for older clients.
 - **Consequences:** a verified sign-in also starts the 10-minute window, as before. Impersonation is capped by the same window.
+
 ## 2026-12-14 - Security review fixes: registry, import, operations
 
 - **Context:** an independent security review of the registry, packages, the GitLab importer, webhooks, Git remotes, raw responses and the operations scripts. Each finding was re-verified against the code before it was fixed; every fix ships with a regression test.
