@@ -17,7 +17,9 @@ export async function generateMetadata({ params }: Props) {
 }
 
 export default async function Page({ params }: Props) {
-  const page = loadHelpPage((await params).slug);
+  const { slug } = await params;
+  // The index lives at /-/help only.
+  const page = slug === "index" ? undefined : loadHelpPage(slug);
   if (!page) notFound();
   return <HelpArticle page={page} />;
 }

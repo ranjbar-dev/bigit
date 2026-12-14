@@ -443,10 +443,12 @@ function Usage() {
                         <td className="px-4 py-2 whitespace-nowrap">
                           {row.day}
                         </td>
-                        <td className="px-4 py-2 wrap-anywhere">
+                        <td className="px-4 py-2 whitespace-nowrap">
                           {row.project_path}
                         </td>
-                        <td className="px-4 py-2">@{row.username}</td>
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          @{row.username}
+                        </td>
                         <td className="px-4 py-2">{kindLabel(row.kind)}</td>
                         <td className="px-4 py-2">
                           {format.number(row.tasks)}

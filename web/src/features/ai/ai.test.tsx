@@ -249,6 +249,11 @@ describe("task status and permissions", () => {
     expect(links.map((link) => link.href)).toContain(
       "/eng/web/-/merge_requests/9",
     );
+    expect(links.map((link) => link.label)).toEqual([
+      "Comment on !3 (1)",
+      "Comment on !3 (2)",
+      "Merge request !9",
+    ]);
   });
   it("formats costs", () => {
     expect(formatCost(undefined)).toBe("");

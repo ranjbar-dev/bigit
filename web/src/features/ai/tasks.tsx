@@ -267,11 +267,10 @@ function ResultBody({ task }: { task: AiTask }) {
       return (
         <>
           {text(r.summary, "Summary")}
-          {!!r.dropped_comments && (
+          {r.dropped_comments && (
             <p className="text-sm text-muted">
-              {r.dropped_comments} comment
-              {r.dropped_comments === 1 ? " was" : "s were"} left out because
-              they did not point at a changed line.
+              Some comments were left out because they did not point at a line
+              of the latest changes.
             </p>
           )}
         </>

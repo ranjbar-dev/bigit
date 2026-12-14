@@ -108,7 +108,11 @@ function Page({
   run: () => void;
   label?: string;
 }) {
-  useShortcuts([{ keys: "g i", description: label, group: "Project", run }]);
+  useShortcuts([
+    { keys: "g i", description: label, group: "Project", run },
+    { keys: "/", description: "Search", group: "Global", run },
+    { keys: "s", description: "Search", group: "Global", run },
+  ]);
   return (
     <div>
       <input aria-label="Title" />
@@ -189,6 +193,12 @@ describe("provider", () => {
     expect(
       within(dialog).getByRole("region", { name: "Global" }).textContent,
     ).toContain("Show keyboard shortcuts");
+    // Alternatives share one row.
+    const search = within(dialog)
+      .getAllByRole("term")
+      .filter((term) => term.textContent === "Search");
+    expect(search).toHaveLength(1);
+    expect(search[0].nextElementSibling?.textContent).toMatch(/\/\s*or\s*s/);
     expect(
       within(dialog)
         .getByRole("link", { name: "All keyboard shortcuts" })

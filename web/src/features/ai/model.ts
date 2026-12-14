@@ -250,7 +250,17 @@ export function resultLinks(
     seen.add(found.href);
     out.push(found);
   }
-  return { links: out, comments };
+  // Several comments on one target: number them so the links differ.
+  const count = new Map<string, number>();
+  for (const { label } of out) count.set(label, (count.get(label) ?? 0) + 1);
+  const index = new Map<string, number>();
+  const labelled = out.map((link) => {
+    if ((count.get(link.label) ?? 0) < 2) return link;
+    const n = (index.get(link.label) ?? 0) + 1;
+    index.set(link.label, n);
+    return { ...link, label: link.label + " (" + String(n) + ")" };
+  });
+  return { links: labelled, comments };
 }
 
 // --- Usage ---------------------------------------------------------------------------
@@ -283,7 +293,8 @@ const text = z.string().max(300_000);
 export const RESULTS = {
   mr_review: z.object({
     summary: text,
-    dropped_comments: z.number().int().nonnegative().optional(),
+    // Whether comments were left out (not on a line of the latest diff).
+    dropped_comments: z.boolean().optional(),
   }),
   mention_answer: z.object({ answer: text }),
   implement_issue: z.object({

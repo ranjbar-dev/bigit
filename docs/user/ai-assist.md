@@ -40,7 +40,7 @@ The assistant reads the changes and posts:
 - comments on the lines it has something to say about, as normal diff threads you can reply to and resolve, and
 - one summary comment.
 
-Comments that do not point at a line of the latest changes are left out, and the summary says how many.
+Comments that do not point at a line of the latest changes are left out, and the summary says so.
 
 If the project has **Review merge requests automatically** turned on, a review starts when a Developer or above opens a merge request or marks a draft as ready. The merge request page then shows "Automatic review when a merge request is opened or marked ready".
 

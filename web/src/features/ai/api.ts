@@ -281,22 +281,24 @@ export function useTaskLog(project: { id: number }, task: AiTask | undefined) {
           },
         );
         if (!alive.current) return;
-        if (!response.ok || data === undefined) throw failure(response, error);
+        if (!response.ok) throw failure(response, error);
+        // An empty log comes back without a body (openapi-fetch: no data).
+        const body = data ?? "";
         let log = model.current ?? new LogModel();
-        if (data.startsWith(text.current))
-          log.append(data.slice(text.current.length));
+        if (body.startsWith(text.current))
+          log.append(body.slice(text.current.length));
         else {
           log = new LogModel();
-          log.append(data);
+          log.append(body);
         }
         model.current = log;
-        text.current = data;
+        text.current = body;
         if (!active) log.finish();
         setState({
           model: log,
           version: log.version,
           loaded: true,
-          bytes: data.length,
+          bytes: body.length,
         });
       } while (more());
     } catch (error) {

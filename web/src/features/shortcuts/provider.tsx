@@ -151,6 +151,14 @@ export function useShortcutsHelp() {
   return useContext(ShortcutsContext)?.openHelp;
 }
 
+/** One row per action: shortcuts with the same description are alternatives. */
+function alternatives(items: readonly Shortcut[]) {
+  const rows = new Map<string, string[]>();
+  for (const { description, keys } of items)
+    rows.set(description, [...(rows.get(description) ?? []), keys]);
+  return [...rows];
+}
+
 function Keys({ keys }: { keys: string }) {
   const parts = parseKeys(keys);
   return (
@@ -237,14 +245,21 @@ function HelpDialog({
               >
                 <h3 className="text-sm font-semibold">{group}</h3>
                 <dl className="grid gap-1.5 text-sm">
-                  {items.map((shortcut) => (
+                  {alternatives(items).map(([description, keys]) => (
                     <div
-                      key={shortcut.keys}
+                      key={description}
                       className="flex items-center justify-between gap-3"
                     >
-                      <dt>{shortcut.description}</dt>
-                      <dd>
-                        <Keys keys={shortcut.keys} />
+                      <dt>{description}</dt>
+                      <dd className="flex items-center gap-1">
+                        {keys.map((key, index) => (
+                          <span key={key} className="flex items-center gap-1">
+                            {index > 0 && (
+                              <span className="text-xs text-muted">or</span>
+                            )}
+                            <Keys keys={key} />
+                          </span>
+                        ))}
                       </dd>
                     </div>
                   ))}
