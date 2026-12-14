@@ -16,7 +16,7 @@ type Schema = components["schemas"];
  * Live updates (`GET /-/events/stream`, features/live): pages change while
  * they are open, without a reload, when something else changes the data:
  * a `git push`, another user's issue, a runner, a pipeline, a new project or
- * group, a to-do.
+ * group (dashboards and the group overview), a to-do.
  *
  * Each check marks the page's `window` first and asserts the mark is still
  * there at the end, so a full reload would fail the test. The shell exposes
@@ -404,4 +404,21 @@ test("new projects and groups show on the open dashboards", async () => {
     page.getByRole("link", { name: new RegExp(subgroup.name) }).first(),
   ).toBeVisible({ timeout: 15000 });
   await groups.unchanged();
+
+  // The group overview lists its subgroups and projects.
+  await page.goto("/" + group.full_path);
+  const children = page.getByRole("list", { name: "Subgroups and projects" });
+  await expect(children.getByRole("link", { name: subgroup.name })).toBeVisible();
+  await following(page, "group:" + String(group.id));
+  const overview = await mark(page);
+  const later = await mutate<Schema["Project"]>(page, "/projects", {
+    name: "Overview " + suffix,
+    path: "overview-" + suffix,
+    visibility: "private",
+    namespace_id: group.namespace_id,
+  } satisfies Schema["CreateProject"]);
+  await expect(
+    children.getByRole("link", { name: later.name }),
+  ).toBeVisible({ timeout: 15000 });
+  await overview.unchanged();
 });
