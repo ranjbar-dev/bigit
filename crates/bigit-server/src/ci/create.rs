@@ -438,6 +438,14 @@ pub(crate) async fn create(pool: &PgPool, t: Trigger) -> Result<Outcome> {
     if !project.ci_enabled {
         return Ok(Outcome::Skipped("CI/CD is disabled"));
     }
+    // Pushes and merge requests by bigit-bot never start pipelines: CI variables are not
+    // reachable through code an agent wrote until a person runs a pipeline for it.
+    if bigit_db::git::ai_bot(pool, t.user)
+        .await
+        .map_err(internal)?
+    {
+        return Ok(Outcome::Skipped("pipelines are not started for bigit-bot"));
+    }
     let level =
         bigit_db::namespaces::project(pool, t.user, bigit_db::namespaces::Lookup::Id(project.id))
             .await

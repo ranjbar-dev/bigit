@@ -50,7 +50,14 @@ pub(crate) async fn record(
             .cloned()
             .collect()
     };
-    let users = fresh(&refs.users);
+    // bigit-bot is never notified or given a to-do; a mention of it starts an AI task
+    // from the comment handlers instead.
+    let not_bot = |list: Vec<String>| -> Vec<String> {
+        list.into_iter()
+            .filter(|u| !u.eq_ignore_ascii_case(crate::ai::BOT))
+            .collect()
+    };
+    let users = not_bot(fresh(&refs.users));
     if !users.is_empty() {
         let origin = Origin {
             author: actor,
@@ -59,7 +66,7 @@ pub(crate) async fn record(
             target_id: src.id,
             note_id,
         };
-        todo_db::mentioned(db, &origin, &users, &fresh(&refs.direct))
+        todo_db::mentioned(db, &origin, &users, &not_bot(fresh(&refs.direct)))
             .await
             .map_err(internal)?;
     }

@@ -458,6 +458,10 @@ async fn pipeline_email(pool: &PgPool, pipeline: i64, row: &db::Basics) -> Resul
 /// the pipeline email and "merge when pipeline succeeds". Merge request widgets learn
 /// about the change from the `mr:<id>:pipelines` event written by the database.
 pub(crate) async fn finished(pool: &PgPool, pipeline: i64) {
+    // An AI pipeline has no commit status, email or merge; its task ends instead.
+    if crate::ai::pipeline_finished(pool, pipeline).await {
+        return;
+    }
     let row = match db::pipeline_basics(pool, pipeline).await {
         Ok(Some(r)) => r,
         Ok(None) => return,

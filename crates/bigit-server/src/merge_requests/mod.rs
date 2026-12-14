@@ -39,6 +39,9 @@ mod tasks;
 mod tests;
 mod views;
 
+pub(crate) use discussions::place_at;
+pub(crate) use views::{Draft, create_draft};
+
 pub fn register(mut app: axum::Router) -> axum::Router {
     app = views::register(app);
     app = diffs::register(app);

@@ -1,0 +1,117 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id,j.pipeline_id,j.project_id,j.spec,j.protected,j.user_id AS \"user_id!\",j.executor_kind,j.resource_group\n FROM ci_jobs j JOIN projects p ON p.id=j.project_id\n WHERE j.status='pending' AND j.user_id IS NOT NULL AND p.deleted_at IS NULL AND (p.ci_enabled OR j.executor_kind='agent')\n AND j.tags <@ $2::text[] AND (cardinality(j.tags)>0 OR $3)\n AND (NOT $4 OR j.protected) AND j.executor_kind=ANY($5)\n AND ($6='instance'\n   OR ($6='project' AND EXISTS (SELECT 1 FROM ci_runner_scopes s WHERE s.runner_id=$1 AND s.project_id=j.project_id))\n   OR ($6='group' AND EXISTS (SELECT 1 FROM ci_runner_scopes s WHERE s.runner_id=$1 AND s.group_id=ANY(ancestor_group_ids(p.namespace_id)))))\n AND (j.resource_group IS NULL OR NOT EXISTS (SELECT 1 FROM ci_resource_locks l WHERE l.project_id=j.project_id AND l.name=j.resource_group))\n ORDER BY j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "pipeline_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "spec",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "spec"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "protected",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "protected"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "executor_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "executor_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "resource_group",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "resource_group"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Bool",
+        "Bool",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "e38d178dea18e83ec5f57ec48e2212b505400748e8e9789c3d1cc28fe57d848d"
+}

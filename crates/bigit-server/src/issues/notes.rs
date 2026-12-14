@@ -204,6 +204,17 @@ async fn post(
         .await
         .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
+    if crate::ai::asks_bot(&body).await {
+        let comment = crate::ai::Mention {
+            kind: "issue",
+            project_id: scope.id,
+            target_id: issue.id,
+            iid,
+            note_id: note,
+            discussion_id: discussion,
+        };
+        crate::ai::mentioned(&a.pool, comment, a.viewer, &body).await;
+    }
     Ok((scope, discussion, note))
 }
 

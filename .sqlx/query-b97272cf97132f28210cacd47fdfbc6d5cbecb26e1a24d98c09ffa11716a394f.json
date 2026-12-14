@@ -1,0 +1,182 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id,p.namespace_id,p.name,p.default_branch,\n        p.full_path::text AS \"full_path!\",p.visibility,(p.archived_at IS NOT NULL) AS \"archived!\",\n        (CASE WHEN u.is_bot AND u.id=ai_bot_id() THEN coalesce((SELECT max(CASE WHEN 'write_repository'=ANY(t.scopes)\n          THEN 30 ELSE 20 END) FROM repository_tokens t JOIN ci_jobs j ON j.id=t.job_id\n          WHERE t.project_id=p.id AND t.kind='ai_job' AND t.revoked_at IS NULL AND t.expires_at>now()\n          AND j.status='running' AND j.cancel_requested_at IS NULL),0)\n          ELSE effective_level($1,p.namespace_id,p.id) END)::smallint AS \"level!\",p.merge_method,p.squash_option,\n        p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n        p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline\n        FROM projects p JOIN users u ON u.id=$1\n        WHERE p.id=$2 AND p.deleted_at IS NULL AND u.state='active' AND (u.is_bot OR NOT enrollment_due(u.id))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "namespace_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "namespace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "default_branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "default_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "merge_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "merge_method"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "squash_option",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "squash_option"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "only_merge_if_threads_resolved",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "only_merge_if_threads_resolved"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "reset_approvals_on_push",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "reset_approvals_on_push"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "remove_source_branch_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "remove_source_branch_default"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "only_merge_if_pipeline_succeeds",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "only_merge_if_pipeline_succeeds"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "allow_merge_on_skipped_pipeline",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "allow_merge_on_skipped_pipeline"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b97272cf97132f28210cacd47fdfbc6d5cbecb26e1a24d98c09ffa11716a394f"
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id FROM ci_pipelines p\n JOIN ci_jobs j ON j.pipeline_id=p.id AND j.name=$3 AND NOT j.retried AND j.status='success'\n JOIN ci_job_artifacts a ON a.job_id=j.id AND a.kind='archive'\n WHERE p.project_id=$1 AND p.ref=$2 AND p.status='success'\n AND p.id=(SELECT max(id) FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND status='success' AND source<>'ai')\n LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ee18a7b4a02aec35f1f277d816ac7aa511ba825df3fbefc2454e0a4702196d46"
+}

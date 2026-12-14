@@ -689,8 +689,91 @@ async fn create(
         .await
         .map_err(internal)?;
     tx.commit().await.map_err(conflict_or_error)?;
+    if !rules::is_draft(&title) {
+        crate::ai::auto_review(&a.pool, p.id, iid, a.viewer).await;
+    }
     let row = readable(&a, &p, iid).await?;
     mr_view(&a, &p, row).await
+}
+
+/// A draft merge request opened by bigit-bot for an AI task.
+pub(crate) struct Draft<'a> {
+    pub project_id: i64,
+    pub author: i64,
+    pub title: &'a str,
+    pub description: &'a str,
+    pub source: &'a str,
+    pub target: &'a str,
+    pub labels: &'a [i64],
+    pub closes: &'a [i64],
+}
+
+/// Opens a draft merge request in `db`'s transaction (AI tasks). Its text is never
+/// scanned for mentions or closing references and nobody is notified; only the issues in
+/// `closes` are linked. `None` when an open merge request for the branches exists.
+pub(crate) async fn create_draft(
+    db: &mut PgConnection,
+    d: &Draft<'_>,
+) -> Result<Option<(i64, i64)>> {
+    let title = rules::draft_title(d.title);
+    issue_rules::title(&title).ok_or(BAD)?;
+    let heads = heads(d.project_id, d.source, d.target).await?;
+    if heads.base == heads.source {
+        return Err(UNPROCESSABLE);
+    }
+    let Some((mr, iid)) = db::insert(
+        db,
+        &db::NewMergeRequest {
+            project_id: d.project_id,
+            author_id: d.author,
+            title: &title,
+            description: d.description,
+            source_branch: d.source,
+            target_branch: d.target,
+            draft: true,
+            head_sha: &heads.source,
+            base_sha: &heads.base,
+            squash: false,
+            remove_source_branch: true,
+            milestone_id: None,
+        },
+    )
+    .await
+    .map_err(internal)?
+    else {
+        return Ok(None);
+    };
+    db::add_version(
+        db,
+        mr,
+        &heads.source,
+        &heads.base,
+        &heads.target,
+        heads.commits,
+    )
+    .await
+    .map_err(internal)?;
+    issue_db::set_labels(db, "mr", mr, d.labels)
+        .await
+        .map_err(internal)?;
+    issue_db::event(
+        db,
+        d.author,
+        d.project_id,
+        "opened",
+        "merge_request",
+        mr,
+        serde_json::json!({"iid":iid}),
+    )
+    .await
+    .map_err(internal)?;
+    bigit_db::webhooks::emit_merge_request(db, mr, d.author, "open", &serde_json::json!({}), None)
+        .await
+        .map_err(internal)?;
+    db::set_closing_issues(db, mr, d.closes)
+        .await
+        .map_err(internal)?;
+    Ok(Some((mr, iid)))
 }
 
 fn milestone_patch(value: Option<i64>) -> Result<Option<Option<i64>>> {
@@ -1103,6 +1186,9 @@ async fn update(
         .map_err(internal)?;
     }
     tx.commit().await.map_err(conflict_or_error)?;
+    if m.draft && !draft && open {
+        crate::ai::auto_review(&a.pool, p.id, iid, a.viewer).await;
+    }
     let row = readable(&a, &p, iid).await?;
     mr_view(&a, &p, row).await
 }

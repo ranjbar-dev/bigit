@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_pipelines WHERE project_id=$1 AND id=$2 AND status NOT IN ('pending','running') AND source<>'ai'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d3a4d85f71dd9e2a2f92b7bceba538e9b65f2d812d72e830991d821affd4db35"
+}

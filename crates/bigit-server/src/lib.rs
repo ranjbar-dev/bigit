@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod ai_api;
 pub mod board_api;
 pub mod code_review;
 pub mod content_api;

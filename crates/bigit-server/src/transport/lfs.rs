@@ -238,6 +238,16 @@ async fn authorize(parts: &Parts, path: &str, write: bool) -> Result<Caller, Res
             grant.u
         }
     };
+    // AI job tokens (bigit-bot) clone and push the task's branch only: no LFS.
+    if bigit_db::git::ai_bot(&pool, user)
+        .await
+        .map_err(|_| failed())?
+    {
+        return Err(message(
+            Status::FORBIDDEN,
+            "LFS is not available to AI jobs",
+        ));
+    }
     let found = match db::access(&pool, user, project, write)
         .await
         .map_err(|_| failed())?

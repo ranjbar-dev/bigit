@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod admin;
+mod ai;
 #[cfg(test)]
 mod authorization_tests;
 mod boards;
@@ -56,6 +57,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::wiki_api::WikiApi::openapi());
         schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
         schema.merge(bigit_server::remotes::RemotesApi::openapi());
+        schema.merge(bigit_server::ai_api::AiApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

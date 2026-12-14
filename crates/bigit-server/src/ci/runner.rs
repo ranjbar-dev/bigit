@@ -144,10 +144,21 @@ impl Runner {
 
     /// The running job a job token belongs to. A token of another job, an unknown token
     /// or a finished job is 403; the `Job-Status` header then tells the runner the state.
+    /// An AI job token is accepted only where `allow_ai` (trace and job state): agent jobs
+    /// have no artifacts, caches or dependencies.
     async fn job(
         &self,
         token: Option<&str>,
         job: Option<i64>,
+    ) -> std::result::Result<rdb::TokenJob, Response> {
+        self.job_as(token, job, false).await
+    }
+
+    async fn job_as(
+        &self,
+        token: Option<&str>,
+        job: Option<i64>,
+        allow_ai: bool,
     ) -> std::result::Result<rdb::TokenJob, Response> {
         let refuse = |status: Option<&str>| {
             let mut r = DENIED.into_response();
@@ -166,7 +177,7 @@ impl Runner {
             .await
             .map_err(|e| internal(e).into_response())?
             .ok_or_else(|| refuse(None))?;
-        if job.is_some_and(|j| j != found.job_id) {
+        if job.is_some_and(|j| j != found.job_id) || (found.ai && !allow_ai) {
             return Err(refuse(None));
         }
         if !found.active {
@@ -379,6 +390,9 @@ async fn dispatch(
     {
         return Ok(None);
     }
+    if picked.executor_kind == "agent" {
+        return crate::ai::dispatch(pool, tx, runner, &picked).await;
+    }
     let spec: PlannedJob = serde_json::from_value(picked.spec.clone()).map_err(internal)?;
     let project = db::project(pool, picked.project_id)
         .await
@@ -450,7 +464,7 @@ async fn dispatch(
     }
 }
 
-fn repo_url(server: &str, token: &str, full_path: &str) -> String {
+pub(crate) fn repo_url(server: &str, token: &str, full_path: &str) -> String {
     match server.split_once("://") {
         Some((scheme, host)) => {
             format!("{scheme}://gitlab-ci-token:{token}@{host}/{full_path}.git")
@@ -660,7 +674,7 @@ fn trace_response(status: Status, size: i64, job_status: &str) -> Response {
 }
 
 async fn trace(r: Runner, Path(id): Path<i64>, headers: HeaderMap, body: Bytes) -> Response {
-    let job = match r.job(job_token(&headers), Some(id)).await {
+    let job = match r.job_as(job_token(&headers), Some(id), true).await {
         Ok(j) => j,
         Err(resp) => return resp,
     };
@@ -717,7 +731,7 @@ async fn stored_crc(pool: &PgPool, job: i64, size: i64) -> Result<Option<String>
 }
 
 async fn update_job(r: Runner, Path(id): Path<i64>, Json(input): Json<api::JobUpdate>) -> Response {
-    let job = match r.job(Some(&input.token), Some(id)).await {
+    let job = match r.job_as(Some(&input.token), Some(id), true).await {
         Ok(j) => j,
         Err(resp) => return resp,
     };

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET ai_enabled=$2,ai_backend=$3,ai_auto_review=$4,ai_kinds=$5,ai_daily_limit=$6,\n ai_user_daily_limit=$7,updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Text",
+        "Bool",
+        "TextArray",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8b7f3e137ced1116bc2aa36d6b9192e0d0cb89d19a1330131c9dbbb3e81f7436"
+}

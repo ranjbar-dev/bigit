@@ -237,6 +237,22 @@ pub(crate) async fn check(
         .map_err(|_| ERROR)?
         .ok_or(HIDDEN)?;
     let ai = db::ai_bot(pool, input.user_id).await.map_err(|_| ERROR)?;
+    if ai {
+        // bigit-bot writes only the `ai/` branches of its running tasks (whose AI job
+        // token may write) and never deletes a ref.
+        let allowed = bigit_db::ai::push_branches(pool, id)
+            .await
+            .map_err(|_| ERROR)?;
+        let permitted = |u: &RefUpdate| {
+            u.new_sha != ZERO
+                && u.ref_name
+                    .strip_prefix("refs/heads/")
+                    .is_some_and(|b| b.starts_with("ai/") && allowed.iter().any(|a| a == b))
+        };
+        if !matches!(policy, Policy::Push) || !input.updates.iter().all(permitted) {
+            return Err(DENIED);
+        }
+    }
     let rules = db::rules(pool, id, 0, None).await.map_err(|_| ERROR)?;
     let updates = input.updates.clone();
     let dir = quarantine.clone();

@@ -63,7 +63,9 @@ pub(crate) async fn basic(
                     })
                 })
                 .map(|p| p.user_id)
-        } else if secret.starts_with("bgj_") && (write || login != "gitlab-ci-token") {
+        } else if secret.starts_with("bgj_") && login != "gitlab-ci-token" {
+            // CI job tokens never write (the resolver allows writes only for AI job
+            // tokens with `write_repository`, which push the task's `ai/` branch).
             None
         } else {
             bigit_db::repository_tokens::resolve(pool, project_id, &hash, write)

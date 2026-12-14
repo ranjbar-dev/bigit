@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND mr_id IS NOT DISTINCT FROM $3\n AND id<$4 AND status IN ('success','failed') AND source<>'ai' ORDER BY id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "231f0d3d550e6f8b5cf3668af4aaf1beb3f8ba4c4fc8585aa770ec79cb384ece"
+}

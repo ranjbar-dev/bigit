@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO registry_manifests(repository_id,digest,media_type,size) VALUES($1,$2,'application/vnd.oci.image.manifest.v1+json',100)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d01ddcce21d0cc2620fbffb31ce7035b6d32fcacc65e20927a086ac3d8fa33ad"
+}

@@ -56,10 +56,10 @@ async fn discussions(
 }
 
 /// A validated diff position: as written, and traced to the latest version.
-struct Placed {
-    original: Value,
-    current: Value,
-    outdated: bool,
+pub(crate) struct Placed {
+    pub(crate) original: Value,
+    pub(crate) current: Value,
+    pub(crate) outdated: bool,
 }
 
 fn position_json(
@@ -85,6 +85,17 @@ fn position_json(
 }
 
 async fn place(a: &Authorized, p: &Project, m: &Row, pos: plan::DiffPosition) -> Result<Placed> {
+    place_at(&a.pool, p.id, m.id, pos).await
+}
+
+/// Validates a diff position of merge request `mr` (also used for bigit-bot's review
+/// comments): the version must exist and the line must be one its diff shows.
+pub(crate) async fn place_at(
+    pool: &PgPool,
+    project_id: i64,
+    mr: i64,
+    pos: plan::DiffPosition,
+) -> Result<Placed> {
     if pos.position_type.as_deref().is_some_and(|t| t != "text")
         || !bigit_git::tree_path_valid(&pos.old_path)
         || !bigit_git::tree_path_valid(&pos.new_path)
@@ -94,7 +105,7 @@ async fn place(a: &Authorized, p: &Project, m: &Row, pos: plan::DiffPosition) ->
     {
         return Err(BAD);
     }
-    let versions = db::versions(&a.pool, m.id).await.map_err(internal)?;
+    let versions = db::versions(pool, mr).await.map_err(internal)?;
     let latest = versions.first().ok_or(ERROR)?;
     let version = versions
         .iter()
@@ -120,7 +131,6 @@ async fn place(a: &Authorized, p: &Project, m: &Row, pos: plan::DiffPosition) ->
         latest.start_sha.clone(),
         latest.head_sha.clone(),
     );
-    let project_id = p.id;
     let line = LinePosition {
         old_path: pos.old_path,
         new_path: pos.new_path,
@@ -267,6 +277,17 @@ async fn post(
         .await
         .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
+    if crate::ai::asks_bot(&body).await {
+        let comment = crate::ai::Mention {
+            kind: "mr",
+            project_id: p.id,
+            target_id: m.id,
+            iid,
+            note_id: note,
+            discussion_id: discussion,
+        };
+        crate::ai::mentioned(&a.pool, comment, a.viewer, &body).await;
+    }
     Ok((p, m, discussion, note))
 }
 

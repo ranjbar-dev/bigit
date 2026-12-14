@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET erased_at=now(),trace_size=0,updated_at=now() WHERE project_id=$1 AND id=$2\n AND executor_kind<>'agent' AND status IN ('success','failed','canceled','skipped') RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3b45719ac8bfb8360cbef32e4fe78a150484521bc9301b375a30ed4b83176c79"
+}

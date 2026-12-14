@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_tasks SET status=$2,error=$3,result=$4,links=$5,merge_request_id=$6,cost_usd=$7::float8::numeric,\n tokens_in=$8,tokens_out=$9,duration_ms=$10,finished_at=now(),updated_at=now()\n WHERE id=$1 AND status IN ('queued','running')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Int8",
+        "Float8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dd212c42982f8a109b677e825072344164134f9a6a90366fec1d15a97aadb6e1"
+}

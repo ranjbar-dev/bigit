@@ -1,0 +1,206 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id,p.namespace_id,p.name,p.full_path::text AS \"full_path!\",p.default_branch,p.visibility,\n (p.archived_at IS NOT NULL) AS \"archived!\",p.issues_enabled,p.mrs_enabled,p.ci_enabled,p.ai_enabled,\n p.ai_backend,p.ai_auto_review,p.ai_kinds,p.ai_daily_limit,p.ai_user_daily_limit,\n coalesce((SELECT effective_level(u.id,p.namespace_id,p.id) FROM users u\n   WHERE u.id=$1 AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)),0)::smallint AS \"level!\"\n FROM projects p WHERE p.id=$2 AND p.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "namespace_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "namespace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "default_branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "default_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "issues_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "issues_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "mrs_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "mrs_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "ci_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ci_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "ai_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "ai_backend",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_backend"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "ai_auto_review",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_auto_review"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "ai_kinds",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_kinds"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "ai_daily_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_daily_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "ai_user_daily_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_user_daily_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "023064af9566771111ec6baf6c4397f16b8723f71027a776eba03553b2127ab2"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_tasks SET pipeline_id=$2,ci_job_id=$3,updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "821b928aae2ae779a567f0ebb7457edd8c1a361a639bf039ac638b9fe4687b94"
+}

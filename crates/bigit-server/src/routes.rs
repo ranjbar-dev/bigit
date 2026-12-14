@@ -83,6 +83,7 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::wiki_api::WikiApi::openapi());
     schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
     schema.merge(bigit_server::remotes::RemotesApi::openapi());
+    schema.merge(bigit_server::ai_api::AiApi::openapi());
     Json(schema)
 }
 
@@ -229,6 +230,7 @@ pub fn app() -> Router {
     let router = crate::transport::lfs::register(router);
     let router = crate::mirrors::register(router);
     let router = crate::imports::register(router);
+    let router = crate::ai::register(router);
     let router = router
         .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))
@@ -242,6 +244,7 @@ pub fn app() -> Router {
         ));
     // The runner protocol streams artifacts and long-polls: outside the limits above.
     let router = crate::ci::runner::register(router);
+    let router = crate::ai::register_runner(router);
     // Package uploads stream up to their own caps: outside the limits above too.
     let router = crate::packages::register(router);
     crate::metrics::layer(crate::transport::register(router)).layer(middleware::from_fn(envelope))

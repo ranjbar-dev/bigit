@@ -1,0 +1,520 @@
+//! HTTP contract for AI assist (M8, PRD AI-1…AI-6, docs/AI_AGENTS.md): project AI
+//! settings, AI tasks (create, list, show, log, cancel, retry), the instance AI settings
+//! and usage (administrators), and the agent runner's result submission.
+//!
+//! Tasks run as CI jobs on an `agent` runner, but their pipelines and jobs are not part of
+//! the project's CI views: an AI task's log and result are served here, to Reporter+
+//! members who can also read the task's target.
+use axum::{
+    Router,
+    handler::Handler,
+    routing::{get, post, put},
+};
+use serde::{Deserialize, Serialize};
+use utoipa::{OpenApi, ToSchema};
+
+/// Instance AI settings (Admin → AI). Changes are audited (`ai.settings`).
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiSettings {
+    /// AI assist is available on this instance (projects must also enable it).
+    pub enabled: bool,
+    /// Pauses every new AI task instance-wide (running tasks finish).
+    pub paused: bool,
+    /// `claude` or `codex`: the backend of projects that do not choose one.
+    pub default_backend: String,
+    /// Backends the agent runners offer (`claude`, `codex`).
+    pub backends: Vec<String>,
+    /// Tag that agent runners carry; AI jobs only run on runners with it (empty: any agent
+    /// runner).
+    pub runner_tag: Option<String>,
+    /// Tasks per project in any 24 hours (null: unlimited).
+    pub project_daily_limit: Option<i64>,
+    /// Tasks a user may start in any 24 hours (null: unlimited).
+    pub user_daily_limit: Option<i64>,
+    /// Tasks on the whole instance in any 24 hours (null: unlimited).
+    pub instance_daily_limit: Option<i64>,
+    /// Queued or running tasks per project (1 to 20).
+    pub project_concurrency: i64,
+    /// Hard time limit of one task, in minutes (5 to 180).
+    pub timeout_minutes: i64,
+    /// Conversation turns the CLI may take (1 to 200).
+    pub max_turns: i64,
+}
+
+/// A project's AI settings (Settings → AI).
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectAiSettings {
+    /// The project enabled AI assist.
+    pub enabled: bool,
+    /// AI tasks can be started now: the instance and the project enabled AI and the
+    /// instance is not paused.
+    pub available: bool,
+    /// `claude`, `codex`, or null for the instance default.
+    pub backend: Option<String>,
+    /// The backend new tasks use when the request does not choose one.
+    pub effective_backend: String,
+    /// Backends a request may choose.
+    pub backends: Vec<String>,
+    /// Review merge requests automatically when they are opened or marked ready.
+    pub auto_review: bool,
+    /// Task kinds allowed in this project.
+    pub kinds: Vec<String>,
+    /// Tasks per day for this project (null: the instance limit).
+    pub daily_limit: Option<i32>,
+    /// Tasks per user per day in this project (null: the instance limit).
+    pub user_daily_limit: Option<i32>,
+}
+
+/// Change a project's AI settings (Maintainer). Omitted fields keep their value.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateProjectAiSettings {
+    pub enabled: Option<bool>,
+    /// `claude`, `codex`, or an empty string for the instance default.
+    pub backend: Option<String>,
+    pub auto_review: Option<bool>,
+    pub kinds: Option<Vec<String>>,
+    /// 0 clears the project limit.
+    pub daily_limit: Option<i32>,
+    /// 0 clears the project limit.
+    pub user_daily_limit: Option<i32>,
+}
+
+/// Start an AI task (Developer+).
+///
+/// | `kind` | `target_type` / `target_id` | Other fields |
+/// |---|---|---|
+/// | `mr_review` | `merge_request` / MR iid | `instructions` |
+/// | `mention_answer` | `issue` or `merge_request` / iid | `instructions` (the question, required) |
+/// | `implement_issue` | `issue` / issue iid | `instructions` |
+/// | `fix_pipeline` | `ci_job` / failed job id | `instructions` |
+/// | `mr_description` | `merge_request` / MR iid, or `project` with `source_branch` and `target_branch` | `apply` |
+/// | `release_notes` | `project` | `from_ref`, `to_ref` |
+/// | `triage` | `issue` / issue iid | |
+/// | `ci_convert` | `project` | `content`, `from` (`gitlab` or `github`) |
+/// | `cve_fix` | `image_scan` / scan id | `vulnerability_id` |
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateAiTask {
+    pub kind: String,
+    /// `merge_request`, `issue`, `ci_job`, `project` or `image_scan`.
+    pub target_type: String,
+    /// The iid (issues, merge requests) or id (jobs, scans); omitted for `project`.
+    pub target_id: Option<i64>,
+    /// `claude` or `codex` (default: the project's backend).
+    pub backend: Option<String>,
+    /// The requester's question or instructions (at most 4000 characters).
+    pub instructions: Option<String>,
+    /// `mr_description` on a merge request: replace its title and description with the
+    /// result (needs permission to edit the merge request).
+    pub apply: Option<bool>,
+    pub source_branch: Option<String>,
+    pub target_branch: Option<String>,
+    pub from_ref: Option<String>,
+    pub to_ref: Option<String>,
+    /// `ci_convert`: the configuration to convert (at most 128 KiB).
+    pub content: Option<String>,
+    /// `ci_convert`: `gitlab` or `github`.
+    pub from: Option<String>,
+    /// `cve_fix`: the scan finding.
+    pub vulnerability_id: Option<String>,
+}
+
+/// Something an AI task produced.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiTaskLink {
+    /// `note` (a comment or diff thread), `merge_request` or `branch`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Note or merge request id (null for a branch).
+    pub id: Option<i64>,
+    /// Merge request iid.
+    pub iid: Option<i64>,
+    /// Discussion of a note.
+    pub discussion_id: Option<i64>,
+    /// Branch name.
+    pub name: Option<String>,
+}
+
+/// A user reference.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiUser {
+    pub id: i64,
+    pub username: String,
+    pub name: String,
+}
+
+/// An AI task.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiTask {
+    pub id: i64,
+    pub project_id: i64,
+    pub kind: String,
+    pub backend: String,
+    /// `queued`, `running`, `succeeded`, `failed` or `canceled`.
+    pub status: String,
+    /// `api` (a button or API call), `mention` (`@bigit-bot` in a comment) or `auto`
+    /// (automatic merge request review).
+    pub trigger: String,
+    pub target_type: String,
+    /// iid for issues and merge requests, id otherwise (null for `project`).
+    pub target_id: Option<i64>,
+    pub requested_by: AiUser,
+    /// The requester's question or instructions.
+    pub instructions: Option<String>,
+    /// Why the task failed (fixed text, never agent output).
+    pub error: Option<String>,
+    /// The `ai/` branch of tasks that change code.
+    pub branch: Option<String>,
+    /// The agent job (its log: `GET …/ai/tasks/{task_id}/log`; live updates: the
+    /// `job:<id>` event topic).
+    pub job_id: Option<i64>,
+    /// The draft merge request the task opened.
+    pub merge_request_iid: Option<i64>,
+    pub links: Vec<AiTaskLink>,
+    /// The validated output (schema per kind, docs/AI_AGENTS.md §2), when the task
+    /// succeeded.
+    #[schema(value_type = Option<Object>)]
+    pub result: Option<serde_json::Value>,
+    pub cost_usd: Option<f64>,
+    pub tokens_in: Option<i64>,
+    pub tokens_out: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub retried_from_id: Option<i64>,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+
+/// Tasks per day, project, user and kind.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiUsageRow {
+    /// `YYYY-MM-DD` (UTC).
+    pub day: String,
+    pub project_id: i64,
+    pub project_path: String,
+    pub user_id: i64,
+    pub username: String,
+    pub kind: String,
+    pub tasks: i64,
+    pub succeeded: i64,
+    pub failed: i64,
+    pub cost_usd: Option<f64>,
+    pub tokens_in: Option<i64>,
+    pub tokens_out: Option<i64>,
+}
+
+/// A runner offering the `agent` executor.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiRunner {
+    pub id: i64,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub paused: bool,
+    /// Contacted the server in the last two hours.
+    pub online: bool,
+    pub contacted_at: Option<String>,
+}
+
+/// Admin → AI usage and agent runner status.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiUsage {
+    pub rows: Vec<AiUsageRow>,
+    pub runners: Vec<AiRunner>,
+}
+
+/// What an agent CLI reported about its run (all optional).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiResultUsage {
+    pub cost_usd: Option<f64>,
+    pub tokens_in: Option<i64>,
+    pub tokens_out: Option<i64>,
+    pub duration_ms: Option<i64>,
+}
+
+/// The commit a write task's runner pushed to the task's `ai/` branch.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiResultPushed {
+    pub branch: String,
+    pub sha: String,
+}
+
+/// Body of `PUT /api/v1/runner/jobs/{id}/ai_result` (`JOB-TOKEN`: the AI job token).
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiResult {
+    /// The agent's `result.json`, validated against the task kind's schema.
+    #[schema(value_type = Object)]
+    pub output: serde_json::Value,
+    #[serde(default)]
+    pub usage: AiResultUsage,
+    pub pushed: Option<AiResultPushed>,
+}
+
+/// The applied result.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiResultApplied {
+    pub task_id: i64,
+    pub status: String,
+}
+
+macro_rules! endpoint {
+    ($name:ident,$method:ident,$path:literal,$($spec:tt)*)=>{
+        #[utoipa::path($method,path=$path,$($spec)*)]
+        pub fn $name<H,T>(router:Router,handler:H)->Router
+        where H:Handler<T,()>,T:'static {
+            router.route($path,$method(handler))
+        }
+    }
+}
+
+endpoint!(
+    project_ai_settings,
+    get,
+    "/api/v1/projects/{id}/ai/settings",
+    params(("id" = String, Path)),
+    responses(
+        (status = 200, body = ProjectAiSettings),
+        (
+            status = 404,
+            description = "Not found or no access (Reporter+)"
+        )
+    )
+);
+endpoint!(
+    update_project_ai_settings,
+    put,
+    "/api/v1/projects/{id}/ai/settings",
+    params(("id" = String, Path)),
+    request_body = UpdateProjectAiSettings,
+    responses(
+        (status = 200, body = ProjectAiSettings),
+        (status = 400, description = "Invalid input"),
+        (status = 403, description = "Maintainer required"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    create_ai_task,
+    post,
+    "/api/v1/projects/{id}/ai/tasks",
+    params(("id" = String, Path)),
+    request_body = CreateAiTask,
+    responses(
+        (status = 201, body = AiTask),
+        (status = 400, description = "Invalid input"),
+        (
+            status = 403,
+            description = "Developer required, AI disabled or paused, or kind not allowed"
+        ),
+        (
+            status = 404,
+            description = "Project or target not found or not readable"
+        ),
+        (status = 409, description = "Archived project"),
+        (
+            status = 422,
+            description = "The target cannot be used (for example a job that did not fail)"
+        ),
+        (
+            status = 429,
+            description = "Quota reached or too many tasks running"
+        )
+    )
+);
+endpoint!(
+    ai_tasks,
+    get,
+    "/api/v1/projects/{id}/ai/tasks",
+    params(
+        ("id" = String, Path),
+        ("status" = Option<String>, Query),
+        ("target_type" = Option<String>, Query),
+        ("target_id" = Option<i64>, Query),
+        ("cursor" = Option<i64>, Query, description = "Tasks with a smaller id (keyset)"),
+        ("per_page" = Option<i64>, Query)
+    ),
+    responses(
+        (
+            status = 200,
+            body = [AiTask],
+            description = "Newest first; `X-Next-Cursor` and `Link` when there are more"
+        ),
+        (status = 400, description = "Invalid input"),
+        (status = 404, description = "Not found or no access (Reporter+)")
+    )
+);
+endpoint!(
+    ai_task,
+    get,
+    "/api/v1/projects/{id}/ai/tasks/{task_id}",
+    params(("id" = String, Path), ("task_id" = i64, Path)),
+    responses(
+        (status = 200, body = AiTask),
+        (status = 404, description = "Not found or no access")
+    )
+);
+endpoint!(
+    ai_task_log,
+    get,
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/log",
+    params(("id" = String, Path), ("task_id" = i64, Path)),
+    responses(
+        (
+            status = 200,
+            content_type = "text/plain",
+            body = String,
+            description = "The agent job's log"
+        ),
+        (status = 404, description = "Not found or no access")
+    )
+);
+endpoint!(
+    cancel_ai_task,
+    post,
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/cancel",
+    params(("id" = String, Path), ("task_id" = i64, Path)),
+    responses(
+        (status = 200, body = AiTask),
+        (status = 403, description = "Developer required"),
+        (status = 404, description = "Not found or no access"),
+        (status = 409, description = "The task already finished")
+    )
+);
+endpoint!(
+    retry_ai_task,
+    post,
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/retry",
+    params(("id" = String, Path), ("task_id" = i64, Path)),
+    responses(
+        (status = 201, body = AiTask, description = "The new task"),
+        (
+            status = 403,
+            description = "Developer required, or AI disabled or paused"
+        ),
+        (status = 404, description = "Not found or no access"),
+        (status = 409, description = "The task has not finished"),
+        (
+            status = 429,
+            description = "Quota reached or too many tasks running"
+        )
+    )
+);
+endpoint!(
+    admin_ai_settings,
+    get,
+    "/api/v1/admin/ai/settings",
+    responses(
+        (status = 200, body = AiSettings),
+        (status = 401, description = "Authentication required"),
+        (
+            status = 403,
+            description = "Administrator with recent re-authentication required"
+        )
+    )
+);
+endpoint!(
+    update_admin_ai_settings,
+    put,
+    "/api/v1/admin/ai/settings",
+    request_body = AiSettings,
+    responses(
+        (status = 200, body = AiSettings),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (
+            status = 403,
+            description = "Administrator with recent re-authentication required"
+        )
+    )
+);
+endpoint!(
+    admin_ai_usage,
+    get,
+    "/api/v1/admin/ai/usage",
+    params(("days" = Option<i32>, Query, description = "1 to 90 (default 30)")),
+    responses(
+        (status = 200, body = AiUsage),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (
+            status = 403,
+            description = "Administrator with recent re-authentication required"
+        )
+    )
+);
+endpoint!(
+    runner_ai_result,
+    put,
+    "/api/v1/runner/jobs/{id}/ai_result",
+    params(
+        ("id" = i64, Path),
+        (
+            "JOB-TOKEN" = String,
+            Header,
+            description = "The AI job token"
+        )
+    ),
+    request_body = AiResult,
+    responses(
+        (status = 200, body = AiResultApplied),
+        (status = 400, description = "Invalid input"),
+        (
+            status = 403,
+            description =
+                "Not this job's live AI job token (the Job-Status header carries the job state)"
+        ),
+        (status = 409, description = "The task already finished"),
+        (
+            status = 422,
+            description = "The output does not match the task kind's schema, or the pushed branch is wrong; the task fails"
+        )
+    )
+);
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        project_ai_settings,
+        update_project_ai_settings,
+        create_ai_task,
+        ai_tasks,
+        ai_task,
+        ai_task_log,
+        cancel_ai_task,
+        retry_ai_task,
+        admin_ai_settings,
+        update_admin_ai_settings,
+        admin_ai_usage,
+        runner_ai_result
+    ),
+    components(schemas(
+        AiSettings,
+        ProjectAiSettings,
+        UpdateProjectAiSettings,
+        CreateAiTask,
+        AiTaskLink,
+        AiUser,
+        AiTask,
+        AiUsageRow,
+        AiRunner,
+        AiUsage,
+        AiResultUsage,
+        AiResultPushed,
+        AiResult,
+        AiResultApplied
+    ))
+)]
+pub struct AiApi;

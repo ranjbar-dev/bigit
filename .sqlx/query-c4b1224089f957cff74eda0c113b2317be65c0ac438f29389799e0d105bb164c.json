@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO labels(project_id,title,color,description) VALUES($1,'ai-generated','#6d28d9','Opened by bigit-bot')\n ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4b1224089f957cff74eda0c113b2317be65c0ac438f29389799e0d105bb164c"
+}

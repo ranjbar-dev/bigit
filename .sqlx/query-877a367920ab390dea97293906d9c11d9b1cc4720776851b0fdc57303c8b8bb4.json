@@ -1,0 +1,115 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(date_trunc('day',a.created_at AT TIME ZONE 'UTC'),'YYYY-MM-DD') AS \"day!\",\n a.project_id,(SELECT p.full_path::text FROM projects p WHERE p.id=a.project_id) AS \"project_path!\",\n a.requested_by AS user_id,(SELECT u.username::text FROM users u WHERE u.id=a.requested_by) AS \"username!\",a.kind,\n count(*) AS \"tasks!\",count(*) FILTER (WHERE a.status='succeeded') AS \"succeeded!\",\n count(*) FILTER (WHERE a.status='failed') AS \"failed!\",\n sum(a.cost_usd)::float8 AS cost_usd,sum(a.tokens_in)::bigint AS tokens_in,sum(a.tokens_out)::bigint AS tokens_out\n FROM ai_tasks a WHERE a.created_at>now()-make_interval(days=>$1)\n GROUP BY 1,2,4,6 ORDER BY 1 DESC,2,4,6 LIMIT 1000",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "requested_by"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "tasks!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "succeeded!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "failed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "cost_usd",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "tokens_in",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "tokens_out",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      false,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "877a367920ab390dea97293906d9c11d9b1cc4720776851b0fdc57303c8b8bb4"
+}
