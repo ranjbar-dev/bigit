@@ -365,11 +365,23 @@ async fn badges(pool: &PgPool, repository: i64, digests: &[String]) -> Result<Ba
     })
 }
 
+/// An index entry for an attestation (BuildKit's provenance and SBOM manifests, which
+/// `docker build` adds by default): its platform is `unknown/unknown`. It is no platform of
+/// the image and is never scanned.
+fn attestation(child: &db::Reference) -> bool {
+    child
+        .platform
+        .as_ref()
+        .and_then(platform)
+        .is_some_and(|p| p.os == "unknown" && p.architecture == "unknown")
+}
+
 impl Badges {
     fn platforms(&self, t: &db::Tag) -> Vec<RegistryPlatform> {
         match self.children.get(&t.digest) {
             Some(children) => children
                 .iter()
+                .filter(|c| !attestation(c))
                 .filter_map(|c| {
                     let mut p = platform(c.platform.as_ref()?)?;
                     p.digest = Some(c.digest.clone());
@@ -384,7 +396,10 @@ impl Badges {
             Some(children) => combined(
                 &children
                     .iter()
-                    .filter(|c| c.platform.is_some() || self.scans.contains_key(&c.digest))
+                    .filter(|c| {
+                        self.scans.contains_key(&c.digest)
+                            || (c.platform.is_some() && !attestation(c))
+                    })
                     .map(|c| summary(self.scans.get(&c.digest)))
                     .collect::<Vec<_>>(),
             ),
@@ -560,6 +575,7 @@ async fn tag_scans(a: &Authorized, f: &Found) -> Result<TagScan> {
         .map(|children| {
             children
                 .iter()
+                .filter(|c| !attestation(c))
                 .map(|c| PlatformScan {
                     digest: c.digest.clone(),
                     platform: c.platform.as_ref().and_then(platform),
@@ -1081,4 +1097,99 @@ async fn gc(auth: Admin, registry: Option<Extension<Registry>>) -> Result<Status
         .map_err(|_| DB)?;
     registry.gc_now.notify_one();
     Ok(Status::ACCEPTED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn child(index: &str, digest: &str, os: &str, architecture: &str) -> db::Reference {
+        db::Reference {
+            manifest_digest: index.into(),
+            kind: "manifest".into(),
+            digest: digest.into(),
+            media_type: "application/vnd.oci.image.manifest.v1+json".into(),
+            size: 500,
+            platform: Some(json!({"os": os, "architecture": architecture})),
+            config: None,
+        }
+    }
+
+    fn scan(digest: &str, status: &str, high: i32) -> db::Scan {
+        db::Scan {
+            id: 1,
+            manifest_digest: digest.into(),
+            status: status.into(),
+            scanner_version: Some("0.60.0".into()),
+            error: None,
+            scanned_at: Some("2026-12-14T11:00:00Z".into()),
+            critical: 0,
+            high,
+            medium: 0,
+            low: 0,
+            unknown: 0,
+        }
+    }
+
+    fn tag(digest: &str) -> db::Tag {
+        db::Tag {
+            name: "v1".into(),
+            digest: digest.into(),
+            media_type: "application/vnd.oci.image.index.v1+json".into(),
+            size: 856,
+            total_size: 1000,
+            artifact_type: None,
+            subject_digest: None,
+            config: None,
+            annotations: None,
+            pushed_at: "2026-12-14T11:00:00Z".into(),
+            pushed_by: None,
+            pushed_by_username: None,
+            pushed_by_name: None,
+            last_pulled_at: None,
+            signatures_checked: true,
+        }
+    }
+
+    /// `docker build` (BuildKit) pushes an index with the image and an `unknown/unknown`
+    /// provenance attestation, which is never scanned: the tag's scan is the image's.
+    #[test]
+    fn attestation_entries_are_neither_platforms_nor_scanned() {
+        let b = Badges {
+            children: HashMap::from([(
+                "sha256:index".to_owned(),
+                vec![
+                    child("sha256:index", "sha256:image", "linux", "amd64"),
+                    child("sha256:index", "sha256:attestation", "unknown", "unknown"),
+                ],
+            )]),
+            scans: HashMap::from([("sha256:image".to_owned(), scan("sha256:image", "done", 2))]),
+            signatures: Vec::new(),
+        };
+        let summary = b.scan("sha256:index");
+        assert_eq!(summary.status, "done");
+        assert_eq!(summary.high, 2);
+        let platforms = b.platforms(&tag("sha256:index"));
+        assert_eq!(platforms.len(), 1);
+        assert_eq!(platforms[0].os, "linux");
+        assert_eq!(platforms[0].digest.as_deref(), Some("sha256:image"));
+    }
+
+    /// A real platform without a scan still holds the index summary back.
+    #[test]
+    fn an_unscanned_platform_still_counts() {
+        let b = Badges {
+            children: HashMap::from([(
+                "sha256:index".to_owned(),
+                vec![
+                    child("sha256:index", "sha256:amd64", "linux", "amd64"),
+                    child("sha256:index", "sha256:arm64", "linux", "arm64"),
+                ],
+            )]),
+            scans: HashMap::from([("sha256:amd64".to_owned(), scan("sha256:amd64", "done", 0))]),
+            signatures: Vec::new(),
+        };
+        assert_eq!(b.scan("sha256:index").status, "not_scanned");
+    }
 }
