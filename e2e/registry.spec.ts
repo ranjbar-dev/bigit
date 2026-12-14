@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { confidential } from "./account";
 import { personalToken, shoot, until, workspace, type Workspace } from "./m5-m6";
+import { sidebarLink } from "./sidebar";
 
 /**
  * M5 container registry against the dev stack. A tiny OCI image (config + one
@@ -101,7 +102,7 @@ test.afterAll(() => {
 test("empty registry shows token-only CLI instructions", async () => {
   const { page, base } = w;
   await page.goto(base);
-  await page.getByRole("link", { name: "Container registry", exact: true }).first().click();
+  await (await sidebarLink(page, "Container registry")).click();
   await expect(page).toHaveURL(new RegExp(base + "/-/container_registry$"));
   await expect(
     page.getByText("There are no container images stored for this project"),

@@ -3,6 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
 import { type Account, confidential } from "./account";
 import { pool, signedIn } from "./pool";
+import { sidebarLink } from "./sidebar";
 
 type Schema = components["schemas"];
 const origin = "http://localhost:3000";
@@ -265,8 +266,8 @@ test("the issue list filters, sorts and keeps its state in the URL", async () =>
 
 test("the group lists the issues and merge requests of its projects", async () => {
   await page.goto(groupBase);
-  const main = page.getByRole("navigation", { name: "Main" });
-  await main.getByRole("link", { name: "Issues", exact: true }).click();
+  // In the group sidebar's Plan section, closed on the overview.
+  await (await sidebarLink(page, "Issues")).click();
   await page.waitForURL(groupBase + "/-/issues");
   await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
   const list = page.getByRole("list", { name: "Issues" });

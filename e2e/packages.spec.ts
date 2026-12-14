@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { confidential } from "./account";
 import { personalToken, shoot, workspace, type Workspace } from "./m5-m6";
+import { sidebarLink } from "./sidebar";
 
 /**
  * M6 package registry against the dev stack: a generic package uploaded with
@@ -145,7 +146,7 @@ test("publish a generic and an npm package with a token", async () => {
 test("list, filter and open packages", async () => {
   const { page, base } = w;
   await page.goto(base);
-  await page.getByRole("link", { name: "Package registry", exact: true }).first().click();
+  await (await sidebarLink(page, "Package registry")).click();
   await expect(page).toHaveURL(new RegExp(base + "/-/packages$"));
   const list = page.getByRole("list", { name: "Packages" });
   await expect(list.getByRole("link", { name: "tool" })).toHaveCount(2);

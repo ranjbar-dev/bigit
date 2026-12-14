@@ -1,45 +1,20 @@
 "use client";
-import {
-  CONTENT_SECTIONS,
-  contentCreateLinks,
-  contentLinks,
-  groupContentLinks,
-} from "@/features/content/routes";
+import { contentCreateLinks } from "@/features/content/routes";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Command } from "cmdk";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   GitBranch,
-  BookOpen,
-  FolderGit2,
-  LogIn,
   LogOut,
   Moon,
   PanelLeft,
   Search,
   Sun,
   Monitor,
-  Users,
-  ShieldCheck,
-  Ticket,
-  Folders,
-  UserPlus,
-  Settings,
-  ScrollText,
   Plus,
   Menu,
   X,
-  CircleDot,
-  Milestone,
-  Tag,
   ListTodo,
-  GitMerge,
-  Rocket,
-  CalendarClock,
-  FileCode2,
-  Server,
-  Variable,
-  Sparkles,
   CircleHelp,
   Keyboard,
 } from "lucide-react";
@@ -54,6 +29,8 @@ import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { link } from "@/features/repository/model";
+import { buildNav, navLinks, type NavLink } from "./nav";
+import { Sidebar } from "./sidebar";
 import { api, complete, read, ApiFailure, type Models } from "@/lib/api/client";
 import { useLiveUpdates } from "@/features/shared/events";
 import { useAccount } from "@/features/auth/account";
@@ -114,13 +91,6 @@ export function Shell({ children }: { children: ReactNode }) {
 function Streamed({ children }: { children: ReactNode }) {
   return children;
 }
-
-type NavLink = {
-  href: string;
-  label: string;
-  icon: typeof Users;
-  count?: string;
-};
 
 function Workspace({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -272,220 +242,28 @@ function Workspace({ children }: { children: ReactNode }) {
     },
     group,
   });
-  const projectLinks: NavLink[] = project
-    ? [
-        {
-          label: "Project overview",
-          href: "/" + project.full_path,
-          icon: FolderGit2,
-        },
-        {
-          label: "Project members",
-          href: link(project, "settings", "members"),
-          icon: Users,
-        },
-        {
-          label: "Labels",
-          href: link(project, "labels"),
-          icon: Tag,
-        },
-        ...(issuesHidden
-          ? []
-          : [
-              {
-                label: "Issues",
-                href: link(project, "issues"),
-                icon: CircleDot,
-                count:
-                  issueCount.data === undefined
-                    ? undefined
-                    : format.number(issueCount.data.opened),
-              },
-              {
-                label: "Milestones",
-                href: link(project, "milestones"),
-                icon: Milestone,
-              },
-            ]),
-        ...contentLinks(project, "plan"),
-        ...(canReadMrs
-          ? [
-              ...(mrsHidden
-                ? []
-                : [
-                    {
-                      label: "Merge requests",
-                      href: link(project, "merge_requests"),
-                      icon: GitMerge,
-                      count:
-                        mrCount.data === undefined
-                          ? undefined
-                          : format.number(mrCount.data.opened),
-                    },
-                  ]),
-              {
-                label: "Code repository",
-                href: link(project, "tree", project.default_branch),
-                icon: BookOpen,
-              },
-              {
-                label: "Pipelines",
-                href: link(project, "pipelines"),
-                icon: Rocket,
-              },
-              ...contentLinks(project, "code"),
-              ...contentLinks(project, "deploy"),
-            ]
-          : []),
-        ...(project.access_level >= 20 && aiSettings.data?.enabled
-          ? [
-              {
-                label: "AI tasks",
-                href: link(project, "ai", "tasks"),
-                icon: Sparkles,
-              },
-            ]
-          : []),
-        ...(project.access_level >= 30 && !project.archived
-          ? [
-              {
-                label: "Pipeline editor",
-                href: link(project, "ci", "editor"),
-                icon: FileCode2,
-              },
-              {
-                label: "Pipeline schedules",
-                href: link(project, "pipeline_schedules"),
-                icon: CalendarClock,
-              },
-            ]
-          : []),
-        ...feA.deployLinks(project),
-        ...(project.access_level >= 40
-          ? [
-              {
-                label: "Repository settings",
-                href: link(project, "settings", "repository"),
-                icon: ShieldCheck,
-              },
-              {
-                label: "Merge request settings",
-                href: link(project, "settings", "merge_requests"),
-                icon: GitMerge,
-              },
-              {
-                label: "CI/CD settings",
-                href: link(project, "settings", "ci_cd"),
-                icon: Settings,
-              },
-              {
-                label: "AI settings",
-                href: link(project, "settings", "ai"),
-                icon: Sparkles,
-              },
-              ...contentLinks(project, "settings"),
-            ]
-          : []),
-        ...feA.projectSettingsLinks(project),
-        ...(project.access_level === 50
-          ? [
-              {
-                label: "Project settings",
-                href: link(project, "settings", "general"),
-                icon: Settings,
-              },
-              {
-                label: "Project tokens",
-                href: link(project, "settings", "access_tokens"),
-                icon: Ticket,
-              },
-            ]
-          : []),
-      ]
-    : group
-      ? [
-          { label: "Group overview", href: "/" + group.full_path, icon: Users },
-          {
-            label: "Group members",
-            href: "/" + group.full_path + "/-/settings/members",
-            icon: Users,
-          },
-          {
-            label: "Issues",
-            href: "/" + group.full_path + "/-/issues",
-            icon: CircleDot,
-          },
-          {
-            label: "Merge requests",
-            href: "/" + group.full_path + "/-/merge_requests",
-            icon: GitMerge,
-          },
-          {
-            label: "Labels",
-            href: "/" + group.full_path + "/-/labels",
-            icon: Tag,
-          },
-          {
-            label: "Milestones",
-            href: "/" + group.full_path + "/-/milestones",
-            icon: Milestone,
-          },
-          ...groupContentLinks(group),
-          ...(group.access_level >= 40
-            ? [
-                {
-                  label: "CI/CD settings",
-                  href: "/" + group.full_path + "/-/settings/ci_cd",
-                  icon: Settings,
-                },
-              ]
-            : []),
-          ...feA.groupLinks(group),
-        ]
-      : [];
-  const availableLinks: NavLink[] = user
-    ? [
-        ...projectLinks,
-        { href: "/", label: "Projects", icon: Folders },
-        { href: "/explore", label: "Groups", icon: Users },
-        { href: "/dashboard/todos", label: "To-Do List", icon: ListTodo },
-        ...(user.is_admin
-          ? [
-              {
-                href: "/-/admin/users",
-                label: "Admin · Users",
-                icon: UserPlus,
-              },
-              {
-                href: "/-/admin/settings",
-                label: "Admin · Settings",
-                icon: Settings,
-              },
-              {
-                href: "/-/admin/audit",
-                label: "Audit events",
-                icon: ScrollText,
-              },
-              {
-                href: "/-/admin/runners",
-                label: "Admin · Runners",
-                icon: Server,
-              },
-              {
-                href: "/-/admin/ci_cd",
-                label: "Admin · CI/CD variables",
-                icon: Variable,
-              },
-              {
-                href: "/-/admin/ai",
-                label: "Admin · AI",
-                icon: Sparkles,
-              },
-              ...feA.adminLinks,
-            ]
-          : []),
-      ]
-    : [{ href: "/login", label: "Sign in", icon: LogIn }];
+  const model = buildNav({
+    pathname,
+    user,
+    project,
+    group,
+    issuesHidden,
+    mrsHidden: !canReadMrs || mrsHidden,
+    aiEnabled: !!aiSettings.data?.enabled,
+    issueCount:
+      issueCount.data === undefined
+        ? undefined
+        : format.number(issueCount.data.opened),
+    mrCount:
+      mrCount.data === undefined
+        ? undefined
+        : format.number(mrCount.data.opened),
+  });
+  const links = navLinks(model).map(({ href, label, icon, command }) => ({
+    href,
+    label: command ?? label,
+    icon,
+  }));
   const settingsLinks =
     user && (impersonating || !user.enrollment_required)
       ? profileLinks(user).map(({ href, label, icon }) => ({
@@ -494,10 +272,6 @@ function Workspace({ children }: { children: ReactNode }) {
           icon,
         }))
       : [];
-  const links: NavLink[] =
-    !impersonating && user?.enrollment_required
-      ? [{ href: "/-/profile/security", label: "Security", icon: ShieldCheck }]
-      : availableLinks;
   const createLinks =
     impersonating || user?.enrollment_required
       ? []
@@ -527,11 +301,18 @@ function Workspace({ children }: { children: ReactNode }) {
   const helpLinks: NavLink[] = [
     { href: "/-/help", label: "Help", icon: CircleHelp },
   ];
-  const commands = user
-    ? creating
-      ? createLinks
-      : [...links, ...settingsLinks, ...createLinks, ...helpLinks]
-    : links;
+  // Every destination once (the user settings pages are also in the sidebar
+  // on their own pages).
+  const commands = (
+    user
+      ? creating
+        ? createLinks
+        : [...links, ...settingsLinks, ...createLinks, ...helpLinks]
+      : links
+  ).filter(
+    (item, index, all) =>
+      all.findIndex((other) => other.href === item.href) === index,
+  );
   function signOut() {
     setFailed(false);
     void complete(api.POST("/api/v1/auth/logout"))
@@ -543,54 +324,15 @@ function Workspace({ children }: { children: ReactNode }) {
         if (!impersonating) toast.error("Sign out failed. Try again.");
       });
   }
-  const active = (href: string) =>
-    href === pathname ||
-    (/\/-\/(issues|milestones|labels|merge_requests|pipelines|pipeline_schedules|container_registry|packages|settings\/webhooks)$/.test(
-      href,
-    ) &&
-      pathname.startsWith(href + "/")) ||
-    (CONTENT_SECTIONS.test(href) && pathname.startsWith(href + "/"));
   const nav = (collapsed: boolean) => (
-    <nav aria-label="Main" className="grid gap-1">
-      {links.map(({ href, label, icon: Icon, count }) => (
-        <Link
-          key={href}
-          href={href}
-          onClick={() => {
-            setMobile(false);
-          }}
-          title={label}
-          // Expanded, the name comes from the visible text (WCAG 2.5.3 label
-          // in name), "Issues 3 open"; collapsed to icons, from the label.
-          aria-label={
-            collapsed
-              ? count === undefined
-                ? label
-                : label + " " + count + " open"
-              : undefined
-          }
-          aria-current={active(href) ? "page" : undefined}
-          className={cn(
-            "flex min-h-10 items-center gap-3 rounded-lg px-3 font-medium",
-            (project || group) && href === "/" && "mt-3 border-t border-line",
-            active(href)
-              ? "bg-indigo-50 text-accent dark:bg-indigo-400/10"
-              : "text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800",
-          )}
-        >
-          <Icon size={16} />
-          {!collapsed && (
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-          )}
-          {!collapsed && count !== undefined && (
-            <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-              {count}
-              <span className="sr-only"> open</span>
-            </span>
-          )}
-        </Link>
-      ))}
-    </nav>
+    <Sidebar
+      model={model}
+      pathname={pathname}
+      iconOnly={collapsed}
+      onNavigate={() => {
+        setMobile(false);
+      }}
+    />
   );
   return (
     <div className="flex min-h-dvh flex-col">
@@ -768,7 +510,7 @@ function Workspace({ children }: { children: ReactNode }) {
       <div className="flex flex-1">
         <aside
           className={cn(
-            "hidden shrink-0 border-r border-line bg-panel p-3 md:block",
+            "hidden shrink-0 border-r border-line bg-panel p-2 md:block",
             compact ? "w-16" : "w-56",
           )}
         >

@@ -9,6 +9,7 @@ import { FakeAgentRunner, type AgentJob } from "./fake-agent-runner";
 import { eventually } from "./fake-runner";
 import { gitClient, mutate, origin } from "./git-client";
 import { pool, signedIn } from "./pool";
+import { sidebarLink } from "./sidebar";
 
 type Schema = components["schemas"];
 
@@ -233,11 +234,8 @@ test("Admin and project settings turn AI assist on", async () => {
   await shoot("project-ai-settings");
   // The sidebar now offers the project's AI tasks.
   await page.reload();
-  await expect(
-    page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "AI tasks" }),
-  ).toBeVisible();
+  // In the Build section, closed while a settings page is open.
+  await expect(await sidebarLink(page, "AI tasks")).toBeVisible();
 });
 
 test("AI review: the task streams its log and the bot comments with an AI chip", async () => {

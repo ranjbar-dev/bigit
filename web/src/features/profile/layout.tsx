@@ -6,7 +6,11 @@ import { useAccount } from "@/features/auth/account";
 import { cn } from "@/lib/utils";
 import { profileLinks } from "./links";
 
-/** "User settings" context navigation wrapping every /-/profile page. */
+/**
+ * "User settings" strip above every /-/profile page on narrow screens. From
+ * `md` up the main sidebar shows these pages in its Profile and Access
+ * sections instead.
+ */
 export function ProfileLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const user = useAccount().data;
@@ -23,17 +27,11 @@ export function ProfileLayout({ children }: { children: ReactNode }) {
       item.offsetLeft - (strip.clientWidth - item.offsetWidth) / 2;
   }, [pathname, loaded]);
   return (
-    <div className="grid min-w-0 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
-      <nav
-        aria-label="User settings"
-        className="min-w-0 lg:sticky lg:top-6 lg:self-start"
-      >
-        <p className="mb-2 hidden px-3 text-xs font-semibold tracking-wide text-muted uppercase lg:block">
-          User settings
-        </p>
+    <div className="grid min-w-0 gap-6">
+      <nav aria-label="User settings" className="min-w-0 md:hidden">
         <ul
           ref={list}
-          className="relative -mx-1 flex gap-1 overflow-x-auto px-1 pb-2 [scrollbar-width:thin] lg:mx-0 lg:grid lg:overflow-visible lg:px-0 lg:pb-0"
+          className="relative -mx-1 flex gap-1 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]"
         >
           {links.map(({ href, label, icon: Icon }) => {
             const current = pathname === href;

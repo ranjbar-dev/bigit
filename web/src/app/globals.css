@@ -20,6 +20,13 @@
   --muted: #a1a1aa;
   --accent: #a3a2ff;
 }
+/* Sidebar section opening (skipped under prefers-reduced-motion). */
+@keyframes nav-open {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
