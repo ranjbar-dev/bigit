@@ -114,7 +114,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(180000);
   if (baseURL !== origin) throw new Error("AI UI tests need local Compose");
   [owner, reader] = pool();
-  page = await signedIn(browser, baseURL, owner, "light");
+  page = await signedIn(browser, baseURL, owner, "light", true);
   page.on("pageerror", (error) =>
     errors.push(page.url() + " " + error.message),
   );

@@ -18,13 +18,16 @@ export async function workspace(
   browser: Browser,
   baseURL: string | undefined,
   label: string,
+  own = false,
 ) {
   if (baseURL !== origin)
     throw new Error(label + " tests need the local Compose stack");
   const [owner] = pool();
-  const page = await signedIn(browser, baseURL, owner, "light");
+  const page = await signedIn(browser, baseURL, owner, "light", own);
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(page.url() + " " + error.message));
+  page.on("pageerror", (error) =>
+    errors.push(page.url() + " " + error.message),
+  );
   const suffix = randomBytes(5).toString("hex");
   const group = await mutate<Schema["Group"]>(page, "/groups", {
     name: label + " " + suffix,

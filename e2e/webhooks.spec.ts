@@ -33,7 +33,7 @@ let hookUrl: string;
 
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(120000);
-  w = await workspace(browser, baseURL, "Hooks");
+  w = await workspace(browser, baseURL, "Hooks", true);
   receiver = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));

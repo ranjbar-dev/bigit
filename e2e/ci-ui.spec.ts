@@ -166,7 +166,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(120000);
   if (baseURL !== origin) throw new Error("CI UI tests need local Compose");
   [owner] = pool();
-  page = await signedIn(browser, baseURL, owner, "light");
+  page = await signedIn(browser, baseURL, owner, "light", true);
   page.on("pageerror", (error) =>
     errors.push(page.url() + " " + error.message),
   );
