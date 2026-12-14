@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_blobs b SET last_referenced_at=now() FROM registry_blob_links l\n WHERE l.repository_id=$1 AND l.digest=$2 AND b.digest=l.digest RETURNING b.size",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_blobs",
+            "name": "size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a598e326eae4e109fab6b0cf7a00c93251703decb27730e8444983255184d585"
+}

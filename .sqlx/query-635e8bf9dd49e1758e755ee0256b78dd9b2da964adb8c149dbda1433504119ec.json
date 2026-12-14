@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM image_signatures WHERE repository_id=$1 AND manifest_digest=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "635e8bf9dd49e1758e755ee0256b78dd9b2da964adb8c149dbda1433504119ec"
+}

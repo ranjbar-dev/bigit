@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE action='registry.pull_denied') AS \"denied!\",\n count(*) FILTER (WHERE action LIKE 'registry.signing_key_%') AS \"keys!\" FROM audit_events",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "denied!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "keys!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "dfb3e413980dbaedafd7b2aeac16dd26bc2b8baecdb69499c4914697b280cb81"
+}

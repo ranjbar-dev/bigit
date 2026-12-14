@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_manifests m SET signatures_checked_at=NULL FROM image_signatures s\n WHERE s.key_id=$1 AND m.repository_id=s.repository_id AND m.digest=s.manifest_digest",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "00acd1dd3bcd481f66ced849f279aad34c6a25c7914d1e1987d6e5b212a9cc44"
+}

@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.registry_enabled,p.require_signed_images,\n (SELECT coalesce(sum(b.size),0)::bigint FROM registry_blobs b WHERE b.digest IN\n   (SELECT l.digest FROM registry_blob_links l JOIN registry_repositories r ON r.id=l.repository_id\n    WHERE r.project_id=p.id)) AS \"storage_size!\"\n FROM projects p WHERE p.id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "registry_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "registry_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "require_signed_images",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "require_signed_images"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "storage_size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "06bdcda6c23c2d804fa04b5ed83e6893671d3d82a2d9120ad87726b30d99a46d"
+}

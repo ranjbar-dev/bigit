@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO registry_cleanup_policies AS c(project_id,enabled,cadence,keep_n,older_than_days,\n   name_regex_delete,name_regex_keep,next_run_at,updated_by)\n VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $2 THEN now()+make_interval(days=>$8) END,$9)\n ON CONFLICT (project_id) DO UPDATE SET enabled=EXCLUDED.enabled,cadence=EXCLUDED.cadence,\n   keep_n=EXCLUDED.keep_n,older_than_days=EXCLUDED.older_than_days,\n   name_regex_delete=EXCLUDED.name_regex_delete,name_regex_keep=EXCLUDED.name_regex_keep,\n   next_run_at=CASE WHEN NOT EXCLUDED.enabled THEN NULL\n     WHEN c.enabled AND c.cadence=EXCLUDED.cadence AND c.next_run_at IS NOT NULL THEN c.next_run_at\n     ELSE EXCLUDED.next_run_at END,\n   updated_by=EXCLUDED.updated_by,updated_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e6eae92708a9756db83aca66b97bc520bd1b09eb31c7a1130ed13f629ef030f7"
+}

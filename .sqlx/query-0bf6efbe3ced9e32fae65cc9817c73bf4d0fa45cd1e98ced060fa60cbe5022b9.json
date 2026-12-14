@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM registry_blob_links l WHERE l.referenced_at<now()-make_interval(secs=>$1::bigint)\n AND NOT EXISTS (SELECT 1 FROM registry_manifests m WHERE m.repository_id=l.repository_id AND m.digest=l.digest)\n AND NOT EXISTS (SELECT 1 FROM registry_manifest_references r WHERE r.repository_id=l.repository_id AND r.digest=l.digest)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0bf6efbe3ced9e32fae65cc9817c73bf4d0fa45cd1e98ced060fa60cbe5022b9"
+}

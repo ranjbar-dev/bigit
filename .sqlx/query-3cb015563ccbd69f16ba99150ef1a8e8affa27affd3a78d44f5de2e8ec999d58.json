@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM registry_tags WHERE repository_id=$1 AND name=$2 RETURNING manifest_digest",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manifest_digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_tags",
+            "name": "manifest_digest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3cb015563ccbd69f16ba99150ef1a8e8affa27affd3a78d44f5de2e8ec999d58"
+}

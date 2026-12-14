@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH d AS (DELETE FROM registry_blob_links l WHERE l.repository_id=$1 AND l.digest=$2\n   AND NOT EXISTS (SELECT 1 FROM registry_manifest_references r WHERE r.repository_id=$1 AND r.digest=$2)\n   AND NOT EXISTS (SELECT 1 FROM registry_manifests m WHERE m.repository_id=$1 AND m.digest=$2)\n   RETURNING 1)\n SELECT EXISTS(SELECT 1 FROM d) AS \"deleted!\",\n   EXISTS(SELECT 1 FROM registry_blob_links WHERE repository_id=$1 AND digest=$2) AS \"linked!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deleted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "linked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "d9cb0a01b620a02f11be493de9538af5ea6d456e8379ed5fa826a94a03861182"
+}

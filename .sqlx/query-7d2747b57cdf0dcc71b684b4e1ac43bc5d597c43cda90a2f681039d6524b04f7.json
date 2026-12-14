@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_manifests SET referenced_at=now()-interval '2 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7d2747b57cdf0dcc71b684b4e1ac43bc5d597c43cda90a2f681039d6524b04f7"
+}

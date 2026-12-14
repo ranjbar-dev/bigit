@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO image_vulnerabilities(scan_id,position,severity,severity_rank,vulnerability_id,package_name,\n   installed_version,fixed_version,title,primary_url,target)\n SELECT $1,* FROM UNNEST($2::int[],$3::text[],$4::smallint[],$5::text[],$6::text[],$7::text[],$8::text[],$9::text[],$10::text[],$11::text[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4Array",
+        "TextArray",
+        "Int2Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f63485a5f4782c98b48e800fbf3fd75eb26f42f2a24c4ddc2accca01c521431d"
+}

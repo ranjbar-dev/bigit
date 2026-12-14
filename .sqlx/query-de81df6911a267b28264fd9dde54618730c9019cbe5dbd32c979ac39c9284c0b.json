@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE image_scans SET status='failed',error='scanner did not finish',locked_until=NULL\n WHERE status='scanning' AND locked_until<now() AND attempts>=3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "de81df6911a267b28264fd9dde54618730c9019cbe5dbd32c979ac39c9284c0b"
+}

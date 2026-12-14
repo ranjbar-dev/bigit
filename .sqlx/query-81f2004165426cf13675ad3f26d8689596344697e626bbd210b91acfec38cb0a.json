@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repository_tokens t SET last_used_at=now() FROM users u,projects p\n WHERE t.token_hash=$1 AND p.id=t.project_id AND p.deleted_at IS NULL AND t.user_id=u.id\n AND u.state='active' AND t.revoked_at IS NULL AND t.expires_at>now()\n AND ((t.kind IN ('deploy','project') AND u.is_bot AND NOT u.is_admin) OR\n      (t.kind='job' AND NOT u.is_bot AND NOT enrollment_due(u.id)))\n RETURNING t.project_id,t.user_id,t.kind,t.scopes,t.job_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repository_tokens",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repository_tokens",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repository_tokens",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "repository_tokens",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "job_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repository_tokens",
+            "name": "job_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "81f2004165426cf13675ad3f26d8689596344697e626bbd210b91acfec38cb0a"
+}

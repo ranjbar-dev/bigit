@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_tags SET pushed_at=now()-make_interval(days=>100-$2::int) WHERE name=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8e76f4363485f92293f5199028605523d89f1ba126974fe1be5c956eaf91ac6a"
+}

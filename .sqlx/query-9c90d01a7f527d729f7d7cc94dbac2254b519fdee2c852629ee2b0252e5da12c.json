@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO registry_manifest_references(repository_id,manifest_digest,position,kind,digest,media_type,size,platform)\n SELECT $1,$2,p,k,d,t,s,NULLIF(pl,'null'::jsonb) FROM UNNEST($3::int[],$4::text[],$5::text[],$6::text[],$7::bigint[],$8::jsonb[]) AS x(p,k,d,t,s,pl)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int8Array",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c90d01a7f527d729f7d7cc94dbac2254b519fdee2c852629ee2b0252e5da12c"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO image_scans(repository_id,manifest_digest,status) VALUES($1,$2,$3)\n ON CONFLICT (repository_id,manifest_digest) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f827420da0c9303caa484ba162cbe3f10dcc957424ff5c0554bfe05be09dc546"
+}

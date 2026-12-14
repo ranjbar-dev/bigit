@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT digest,media_type,size,artifact_type,annotations FROM registry_manifests\n WHERE repository_id=$1 AND subject_digest=$2 AND ($3::text IS NULL OR artifact_type=$3)\n ORDER BY created_at,digest LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "digest"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "media_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "media_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "artifact_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "artifact_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "annotations",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "annotations"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b5422b3b826e959761dd1bd1c4a6994e5b0602f13e503a5954788c877be96566"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET registry_enabled=coalesce($2,registry_enabled),\n require_signed_images=coalesce($3,require_signed_images),updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0845920c78b7422b07463c078898f5837d96fc9d541dfbc5843a5b5df228c239"
+}

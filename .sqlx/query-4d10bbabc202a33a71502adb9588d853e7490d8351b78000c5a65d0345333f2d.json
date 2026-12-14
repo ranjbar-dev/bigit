@@ -1,0 +1,167 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.name AS \"name!\",t.manifest_digest AS digest,m.media_type,m.size,\n CASE WHEN m.config_digest IS NULL THEN\n   (SELECT coalesce(sum(c.content_size),0)::bigint FROM registry_manifest_references r\n    JOIN registry_manifests c ON c.repository_id=r.repository_id AND c.digest=r.digest\n    WHERE r.repository_id=m.repository_id AND r.manifest_digest=m.digest AND r.kind='manifest')\n ELSE m.content_size END AS \"total_size!\",\n m.artifact_type,m.subject_digest,m.config,m.annotations,registry_time(t.pushed_at) AS \"pushed_at!\",t.pushed_by,\n (SELECT u.username::text FROM users u WHERE u.id=t.pushed_by) AS \"pushed_by_username?\",\n (SELECT u.name FROM users u WHERE u.id=t.pushed_by) AS \"pushed_by_name?\",\n registry_time(t.last_pulled_at) AS \"last_pulled_at?\",(m.signatures_checked_at IS NOT NULL) AS \"signatures_checked!\"\n FROM registry_tags t JOIN registry_manifests m ON m.repository_id=t.repository_id AND m.digest=t.manifest_digest\n WHERE t.repository_id=$1 AND t.name=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_tags",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_tags",
+            "name": "manifest_digest"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "media_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "media_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "total_size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "artifact_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "artifact_type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "subject_digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "subject_digest"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "config",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "config"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "annotations",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "registry_manifests",
+            "name": "annotations"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "pushed_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "pushed_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_tags",
+            "name": "pushed_by"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "pushed_by_username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "pushed_by_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "last_pulled_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "signatures_checked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4d10bbabc202a33a71502adb9588d853e7490d8351b78000c5a65d0345333f2d"
+}

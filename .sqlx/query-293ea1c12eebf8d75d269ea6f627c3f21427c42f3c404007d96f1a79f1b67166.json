@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT size,single_chunk_digest FROM registry_uploads WHERE id=$1 AND repository_id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_uploads",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "single_chunk_digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_uploads",
+            "name": "single_chunk_digest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "293ea1c12eebf8d75d269ea6f627c3f21427c42f3c404007d96f1a79f1b67166"
+}

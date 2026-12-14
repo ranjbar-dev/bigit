@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO events(actor_id,project_id,action,target_type,target_id,data)\n VALUES($1,$2,'pushed','registry_repository',$3,$4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "130a0ea9a0f453ee44ee87e5c7ff8c6d7488a55307b58895de2976c6b8e03555"
+}

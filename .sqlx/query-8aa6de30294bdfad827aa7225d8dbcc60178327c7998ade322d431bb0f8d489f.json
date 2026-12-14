@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH d AS (DELETE FROM registry_tags t USING registry_repositories r\n   WHERE t.id=ANY($2) AND r.id=t.repository_id AND r.project_id=$1\n   RETURNING t.repository_id,t.manifest_digest,t.name)\n , touched AS (UPDATE registry_manifests m SET referenced_at=now() FROM d\n   WHERE m.repository_id=d.repository_id AND m.digest=d.manifest_digest RETURNING 1)\n SELECT d.name AS \"name!\" FROM d",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_tags",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8aa6de30294bdfad827aa7225d8dbcc60178327c7998ade322d431bb0f8d489f"
+}

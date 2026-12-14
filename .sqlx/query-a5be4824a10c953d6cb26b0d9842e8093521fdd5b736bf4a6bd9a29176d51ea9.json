@@ -1,0 +1,127 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT position,severity,vulnerability_id,package_name,installed_version,fixed_version,title,primary_url,target\n FROM image_vulnerabilities WHERE scan_id=$1 AND (cardinality($2::text[])=0 OR severity=ANY($2))\n AND position>$3 ORDER BY position LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "severity",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "severity"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "vulnerability_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "vulnerability_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "package_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "package_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "installed_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "installed_version"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fixed_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "fixed_version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "primary_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "primary_url"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "target",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_vulnerabilities",
+            "name": "target"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a5be4824a10c953d6cb26b0d9842e8093521fdd5b736bf4a6bd9a29176d51ea9"
+}

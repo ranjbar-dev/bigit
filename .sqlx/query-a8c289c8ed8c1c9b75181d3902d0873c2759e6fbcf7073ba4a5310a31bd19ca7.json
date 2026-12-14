@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM image_signatures s WHERE s.repository_id=$1 AND s.manifest_digest=$2 AND s.verified) AS \"verified!\",\n EXISTS(SELECT 1 FROM registry_manifest_references r JOIN image_signatures s\n   ON s.repository_id=r.repository_id AND s.manifest_digest=r.manifest_digest AND s.verified\n   WHERE r.repository_id=$1 AND r.digest=$2 AND r.kind='manifest') AS \"parent_verified!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "verified!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_verified!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "a8c289c8ed8c1c9b75181d3902d0873c2759e6fbcf7073ba4a5310a31bd19ca7"
+}

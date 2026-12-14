@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,actor_ip,action,entity_type) VALUES($1,$2::text::inet,'registry.gc','instance')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6d3f1149978049d2b7335c4d1660975bb4fe3ab2c18d30dcd56e0aad9f62fca3"
+}

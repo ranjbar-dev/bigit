@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_cleanup_policies SET next_run_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "009feca06a8826f710b54a0a264d134c92b2546356e0daa8d1fcc32c99f295da"
+}

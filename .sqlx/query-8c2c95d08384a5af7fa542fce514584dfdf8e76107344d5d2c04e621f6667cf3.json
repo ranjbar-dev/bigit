@@ -1,0 +1,144 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,manifest_digest,status,scanner_version,error,registry_time(scanned_at) AS \"scanned_at?\",\n critical,high,medium,low,unknown FROM image_scans WHERE repository_id=$1 AND manifest_digest=ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "manifest_digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "manifest_digest"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "scanner_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "scanner_version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "scanned_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "critical",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "critical"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "high",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "high"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "medium",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "medium"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "low",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "low"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "unknown",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "unknown"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8c2c95d08384a5af7fa542fce514584dfdf8e76107344d5d2c04e621f6667cf3"
+}

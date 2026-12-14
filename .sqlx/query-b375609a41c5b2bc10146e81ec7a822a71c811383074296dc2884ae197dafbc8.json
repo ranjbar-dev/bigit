@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT effective_level($1,g.namespace_id,NULL) AS \"level!\",(g.visibility='internal') AS \"internal!\"\n FROM groups g JOIN users u ON u.id=$1 AND u.state='active'\n WHERE g.id=$2 AND g.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "internal!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "b375609a41c5b2bc10146e81ec7a822a71c811383074296dc2884ae197dafbc8"
+}

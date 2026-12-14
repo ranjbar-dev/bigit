@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE reach(repository_id,digest) AS (\n   SELECT seed.repository_id,seed.digest FROM (\n     SELECT repository_id,manifest_digest AS digest FROM registry_tags\n     UNION\n     SELECT repository_id,digest FROM registry_manifests\n       WHERE referenced_at>=now()-make_interval(secs=>$1::bigint)) seed\n   UNION\n   SELECT x.repository_id,x.digest FROM reach CROSS JOIN LATERAL (\n     SELECT r.repository_id,r.digest FROM registry_manifest_references r\n       WHERE r.repository_id=reach.repository_id AND r.manifest_digest=reach.digest AND r.kind='manifest'\n     UNION ALL\n     SELECT m.repository_id,m.digest FROM registry_manifests m\n       WHERE m.repository_id=reach.repository_id AND m.subject_digest=reach.digest) x)\n DELETE FROM registry_manifests m\n WHERE m.referenced_at<now()-make_interval(secs=>$1::bigint)\n AND NOT EXISTS (SELECT 1 FROM reach WHERE reach.repository_id=m.repository_id AND reach.digest=m.digest)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b748034caf6da1493612f6dbcba4ba1093843ba1f258a33f801fe536d2017db"
+}

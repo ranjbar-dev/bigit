@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM registry_blobs b WHERE b.digest=$1\n AND b.last_referenced_at<now()-make_interval(secs=>$2::bigint)\n AND NOT EXISTS (SELECT 1 FROM registry_blob_links l WHERE l.digest=b.digest)\n AND NOT EXISTS (SELECT 1 FROM registry_manifest_references r WHERE r.digest=b.digest)\n RETURNING b.size",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_blobs",
+            "name": "size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2ef7347aeba191207b7d9ba1c59cf0732250d280b01f3d01ef56fc0052a01f6c"
+}

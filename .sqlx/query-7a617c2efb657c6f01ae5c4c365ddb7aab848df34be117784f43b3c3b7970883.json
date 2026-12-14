@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM image_vulnerabilities WHERE scan_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a617c2efb657c6f01ae5c4c365ddb7aab848df34be117784f43b3c3b7970883"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,actor_ip,action,entity_type,entity_id,details)\n VALUES($1,$2::text::inet,'registry.signing_key_create',$3,$4,$5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3905cc8ff4075fd49abaac173d432ae8915aee7b11c6d51324c4a9c76b3c5393"
+}

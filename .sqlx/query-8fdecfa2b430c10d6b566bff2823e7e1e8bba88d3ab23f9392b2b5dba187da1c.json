@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO registry_blob_links(repository_id,digest) VALUES($1,$2)\n ON CONFLICT (repository_id,digest) DO UPDATE SET referenced_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8fdecfa2b430c10d6b566bff2823e7e1e8bba88d3ab23f9392b2b5dba187da1c"
+}

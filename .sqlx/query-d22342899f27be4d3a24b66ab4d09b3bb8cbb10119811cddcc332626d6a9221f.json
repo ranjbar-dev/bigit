@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT enabled,cadence,keep_n,older_than_days,name_regex_delete,name_regex_keep,\n registry_time(next_run_at) AS \"next_run_at?\",registry_time(last_run_at) AS \"last_run_at?\",last_run_deleted\n FROM registry_cleanup_policies WHERE project_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "registry_cleanup_policies",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cadence",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_cleanup_policies",
+            "name": "cadence"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "keep_n",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "registry_cleanup_policies",
+            "name": "keep_n"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "older_than_days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "registry_cleanup_policies",
+            "name": "older_than_days"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name_regex_delete",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_cleanup_policies",
+            "name": "name_regex_delete"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "name_regex_keep",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_cleanup_policies",
+            "name": "name_regex_keep"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "next_run_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "last_run_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_run_deleted",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "registry_cleanup_policies",
+            "name": "last_run_deleted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "d22342899f27be4d3a24b66ab4d09b3bb8cbb10119811cddcc332626d6a9221f"
+}

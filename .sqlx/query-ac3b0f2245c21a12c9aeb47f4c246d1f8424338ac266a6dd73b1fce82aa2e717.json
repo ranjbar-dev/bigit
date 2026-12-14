@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_tags SET last_pulled_at=now() WHERE repository_id=$1 AND name=$2\n AND (last_pulled_at IS NULL OR last_pulled_at<now()-interval '1 minute')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac3b0f2245c21a12c9aeb47f4c246d1f8424338ac266a6dd73b1fce82aa2e717"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO image_signatures(repository_id,manifest_digest,sig_digest,verified,key_id)\n SELECT $1,$2,s,v,k FROM UNNEST($3::text[],$4::bool[],$5::bigint[]) AS x(s,v,k)\n WHERE EXISTS (SELECT 1 FROM registry_manifests WHERE repository_id=$1 AND digest=$2)\n AND (k IS NULL OR EXISTS (SELECT 1 FROM trusted_signing_keys WHERE id=k))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "TextArray",
+        "BoolArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f1a41d72fa47411427e18a9595cbfb010867e084a825f2e73c2453d27b989fa0"
+}

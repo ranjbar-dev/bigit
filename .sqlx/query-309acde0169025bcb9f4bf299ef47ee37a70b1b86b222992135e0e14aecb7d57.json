@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH c AS (UPDATE image_scans s SET status='scanning',attempts=attempts+1,\n   locked_until=now()+make_interval(secs=>$1::bigint)\n WHERE s.id=(SELECT id FROM image_scans WHERE requested_at<=now() AND attempts<3 AND\n   (status='pending' OR (status='scanning' AND locked_until<now()))\n   ORDER BY requested_at LIMIT 1 FOR UPDATE SKIP LOCKED)\n RETURNING s.id,s.repository_id,s.manifest_digest,s.attempts)\n SELECT c.id,c.repository_id,r.project_id,p.full_path::text AS \"full_path!\",r.name,c.manifest_digest AS digest,c.attempts\n FROM c JOIN registry_repositories r ON r.id=c.repository_id JOIN projects p ON p.id=r.project_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repository_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_repositories",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_repositories",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "manifest_digest"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "image_scans",
+            "name": "attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "309acde0169025bcb9f4bf299ef47ee37a70b1b86b222992135e0e14aecb7d57"
+}

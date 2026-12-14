@@ -15,6 +15,7 @@ pub mod notes;
 pub mod notifications;
 pub mod profile;
 pub mod references;
+pub mod registry;
 pub mod repository_tokens;
 pub mod signatures;
 pub mod todos;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE image_scans s SET status='pending',attempts=0,error=NULL,requested_at=now()\n WHERE s.id IN (SELECT s2.id FROM image_scans s2 WHERE s2.status IN ('done','failed')\n   AND (s2.scanned_at IS NULL OR s2.scanned_at<now()-interval '1 day')\n   AND EXISTS (SELECT 1 FROM registry_tags t WHERE t.repository_id=s2.repository_id\n     AND (t.manifest_digest=s2.manifest_digest OR EXISTS (SELECT 1 FROM registry_manifest_references r\n       WHERE r.repository_id=t.repository_id AND r.manifest_digest=t.manifest_digest AND r.digest=s2.manifest_digest))\n     AND (t.pushed_at>now()-interval '30 days' OR t.last_pulled_at>now()-interval '30 days'))\n   ORDER BY s2.scanned_at NULLS FIRST LIMIT $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1c1c80c9ee9ccf8724d394ff162ce700db9faed2233208064a1f2a2e00c633c5"
+}

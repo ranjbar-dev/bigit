@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_uploads SET updated_at=now()-interval '2 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "016764d7aeb2c02a2228e9c1a5e1e9d8c93afb01008c6840ea534d8c6f0333e9"
+}

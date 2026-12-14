@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE anc(id,parent_id) AS (\n   SELECT n.id,n.parent_id FROM namespaces n JOIN projects p ON p.namespace_id=n.id WHERE p.id=$1\n   UNION ALL SELECT n.id,n.parent_id FROM anc JOIN namespaces n ON n.id=anc.parent_id)\n SELECT k.id,k.public_key_pem FROM trusted_signing_keys k\n WHERE k.project_id=$1 OR (k.project_id IS NULL AND k.group_id IS NULL)\n   OR k.group_id IN (SELECT g.id FROM groups g JOIN anc ON g.namespace_id=anc.id WHERE g.deleted_at IS NULL)\n ORDER BY k.id LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "trusted_signing_keys",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "public_key_pem",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trusted_signing_keys",
+            "name": "public_key_pem"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c5198b06c73f0095e9f361435b37c72b90a9852e7391f004159183dbb5cbf141"
+}

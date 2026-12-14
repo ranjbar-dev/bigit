@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(action,entity_type,entity_id,details)\n VALUES('registry.cleanup','project',$1,$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5b8b2f7e4758f002c4081826c1fd4db0edf5b5a7c22b44f1d071a9b7ca83d1ad"
+}

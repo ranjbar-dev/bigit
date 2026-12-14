@@ -404,7 +404,8 @@ pub async fn start(
     .await
 }
 
-/// Issues the job token as a `repository_tokens` row of kind `job` (read-only scopes),
+/// Issues the job token as a `repository_tokens` row of kind `job` (read-only scopes, plus
+/// `write_registry` so the job can push images to its own project, PRD CI-9),
 /// valid until the job's timeout plus an hour unless revoked earlier.
 pub async fn issue_job_token(
     conn: &mut PgConnection,
@@ -417,7 +418,7 @@ pub async fn issue_job_token(
 ) -> Result<()> {
     sqlx::query!(
         "INSERT INTO repository_tokens(project_id,user_id,kind,name,token_hash,token_prefix,scopes,job_id,expires_at)
- VALUES($1,$2,'job',$3,$4,$5,ARRAY['read_repository','read_registry','read_package'],$6,now()+make_interval(secs=>$7::bigint))",
+ VALUES($1,$2,'job',$3,$4,$5,ARRAY['read_repository','read_registry','write_registry','read_package'],$6,now()+make_interval(secs=>$7::bigint))",
         project,
         user,
         format!("CI job {job}"),
