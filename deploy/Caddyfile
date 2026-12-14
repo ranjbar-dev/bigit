@@ -1,7 +1,10 @@
 {
 	email admin@nshub.net
 	servers {
+		# Large pushes, LFS objects, packages, artifacts and registry blobs stream without a
+		# body or write deadline; headers must arrive within 30 s (slow-header clients).
 		timeouts {
+			read_header 30s
 			read_body 0
 			write 0
 			idle 5m
@@ -10,7 +13,13 @@
 }
 
 bigit.nshub.net {
-	encode zstd gzip
+	# Never compress server-sent events (/-/events) or Git transport: compression would
+	# buffer the stream, and pack data is already compressed.
+	@compressible {
+		not path /-/events/*
+		not path_regexp ^/.+\.git(/.*)?$
+	}
+	encode @compressible zstd gzip
 	request_body {
 		max_size 5GB
 	}
@@ -40,9 +49,17 @@ bigit.nshub.net {
 		reverse_proxy web:3000
 	}
 
+	# The web app and the API set CSP and the other headers of docs/SECURITY.md §4 on their
+	# responses; Caddy adds HSTS and fills in defaults only where a response lacks them (static
+	# files such as /favicon.ico get a CSP that allows nothing and cannot be framed).
 	header {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		?X-Frame-Options DENY
+		?X-Content-Type-Options nosniff
+		?Referrer-Policy strict-origin-when-cross-origin
 		-Server
+		-X-Powered-By
 	}
 }
 
@@ -66,5 +83,9 @@ bigit-docker.nshub.net {
 	handle {
 		redir https://bigit.nshub.net/-/registry-help 302
 	}
-	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		?X-Content-Type-Options nosniff
+		-Server
+	}
 }

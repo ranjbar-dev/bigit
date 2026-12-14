@@ -9,6 +9,10 @@ x-server-build: &server-build
   context: ..
   dockerfile: deploy/docker/bigit.Dockerfile
   labels: *labels
+# Container logs: Docker's compressed "local" driver, at most 5 x 20 MB per container.
+x-logging: &logging
+  driver: local
+  options: {max-size: 20m, max-file: "5"}
 x-mail-build: &mail-build
   context: ./docker/mail
   dockerfile: ../mail.Dockerfile
@@ -47,13 +51,34 @@ services:
         source: ./secrets
         target: /secrets
         bind: {create_host_path: false}
+  monitoring-setup:
+    # Creates secrets/grafana_admin_password if it is missing (docs/admin/MONITORING.md).
+    profiles: [setup]
+    image: bigit-server:${BIGIT_VERSION:-dev}
+    build: *server-build
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    working_dir: /bootstrap
+    entrypoint: ["/usr/local/bin/bigit", "admin", "init-monitoring"]
+    volumes:
+      - type: bind
+        source: ./secrets
+        target: /bootstrap/secrets
+        bind: {create_host_path: false}
   postgres:
     extends: {file: docker-compose.common.yml, service: postgres}
+    logging: *logging
+    mem_limit: ${BIGIT_POSTGRES_MEMORY:-2g}
+    pids_limit: 512
     secrets:
       - {source: db_password, target: /owner-secret/password}
       - {source: app_password, target: /app-secret/password}
   migrate:
     extends: {file: docker-compose.common.yml, service: migrate}
+    logging: *logging
     image: bigit-server:${BIGIT_VERSION:-dev}
     build: *server-build
     secrets:
@@ -62,6 +87,10 @@ services:
     extends: {file: docker-compose.common.yml, service: server}
     image: bigit-server:${BIGIT_VERSION:-dev}
     build: *server-build
+    logging: *logging
+    # Git over SSH and HTTP spawns git processes; large pushes and diffs need memory.
+    mem_limit: ${BIGIT_SERVER_MEMORY:-3g}
+    pids_limit: 1024
     ports: ["${BIGIT__SSH__PUBLIC_PORT:-22}:2222"]
     environment:
       BIGIT__TRUSTED_PROXY_IP: 172.29.244.254
@@ -77,6 +106,9 @@ services:
     extends: {file: docker-compose.common.yml, service: worker}
     image: bigit-server:${BIGIT_VERSION:-dev}
     build: *server-build
+    logging: *logging
+    mem_limit: ${BIGIT_WORKER_MEMORY:-1g}
+    pids_limit: 512
     networks: [internal, public, mail]
     environment:
       BIGIT__SECRET_KEY_FILE: /run/secrets/bigit_secret_key
@@ -96,6 +128,9 @@ services:
     image: bigit-mail:${BIGIT_VERSION:-dev}
     build: *mail-build
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 256m
+    pids_limit: 256
     user: "10025:10025"
     read_only: true
     tmpfs: [/tmp]
@@ -122,6 +157,9 @@ services:
       labels: *labels
     networks: [internal]
     restart: unless-stopped
+    logging: *logging
+    mem_limit: ${BIGIT_WEB_MEMORY:-1g}
+    pids_limit: 256
     user: "10001:10001"
     read_only: true
     tmpfs: [/tmp, /app/.next/cache]
@@ -133,19 +171,56 @@ services:
   trivy:
     image: aquasec/trivy:latest@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     command: ["server", "--listen", "0.0.0.0:4954", "--cache-dir", "/cache"]
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${BIGIT_TRIVY_MEMORY:-2g}
+    pids_limit: 256
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes: [trivy:/cache]
+    # "public" only for vulnerability database downloads.
     networks: [internal, public]
+  prometheus:
+    extends: {file: docker-compose.common.yml, service: prometheus}
+    profiles: [monitoring]
+    logging: *logging
+    mem_limit: 1g
+  grafana:
+    extends: {file: docker-compose.common.yml, service: grafana}
+    profiles: [monitoring]
+    logging: *logging
+    mem_limit: 512m
+    # Loopback only: reach it through an SSH tunnel (docs/admin/MONITORING.md).
+    ports: ["127.0.0.1:${BIGIT_GRAFANA_PORT:-3001}:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+    secrets: [grafana_admin_password]
   caddy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     networks:
       internal: {ipv4_address: 172.29.244.254}
       edge: {}
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    pids_limit: 256
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     ports: ["80:80", "443:443", "443:443/udp"]
+    healthcheck:
+      # The admin API listens on localhost inside the container only.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      retries: 6
 
 networks:
   internal:
@@ -157,6 +232,7 @@ networks:
   mail:
     internal: true
   mail_egress: {}
+  monitoring_edge: {}
 volumes:
   repos: {}
   storage: {}
@@ -165,6 +241,8 @@ volumes:
   caddy_data: {}
   caddy_config: {}
   mail_spool: {}
+  prometheus: {}
+  grafana: {}
 secrets:
   ssh_host_key: {file: ./secrets/ssh_host_ed25519_key}
   db_password: {file: ./secrets/db_password}
@@ -179,3 +257,4 @@ secrets:
   mail_tls_cert: {file: ./secrets/mail_tls_cert}
   mail_tls_key: {file: ./secrets/mail_tls_key}
   dkim_private_key: {file: ./secrets/dkim_private_key}
+  grafana_admin_password: {file: ./secrets/grafana_admin_password}

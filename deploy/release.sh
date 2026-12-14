@@ -37,6 +37,17 @@ compose() {
   docker compose "${args[@]}" "$@"
 }
 
+# The image of one service (`config --images SERVICE` also lists its dependencies). A
+# service with only a build section gets Compose's default name, <project>-<service>.
+service_image() {
+  compose config "$1" | awk -v s="  $1:" '
+    /^name: / {project = $2}
+    $0 == s {c = 1; next}
+    /^  [^ ]/ {c = 0}
+    c && /^    image: / {image = $2}
+    END {print (image != "" ? image : project "-" substr(s, 3, length(s) - 3))}'
+}
+
 state_get() { # file key
   [[ -f "$1" ]] || return 0
   sed -n "s/^$2=//p" "$1" | tail -n 1
@@ -72,7 +83,7 @@ check_secrets() {
 # Validate every Caddyfile with the same bind mounts the caddy service uses.
 validate_caddy() {
   local image binds=() line type="" src="" dst="" candidates=() effective="" c
-  image=$(compose config --images caddy | head -n 1)
+  image=$(service_image caddy)
   while IFS= read -r line; do
     case "$line" in
       "- type: "*) type=${line#- type: } src="" dst="" ;;

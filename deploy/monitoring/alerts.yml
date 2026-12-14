@@ -1,0 +1,68 @@
+# Starter alert rules (docs/admin/MONITORING.md). No Alertmanager is configured: firing
+# alerts are shown in Grafana (Alerting > Alert rules, data source "Prometheus") and in the
+# Prometheus UI. Thresholds are starting points for a single-server instance.
+groups:
+  - name: bigit
+    rules:
+      - alert: BigitServerDown
+        expr: up{job="bigit-server"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: The BiGit server does not answer metrics scrapes.
+          description: Check `release.sh compose ps server` and `release.sh compose logs server`.
+      - alert: BigitDatabaseUnreachable
+        expr: bigit_db_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: The server cannot query PostgreSQL.
+      - alert: BigitHighErrorRate
+        expr: |
+          sum(rate(bigit_http_request_duration_seconds_count{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(bigit_http_request_duration_seconds_count[5m])), 0.1) > 0.05
+          and sum(rate(bigit_http_request_duration_seconds_count[5m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: More than 5% of requests fail with a server error.
+          description: "Error ratio {{ $value | humanizePercentage }}. Look at the server log for the request ids."
+      - alert: BigitSlowApi
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(bigit_http_request_duration_seconds_bucket{route=~"/api/.*", route!~".*/runner/.*|.*/trace|.*/artifacts.*"}[10m]))) > 2
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: The 95th percentile of API requests is above 2 seconds.
+      - alert: BigitJobBacklog
+        expr: bigit_jobs_oldest_due_seconds > 900 or bigit_jobs{state="queued"} > 1000
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Background jobs are not being processed (worker stopped or overloaded).
+          description: The worker stays disabled in production until outbound mail is verified; then this alert is expected (DEPLOYMENT.md §5.1).
+      - alert: BigitSearchBacklog
+        expr: bigit_search_queue > 5000
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: The search index is falling behind.
+      - alert: BigitDiskLow
+        expr: bigit_volume_available_bytes / bigit_volume_size_bytes < 0.10
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Less than 10% free on the {{ $labels.volume }} volume."
+          description: Run registry garbage collection, prune old images (release.sh keeps two) and old backups.
+      - alert: BigitDiskCritical
+        expr: bigit_volume_available_bytes / bigit_volume_size_bytes < 0.05
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Less than 5% free on the {{ $labels.volume }} volume."
+      - alert: BigitDatabasePoolExhausted
+        expr: bigit_db_pool_connections{state="in_use"} >= bigit_db_pool_max_connections
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Every connection of the server's database pool is in use.

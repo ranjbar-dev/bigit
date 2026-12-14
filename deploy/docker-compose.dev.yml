@@ -88,6 +88,34 @@ services:
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
     networks: [internal, public]
 
+  # --- Monitoring (`--profile monitoring`; docs/admin/MONITORING.md): Grafana on
+  # http://localhost:3001, user admin, password from the `monitoring` volume.
+  monitoring-init:
+    profiles: [monitoring]
+    image: node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./docker/monitoring-init.mjs:/init.mjs:ro
+      - monitoring:/monitoring
+    command: ["node", "/init.mjs"]
+  prometheus:
+    extends: {file: docker-compose.common.yml, service: prometheus}
+    profiles: [monitoring]
+  grafana:
+    extends: {file: docker-compose.common.yml, service: grafana}
+    profiles: [monitoring]
+    depends_on:
+      monitoring-init: {condition: service_completed_successfully}
+    ports: ["127.0.0.1:3001:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /monitoring/grafana_admin_password
+    volumes:
+      - monitoring:/monitoring:ro
+
   # --- CI runner, development only (`--profile ci`; docs/DEPLOYMENT.md "Local CI runner").
   # Jobs run in a dedicated Docker-in-Docker daemon, never on the host's Docker. Production
   # runs bigit-runner under systemd with a rootless daemon instead (DEPLOYMENT.md §7).
@@ -239,6 +267,7 @@ networks:
       config: [{subnet: 10.213.250.0/24}]
   # Image pulls (and job egress) of runner-docker.
   ci_egress: {}
+  monitoring_edge: {}
 volumes:
   ssh: {}
   repos: {}
@@ -254,3 +283,6 @@ volumes:
   runner-config: {}
   runner-docker-data: {}
   runner-docker-socket: {}
+  monitoring: {}
+  prometheus: {}
+  grafana: {}
