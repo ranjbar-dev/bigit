@@ -41,6 +41,7 @@ sha2 = "0.10"
 sha1 = "0.10"
 semver = "1"
 tempfile = "3"
+fs4 = { version = "0.13", default-features = false }
 bigit-markdown = {version="=0.1.0",path="../bigit-markdown"}
 bigit-storage = {version="=0.1.0",path="../bigit-storage"}
 bigit-ci = {version="=0.1.0",path="../bigit-ci"}

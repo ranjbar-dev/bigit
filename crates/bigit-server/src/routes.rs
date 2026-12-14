@@ -244,7 +244,7 @@ pub fn app() -> Router {
     let router = crate::ci::runner::register(router);
     // Package uploads stream up to their own caps: outside the limits above too.
     let router = crate::packages::register(router);
-    crate::transport::register(router).layer(middleware::from_fn(envelope))
+    crate::metrics::layer(crate::transport::register(router)).layer(middleware::from_fn(envelope))
 }
 
 #[cfg(test)]

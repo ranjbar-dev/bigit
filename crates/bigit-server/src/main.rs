@@ -12,6 +12,7 @@ mod issues;
 mod markdown;
 mod mentions;
 mod merge_requests;
+mod metrics;
 mod mirrors;
 mod namespaces;
 mod notify;
@@ -95,6 +96,7 @@ async fn main() -> Result<()> {
         .map(|v| v.parse())
         .transpose()
         .context("invalid trusted proxy address")?;
+    metrics::serve(pool.clone()).await?;
     let host_key = transport::start(pool.clone()).await?;
     let hub = events::Hub::new(pool.clone(), events::Limits::default());
     hub.start(events_pool);
