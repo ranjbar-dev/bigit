@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO users(username,email,name,state) VALUES('robert','bob@example.test','Bob','active') RETURNING id",
+  "query": "INSERT INTO users(username,email,name,state,email_verified_at) VALUES('robert','bob@example.test','Bob','active',now()) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "fd11f0c77a209629ff8d60fec14dffbf06338b390a74ceaf29dadcff3adc9550"
+  "hash": "87b9d3330514fea9c155c6967abaa4ac5a5678accd7a6369e145a8c40395b73b"
 }

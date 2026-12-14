@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.author_id,(SELECT count(*) FROM mr_assignees a WHERE a.mr_id=m.id) AS \"assignees!\"\n        FROM merge_requests m WHERE m.project_id=$1 AND m.iid=5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "author_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "assignees!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "a1900023ecc53ff833653c078e9f87ed497de4eb4d5df3b876bd280175c3caea"
+}

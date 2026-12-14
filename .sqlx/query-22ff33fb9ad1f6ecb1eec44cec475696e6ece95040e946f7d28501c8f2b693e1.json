@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO members(user_id,source_type,source_id,access_level)\n        SELECT $1,'group',g.id,20 FROM groups g JOIN projects p ON p.namespace_id=g.namespace_id WHERE p.id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22ff33fb9ad1f6ecb1eec44cec475696e6ece95040e946f7d28501c8f2b693e1"
+}
