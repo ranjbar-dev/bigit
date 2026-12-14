@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, payload->>'event' AS \"event!\", payload->>'nonce' AS \"nonce!\",\n                  coalesce(payload->>'invite_id', payload->>'reset_id', payload->>'user_id') AS target\n            FROM jobs\n            WHERE id > $1 AND kind = 'send_email' AND state <> 'completed'\n              AND payload->>'event' IN ('invitation','reset','confirm_email')\n              AND payload->>'nonce' IS NOT NULL\n            ORDER BY id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "nonce!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "target",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "d522c0ab59d31a5418128c504928782df18d11288b391a8c42f6ea23333ec714"
+}

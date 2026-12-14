@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_schedule_variables SET value_enc=$3 WHERE id=$1 AND value_enc=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1aa9813a6a35b3732a31ec30e3ba10673ceaaeede49079994ba7a1c0b66ecea5"
+}

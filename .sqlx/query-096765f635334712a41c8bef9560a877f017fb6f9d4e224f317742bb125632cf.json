@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET credentials_enc=$3 WHERE id=$1 AND credentials_enc=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "096765f635334712a41c8bef9560a877f017fb6f9d4e224f317742bb125632cf"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_changes SET token_hash=$3 WHERE user_id=$1 AND token_hash=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "06687771e94298afeb1ddd468cb944de5d5ac38bff88413e540c0b7ecda06502"
+}

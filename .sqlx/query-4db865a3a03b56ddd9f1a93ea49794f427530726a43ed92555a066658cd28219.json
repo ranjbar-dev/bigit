@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            (SELECT count(*) FROM jobs WHERE state = 'queued' AND run_at <= now()) AS \"queued_due!\",\n            (SELECT count(*) FROM jobs WHERE state = 'running') AS \"running!\",\n            coalesce((SELECT extract(epoch FROM now() - min(run_at))::float8\n                FROM jobs WHERE state = 'queued' AND run_at <= now()), 0) AS \"oldest_due_seconds!\",\n            (SELECT count(*) FROM search_queue) AS \"search_backlog!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "queued_due!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "running!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "oldest_due_seconds!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "search_backlog!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4db865a3a03b56ddd9f1a93ea49794f427530726a43ed92555a066658cd28219"
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO mirrors(project_id,direction,url,auth_method,credentials_enc,interval_minutes,created_by)\n                VALUES($1,'pull','https://example.test/r.git','password',$2,60,$3) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7ce12a4856f69bf70299895771504a96f3af45820dffabf2f612786b0e718083"
+}

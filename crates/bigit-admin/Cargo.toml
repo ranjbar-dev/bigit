@@ -15,6 +15,7 @@ bigit-core.workspace = true
 bigit-crypto = { version = "=0.1.0", path = "../bigit-crypto" }
 bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
 secrecy.workspace = true
+serde_json.workspace = true
 p256 = "0.14"
 rand = "0.10"
 ssh-key = { version = "=0.7.0-rc.13", features = ["ed25519"] }

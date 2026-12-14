@@ -17,6 +17,7 @@ pub mod mirrors;
 pub mod namespaces;
 pub mod notes;
 pub mod notifications;
+pub mod ops;
 pub mod packages;
 pub mod profile;
 pub mod references;

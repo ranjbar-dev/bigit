@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT table_name::text || '.' || column_name::text AS \"name!\"\n            FROM information_schema.columns\n            WHERE table_schema = 'public' AND data_type = 'bytea' AND column_name::text LIKE '%\\_enc'\n            ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d50ae35744e8b4745e2223cb6aba48fde1b98aae8318c26d08564375f092f849"
+}

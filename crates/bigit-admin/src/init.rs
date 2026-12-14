@@ -87,3 +87,35 @@ pub fn initialize() -> Result<()> {
     );
     Ok(())
 }
+
+/// `init-monitoring [--dir DIR]`: creates the Grafana administrator password
+/// (`grafana_admin_password`, mode 0600) in `DIR` (default `secrets`) unless it exists.
+/// Idempotent; never prints the password.
+pub fn monitoring(args: &[String]) -> Result<()> {
+    let dir = match args {
+        [] => Path::new("secrets"),
+        [flag, dir] if flag == "--dir" && !dir.is_empty() => Path::new(dir.as_str()),
+        _ => anyhow::bail!("usage: bigit-admin init-monitoring [--dir DIR]"),
+    };
+    let metadata = fs::symlink_metadata(dir).context("the secrets directory is missing")?;
+    ensure!(
+        metadata.is_dir(),
+        "the secrets directory must be a real directory"
+    );
+    let name = "grafana_admin_password";
+    match fs::symlink_metadata(dir.join(name)) {
+        Ok(existing) => {
+            ensure!(
+                existing.is_file() && existing.len() > 0,
+                "{name} exists but is not a regular non-empty file"
+            );
+            println!("{name} already present");
+        }
+        Err(_) => {
+            let password = bigit_crypto::token()?;
+            provision(dir, name, password.expose_secret().as_bytes())?;
+            println!("Created {name}.");
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_pipeline_requests SET variables_enc=$3 WHERE id=$1 AND variables_enc=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "287cb474b65e38abc50d6dfbff934dbe691b1ed1103775a6075e585545db35a0"
+}

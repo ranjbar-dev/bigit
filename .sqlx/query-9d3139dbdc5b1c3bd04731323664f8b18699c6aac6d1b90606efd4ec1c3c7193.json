@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, variables_enc AS \"value!\" FROM ci_pipeline_requests\n                    WHERE id > $1 AND variables_enc IS NOT NULL ORDER BY id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipeline_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_pipeline_requests",
+            "name": "variables_enc"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "9d3139dbdc5b1c3bd04731323664f8b18699c6aac6d1b90606efd4ec1c3c7193"
+}

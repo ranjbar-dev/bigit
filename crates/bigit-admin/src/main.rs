@@ -1,9 +1,17 @@
 #![forbid(unsafe_code)]
+mod backup;
 mod init;
+mod rotate;
 mod runner_token;
 use anyhow::{Context, Result, ensure};
 use bigit_core::config::Config;
 use secrecy::ExposeSecret;
+
+const USAGE: &str = "usage: bigit-admin init | init-monitoring [--dir DIR] \
+| create-admin --username USER --email EMAIL | runner-registration-token [--output FILE] \
+| search-reindex [--project ID] | generate-key --output FILE \
+| rotate-key --old FILE --new FILE [--check] | backup-keygen --identity FILE --recipient FILE \
+| backup-encrypt --recipient AGE_RECIPIENT | backup-decrypt";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -12,58 +20,114 @@ async fn main() -> Result<()> {
         [subcommand, args @ ..] if subcommand == "admin" => args,
         args => args,
     };
-    if matches!(args, [command] if command == "init") {
-        return tokio::task::spawn_blocking(init::initialize).await?;
+    let Some((command, rest)) = args.split_first() else {
+        anyhow::bail!(USAGE);
+    };
+    match command.as_str() {
+        "init" if rest.is_empty() => tokio::task::spawn_blocking(init::initialize).await?,
+        "init-monitoring" => {
+            let rest = rest.to_vec();
+            tokio::task::spawn_blocking(move || init::monitoring(&rest)).await?
+        }
+        "runner-registration-token" => {
+            let output = runner_token::parse(rest)?;
+            runner_token::run(&pool().await?, output).await
+        }
+        "search-reindex" => {
+            let project = match rest {
+                [] => None,
+                [flag, id] if flag == "--project" => Some(
+                    id.parse::<i64>()
+                        .ok()
+                        .filter(|i| *i > 0)
+                        .context("invalid project id")?,
+                ),
+                _ => anyhow::bail!("usage: bigit-admin search-reindex [--project ID]"),
+            };
+            search_reindex(&pool().await?, project).await
+        }
+        "generate-key" => {
+            let [flag, path] = rest else {
+                anyhow::bail!("usage: bigit-admin generate-key --output FILE");
+            };
+            ensure!(
+                flag == "--output",
+                "usage: bigit-admin generate-key --output FILE"
+            );
+            let path = std::path::PathBuf::from(path);
+            tokio::task::spawn_blocking(move || bigit_crypto::MasterKey::create_file(&path))
+                .await?
+                .ok()
+                .context("cannot create the key file (it must not exist)")?;
+            println!("new master key written");
+            Ok(())
+        }
+        "rotate-key" => {
+            let options = rotate::parse(rest)?;
+            let check = options.check;
+            let (old, new) =
+                tokio::task::spawn_blocking(move || rotate::load_keys(&options)).await??;
+            let report = rotate::run(&pool().await?, &old, &new, check).await?;
+            report.print(check);
+            if report.unreadable() > 0 {
+                eprintln!("some values open with neither key; see above");
+                std::process::exit(rotate::EXIT_UNREADABLE);
+            }
+            if check && report.sealed_rotated() > 0 {
+                std::process::exit(rotate::EXIT_REMAINING);
+            }
+            Ok(())
+        }
+        "backup-keygen" => {
+            let rest = rest.to_vec();
+            tokio::task::spawn_blocking(move || backup::keygen(&rest)).await?
+        }
+        "backup-encrypt" => {
+            let recipients = backup::parse_recipients(rest)?;
+            tokio::task::spawn_blocking(move || {
+                backup::encrypt(
+                    &recipients,
+                    std::io::stdin().lock(),
+                    std::io::BufWriter::with_capacity(1 << 20, std::io::stdout().lock()),
+                )
+            })
+            .await?
+        }
+        "backup-decrypt" if rest.is_empty() => {
+            tokio::task::spawn_blocking(|| {
+                backup::decrypt(
+                    std::io::BufReader::with_capacity(1 << 20, std::io::stdin().lock()),
+                    std::io::BufWriter::with_capacity(1 << 20, std::io::stdout().lock()),
+                )
+            })
+            .await?
+        }
+        "create-admin" => create_admin(rest).await,
+        _ => anyhow::bail!(USAGE),
     }
-    if let [command, rest @ ..] = args
-        && command == "runner-registration-token"
-    {
-        let output = runner_token::parse(rest)?;
-        let config = tokio::task::spawn_blocking(Config::load).await??;
-        let pool = bigit_db::connect(&config.database_url)
-            .await
-            .ok()
-            .context("database connection failed")?;
-        return runner_token::run(&pool, output).await;
-    }
-    if let [command, rest @ ..] = args
-        && command == "search-reindex"
-    {
-        let project = match rest {
-            [] => None,
-            [flag, id] if flag == "--project" => Some(
-                id.parse::<i64>()
-                    .ok()
-                    .filter(|i| *i > 0)
-                    .context("invalid project id")?,
-            ),
-            _ => anyhow::bail!("usage: bigit-admin search-reindex [--project ID]"),
-        };
-        let config = tokio::task::spawn_blocking(Config::load).await??;
-        let pool = bigit_db::connect(&config.database_url)
-            .await
-            .ok()
-            .context("database connection failed")?;
-        return search_reindex(&pool, project).await;
-    }
-    let [command, username_flag, username, email_flag, email] = args else {
-        anyhow::bail!(
-            "usage: bigit-admin init | create-admin --username USER --email EMAIL | runner-registration-token [--output FILE] | search-reindex [--project ID]"
-        );
+}
+
+async fn pool() -> Result<bigit_db::PgPool> {
+    let config = tokio::task::spawn_blocking(Config::load).await??;
+    bigit_db::connect(&config.database_url)
+        .await
+        .ok()
+        .context("database connection failed")
+}
+
+async fn create_admin(args: &[String]) -> Result<()> {
+    let [username_flag, username, email_flag, email] = args else {
+        anyhow::bail!(USAGE);
     };
     ensure!(
-        command == "create-admin" && username_flag == "--username" && email_flag == "--email",
+        username_flag == "--username" && email_flag == "--email",
         "invalid command or options"
     );
     ensure!(
         bigit_mail::valid_account(username, email, username),
         "invalid username or email"
     );
-    let config = tokio::task::spawn_blocking(Config::load).await??;
-    let pool = bigit_db::connect(&config.database_url)
-        .await
-        .ok()
-        .context("database connection failed")?;
+    let pool = pool().await?;
     let token = bigit_crypto::token()?;
     let hash = bigit_crypto::digest(token.expose_secret());
     bigit_db::identity::invite(&pool, None, username, email, username, &hash, None)

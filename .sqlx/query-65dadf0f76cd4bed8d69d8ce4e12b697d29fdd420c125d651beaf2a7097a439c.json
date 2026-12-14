@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhooks SET secret_enc=$3 WHERE id=$1 AND secret_enc=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "65dadf0f76cd4bed8d69d8ce4e12b697d29fdd420c125d651beaf2a7097a439c"
+}

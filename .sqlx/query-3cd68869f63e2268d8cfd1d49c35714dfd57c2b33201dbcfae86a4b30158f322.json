@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE invitations SET token_hash=$3 WHERE id=$1 AND token_hash=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3cd68869f63e2268d8cfd1d49c35714dfd57c2b33201dbcfae86a4b30158f322"
+}

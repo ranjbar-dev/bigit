@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, credentials_enc AS \"value!\" FROM imports\n                    WHERE id > $1 AND credentials_enc IS NOT NULL ORDER BY id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "imports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "imports",
+            "name": "credentials_enc"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "50da40b3a51008611629abf5864f715dcd582dd9167c6c622145307b7afc855b"
+}

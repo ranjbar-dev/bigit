@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET payload = jsonb_set(payload, '{recipient}', to_jsonb($3::text))\n            WHERE id=$1 AND payload->>'recipient' = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5b46505355c612fa895f8e6df14668a9c419e1e2a348f0a8d9883ec443edaa90"
+}
