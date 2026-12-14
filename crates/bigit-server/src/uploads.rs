@@ -33,6 +33,36 @@ const HIDDEN: Status = Status::NOT_FOUND;
 const BAD: Status = Status::BAD_REQUEST;
 const ERROR: Status = Status::INTERNAL_SERVER_ERROR;
 
+/// The headers of every download of user-controlled bytes that is not an upload (raw
+/// blobs, repository archives, job artifacts), SECURITY.md §4: an attachment with a safely
+/// quoted file name (RFC 6266 and RFC 8187, so a `"` or `;` in a name cannot add
+/// parameters), `nosniff`, the sandbox CSP uploads get, and same-origin CORP.
+pub(crate) fn download_headers(content_type: &'static str, file_name: &str) -> HeaderMap {
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    h.insert(header::CONTENT_DISPOSITION, attachment(file_name));
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(upload::UPLOAD_CSP),
+    );
+    h.insert(
+        HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    h
+}
+
+/// `Content-Disposition: attachment` for `file_name`, safely quoted.
+pub(crate) fn attachment(file_name: &str) -> HeaderValue {
+    let value = upload::content_disposition(upload::Disposition::Attachment, file_name);
+    // The value is printable ASCII by construction; a plain attachment is the fallback.
+    HeaderValue::from_str(&value).unwrap_or_else(|_| HeaderValue::from_static("attachment"))
+}
+
 /// Largest attachment (the request body limit is the same).
 pub(crate) const MAX_UPLOAD: u64 = 10 * 1024 * 1024;
 
@@ -219,4 +249,29 @@ async fn serve(
     );
     let body = Body::from_stream(ReaderStream::new(object.reader));
     Ok((headers, body).into_response())
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+
+    #[test]
+    fn downloads_are_sandboxed_attachments() {
+        let h = download_headers("application/octet-stream", "a\";x=\"y.html");
+        assert_eq!(h[header::CONTENT_TYPE], "application/octet-stream");
+        let disposition = h[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(
+            disposition.starts_with("attachment; filename=\"a_;x=_y.html\""),
+            "{disposition}"
+        );
+        // Exactly the two quotes around the ASCII name: none from the file name.
+        assert_eq!(disposition.matches('"').count(), 2, "{disposition}");
+        assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(h[header::CONTENT_SECURITY_POLICY], upload::UPLOAD_CSP);
+        assert_eq!(h["cross-origin-resource-policy"], "same-origin");
+        assert_eq!(
+            attachment("artifacts-7.zip"),
+            "attachment; filename=\"artifacts-7.zip\"; filename*=UTF-8''artifacts-7.zip"
+        );
+    }
 }

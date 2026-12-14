@@ -208,6 +208,7 @@ async fn raw(
     Query(opt): Query<Options>,
 ) -> Result<Response> {
     let p = auth.repository(&id, 20).await?;
+    let name = path.rsplit('/').next().unwrap_or_default().to_owned();
     let cmd = storage::run(move || {
         let root = storage::root(p.id)?;
         let reader = Reader::open(&root).map_err(error)?;
@@ -220,7 +221,7 @@ async fn raw(
         Ok(cmd)
     })
     .await?;
-    download(cmd, "attachment")
+    download(cmd, &name)
 }
 async fn archive<const ZIP: bool>(
     auth: Authorized,
@@ -251,14 +252,16 @@ async fn archive<const ZIP: bool>(
     download(
         cmd,
         if ZIP {
-            "attachment; filename=repository.zip"
+            "repository.zip"
         } else {
-            "attachment; filename=repository.tar.gz"
+            "repository.tar.gz"
         },
     )
 }
 
-fn download(cmd: std::process::Command, disposition: &'static str) -> Result<Response> {
+/// Streams a Git command's output as a sandboxed attachment (BR-1: the same header set
+/// as uploads, `crate::uploads::download_headers`).
+fn download(cmd: std::process::Command, file_name: &str) -> Result<Response> {
     static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
     let permit = STREAMS
         .try_acquire()
@@ -276,10 +279,7 @@ fn download(cmd: std::process::Command, disposition: &'static str) -> Result<Res
         let _ = tokio::time::timeout(std::time::Duration::from_secs(300), child.wait()).await;
     });
     Ok((
-        [
-            (header::CONTENT_TYPE, "application/octet-stream"),
-            (header::CONTENT_DISPOSITION, disposition),
-        ],
+        crate::uploads::download_headers("application/octet-stream", file_name),
         Body::from_stream(stream),
     )
         .into_response())

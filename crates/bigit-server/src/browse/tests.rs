@@ -85,6 +85,28 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
         }
         let response = request(&pool, "GET", &url, Some(&reporter), None, Value::Null).await;
         assert_eq!(response.status(), 200, "{path}");
+        if path.starts_with("archive") || path.ends_with("/raw") {
+            // BR-1: downloads carry the same sandboxing headers as uploads.
+            let h = response.headers();
+            assert_eq!(h["content-security-policy"], "default-src 'none'; sandbox");
+            assert_eq!(h["x-content-type-options"], "nosniff");
+            assert_eq!(h["cross-origin-resource-policy"], "same-origin");
+            assert_eq!(h["content-type"], "application/octet-stream");
+            let name = if path.ends_with("/raw") {
+                "README.md"
+            } else if path.ends_with(".zip") {
+                "repository.zip"
+            } else {
+                "repository.tar.gz"
+            };
+            assert!(
+                h["content-disposition"]
+                    .to_str()
+                    .unwrap()
+                    .starts_with(&format!("attachment; filename=\"{name}\"")),
+                "{path}"
+            );
+        }
         let bytes = to_bytes(response.into_body(), 1_048_576).await.unwrap();
         match path {
             "archive.zip" => assert!(bytes.starts_with(b"PK")),
@@ -127,6 +149,73 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
             .await
             .status(),
             400
+        );
+    }
+}
+
+/// Internal projects: any signed-in user reads code, branches and tags; anonymous callers
+/// are hidden (404) everywhere, including raw files and archives.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn internal_code_is_hidden_from_anonymous_callers(pool: PgPool) {
+    sqlx::query!("SELECT setval(pg_get_serial_sequence('projects','id'),99013,false)")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let owner = signed_in(&pool, false, true).await;
+    let signed = signed_in(&pool, false, false).await;
+    let team = db::create_group(&pool, owner.user_id, None, "Team".into(), "team")
+        .await
+        .unwrap();
+    let id = db::create_project(
+        &pool,
+        owner.user_id,
+        team,
+        "App".into(),
+        "app",
+        "internal".into(),
+    )
+    .await
+    .unwrap()
+    .id;
+    let dir = tempfile::tempdir().unwrap();
+    let _guard = storage::test_storage(id, dir.path());
+    repo::initialize(
+        dir.path(),
+        id,
+        Some(&repo::Seed {
+            name: "App".into(),
+            username: "Developer".into(),
+            email: "dev@example.test".into(),
+            gitignore: None,
+            license: None,
+            readme: true,
+        }),
+    )
+    .unwrap();
+    let base = format!("/projects/{id}/repository");
+    for path in [
+        "tree",
+        "files/README.md",
+        "files/README.md/raw",
+        "commits",
+        "archive.zip",
+        "branches",
+        "tags",
+    ] {
+        let url = format!("{base}/{path}");
+        assert_eq!(
+            request(&pool, "GET", &url, None, None, Value::Null)
+                .await
+                .status(),
+            404,
+            "anonymous {path}"
+        );
+        assert_eq!(
+            request(&pool, "GET", &url, Some(&signed), None, Value::Null)
+                .await
+                .status(),
+            200,
+            "signed in {path}"
         );
     }
 }
