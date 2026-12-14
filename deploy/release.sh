@@ -229,7 +229,11 @@ cmd_deploy() {
   validate_caddy
 
   # 2. Build commit-tagged images while the old containers keep serving.
-  compose build || die "image build failed; nothing was changed"
+  # One service per image, one at a time: several services share bigit-server, and with the
+  # containerd image store parallel builds of one tag can fail with "already exists".
+  for entry in "${IMAGE_SERVICES[@]}"; do
+    compose build "${entry#*:}" || die "image build failed; nothing was changed"
+  done
   for entry in "${IMAGE_SERVICES[@]}"; do
     repo_name=${entry%%:*}
     [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' \
