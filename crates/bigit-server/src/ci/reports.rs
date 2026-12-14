@@ -153,8 +153,10 @@ async fn pipeline_report(
     pipeline_of(&a, &ctx, pid).await?;
     let suites = suites(&a.pool, pid).await?;
     let jobs: Vec<i64> = suites.values().flat_map(|t| t.build_ids.clone()).collect();
-    let mut cases = store::cases(&a.pool, &jobs).await.map_err(internal)?;
-    cases.truncate(usize::try_from(MAX_REPORT_CASES).unwrap_or(usize::MAX));
+    // At most `MAX_REPORT_CASES` rows are read, not every stored failure.
+    let cases = store::cases(&a.pool, &jobs, MAX_REPORT_CASES)
+        .await
+        .map_err(internal)?;
     let mut total = Totals::default();
     let mut out = Vec::with_capacity(suites.len());
     for (name, t) in suites {
@@ -224,7 +226,7 @@ async fn job_report(
         .ok_or(HIDDEN)?;
     let mut t = Totals::default();
     t.add(jid, &artifact.report.unwrap_or_default());
-    let cases = store::cases(&a.pool, &[jid])
+    let cases = store::cases(&a.pool, &[jid], i64::MAX)
         .await
         .map_err(internal)?
         .into_iter()
@@ -272,7 +274,10 @@ async fn merge_request_report(
         }
     }
     let jobs: Vec<i64> = names.keys().copied().collect();
-    let cases = store::cases(&a.pool, &jobs).await.map_err(internal)?;
+    // The comparison counts every failure of the head pipeline.
+    let cases = store::cases(&a.pool, &jobs, i64::MAX)
+        .await
+        .map_err(internal)?;
     let base = store::latest_branch_pipeline(&a.pool, ctx.project.id, &m.target_branch)
         .await
         .map_err(internal)?

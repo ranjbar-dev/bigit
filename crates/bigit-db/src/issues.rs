@@ -646,7 +646,8 @@ pub async fn referenced(
     sqlx::query_as!(
         Target,
         "SELECT DISTINCT i.id,i.project_id FROM unnest($3::text[],$4::bigint[]) AS r(path,iid)
-        JOIN projects p ON (r.path='' AND p.id=$2) OR (r.path<>'' AND p.full_path=r.path::citext)
+        JOIN projects p ON p.id=CASE WHEN r.path='' THEN $2
+            ELSE (SELECT q.id FROM projects q WHERE q.full_path=r.path::citext) END
         JOIN issues i ON i.project_id=p.id AND i.iid=r.iid
         WHERE p.deleted_at IS NULL AND i.id<>$5 AND issue_visible($1,i.id)",
         viewer,

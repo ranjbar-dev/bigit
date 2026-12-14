@@ -117,13 +117,14 @@ pub struct Case {
     pub system_output: Option<String>,
 }
 
-/// Failed and errored cases of the given jobs, in report order.
-pub async fn cases(pool: &PgPool, jobs: &[i64]) -> Result<Vec<Case>> {
+/// Failed and errored cases of the given jobs, in report order, at most `limit`.
+pub async fn cases(pool: &PgPool, jobs: &[i64], limit: i64) -> Result<Vec<Case>> {
     sqlx::query_as!(
         Case,
         "SELECT job_id,status,suite,name,classname,file,execution_time,message,system_output
- FROM ci_test_cases WHERE job_id=ANY($1) ORDER BY job_id,position",
-        jobs
+ FROM ci_test_cases WHERE job_id=ANY($1) ORDER BY job_id,position LIMIT $2",
+        jobs,
+        limit
     )
     .fetch_all(pool)
     .await

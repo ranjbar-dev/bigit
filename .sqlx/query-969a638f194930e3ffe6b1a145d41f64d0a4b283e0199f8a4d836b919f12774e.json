@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.path AS \"path!\",r.iid AS \"iid!\",p.full_path::text AS \"full_path!\",m.title\n        FROM unnest($3::text[],$4::bigint[]) AS r(path,iid)\n        JOIN projects p ON (r.path='' AND p.id=$2) OR (r.path<>'' AND p.full_path=r.path::citext)\n        JOIN merge_requests m ON m.project_id=p.id AND m.iid=r.iid\n        WHERE p.deleted_at IS NULL AND mr_visible($1,m.id)",
+  "query": "SELECT r.path AS \"path!\",r.iid AS \"iid!\",p.full_path::text AS \"full_path!\",i.title\n        FROM unnest($3::text[],$4::bigint[]) AS r(path,iid)\n        JOIN projects p ON p.id=CASE WHEN r.path='' THEN $2\n            ELSE (SELECT q.id FROM projects q WHERE q.full_path=r.path::citext) END\n        JOIN issues i ON i.project_id=p.id AND i.iid=r.iid\n        WHERE p.deleted_at IS NULL AND issue_visible($1,i.id)",
   "describe": {
     "columns": [
       {
@@ -27,7 +27,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "merge_requests",
+            "table": "issues",
             "name": "title"
           }
         }
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "830790b84413410f5b438a8075cfe869f92df7961a2761f87dadeb671d95f9b0"
+  "hash": "969a638f194930e3ffe6b1a145d41f64d0a4b283e0199f8a4d836b919f12774e"
 }

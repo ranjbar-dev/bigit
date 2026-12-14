@@ -23,7 +23,8 @@ pub async fn issues(
         Linked,
         r#"SELECT r.path AS "path!",r.iid AS "iid!",p.full_path::text AS "full_path!",i.title
         FROM unnest($3::text[],$4::bigint[]) AS r(path,iid)
-        JOIN projects p ON (r.path='' AND p.id=$2) OR (r.path<>'' AND p.full_path=r.path::citext)
+        JOIN projects p ON p.id=CASE WHEN r.path='' THEN $2
+            ELSE (SELECT q.id FROM projects q WHERE q.full_path=r.path::citext) END
         JOIN issues i ON i.project_id=p.id AND i.iid=r.iid
         WHERE p.deleted_at IS NULL AND issue_visible($1,i.id)"#,
         viewer,
@@ -47,7 +48,8 @@ pub async fn merge_requests(
         Linked,
         r#"SELECT r.path AS "path!",r.iid AS "iid!",p.full_path::text AS "full_path!",m.title
         FROM unnest($3::text[],$4::bigint[]) AS r(path,iid)
-        JOIN projects p ON (r.path='' AND p.id=$2) OR (r.path<>'' AND p.full_path=r.path::citext)
+        JOIN projects p ON p.id=CASE WHEN r.path='' THEN $2
+            ELSE (SELECT q.id FROM projects q WHERE q.full_path=r.path::citext) END
         JOIN merge_requests m ON m.project_id=p.id AND m.iid=r.iid
         WHERE p.deleted_at IS NULL AND mr_visible($1,m.id)"#,
         viewer,
@@ -95,7 +97,8 @@ pub async fn repositories(
         RepoProject,
         r#"SELECT r.path AS "path!",p.id,p.full_path::text AS "full_path!"
         FROM unnest($3::text[]) AS r(path)
-        JOIN projects p ON (r.path='' AND p.id=$2) OR (r.path<>'' AND p.full_path=r.path::citext)
+        JOIN projects p ON p.id=CASE WHEN r.path='' THEN $2
+            ELSE (SELECT q.id FROM projects q WHERE q.full_path=r.path::citext) END
         WHERE p.deleted_at IS NULL
         AND (effective_level($1,p.namespace_id,p.id)>=20 OR p.visibility='internal')"#,
         viewer,

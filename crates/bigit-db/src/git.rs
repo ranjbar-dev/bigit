@@ -217,14 +217,14 @@ pub async fn change(
 pub async fn pushed(pool: &PgPool, project: i64, actor: i64, updates: Value) -> Result<()> {
     let mut tx = pool.begin().await?;
     let data = json!({"project_id":project,"user_id":actor,"updates":updates});
-    let event = sqlx::query!(
+    sqlx::query!(
         "INSERT INTO events(actor_id,project_id,action,target_type,target_id,data)
-        VALUES($1,$2,'push','project',$2,$3) RETURNING id",
+        VALUES($1,$2,'push','project',$2,$3)",
         actor,
         project,
         &data
     )
-    .fetch_one(&mut *tx)
+    .execute(&mut *tx)
     .await?;
     sqlx::query!(
         "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)
@@ -235,9 +235,7 @@ pub async fn pushed(pool: &PgPool, project: i64, actor: i64, updates: Value) -> 
     )
     .execute(&mut *tx)
     .await?;
-    sqlx::query!("INSERT INTO jobs(kind,payload)
-        SELECT kind,jsonb_build_object('event_id',$1::bigint,'project_id',$2::bigint)
-        FROM unnest(ARRAY['create_pipeline','update_merge_requests','webhooks','index_push','push_mirrors']) AS kind",
-        event.id,project).execute(&mut *tx).await?;
+    // The server reacts to a push in process (pipelines, merge request refresh, webhooks,
+    // search, mirrors); no worker consumes per-push jobs, so none are queued here.
     tx.commit().await
 }

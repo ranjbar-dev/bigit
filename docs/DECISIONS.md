@@ -563,3 +563,39 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Rate limits are unchanged: write limits are per user whatever the credential.
 - **Verification:** `authorization_tests::tokens` walks every operation in the served OpenAPI document (more than 300) with anonymous, a session, `api`, `read_api`, each non-API scope, and expired, revoked and malformed tokens, alternating `Bearer` and `PRIVATE-TOKEN`. Default class: `api` must answer like the session, `read_api` like the session for reads and 403 for writes, other scopes 403, dead tokens 401. Session-only and own-credential routes (runner, registry token, pipeline trigger, unsubscribe) are listed patterns and must answer a token like anonymous. No dead token may ever get a 2xx that anonymous does not get.
 - **Consequences:** clients can use the same token for `/user`, to-dos and notifications as for projects. Project and deploy tokens stay limited to Git, LFS, registry and package protocols. `last_used_at` is accurate to 10 minutes and a session's idle timeout to one minute.
+
+## 2026-12-14 - Performance pass (M9)
+
+- **Context:** ARCHITECTURE.md §12 asks for EXPLAIN-checked hot queries, no N+1 queries and no per-request waste. Measured on a throw-away stack seeded with `SCALE=large` (52 projects in groups three levels deep, 2000 issues with 4350 notes and 4300 label links, 300 merge requests with discussions and diffs, `load/big` with 5000 commits and a 2000-file tree ten directories deep, 31 pipelines with 150 jobs). `pg_stat_statements` and `auto_explain` were loaded on that stack's PostgreSQL only.
+- **Findings:**
+  - The largest cost by far was the `UPDATE personal_access_tokens SET last_used_at` run on every request: with 50 users on one token it serialised every request on one row lock (53–93 ms mean, about 1900 s of database time in a 3-minute run). Sessions had the same pattern (`last_seen_at`).
+  - The policy SQL functions are `LANGUAGE sql` but not inlinable, so PostgreSQL planned `effective_level` (every project and group lookup), `enrollment_due` (every authentication), `issue_visible` and `mr_visible` (Markdown references) again on every call.
+  - Markdown reference resolution joined projects with `(path='' AND id=$2) OR full_path=path`, which cannot use an index: a scan of all projects per rendered page.
+  - Every push queued five jobs (`create_pipeline`, `update_merge_requests`, `webhooks`, `index_push`, `push_mirrors`) that no worker claims; the server handles pushes in process. They piled up (260 after seeding), every worker poll filtered them, and `bigit_jobs_oldest_due_seconds` stayed above the 900 s alert.
+  - The pipeline test report read every stored failure and cut the list to 5000 afterwards.
+  - Not problems: every hot list endpoint runs one batched query per kind of related data (statement counts below, independent of page size); the group issue list's per-project top-N plan reads 20 rows per visible project (about 1100 buffers for 52 projects), acceptable at this size; Git work is in `storage::run`; no endpoint looked up its project twice. `new_project` keeps its transaction open across `git init` on purpose (the project row commits only with its repository); creating a project is rare, so it stays.
+- **Decision:**
+  - Credential bookkeeping is throttled and folded into the resolving statement (DECISIONS "Personal access tokens on the REST API").
+  - Migration `20261214090000_perf.sql` rewrites `effective_level`, `issue_visible`, `mr_visible` and `enrollment_due` in PL/pgSQL with unchanged bodies (the plan is cached per connection; results compared on 20000 issue and 3000 merge request checks), and deletes the orphaned queued push jobs. `bigit-db::git::pushed` no longer queues them. No index was missing: every hot statement already used an index; the `OR` join was a query shape problem.
+  - The five reference-resolution queries (Markdown issue, merge request and commit-repository links, and the issues and merge requests a description references) resolve the project id first (`p.id = CASE WHEN path='' THEN $2 ELSE (SELECT id … WHERE full_path=path) END`), which let PostgreSQL use the primary key and the `full_path` index.
+  - The test report reads at most 5000 cases (`LIMIT`).
+  - Statement budgets: `perf_tests::within` counts SQLx's statement events per request. Budgets (the measured counts, each independent of row counts): `/user` 2, project list 2, project 2, issue list 11, issue 11, issue discussions 8, group issue list 12, labels 3, merge request list 12, merge request 12, merge request discussions 10, merge request changes 5.
+  - No authorization result is cached across requests.
+- **Results** (k6 `browse.js`, server-side means from `/metrics`, the same seeded data; baseline = the commit before this work). All on one Windows workstation (Docker Desktop) shared by k6, the server, PostgreSQL and other agents' builds, so treat them as relative: a baseline run during a compile gave 96.7 req/s instead of 161.8.
+
+  | | Baseline, 50 VUs | After, 50 VUs | Baseline, 1 VU | After, 1 VU |
+  |---|---|---|---|---|
+  | Throughput | 161.8 req/s | 714.4 req/s | 64.4 req/s | 120.7 req/s |
+  | API p95 / mean | 582 / 295 ms | 162 / 63 ms | 17.1 / 11.5 ms | 12.2 / 5.7 ms |
+  | Failed | 5.0% (`GET /user` 401 to tokens) | 0% | 5.0% | 0% |
+  | Issue discussions (mean) | 576 ms | 130 ms | 14.0 ms | 7.8 ms |
+  | Group issues | 426 ms | 106 ms | 16.1 ms | 12.6 ms |
+  | Issue | 419 ms | 89 ms | 11.3 ms | 5.3 ms |
+  | Merge request list | 374 ms | 86 ms | 11.7 ms | 5.7 ms |
+  | Merge request changes | 327 ms | 77 ms | 13.4 ms | 9.2 ms |
+  | Pipeline jobs | 322 ms | 65 ms | 10.5 ms | 4.3 ms |
+  | Commits | 171 ms | 41 ms | 12.1 ms | 7.3 ms |
+  | Project | 167 ms | 28 ms | 8.9 ms | 2.0 ms |
+
+  Token resolution went from 1.06 ms (1 VU) and 53.5 ms (50 VUs) per request to 0.41 ms and 0.58 ms; the project lookup from 0.70 to 0.38 ms (1 VU).
+- **Consequences:** a new hot endpoint needs a statement budget. Recommendations not applied (deploy/ belongs to OPS): size PostgreSQL for the 8 GB host (`shared_buffers` 2 GB, `effective_cache_size` 6 GB, `work_mem` 16 MB, `random_page_cost` 1.1 on SSD, `max_connections` 100 is enough), load `pg_stat_statements` in production, and make the request pool size configurable (it is fixed at 10 in `bigit_db::connect`; 10 was not saturated at 50 VUs after the fixes, but the issue and merge request views fan out up to five queries at once). Open sweep items: replies inside one discussion, retried jobs, board lists, schedule variables, protected-ref rules and the npm/cargo version documents are not capped (the last two are whole documents by protocol).

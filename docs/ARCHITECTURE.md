@@ -188,6 +188,10 @@ Performance is a core product requirement (PRD §5.2). Every backend change must
 - Keep transactions short; never hold a transaction across git or network I/O. Use `FOR UPDATE SKIP LOCKED` for queue claims.
 - Batch writes (`UNNEST` inserts) for bulk operations such as imports, CI job creation, and audit events.
 - Partition or prune append-heavy tables (audit events, job logs metadata, webhook deliveries) by time.
+- No write on every read request: credential bookkeeping (`last_used_at`, `last_seen_at`) is throttled and folded into the statement that resolves the credential, because a per-request `UPDATE` serialises concurrent requests of one token or session on a row lock.
+- Policy SQL functions called once per request or per row (`effective_level`, `issue_visible`, `mr_visible`) are PL/pgSQL so their plan is cached per connection; a non-inlinable `LANGUAGE sql` function is planned on every call.
+- Resolve "id or path" lookups to an id before joining (`p.id = CASE … END`), never with `OR` across a join, which forces a scan of the whole table.
+- Statement budgets: `perf_tests::within` asserts how many SQL statements a request may run (it counts SQLx's `sqlx::query` events). The hot read endpoints have budgets in `perf_tests.rs` and `merge_requests/tests/budgets.rs`; a new hot endpoint gets one, and a budget is raised only with a reason.
 
 ## 13. Configuration
 The config comes from a TOML file (`/etc/bigit/bigit.toml`), with env overrides (`BIGIT__SECTION__KEY`). Secrets can only come from env or `*_FILE` paths. Required keys: `external_url`, `registry_url`, `database_url`, `data_dir`, `secret_key_file` (master AEAD key), `jwt_signing_key_file`, `smtp.*`, `ssh.host_key_file`, `ssh.port`, `ai.enabled`.

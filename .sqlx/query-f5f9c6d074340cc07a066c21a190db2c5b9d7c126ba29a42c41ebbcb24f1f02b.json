@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.path AS \"path!\",p.id,p.full_path::text AS \"full_path!\"\n        FROM unnest($3::text[]) AS r(path)\n        JOIN projects p ON (r.path='' AND p.id=$2) OR (r.path<>'' AND p.full_path=r.path::citext)\n        WHERE p.deleted_at IS NULL\n        AND (effective_level($1,p.namespace_id,p.id)>=20 OR p.visibility='internal')",
+  "query": "SELECT r.path AS \"path!\",p.id,p.full_path::text AS \"full_path!\"\n        FROM unnest($3::text[]) AS r(path)\n        JOIN projects p ON p.id=CASE WHEN r.path='' THEN $2\n            ELSE (SELECT q.id FROM projects q WHERE q.full_path=r.path::citext) END\n        WHERE p.deleted_at IS NULL\n        AND (effective_level($1,p.namespace_id,p.id)>=20 OR p.visibility='internal')",
   "describe": {
     "columns": [
       {
@@ -40,5 +40,5 @@
       null
     ]
   },
-  "hash": "9593d268fb950bf575fb5465ad7ea18a17b1f5ce44a07fe52a9cbdeeab1ce086"
+  "hash": "f5f9c6d074340cc07a066c21a190db2c5b9d7c126ba29a42c41ebbcb24f1f02b"
 }

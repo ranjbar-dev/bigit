@@ -1,6 +1,10 @@
 {
   "db_name": "PostgreSQL",
+<<<<<<<< HEAD:.sqlx/query-729849281c0dac4be4fa6726be0d05fbd5d90fb9239ce62cf28666ba1feb9248.json
   "query": "UPDATE sessions s SET last_seen_at=now(),updated_at=now() FROM users u\n        WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now()\n        AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'\n        AND (s.impersonator_id IS NULL OR (NOT u.is_admin AND EXISTS(SELECT FROM users a WHERE a.id=s.impersonator_id AND a.state='active' AND a.is_admin AND NOT enrollment_due(a.id))))\n        RETURNING s.impersonator_id,enrollment_due(u.id) as \"enrollment_required!\",s.id,s.user_id,s.mfa_verified,coalesce(s.sudo_until>now(),false) AS \"sudo!\",CASE WHEN s.sudo_until>now() THEN to_char(s.sudo_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') END AS sudo_until,u.is_admin,s.csrf_hash",
+========
+  "query": "WITH s AS (\n        SELECT s.id,s.user_id,s.impersonator_id,s.mfa_verified,s.sudo_until,s.csrf_hash,s.last_seen_at,u.is_admin\n        FROM sessions s JOIN users u ON u.id=s.user_id\n        WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()\n        AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'\n        AND (s.impersonator_id IS NULL OR (NOT u.is_admin AND EXISTS(SELECT FROM users a WHERE a.id=s.impersonator_id AND a.state='active' AND a.is_admin AND NOT enrollment_due(a.id))))\n      ), seen AS (\n        UPDATE sessions t SET last_seen_at=now(),updated_at=now() FROM s\n        WHERE t.id=s.id AND s.last_seen_at<now()-interval '1 minute'\n      )\n      SELECT s.impersonator_id,enrollment_due(s.user_id) as \"enrollment_required!\",s.id AS \"id!\",s.user_id AS \"user_id!\",\n      s.mfa_verified AS \"mfa_verified!\",coalesce(s.sudo_until>now(),false) AS \"sudo!\",s.is_admin AS \"is_admin!\",s.csrf_hash AS \"csrf_hash!\" FROM s",
+>>>>>>>> 2efb4b3 (perf(db): cached plans for policy functions, indexable reference lookups):.sqlx/query-d8c0ec9f784f2935c87e70148e15e23447b8ff689f4dfe651f5b779169b62a50.json
   "describe": {
     "columns": [
       {
@@ -22,7 +26,7 @@
       },
       {
         "ordinal": 2,
-        "name": "id",
+        "name": "id!",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -33,7 +37,7 @@
       },
       {
         "ordinal": 3,
-        "name": "user_id",
+        "name": "user_id!",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -44,7 +48,7 @@
       },
       {
         "ordinal": 4,
-        "name": "mfa_verified",
+        "name": "mfa_verified!",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -61,6 +65,7 @@
       },
       {
         "ordinal": 6,
+<<<<<<<< HEAD:.sqlx/query-729849281c0dac4be4fa6726be0d05fbd5d90fb9239ce62cf28666ba1feb9248.json
         "name": "sudo_until",
         "type_info": "Text",
         "origin": "Expression"
@@ -68,6 +73,9 @@
       {
         "ordinal": 7,
         "name": "is_admin",
+========
+        "name": "is_admin!",
+>>>>>>>> 2efb4b3 (perf(db): cached plans for policy functions, indexable reference lookups):.sqlx/query-d8c0ec9f784f2935c87e70148e15e23447b8ff689f4dfe651f5b779169b62a50.json
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -77,8 +85,13 @@
         }
       },
       {
+<<<<<<<< HEAD:.sqlx/query-729849281c0dac4be4fa6726be0d05fbd5d90fb9239ce62cf28666ba1feb9248.json
         "ordinal": 8,
         "name": "csrf_hash",
+========
+        "ordinal": 7,
+        "name": "csrf_hash!",
+>>>>>>>> 2efb4b3 (perf(db): cached plans for policy functions, indexable reference lookups):.sqlx/query-d8c0ec9f784f2935c87e70148e15e23447b8ff689f4dfe651f5b779169b62a50.json
         "type_info": "Bytea",
         "origin": {
           "Table": {
@@ -106,5 +119,9 @@
       false
     ]
   },
+<<<<<<<< HEAD:.sqlx/query-729849281c0dac4be4fa6726be0d05fbd5d90fb9239ce62cf28666ba1feb9248.json
   "hash": "729849281c0dac4be4fa6726be0d05fbd5d90fb9239ce62cf28666ba1feb9248"
+========
+  "hash": "d8c0ec9f784f2935c87e70148e15e23447b8ff689f4dfe651f5b779169b62a50"
+>>>>>>>> 2efb4b3 (perf(db): cached plans for policy functions, indexable reference lookups):.sqlx/query-d8c0ec9f784f2935c87e70148e15e23447b8ff689f4dfe651f5b779169b62a50.json
 }
