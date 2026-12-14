@@ -160,9 +160,12 @@ An AI trigger (MR opened, an `@bigit-bot` mention, "Fix with AI", or a helper bu
 /data/packages/<type>/<project_id>/<name>/<version>/<file>
 /data/uploads/<project_id>/<uuid>/<filename>
 /data/storage/search/VERSION, entities/, code/    # Tantivy; rebuildable from Postgres and the repos
-/data/backups/
 ```
 Everything is accessed through the `Storage` trait in `bigit-storage`, so an S3 implementation can be added later without touching callers.
+
+Backups are not written under `/data`. `deploy/backup.sh` on the host dumps the database and archives the `repos` and `storage` volumes (without `search/`) into age-encrypted files in `/var/backups/bigit`, and `deploy/restore.sh` restores them into an empty stack (docs/admin/BACKUP.md). The `backup` job kind is not used.
+
+**Metrics.** `bigit-server` serves Prometheus metrics on a separate listener (`BIGIT__METRICS__LISTEN`) that is reachable only on the internal network. It reports request histograms labelled by route template, pool, queue and disk gauges (docs/admin/MONITORING.md).
 
 ## 12. Performance engineering
 Performance is a core product requirement (PRD §5.2). Every backend change must keep it.

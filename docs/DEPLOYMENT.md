@@ -91,11 +91,64 @@ To convert a file-copy install, stop nothing: move `/opt/bigit` aside, clone the
 * PostgreSQL provisions `bigit_app` on a fresh database using the generated app password. Only the one-shot migration container receives the owner URL. It runs on the internal network and must succeed before the API starts.
 * The API and worker use `app_url` and the 32-byte master key mounted at `/run/secrets/bigit_secret_key` in production. Only the worker receives SMTP credentials. Both services have egress for integrations. Outbound HTTP must use SafeClient.
 * The `mail` relay (§5.1) runs as UID 10025 with a read-only root filesystem, no capabilities and no published ports. Only the worker shares its internal `mail` network. Its second network, `mail_egress`, is its only route to the internet.
+* Every long-running service has `restart: unless-stopped`, a memory limit (server 3 GB, PostgreSQL and Trivy 2 GB, worker and web 1 GB; override with `BIGIT_*_MEMORY` in `.env`), a PID limit and Docker's `local` log driver capped at 5 × 20 MB. All services except PostgreSQL run with a read-only root filesystem, no capabilities (Caddy keeps only `NET_BIND_SERVICE`) and `no-new-privileges`. PostgreSQL keeps only the capabilities its entrypoint needs to fix data-directory ownership and drop to the `postgres` user. No container mounts the Docker socket.
 * Native services read `BIGIT_CONFIG` (default `/etc/bigit/bigit.toml`). Use `owner_url_file` for migrations and `database_url_file` for runtime. Environment equivalents have uppercase names prefixed with `BIGIT__`. Configuring a URL and its file simultaneously fails. Never write a database URL to TOML.
 
 ## 4. Caddy
 
-[The Caddyfile](../deploy/Caddyfile) routes API, streaming and Git requests to the server and page requests to Next.js. The registry hostname sends only `/v2/*` to the server's registry listener on port 5000 (`BIGIT__REGISTRY__LISTEN`), with unlimited bodies, no proxy timeouts and immediate flushing; everything else on that host redirects to the help page. `/v2` on `bigit.nshub.net` goes to the web app and never reaches the registry, and `/internal/*` is not routed at all. Preserve streaming and long push timeouts. Caddy adds HSTS and the app supplies CSP and other response headers.
+[The Caddyfile](../deploy/Caddyfile) routes API, streaming and Git requests to the server and page requests to Next.js. The registry hostname sends only `/v2/*` to the server's registry listener on port 5000 (`BIGIT__REGISTRY__LISTEN`), with unlimited bodies, no proxy timeouts and immediate flushing; everything else on that host redirects to the help page. `/v2` on `bigit.nshub.net` goes to the web app and never reaches the registry, and `/internal/*` is not routed at all. Preserve streaming and long push timeouts. Request headers must arrive within 30 seconds; bodies and responses have no deadline because pushes, LFS objects, packages, artifacts and registry blobs stream. Responses are compressed except server-sent events (`/-/events`) and Git transport, which must not be buffered. Caddy adds HSTS, removes `Server` and `X-Powered-By`, and adds `X-Content-Type-Options` and `Referrer-Policy` where a response lacks them. The app supplies CSP and the other headers of SECURITY.md §4.
+
+### 4.1 Private access (IP allowlist)
+
+Production is reachable only from the operator's address (DECISIONS.md, "Operator decisions"). Two layers enforce that. Both are host files that git ignores (§2).
+
+1. **Caddy** (both host names). `private-access` holds the allowlist as a Caddyfile snippet. `Caddyfile.private` is a copy of `Caddyfile` that imports the snippet as the first line of **each** site block (`bigit.nshub.net` and `bigit-docker.nshub.net`). Connections from other addresses are closed without a response.
+
+   ```caddyfile
+   # deploy/private-access: the operator's address, plus the address the CI runner on this
+   # server arrives from (docs/admin/RUNNER.md "Private access").
+   @outside not remote_ip 203.0.113.7/32 198.51.100.20/32
+   handle @outside {
+   	abort
+   }
+   ```
+
+   ```caddyfile
+   # deploy/Caddyfile.private (excerpt): the same as Caddyfile, plus one import per site.
+   bigit.nshub.net {
+   	import /etc/caddy/private-access
+   	# ... unchanged ...
+   }
+   bigit-docker.nshub.net {
+   	import /etc/caddy/private-access
+   	# ... unchanged ...
+   }
+   ```
+
+   ```yaml
+   # deploy/docker-compose.override.yml
+   services:
+     caddy:
+       volumes:
+         - ./Caddyfile.private:/etc/caddy/Caddyfile:ro
+         - ./private-access:/etc/caddy/private-access:ro
+   ```
+
+   `release.sh` validates `Caddyfile.private` with the same bind mounts before every release, and recreates Caddy when a mounted file changes. Caddy sees real client addresses because Docker's published ports keep the source address for external IPv4 traffic. Traffic through Docker's userland proxy (for example IPv6 without `ip6tables`) arrives from a gateway address and is refused, so the allowlist fails closed.
+2. **Host firewall** (all published ports, including Git SSH on 22, which Caddy does not see). Docker's published ports bypass `ufw` and the `INPUT` chain, so filter them in the `DOCKER-USER` chain. Host admin SSH (2200) is not a Docker port; restrict it in `ufw` as usual. Example with iptables:
+
+   ```bash
+   EXT=eth0
+   for port in 22 80 443; do      # drop new traffic to the published ports ...
+     iptables -I DOCKER-USER -i "$EXT" -p tcp -m conntrack --ctdir ORIGINAL --ctorigdstport "$port" -j DROP
+   done
+   iptables -I DOCKER-USER -i "$EXT" -p udp -m conntrack --ctdir ORIGINAL --ctorigdstport 443 -j DROP
+   iptables -I DOCKER-USER -i "$EXT" -s 203.0.113.7 -j RETURN   # ... except from the operator (inserted first)
+   ```
+
+   Rules in `DOCKER-USER` see the container port after NAT (2222 for Git SSH), so they match the original destination port with `--ctorigdstport`. `--ctdir ORIGINAL` leaves replies to the containers' own outbound connections alone. The rules apply only to traffic that arrives on the external interface; the runner on the server itself is not affected by them. These rules were written for this guide and have not been run against the production host. Make the rules persistent (`iptables-persistent` or a systemd unit that runs after `docker.service`). Test from an address that is not allowed before relying on them.
+
+Without these files the instance is public. Everything else (authentication, rate limits, the policy layer) applies either way.
 
 ## 5. First-time secret generation and SMTP
 
@@ -150,15 +203,7 @@ sudo /opt/bigit/deploy/release.sh compose exec server bigit admin create-admin -
 The command creates a pending administrator and prints a single-use setup URL valid for 24 hours. Deliver it privately. Open the link, set a password and enroll a second factor under profile security. Invite other users from the admin area after outbound mail is verified (§5.1).
 
 ## 7. Runners
-On each runner host:
-```bash
-curl -fsSL https://bigit.nshub.net/-/runner/install.sh | sh     # installs bigit-runner (signed binary, checksum verified)
-# The registration token is read from a protected file or BIGIT_REGISTRATION_TOKEN, never from the command line.
-sudo bigit-runner register --url https://bigit.nshub.net --registration-token-file /etc/bigit-runner/registration-token \
-     --executor docker --tags docker,linux --description build-01
-sudo systemctl enable --now bigit-runner
-```
-For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
+The runner runs on the BiGit server under the dedicated user `bigit-runner` with its own rootless Docker daemon, as a systemd service. [docs/admin/RUNNER.md](admin/RUNNER.md) covers the rootless daemon, building the runner binary and the helper image from the deployed checkout, registration with `--registration-token-file` (the token is never accepted on the command line) and the systemd unit. For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
 
 ### 7.1 Webhooks and search
 - **Webhooks** are sent by the worker, which needs outbound HTTPS (the Compose `public` network). Destinations on private networks are refused unless an administrator lists them under Admin → Settings → Outbound requests (`PUT /api/v1/admin/settings/outbound_requests`) or in `BIGIT__OUTBOUND_ALLOWLIST` (comma-separated addresses, CIDR ranges, host names, `host:port` or `*.domain`). The server checks hook URLs against the same list when hooks are saved. `BIGIT__WEBHOOK_CA_FILE` (PEM) adds a private CA for receivers with internal certificates; Mozilla's roots stay trusted. Deliveries are kept for 7 days.
@@ -166,7 +211,7 @@ For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
 
 ## 8. Backups and restore
 - Production backups are the host provider's snapshots plus the dump `release.sh` takes before every deployment and rollback (`/var/backups/bigit/bigit-<time>-<label>.dump`, `pg_dump -Fc`, checked with `pg_restore --list`). Recovery granularity is the snapshot interval. BiGit schedules no production backups or off-site copies. Prune old dumps by hand.
-- Product feature (ADM-5): `bigit admin backup` runs `pg_dump -Fc`, tars `data/` (excluding `cache/` and the rebuildable `search/` indexes) and encrypts with age. `bigit admin restore --file backup.tar.age --identity key.txt` restores the DB and data, rebuilds the search indexes and verifies the audit chain. CI runs a restore test against a fresh compose stack.
+- Product feature (ADM-5): `deploy/backup.sh` dumps the database (`pg_dump -Fc`) and archives the repository and storage volumes (without the rebuildable `search/` indexes). Each part is encrypted with age to `secrets/backup_age_pubkey`, and a `MANIFEST` records versions, the migration count and checksums. `deploy/restore.sh --from DIR --identity FILE` verifies the checksums and restores into an empty stack only. It then runs migrations, verifies the audit chain and queues a search reindex. Secrets are excluded unless `--include-secrets` is given. CI runs the restore test (`deploy/backup-restore-test.sh`) against fresh Compose stacks. See [docs/admin/BACKUP.md](admin/BACKUP.md).
 - Restore a pre-deploy dump with the API and worker stopped: `release.sh compose stop server worker`, then `release.sh compose exec -T postgres pg_restore -U bigit_owner -d bigit --clean --if-exists < FILE`, then `release.sh rollback` or `release.sh`. Restore repository volumes from the same snapshot point if pushes happened after the dump.
 
 ## 9. Releases and rollback
@@ -194,9 +239,11 @@ sudo deploy/release.sh rollback   # back to the previous images
 
 The script never runs `down`, never removes volumes or images and never writes to `secrets/`. Prune unused images by hand, keeping the current and previous tags.
 
+Upgrade checklist and rollback decisions: [docs/admin/UPGRADE.md](admin/UPGRADE.md). Master key rotation: [docs/admin/KEY_ROTATION.md](admin/KEY_ROTATION.md).
+
 ## 10. Monitoring
-- Each binary exposes `/metrics` on the internal network only. An optional Prometheus and Grafana compose profile (`--profile monitoring`) is available.
-- Logs are JSON on stdout, viewed with `docker compose logs -f server`.
+- The server exposes Prometheus metrics on its own listener (`BIGIT__METRICS__LISTEN`, port 9464). The port is never published and Caddy does not route to it. The Compose profile `monitoring` adds Prometheus (internal network only) and Grafana, published on `127.0.0.1:3001` only, with a generated administrator password (`secrets/grafana_admin_password`, created by the `monitoring-setup` service), a starter dashboard and alert rules. See [docs/admin/MONITORING.md](admin/MONITORING.md).
+- Logs are JSON on stdout, viewed with `docker compose logs -f server`. The `local` log driver rotates them (5 × 20 MB per container).
 - Health: `GET https://bigit.nshub.net/-/health` returns liveness. The admin page shows deep health.
 
 ### Proxy and session configuration

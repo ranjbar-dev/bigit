@@ -93,7 +93,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 
 ## M9 — Hardening & 1.0 release
 - [ ] OPS: OWASP ZAP baseline in CI, fuzzing run, Trivy on own images, cosign-signed release images, SBOM
-- [ ] OPS: backup and restore commands plus a restore test in CI, `bigit admin rotate-key`, the monitoring profile
+- [x] OPS: backup and restore commands plus a restore test in CI, `bigit admin rotate-key`, the monitoring profile (restore test passed locally; the hosted CI job has not run yet)
 - [ ] BE: performance pass (query plans, indexes, N+1 checks), load test with k6 (50 users, 10 concurrent jobs)
 - [ ] FE: accessibility audit (axe in Playwright), responsive pass, empty and error states, keyboard shortcuts help (`?`)
 - [ ] Docs: user guide (`/-/help` rendered from `docs/user/*.md`), admin guide, migration-from-GitLab guide

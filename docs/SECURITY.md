@@ -56,10 +56,10 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 
 ## 5. Data protection
 - **Master key:** 32 bytes stored in `/run/secrets/bigit_secret_key` and never in the DB. It is used for XChaCha20-Poly1305 AEAD, with the AD set to `table:column:row_id` so that ciphertexts cannot be swapped between rows.
-- **Key versions:** `bigit-admin rotate-key` re-encrypts all `_enc` columns.
+- **Key versions:** the server and the worker hold a key ring: they seal with the current key and open with the current key, then the optional previous one (`BIGIT__SECRET_KEY_PREVIOUS_FILE`). `bigit-admin rotate-key --old --new` re-seals every `_enc` column, the sealed recipients in queued mail jobs and the hashes of unsent mail links, resumably, row by row with compare-and-swap. A test fails when a new `_enc` column is not covered (docs/admin/KEY_ROTATION.md).
 - **JWT signing key** (registry tokens): ES256, rotated with `kid`. The registry trusts the current and previous keys.
 - **Postgres:** reached only on the internal Docker network. The app role has least privilege, and migrations run under a separate owner role.
-- **Backups** are encrypted with age using a public key from config.
+- **Backups** are encrypted with age (post-quantum hybrid keys) to `secrets/backup_age_pubkey`; the identity stays offline. Secrets are excluded unless `--include-secrets` (docs/admin/BACKUP.md).
 
 ## 6. Git-specific
 - The repo path on disk depends only on the project ID, so renames cannot cause path confusion.
@@ -102,6 +102,26 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 - `#![forbid(unsafe_code)]` is set in all first-party crates.
 - `cargo deny` checks licenses, bans, advisories, and sources, `cargo audit` runs on every PR, and `pnpm audit --audit-level moderate` runs too.
 - Dependencies are pinned through lockfiles and Renovate. Images are pinned by digest.
-- Container images are multi-stage builds on distroless or chainguard bases, run as non-root with a read-only root FS, and get a Trivy scan in CI. Images are signed with cosign, and an SBOM is generated with syft.
+- Container images are multi-stage builds on distroless or chainguard bases, run as non-root with a read-only root FS, and get a Trivy scan in CI. A CycloneDX SBOM is generated per image (with Trivy), and the SBOMs and source archive of a release tag are signed with cosign (DECISIONS.md, "Operations hardening").
 - Tests include unit tests for policy and the property-based permission matrix, integration tests for every endpoint's authz (anonymous, guest, developer, maintainer, owner, admin, and other-project user), fuzzing (cargo-fuzz) for the CI YAML parser, git pkt-line parsing, and the Markdown sanitizer, and an OWASP ZAP baseline scan in CI.
 - `SECURITY.md` at the repo root gives the disclosure contact. Release notes call out security fixes.
+
+## 11. Operations checklist (M9)
+
+How each operations control is met, and what has actually been verified. "Local" means run on a development workstation in throw-away Compose projects; nothing here was run against the production host.
+
+| Control | How it is met | Verified |
+|---|---|---|
+| Images pinned by digest | Every `image:` and `FROM` in `deploy/` carries a digest; Prometheus, Grafana, k6, ZAP and shellcheck are pinned the same way | Reviewed |
+| Non-root, read-only root FS, no capabilities | All BiGit services, mail, trivy, caddy, prometheus and grafana: `read_only`, `cap_drop: [ALL]` (Caddy adds `NET_BIND_SERVICE`), `no-new-privileges`. PostgreSQL keeps only the entrypoint's capabilities | `docker compose config`; Caddy hardened config started locally; dev postgres with the reduced capabilities ran the restore test |
+| No Docker socket in any container | No production service mounts `/var/run/docker.sock`; the CI security scan reads saved image tarballs | Reviewed |
+| Resource limits, restart policies, log rotation | Memory and PID limits, `restart: unless-stopped` and the `local` log driver (5 × 20 MB) on every long-running production service | `docker compose config` only |
+| HSTS and security headers | Caddy: HSTS on both hosts, `nosniff` and `Referrer-Policy` defaults, `Server` removed; the app sets CSP and the rest (§4) | ZAP baseline through the production Caddyfile, locally (see PROGRESS.md) |
+| SSE and streams not buffered | `/-/events` and Git transport excluded from compression; `flush_interval -1`; no body/write deadlines, 30 s header deadline | `caddy validate`; not load-tested through Caddy |
+| Network segmentation | Internal network for postgres, server, web, trivy, prometheus; mail on its own networks; metrics never published; Grafana on 127.0.0.1 only | Locally: Prometheus scrapes, Grafana published on loopback only |
+| IP allowlist (both hosts and Git SSH) | `Caddyfile.private` + `private-access` and `DOCKER-USER` rules (DEPLOYMENT.md §4.1) | The Caddy snippet was tested locally (allowed and refused clients). The firewall rules are **not** verified |
+| Secrets as files | Compose secrets and `_FILE` variables; Grafana's password generated by `monitoring-setup` | Locally for Grafana (default credentials refused) |
+| Encrypted backups, restore test | `deploy/backup.sh`, `deploy/restore.sh`, `deploy/backup-restore-test.sh` (CI job `backup-restore`) | Restore test passed locally; the hosted CI job has not run yet |
+| Master key rotation | `bigit-admin rotate-key` | Integration tests against real PostgreSQL |
+| Trivy, SBOM, ZAP, fuzzing, signing in CI | `.github/workflows/security.yml` | actionlint; Trivy, ZAP and fuzzing run locally with the same scripts (results in PROGRESS.md). Hosted runs and cosign signing are **not** verified |
+| Fuzzing coverage | cargo-fuzz targets exist for the CI YAML parser, expressions, globs and variable expansion | Git pkt-line and Markdown sanitizer targets do **not** exist yet (GIT and BE workstreams) |
