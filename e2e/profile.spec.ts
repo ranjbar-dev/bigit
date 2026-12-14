@@ -455,7 +455,11 @@ test("a confirmed email change signs out other sessions and notifies the old add
   await expect(page.getByRole("definition")).toHaveText(next);
   await expect(page.getByText("Check your new inbox")).toHaveCount(0);
   expect((await me(page))?.email).toBe(next);
-  expect(await status(second.page, "/api/v1/user")).toBe(401);
+  // Through the context: the signed-out page itself may already be leaving
+  // for the sign-in page (live updates notice the ended session).
+  expect((await second.context.request.get("/api/v1/user")).status()).toBe(
+    401,
+  );
   const notice = await mail(request, previous, "BiGit email address changed");
   expect(notice).toContain("Your primary email address was changed.");
   owner.email = next;
@@ -517,7 +521,9 @@ test("a password change replaces the old password and signs out other sessions",
   expect(await status(page, "/api/v1/user")).toBe(200);
   await page.reload();
   await heading(page, "Password");
-  expect(await status(second.page, "/api/v1/user")).toBe(401);
+  expect((await second.context.request.get("/api/v1/user")).status()).toBe(
+    401,
+  );
   await mail(request, owner.email, "BiGit password changed");
   const old = owner.password;
   owner.password = replacement;

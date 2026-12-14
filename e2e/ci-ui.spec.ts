@@ -375,8 +375,11 @@ test("a pushed pipeline shows live in the list, graph and job log", async () => 
   build = await runner.take();
   expect(build.name).toBe("build");
   // Subscribed to job:<id> before the runner writes (events are not replayed).
+  // The tab's one stream carries every topic of the page, in any order.
   const subscribed = page.waitForResponse((response) =>
-    response.url().includes("topics=job%3A" + String(build.id)),
+    new RegExp("[=,]job:" + String(build.id) + "(,|$)").test(
+      decodeURIComponent(new URL(response.url()).search),
+    ),
   );
   await graph.getByRole("link", { name: /^build/ }).click();
   await subscribed;
