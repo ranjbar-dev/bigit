@@ -13,6 +13,8 @@ import { link, type Project } from "./model";
 import { FileView } from "./file";
 import { History, Blame, CommitView, Compare } from "./history";
 import { Protection, Refs } from "./refs";
+import { AddMenu } from "@/features/editor/actions";
+import { LfsSettings } from "@/features/mirrors/lfs";
 
 export function Repository({
   project,
@@ -129,6 +131,7 @@ export function Repository({
             ))}
           </nav>
           <Picker browse={browse} files />
+          {view === "tree" && <AddMenu browse={browse} />}
           <Clone browse={browse} />
         </div>
       )}
@@ -144,6 +147,9 @@ export function Repository({
         <Refs project={project} tags={view === "tags"} />
       )}
       {view === "settings" && <Protection project={project} />}
+      {view === "settings" && project.access_level >= 40 && (
+        <LfsSettings project={project} />
+      )}
     </div>
   );
 }
