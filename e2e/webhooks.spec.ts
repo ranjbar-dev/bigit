@@ -52,13 +52,21 @@ test.beforeAll(async ({ browser, baseURL }) => {
 });
 
 test.afterAll(async () => {
-  if (previous !== undefined)
+  // Remove only this spec's own entry: other specs running at the same time
+  // may have added theirs since the list was read.
+  if (previous !== undefined && !previous.includes(HOST)) {
+    const current = (
+      (await (
+        await w.page.request.get("/api/v1/admin/settings/outbound_requests")
+      ).json()) as Schema["OutboundRequests"]
+    ).outbound_local_requests_allowlist;
     await mutate(
       w.page,
       "/admin/settings/outbound_requests",
-      { outbound_local_requests_allowlist: previous },
+      { outbound_local_requests_allowlist: current.filter((e) => e !== HOST) },
       "PUT",
     );
+  }
   await new Promise((resolve) => receiver.close(resolve));
   expect(w.errors, "Uncaught page errors").toEqual([]);
 });
@@ -164,18 +172,8 @@ test("test delivery: signed, logged, inert and redeliverable", async () => {
   await expect(log.getByText(/Succeeded|Failed/).first()).toBeVisible({
     timeout: 60000,
   });
-  if (!received.length) {
-    // The server could not reach the host: the delivery must say why.
-    await expect(log.getByText("Failed").first()).toBeVisible();
-    test.info().annotations.push({
-      type: "limitation",
-      description:
-        "The server container could not reach the host receiver; only the failed-delivery path was checked.",
-    });
-    await log.getByRole("link", { name: /View details/ }).first().click();
-    await expect(page.getByRole("button", { name: "Redeliver" })).toBeVisible();
-    return;
-  }
+  // The gate: the delivery reaches the receiver, which verifies its signatures.
+  expect(received.length, "the receiver got the delivery").toBeGreaterThan(0);
   const first = received[0];
   expect(first.headers["x-bigit-event"]).toBe("Push Hook");
   expect(first.headers["x-bigit-webhook-id"]).toBeTruthy();
