@@ -1,0 +1,89 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates (docs/SECURITY.md \u00a710): lockfiles and image digests stay pinned; Renovate proposes the changes as pull requests that run the full check and security workflows.",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits",
+    ":separateMajorReleases"
+  ],
+  "timezone": "UTC",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "prConcurrentLimit": 10,
+  "rangeStrategy": "pin",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on the first day of the month"
+    ]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": [
+      "at any time"
+    ],
+    "labels": [
+      "security"
+    ]
+  },
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "Rust crates: one weekly pull request for compatible updates.",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "rust crates",
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "description": "Web and e2e (pnpm): one weekly pull request for compatible updates.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "web packages",
+      "semanticCommitType": "build",
+      "semanticCommitScope": "web"
+    },
+    {
+      "description": "Container images in deploy/ (Compose files and Dockerfiles) stay pinned by digest.",
+      "matchManagers": [
+        "docker-compose",
+        "dockerfile"
+      ],
+      "pinDigests": true,
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deploy"
+    },
+    {
+      "description": "PostgreSQL major upgrades need a dump and restore (docs/admin/UPGRADE.md), never an automatic bump.",
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "GitHub Actions: pinned to commit digests.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "semanticCommitType": "ci",
+      "semanticCommitScope": "actions"
+    }
+  ]
+}
