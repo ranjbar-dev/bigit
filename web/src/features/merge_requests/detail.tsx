@@ -39,6 +39,7 @@ import { mrLink, mrPermissions, type MergeRequest, type MrTab } from "./model";
 import { BatchBar, ReviewProvider, useReview, useReviewExtras } from "./review";
 import { MrSidebar, useUpdateMr } from "./sidebar";
 import { MergeWidget } from "./widget";
+import { MrPipelinesTab, useMrPipelines } from "@/features/ci/mr";
 
 /** `/-/merge_requests/<iid>[/commits|/diffs]`. */
 export function MergeRequestDetail({
@@ -120,6 +121,8 @@ export function MergeRequestDetail({
           <Overview me={account.data} />
         ) : tab === "commits" ? (
           <Commits />
+        ) : tab === "pipelines" ? (
+          <MrPipelinesTab project={project} mr={mr.data} />
         ) : (
           <Changes />
         )}
@@ -138,9 +141,19 @@ function Tabs({
   tab: MrTab;
 }) {
   const commits = useCommits(project, mr.iid);
+  const pipelines = useMrPipelines(project, mr);
   const tabs: { value: MrTab; label: string; count?: number }[] = [
     { value: "overview", label: "Overview", count: mr.user_notes_count },
     { value: "commits", label: "Commits", count: commits.data?.length },
+    ...(pipelines.isError
+      ? []
+      : [
+          {
+            value: "pipelines" as const,
+            label: "Pipelines",
+            count: pipelines.data?.length,
+          },
+        ]),
     { value: "diffs", label: "Changes" },
   ];
   return (

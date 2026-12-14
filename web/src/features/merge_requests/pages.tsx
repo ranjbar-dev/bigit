@@ -25,7 +25,11 @@ export function MergeRequests({
       key={argument}
       project={project}
       iid={Number(argument)}
-      tab={tab === "commits" || tab === "diffs" ? tab : "overview"}
+      tab={
+        tab === "commits" || tab === "pipelines" || tab === "diffs"
+          ? tab
+          : "overview"
+      }
     />
   );
   return (

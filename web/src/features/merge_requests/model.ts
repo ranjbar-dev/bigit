@@ -21,9 +21,9 @@ export type Discussion = Models["Discussion"];
 
 export const DEVELOPER = 30;
 
-export type MrTab = "overview" | "commits" | "diffs";
+export type MrTab = "overview" | "commits" | "pipelines" | "diffs";
 
-/** `/-/merge_requests[/new|/<iid>[/commits|/diffs]]`. */
+/** `/-/merge_requests[/new|/<iid>[/commits|/pipelines|/diffs]]`. */
 export function mergeRequestRoute(route: string[]) {
   const [view, argument, tab] = route;
   if (view !== "merge_requests") return false;
@@ -32,7 +32,8 @@ export function mergeRequestRoute(route: string[]) {
   if (!/^[1-9]\d{0,17}$/.test(argument)) return false;
   return (
     route.length === 2 ||
-    (route.length === 3 && (tab === "commits" || tab === "diffs"))
+    (route.length === 3 &&
+      (tab === "commits" || tab === "pipelines" || tab === "diffs"))
   );
 }
 
@@ -212,6 +213,7 @@ export const CHECKS: Record<string, string> = {
   discussions_not_resolved: "All threads are resolved",
   not_approved: "All required approvals are given",
   code_owner_approval: "Code owners approved",
+  ci_must_pass: "Pipeline must succeed",
 };
 export const MERGE_METHODS: Record<string, string> = {
   merge: "Merge commit",

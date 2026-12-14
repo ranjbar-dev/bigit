@@ -21,6 +21,8 @@ import { api, read, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { mrKeys, useApprovals, useClosingIssues, useMergeability } from "./api";
 import { mrFailure } from "./failures";
+import { AutoMerge, MrPipeline } from "@/features/ci/mr";
+import { MrTestSummary } from "@/features/ci/tests";
 import {
   blockedReason,
   CHECKS,
@@ -69,6 +71,8 @@ export function MergeWidget({
       aria-label="Merge request status"
       className="overflow-hidden rounded-xl border border-line bg-panel shadow-xs"
     >
+      <MrPipeline project={project} mr={mr} />
+      <MrTestSummary project={project} mr={mr} />
       <Approvals project={project} mr={mr} me={me} />
       {mr.state === "merged" ? (
         <Merged project={project} mr={mr} />
@@ -389,6 +393,7 @@ function Ready({
   });
   const failed = mergeability.checks.filter((c) => c.status === "failed");
   const busy = merge.isPending || rebase.isPending;
+  const open = mr.state === "opened";
   return (
     <div className="grid gap-4 border-t border-line p-4">
       <div className="flex items-start gap-3">
@@ -564,6 +569,14 @@ function Ready({
             )}
           </div>
         </form>
+      )}
+      {open && (
+        <AutoMerge
+          project={project}
+          mr={mr}
+          mergeability={mergeability}
+          onChange={reload}
+        />
       )}
       {!mergeability.user_can_merge && (
         <p className="text-sm text-muted">

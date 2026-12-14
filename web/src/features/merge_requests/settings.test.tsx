@@ -83,6 +83,41 @@ it("saves only the changed merge request settings", async () => {
   );
 });
 
+it("sets “Pipelines must succeed” and the skipped-pipeline option", async () => {
+  const patch = vi.spyOn(api, "PATCH").mockResolvedValue({
+    response: new Response(null, { status: 200 }),
+    data: {
+      ...project,
+      only_allow_merge_if_pipeline_succeeds: true,
+      allow_merge_on_skipped_pipeline: true,
+    },
+  });
+  mount({
+    ...project,
+    only_allow_merge_if_pipeline_succeeds: false,
+    allow_merge_on_skipped_pipeline: false,
+  });
+  expect(
+    screen.queryByRole("checkbox", { name: /Skipped pipelines/ }),
+  ).toBeNull();
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /Pipelines must succeed/ }),
+  );
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /Skipped pipelines are considered/ }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await vi.waitFor(() => {
+    expect(patch).toHaveBeenCalledWith("/api/v1/projects/{id}", {
+      params: { path: { id: 7 } },
+      body: {
+        only_allow_merge_if_pipeline_succeeds: true,
+        allow_merge_on_skipped_pipeline: true,
+      },
+    });
+  });
+});
+
 it("explains why the settings are read-only below Maintainer", () => {
   const patch = vi.spyOn(api, "PATCH");
   mount({ ...project, access_level: 30 });

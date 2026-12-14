@@ -42,12 +42,14 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /explore                            → projects, groups
 /search?q=&scope=
 /-/profile/{account,password,security,tokens,ssh-keys,gpg-keys,notifications,appearance,sessions}
-/-/admin/{overview,users,groups,projects,runners,settings,audit,health,jobs,ai}
+/-/admin/{overview,users,groups,projects,runners,ci_cd,settings,audit,health,jobs,ai}
+                                    (runners: instance runners and registration; ci_cd: instance CI/CD variables)
 /groups/new ; /projects/new (blank | template | import)
 /[...path]                          → catch-all resolver: group page or project page
   group subroutes: /<group>/-/labels   /<group>/-/milestones[/new|/<id>[/edit]]
                    /<group>/-/issues   /<group>/-/merge_requests   (lists across the group and its subgroups,
                    same query parameters as the project lists, full references such as group/project#1)
+                   /<group>/-/settings/ci_cd (group variables for Maintainers, group runners for Owners)
   project subroutes (after /-/ separator, GitLab-style):
   /<proj>                           → repo overview (README, clone box, last commit, languages)
   /<proj>/-/tree/<ref>/<path>       /-/blob/<ref>/<path>   /-/blame/<ref>/<path>   /-/raw/<ref>/<path>
@@ -68,7 +70,13 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
     label_name[] (repeatable, or None|Any), milestone_title (or None|Any), confidential=yes|no,
     sort=created_date|created_asc|updated_desc|updated_asc, cursor
   /<proj>/-/wikis[/<slug>[/edit|/history]]    /-/snippets
-  /<proj>/-/pipelines[/<id>]        /-/jobs/<id>           /-/pipeline_schedules   /-/ci/editor
+  /<proj>/-/pipelines[/new|/<id>[/builds|/failures|/test_report]]
+    list query: status, source, ref, before (keyset cursor); new: ?ref= plus variables; <id>: Pipeline (graph with
+    a "Show dependencies" toggle), Jobs (builds), Failed jobs (failures) and Tests (test_report, shown when the
+    pipeline has JUnit reports) tabs
+  /<proj>/-/jobs/<id>[/raw|/artifacts/browse[/<path>]]   (#L<n> deep-links a log line)
+  /<proj>/-/pipeline_schedules[/new|/<id>/edit]
+  /<proj>/-/ci/editor[?branch_name=]   /-/ci/lint
   /<proj>/-/container_registry[/<repo>]       /-/packages[/<id>]
   /<proj>/-/ai/tasks[/<id>]
   /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}

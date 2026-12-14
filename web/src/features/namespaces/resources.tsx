@@ -7,6 +7,7 @@ import { Settings } from "./settings";
 import { projectSchema, id } from "./validation";
 import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
+import { ciRoute } from "@/features/ci/model";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookMarked,
@@ -59,6 +60,14 @@ const ProjectTokens = dynamic(
 );
 const GroupMergeRequestList = dynamic(
   () => import("./group_lists").then((module) => module.GroupMergeRequestList),
+  { loading: () => <Skeleton /> },
+);
+const CiPages = dynamic(
+  () => import("@/features/ci/pages").then((module) => module.CiPages),
+  { loading: () => <Skeleton /> },
+);
+const GroupCiPages = dynamic(
+  () => import("@/features/ci/pages").then((module) => module.GroupCiPages),
   { loading: () => <Skeleton /> },
 );
 const MergeRequestSettings = dynamic(
@@ -559,6 +568,12 @@ export function Overview({
       <Suspense fallback={<Skeleton />}>
         <GroupMergeRequestList group={item} />
       </Suspense>
+    );
+  if (ciRoute(route, !("visibility" in item)))
+    return "visibility" in item ? (
+      <CiPages project={item} route={route} />
+    ) : (
+      <GroupCiPages group={item} />
     );
   if (planningRoute(route, !("visibility" in item)))
     return <Planning item={item} route={route} />;

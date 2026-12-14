@@ -103,3 +103,173 @@
   );
   background-size: 18px 18px;
 }
+
+/* Job log ANSI palette (features/ci/ansi.ts). The log panel is always dark, so the
+   colours are tuned for contrast on zinc-950; background rules come first so an
+   explicit foreground wins, and light backgrounds default to dark text. */
+.term-bg-0 {
+  background-color: #3f3f46;
+}
+.term-bg-1 {
+  background-color: #b91c1c;
+}
+.term-bg-2 {
+  background-color: #15803d;
+}
+.term-bg-3 {
+  background-color: #ca8a04;
+  color: #09090b;
+}
+.term-bg-4 {
+  background-color: #1d4ed8;
+}
+.term-bg-5 {
+  background-color: #a21caf;
+}
+.term-bg-6 {
+  background-color: #0e7490;
+}
+.term-bg-7 {
+  background-color: #d4d4d8;
+  color: #09090b;
+}
+.term-bg-8 {
+  background-color: #52525b;
+}
+.term-bg-9 {
+  background-color: #ef4444;
+  color: #09090b;
+}
+.term-bg-10 {
+  background-color: #4ade80;
+  color: #09090b;
+}
+.term-bg-11 {
+  background-color: #fde047;
+  color: #09090b;
+}
+.term-bg-12 {
+  background-color: #60a5fa;
+  color: #09090b;
+}
+.term-bg-13 {
+  background-color: #e879f9;
+  color: #09090b;
+}
+.term-bg-14 {
+  background-color: #22d3ee;
+  color: #09090b;
+}
+.term-bg-15 {
+  background-color: #fafafa;
+  color: #09090b;
+}
+.term-fg-0 {
+  color: #a1a1aa;
+}
+.term-fg-1 {
+  color: #f87171;
+}
+.term-fg-2 {
+  color: #4ade80;
+}
+.term-fg-3 {
+  color: #facc15;
+}
+.term-fg-4 {
+  color: #60a5fa;
+}
+.term-fg-5 {
+  color: #e879f9;
+}
+.term-fg-6 {
+  color: #22d3ee;
+}
+.term-fg-7 {
+  color: #e4e4e7;
+}
+.term-fg-8 {
+  color: #a1a1aa;
+}
+.term-fg-9 {
+  color: #fca5a5;
+}
+.term-fg-10 {
+  color: #86efac;
+}
+.term-fg-11 {
+  color: #fde68a;
+}
+.term-fg-12 {
+  color: #93c5fd;
+}
+.term-fg-13 {
+  color: #f0abfc;
+}
+.term-fg-14 {
+  color: #67e8f9;
+}
+.term-fg-15 {
+  color: #ffffff;
+}
+:is(
+  .term-bg-3,
+  .term-bg-7,
+  .term-bg-9,
+  .term-bg-10,
+  .term-bg-11,
+  .term-bg-12,
+  .term-bg-13,
+  .term-bg-14,
+  .term-bg-15
+):is(.term-fg-0, .term-fg-8) {
+  color: #27272a;
+}
+.term-bold {
+  font-weight: 700;
+}
+.term-italic {
+  font-style: italic;
+}
+.term-underline {
+  text-decoration: underline;
+}
+
+/* Pipeline editor YAML highlighting (features/ci/yaml-editor.tsx). */
+.cm-yaml-key {
+  color: #4338ca;
+}
+.cm-yaml-string {
+  color: #047857;
+}
+.cm-yaml-atom {
+  color: #b45309;
+}
+.cm-yaml-comment {
+  color: #71717a;
+  font-style: italic;
+}
+.cm-yaml-meta {
+  color: #a21caf;
+}
+.cm-yaml-punctuation {
+  color: #52525b;
+}
+.dark .cm-yaml-key {
+  color: #a5b4fc;
+}
+.dark .cm-yaml-string {
+  color: #6ee7b7;
+}
+.dark .cm-yaml-atom {
+  color: #fcd34d;
+}
+.dark .cm-yaml-comment {
+  color: #a1a1aa;
+}
+.dark .cm-yaml-meta {
+  color: #f0abfc;
+}
+.dark .cm-yaml-punctuation {
+  color: #a1a1aa;
+}

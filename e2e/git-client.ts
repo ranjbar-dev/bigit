@@ -33,7 +33,16 @@ export async function mutate<T>(
 
 /** A file from a dev-stack container that holds only public trust material. */
 export function publicFile(service: string, file: string) {
-  const result = spawnSync(
+  // `docker compose exec` can exceed the timeout while many workers start at
+  // once; a timed-out read (status null) of this read-only file is retried once.
+  let result = read(service, file);
+  if (result.status === null) result = read(service, file);
+  expect(result.status, "Read public trust material from " + service).toBe(0);
+  return result.stdout.trim();
+}
+
+function read(service: string, file: string) {
+  return spawnSync(
     "docker",
     [
       "compose",
@@ -47,8 +56,6 @@ export function publicFile(service: string, file: string) {
     ],
     { encoding: "utf8", timeout: 15000 },
   );
-  expect(result.status, "Read public trust material from " + service).toBe(0);
-  return result.stdout.trim();
 }
 
 /**

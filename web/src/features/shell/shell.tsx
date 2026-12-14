@@ -27,6 +27,11 @@ import {
   Tag,
   ListTodo,
   GitMerge,
+  Rocket,
+  CalendarClock,
+  FileCode2,
+  Server,
+  Variable,
 } from "lucide-react";
 import {
   QueryClient,
@@ -282,6 +287,25 @@ function Workspace({ children }: { children: ReactNode }) {
                 href: link(project, "tree", project.default_branch),
                 icon: BookOpen,
               },
+              {
+                label: "Pipelines",
+                href: link(project, "pipelines"),
+                icon: Rocket,
+              },
+            ]
+          : []),
+        ...(project.access_level >= 30 && !project.archived
+          ? [
+              {
+                label: "Pipeline editor",
+                href: link(project, "ci", "editor"),
+                icon: FileCode2,
+              },
+              {
+                label: "Pipeline schedules",
+                href: link(project, "pipeline_schedules"),
+                icon: CalendarClock,
+              },
             ]
           : []),
         ...(project.access_level >= 40
@@ -295,6 +319,11 @@ function Workspace({ children }: { children: ReactNode }) {
                 label: "Merge request settings",
                 href: link(project, "settings", "merge_requests"),
                 icon: GitMerge,
+              },
+              {
+                label: "CI/CD settings",
+                href: link(project, "settings", "ci_cd"),
+                icon: Settings,
               },
             ]
           : []),
@@ -341,6 +370,15 @@ function Workspace({ children }: { children: ReactNode }) {
             href: "/" + group.full_path + "/-/milestones",
             icon: Milestone,
           },
+          ...(group.access_level >= 40
+            ? [
+                {
+                  label: "CI/CD settings",
+                  href: "/" + group.full_path + "/-/settings/ci_cd",
+                  icon: Settings,
+                },
+              ]
+            : []),
         ]
       : [];
   const availableLinks: NavLink[] = user
@@ -365,6 +403,16 @@ function Workspace({ children }: { children: ReactNode }) {
                 href: "/-/admin/audit",
                 label: "Audit events",
                 icon: ScrollText,
+              },
+              {
+                href: "/-/admin/runners",
+                label: "Admin · Runners",
+                icon: Server,
+              },
+              {
+                href: "/-/admin/ci_cd",
+                label: "Admin · CI/CD variables",
+                icon: Variable,
               },
             ]
           : []),
@@ -425,7 +473,9 @@ function Workspace({ children }: { children: ReactNode }) {
   }
   const active = (href: string) =>
     href === pathname ||
-    (/\/-\/(issues|milestones|labels|merge_requests)$/.test(href) &&
+    (/\/-\/(issues|milestones|labels|merge_requests|pipelines|pipeline_schedules)$/.test(
+      href,
+    ) &&
       pathname.startsWith(href + "/"));
   const nav = (collapsed: boolean) => (
     <nav aria-label="Main" className="grid gap-1">

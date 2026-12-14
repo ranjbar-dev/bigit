@@ -14,6 +14,8 @@ type Settings = Pick<
   | "merge_method"
   | "squash_option"
   | "only_allow_merge_if_all_discussions_are_resolved"
+  | "only_allow_merge_if_pipeline_succeeds"
+  | "allow_merge_on_skipped_pipeline"
   | "reset_approvals_on_push"
   | "remove_source_branch_after_merge"
 >;
@@ -22,6 +24,8 @@ const schema = z.object({
   merge_method: z.enum(["merge", "squash", "ff"]),
   squash_option: z.enum(["never", "default_off", "default_on", "always"]),
   only_allow_merge_if_all_discussions_are_resolved: z.boolean(),
+  only_allow_merge_if_pipeline_succeeds: z.boolean(),
+  allow_merge_on_skipped_pipeline: z.boolean(),
   reset_approvals_on_push: z.boolean(),
   remove_source_branch_after_merge: z.boolean(),
 }) satisfies z.ZodType<Settings>;
@@ -73,6 +77,10 @@ function pick(project: Project): Settings {
     squash_option: project.squash_option,
     only_allow_merge_if_all_discussions_are_resolved:
       project.only_allow_merge_if_all_discussions_are_resolved,
+    only_allow_merge_if_pipeline_succeeds:
+      project.only_allow_merge_if_pipeline_succeeds ?? false,
+    allow_merge_on_skipped_pipeline:
+      project.allow_merge_on_skipped_pipeline ?? false,
     reset_approvals_on_push: project.reset_approvals_on_push,
     remove_source_branch_after_merge: project.remove_source_branch_after_merge,
   };
@@ -190,6 +198,26 @@ export function MergeRequestSettings({ project }: { project: Project }) {
         <Panel className="grid gap-4">
           <fieldset className="grid gap-3">
             <legend className="mb-2 font-semibold">Merge checks</legend>
+            <Check
+              label="Pipelines must succeed"
+              hint="Merge requests can’t be merged if the latest pipeline of the source branch did not succeed or is still running."
+              checked={value.only_allow_merge_if_pipeline_succeeds ?? false}
+              onChange={(next) => {
+                set("only_allow_merge_if_pipeline_succeeds", next);
+              }}
+            />
+            {value.only_allow_merge_if_pipeline_succeeds && (
+              <div className="pl-7">
+                <Check
+                  label="Skipped pipelines are considered successful"
+                  hint="Introduces the risk of merging changes that do not pass the pipeline."
+                  checked={value.allow_merge_on_skipped_pipeline ?? false}
+                  onChange={(next) => {
+                    set("allow_merge_on_skipped_pipeline", next);
+                  }}
+                />
+              </div>
+            )}
             <Check
               label="All threads must be resolved"
               checked={value.only_allow_merge_if_all_discussions_are_resolved}

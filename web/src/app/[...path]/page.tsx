@@ -3,6 +3,7 @@ import { Overview } from "@/features/namespaces/resources";
 import { repositoryRoute } from "@/features/repository/model";
 import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
+import { ciRoute } from "@/features/ci/model";
 export default async function Resource({
   params,
 }: {
@@ -20,7 +21,8 @@ export default async function Resource({
     !(
       repositoryRoute(route) ||
       planningRoute(route) ||
-      mergeRequestRoute(route)
+      mergeRequestRoute(route) ||
+      ciRoute(route)
     )
   )
     notFound();
