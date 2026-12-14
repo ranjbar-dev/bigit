@@ -64,6 +64,7 @@ import { mrKeys } from "@/features/merge_requests/api";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
+import * as feA from "@/features/search/navigation";
 import { UserMenu } from "@/features/profile/user-menu";
 import { profileLinks } from "@/features/profile/links";
 import {
@@ -120,6 +121,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const account = useAccount(!isEntry);
   const user = isEntry ? undefined : account.data;
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [compact, setCompact] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -321,6 +323,7 @@ function Workspace({ children }: { children: ReactNode }) {
               },
             ]
           : []),
+        ...feA.deployLinks(project),
         ...(project.access_level >= 40
           ? [
               {
@@ -345,6 +348,7 @@ function Workspace({ children }: { children: ReactNode }) {
               },
             ]
           : []),
+        ...feA.projectSettingsLinks(project),
         ...(project.access_level === 50
           ? [
               {
@@ -397,6 +401,7 @@ function Workspace({ children }: { children: ReactNode }) {
                 },
               ]
             : []),
+          ...feA.groupLinks(group),
         ]
       : [];
   const availableLinks: NavLink[] = user
@@ -437,6 +442,7 @@ function Workspace({ children }: { children: ReactNode }) {
                 label: "Admin · AI",
                 icon: Sparkles,
               },
+              ...feA.adminLinks,
             ]
           : []),
       ]
@@ -499,7 +505,7 @@ function Workspace({ children }: { children: ReactNode }) {
   }
   const active = (href: string) =>
     href === pathname ||
-    (/\/-\/(issues|milestones|labels|merge_requests|pipelines|pipeline_schedules)$/.test(
+    (/\/-\/(issues|milestones|labels|merge_requests|pipelines|pipeline_schedules|container_registry|packages|settings\/webhooks)$/.test(
       href,
     ) &&
       pathname.startsWith(href + "/"));
@@ -602,10 +608,11 @@ function Workspace({ children }: { children: ReactNode }) {
           </span>
           BiGit
         </Link>
+        {user && <feA.HeaderSearch project={project} group={group} />}
         <Button
           variant="outline"
           aria-label="Open command palette"
-          className="ml-auto px-3 text-muted"
+          className={cn("ml-auto px-3 text-muted", user && "md:ml-0")}
           onClick={() => {
             setCreating(false);
             setOpen(true);
@@ -716,7 +723,10 @@ function Workspace({ children }: { children: ReactNode }) {
       </div>
       <Command.Dialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setQuery("");
+        }}
         label={creating ? "Create new" : "Commands"}
         title={creating ? "Create new" : "Commands"}
         overlayClassName="fixed inset-0 bg-black/40"
@@ -724,6 +734,8 @@ function Workspace({ children }: { children: ReactNode }) {
       >
         <Command.Input
           autoFocus
+          value={query}
+          onValueChange={setQuery}
           aria-label="Filter commands"
           placeholder={
             creating ? "What do you want to create?" : "Search commands"
@@ -731,9 +743,14 @@ function Workspace({ children }: { children: ReactNode }) {
           className="w-full border-b border-line p-4 focus-visible:-outline-offset-2"
         />
         <Command.List className="max-h-[60dvh] overflow-auto p-2 [&_[cmdk-item]]:flex [&_[cmdk-item]]:cursor-pointer [&_[cmdk-item]]:items-center [&_[cmdk-item]]:gap-3 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:p-3 [&_[data-selected=true]]:bg-indigo-50 dark:[&_[data-selected=true]]:bg-zinc-800">
-          <Command.Empty className="p-3 text-muted">
-            No matching commands
-          </Command.Empty>
+          {(creating || !user || query.trim().length < 2) && (
+            <Command.Empty className="p-3 text-muted">
+              No matching commands
+            </Command.Empty>
+          )}
+          {!creating && user && open && (
+            <feA.PaletteSearch query={query} project={project} group={group} />
+          )}
           {commands.map(({ label, href, icon: Icon }) => (
             <Command.Item
               key={href}

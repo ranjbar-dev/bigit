@@ -40,7 +40,10 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /dashboard/todos[?state=done]       → to-do list (To Do / Done tabs)
 /login, /login/2fa, /invite/[token], /password/reset
 /explore                            → projects, groups
-/search?q=&scope=
+/search?search=&scope=&project_id=&group_id=&page=
+                                    (GitLab's names; scope=projects|blobs|issues|merge_requests|users, `code` is
+                                    accepted for blobs; default blobs inside a project, else projects. The header
+                                    field and the command palette search the current project or group)
 /-/profile/{account,password,security,tokens,ssh-keys,gpg-keys,notifications,appearance,sessions}
 /-/admin/{overview,users,groups,projects,runners,ci_cd,settings,audit,health,jobs,ai}
                                     (runners: instance runners and registration; ci_cd: instance CI/CD variables;
@@ -49,12 +52,17 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /-/help[/<page>]                    → user guide compiled from docs/user/*.md (`pnpm gen:help`); unknown pages 404.
                                     The administrator guide (docs/admin) is linked from the help index for
                                     administrators, not rendered (DECISIONS.md)
+                                    (runners: instance runners and registration; ci_cd: instance CI/CD variables)
+/-/admin/registry                   → garbage collection and instance signing keys (sudo)
+/-/admin/settings/network           → Outbound requests allowlist for webhooks (sudo)
 /groups/new ; /projects/new (blank | template | import)
 /[...path]                          → catch-all resolver: group page or project page
   group subroutes: /<group>/-/labels   /<group>/-/milestones[/new|/<id>[/edit]]
                    /<group>/-/issues   /<group>/-/merge_requests   (lists across the group and its subgroups,
                    same query parameters as the project lists, full references such as group/project#1)
                    /<group>/-/settings/ci_cd (group variables for Maintainers, group runners for Owners)
+                   /<group>/-/settings/registry (group signing keys, Maintainer+)
+                   /<group>/-/settings/webhooks[/<id>[/hook_logs/<delivery id>]] (Owner)
   project subroutes (after /-/ separator, GitLab-style):
   /<proj>                           → repo overview (README, clone box, last commit, languages)
   /<proj>/-/tree/<ref>/<path>       /-/blob/<ref>/<path>   /-/blame/<ref>/<path>   /-/raw/<ref>/<path>
@@ -88,6 +96,16 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
     merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
     with an explanation below Maintainer)
     ai: enable, automatic review, allowed task kinds, backend, daily limits (Reporter+ read, Maintainer+ edit)
+  /<proj>/-/container_registry[/<repository id>[/tags/<tag>]]   (Deploy > Container registry)
+  /<proj>/-/packages[/<package id>][?type=&search=]               (Deploy > Package registry)
+  /<proj>/-/ai/tasks[/<id>]
+  /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
+    merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
+    with an explanation below Maintainer)
+    registry: "Packages and registries" (container registry, cleanup policy with dry run, signing keys,
+    package registry; Maintainer+)
+    webhooks[/<id>[/hook_logs/<delivery id>]]: hook list and form, edit page with test events and the delivery
+    log, delivery detail with Redeliver (Maintainer+)
 ```
 The path resolver uses `GET /api/v1/resolve?path=` to decide between group and project and to follow redirects from renamed paths.
 

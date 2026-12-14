@@ -9,6 +9,8 @@ import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
 import { ciRoute } from "@/features/ci/model";
 import { aiRoute } from "@/features/ai/model";
+import { registryRoute } from "@/features/registry/model";
+import { webhooksRoute } from "@/features/webhooks/model";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookMarked,
@@ -73,6 +75,21 @@ const GroupCiPages = dynamic(
 );
 const AiPages = dynamic(
   () => import("@/features/ai/pages").then((module) => module.AiPages),
+const RegistryPages = dynamic(
+  () =>
+    import("@/features/registry/pages").then((module) => module.RegistryPages),
+  { loading: () => <Skeleton /> },
+);
+const GroupRegistryPages = dynamic(
+  () =>
+    import("@/features/registry/pages").then(
+      (module) => module.GroupRegistryPages,
+    ),
+  { loading: () => <Skeleton /> },
+);
+const WebhookPages = dynamic(
+  () =>
+    import("@/features/webhooks/pages").then((module) => module.WebhookPages),
   { loading: () => <Skeleton /> },
 );
 const MergeRequestSettings = dynamic(
@@ -582,6 +599,13 @@ export function Overview({
     );
   if (aiRoute(route) && "visibility" in item)
     return <AiPages project={item} route={route} />;
+  if (registryRoute(route, !("visibility" in item)))
+    return "visibility" in item ? (
+      <RegistryPages project={item} route={route} />
+    ) : (
+      <GroupRegistryPages group={item} />
+    );
+  if (webhooksRoute(route)) return <WebhookPages item={item} route={route} />;
   if (planningRoute(route, !("visibility" in item)))
     return <Planning item={item} route={route} />;
   const tokens = route[0] === "settings" && route[1] === "access_tokens";

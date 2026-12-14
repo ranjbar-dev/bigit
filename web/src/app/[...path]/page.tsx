@@ -5,6 +5,8 @@ import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
 import { ciRoute } from "@/features/ci/model";
 import { aiRoute } from "@/features/ai/model";
+import { registryRoute } from "@/features/registry/model";
+import { webhooksRoute } from "@/features/webhooks/model";
 export default async function Resource({
   params,
 }: {
@@ -25,6 +27,8 @@ export default async function Resource({
       mergeRequestRoute(route) ||
       ciRoute(route) ||
       aiRoute(route)
+      registryRoute(route) ||
+      webhooksRoute(route)
     )
   )
     notFound();
