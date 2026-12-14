@@ -551,6 +551,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - PostgreSQL owner role, deviation kept: `bigit_owner` is the image's bootstrap superuser, which PostgreSQL cannot demote. A non-superuser migration role needs new credentials, reassigned ownership on existing databases and changes to the backup, restore and release scripts, which is not safe for existing installations without manual work. The owner URL stays confined to the one-shot `migrate` container; the app runs as `bigit_app`.
   - The agent CLIs are pinned to exact versions and updated by hand after a test job, not by Renovate.
 - **Consequences:** registry pushes over the quota and spoofed signature artifacts are refused; images that were wrongly exempt are checked and scanned after the upgrade. A non-admin's GitLab import shows every item as authored by the importer. Upgrades need Git 2.37 or newer for mirrors and imports by URL. A restore needs room for a second copy of the database.
+
 ## 2026-12-14 - Personal access tokens on the REST API (M9)
 
 - **Context:** SECURITY.md §2 says PATs carry scopes checked by `RequireScope`, and API.md lists `Authorization: Bearer` as an API credential, but only the namespace extractor accepted a token. The identity extractor (`/user`, to-dos, notifications, keys, …) was cookie-only, so `GET /api/v1/user` answered 401 to a token (the load test had to leave it out), and the namespace extractor treated any `Cookie` header as "not a token request".
@@ -599,6 +600,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 
   Token resolution went from 1.06 ms (1 VU) and 53.5 ms (50 VUs) per request to 0.41 ms and 0.58 ms; the project lookup from 0.70 to 0.38 ms (1 VU).
 - **Consequences:** a new hot endpoint needs a statement budget. Recommendations not applied (deploy/ belongs to OPS): size PostgreSQL for the 8 GB host (`shared_buffers` 2 GB, `effective_cache_size` 6 GB, `work_mem` 16 MB, `random_page_cost` 1.1 on SSD, `max_connections` 100 is enough), load `pg_stat_statements` in production, and make the request pool size configurable (it is fixed at 10 in `bigit_db::connect`; 10 was not saturated at 50 VUs after the fixes, but the issue and merge request views fan out up to five queries at once). Open sweep items: replies inside one discussion, retried jobs, board lists, schedule variables, protected-ref rules and the npm/cargo version documents are not capped (the last two are whole documents by protocol).
+
 ## 2026-12-14 - Closing documented backend gaps
 
 - **Context:** an audit found places where the code and `PRD.md`/`docs/*.md` disagreed. Each was checked against the PRD; where the PRD requires the feature it was built, otherwise the docs were corrected. GitLab CE (`app/services/groups/*`, `app/models/deploy_key.rb`, `lib/api/deploy_keys.rb`, `lib/api/users.rb`, `doc/api/discussions.md` for `line_range`) was the reference.
@@ -639,6 +641,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** the `cve_fix` AI task kind needs an image scan id, which no endpoint exposes.
 - **Decision:** the registry "Fix with AI" button waits until the scan id is returned on the tag scan summary or on `Vulnerability`.
 - **Consequences:** AI-assisted CVE fixes can be started through the API only.
+
 ## 2026-12-14 - Grouped, collapsible sidebar; group overview project list waits for an endpoint
 
 - **Context:** the product owner found the sidebar "really full on all pages" and asked for it to be compact and grouped. Every context showed one flat list: the project or group pages, then Projects, Groups and To-Do List, then eight admin pages for administrators. They also asked to see a group's projects on the group overview.
@@ -649,6 +652,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - The user settings pages move into the main sidebar on wide screens; the in-page "User settings" strip remains below `md`, where the sidebar is a drawer.
   - The group overview does not list projects yet. `docs/API.md` lists `GET /groups/:id/projects` and `/subgroups`, but neither is implemented or in the OpenAPI document, and `GET /projects` has no namespace filter. Listing every accessible project and filtering in the browser would not scale and is not keyset-paginated per group, so the UI waits for the endpoint (contract first).
 - **Consequences:** a link in a closed section is hidden until its section is opened; E2E specs use `e2e/sidebar.ts`. Keyboard shortcuts and routes are unchanged. A backend task is needed: `GET /api/v1/groups/{id}/projects` (and `/subgroups`).
+
 ## 2026-12-14 - Security review fixes: AI agent credentials and branch isolation
 
 - **Context:** a security review found two problems. AI-1 (high): the agent sandbox received the operator's Claude Code and Codex logins (mounted read-only and copied into `$HOME`), so a prompt-injected agent could read the long-lived credential and send it out through its output, its pushed branch or the provider hosts on the egress allowlist. AI-2 (medium): the pre-receive check let `bigit-bot` push to the `ai/` branch of any running write task of the project, so one task's token could overwrite another task's branch. The operator's requirement is that AI agents never receive protected secrets.
