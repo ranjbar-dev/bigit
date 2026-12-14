@@ -16,6 +16,7 @@ BiGit's server exposes Prometheus metrics on a separate listener. The optional C
 | `bigit_search_queue` | Search index updates waiting to be applied |
 | `bigit_volume_available_bytes{volume="repos"\|"storage"}`, `bigit_volume_size_bytes{…}` | Free and total space of the file systems holding repositories and storage |
 | `bigit_build_info{version}`, `process_start_time_seconds` | Version and start time |
+| `bigit_git_remote_supported` | 1 if the installed Git (2.37 or newer) can pin the vetted addresses of a remote; at 0, pull and push mirrors and imports by URL are refused, and the server logs an error at startup |
 
 The worker and the runner do not expose metrics. Queue metrics come from the database, so the server reports them for the worker.
 

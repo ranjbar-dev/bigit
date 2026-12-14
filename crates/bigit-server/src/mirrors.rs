@@ -413,6 +413,18 @@ pub(crate) fn git_limits() -> remote::Limits {
 
 /// Runs due mirrors until shutdown, a few at a time.
 pub(crate) fn spawn(pool: PgPool) {
+    // GIT-1: say at startup when remote operations will be refused.
+    tokio::spawn(async {
+        if !tokio::task::spawn_blocking(remote::git_version_supported)
+            .await
+            .unwrap_or(false)
+        {
+            tracing::error!(
+                git = remote::git_version().unwrap_or("unavailable"),
+                "Git 2.37 or newer is required: mirrors and imports by URL are refused"
+            );
+        }
+    });
     tokio::spawn(async move {
         let slots = Arc::new(tokio::sync::Semaphore::new(PARALLEL_RUNS));
         loop {

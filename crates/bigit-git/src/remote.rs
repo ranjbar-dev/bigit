@@ -5,7 +5,9 @@
 //! * the caller vets the URL with `SafeClient::vet` (scheme, canonical host, no userinfo,
 //!   every resolved address public or allowlisted) and passes the vetted addresses; Git is
 //!   pinned to them with `http.curloptResolve`, so it never resolves the name itself (no
-//!   DNS rebinding between the check and the connection);
+//!   DNS rebinding between the check and the connection). Git before 2.37 ignores that
+//!   key silently, so remote operations refuse to run on an older Git
+//!   ([`git_version_supported`]);
 //! * redirects are never followed (`http.followRedirects=false`), so a remote cannot
 //!   bounce the request to an internal address;
 //! * only `https` (and `http` when the caller allows it for an allowlisted destination)
@@ -31,6 +33,7 @@ use std::{
     net::IpAddr,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::OnceLock,
     thread,
     time::{Duration, Instant},
 };
@@ -86,6 +89,65 @@ pub enum RemoteError {
     Failed,
     #[error("the local repository is unavailable")]
     Storage,
+    /// The installed Git cannot pin the vetted addresses (`http.curloptResolve`).
+    #[error("the server's Git is too old for remote operations (2.37 or newer is required)")]
+    GitTooOld,
+}
+
+/// The oldest Git that honours `http.curloptResolve` (added in Git 2.37.0). An older Git
+/// ignores the unknown key and resolves the host itself, which reopens DNS rebinding.
+pub const MIN_GIT_VERSION: (u32, u32, u32) = (2, 37, 0);
+
+/// `major.minor.patch` of `git --version` output (`git version 2.43.0`,
+/// `git version 2.39.3 (Apple Git-145)`, `git version 2.45.1.windows.1`, `2.37.0.rc1`).
+pub fn parse_git_version(output: &str) -> Option<(u32, u32, u32)> {
+    let version = output.trim().strip_prefix("git version ")?;
+    let version = version.split_whitespace().next()?;
+    let mut parts = version.split('.');
+    let mut number = |required: bool| -> Option<u32> {
+        match parts.next() {
+            Some(p) => {
+                let digits: String = p.chars().take_while(char::is_ascii_digit).collect();
+                if digits.is_empty() {
+                    if required { None } else { Some(0) }
+                } else {
+                    digits.parse().ok()
+                }
+            }
+            None if required => None,
+            None => Some(0),
+        }
+    };
+    Some((number(true)?, number(true)?, number(false)?))
+}
+
+/// Whether a `git --version` output is new enough for remote operations.
+pub fn version_supported(output: &str) -> bool {
+    parse_git_version(output).is_some_and(|v| v >= MIN_GIT_VERSION)
+}
+
+/// The installed Git's version output, read once per process (blocking).
+pub fn git_version() -> Option<&'static str> {
+    static VERSION: OnceLock<Option<String>> = OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            let out = crate::repo::command(Path::new("."))
+                .arg("--version")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
+            out.status
+                .success()
+                .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        })
+        .as_deref()
+}
+
+/// Whether the installed Git can run remote operations safely (checked once, blocking).
+/// When it cannot, every fetch, push and `ls-remote` fails with [`RemoteError::GitTooOld`].
+pub fn git_version_supported() -> bool {
+    git_version().is_some_and(version_supported)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -272,6 +334,9 @@ impl Remote {
         refspecs: &[String],
         limits: Limits,
     ) -> std::result::Result<(), RemoteError> {
+        if !git_version_supported() {
+            return Err(RemoteError::GitTooOld);
+        }
         if refspecs.is_empty() || refspecs.iter().any(|r| !refspec_valid(r)) {
             return Err(RemoteError::Invalid);
         }
@@ -300,6 +365,9 @@ impl Remote {
         prune: bool,
         limits: Limits,
     ) -> std::result::Result<Vec<String>, RemoteError> {
+        if !git_version_supported() {
+            return Err(RemoteError::GitTooOld);
+        }
         if refspecs.is_empty() || refspecs.iter().any(|r| !refspec_valid(r)) {
             return Err(RemoteError::Invalid);
         }
@@ -336,6 +404,9 @@ impl Remote {
         repo: &Path,
         limits: Limits,
     ) -> std::result::Result<Option<String>, RemoteError> {
+        if !git_version_supported() {
+            return Err(RemoteError::GitTooOld);
+        }
         let mut cmd = self.command(repo);
         cmd.args([
             "ls-remote",

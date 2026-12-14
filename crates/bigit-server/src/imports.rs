@@ -246,6 +246,9 @@ impl From<RemoteError> for Stop {
             RemoteError::TooLarge => "the source repository exceeds the size limit",
             RemoteError::Rejected | RemoteError::Failed => "fetching the repository failed",
             RemoteError::Storage => "the repository could not be written",
+            RemoteError::GitTooOld => {
+                "the server's Git is too old for remote operations (2.37 or newer is required)"
+            }
         };
         match e {
             RemoteError::Connect

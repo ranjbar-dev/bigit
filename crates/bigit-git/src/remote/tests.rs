@@ -369,3 +369,30 @@ fn push_reports_rejected_refs_and_ref_helpers_work() {
     set_head(&repo, "feature").unwrap();
     assert_eq!(git(&repo, &["symbolic-ref", "HEAD"]), "refs/heads/feature");
 }
+
+#[test]
+fn git_versions_are_parsed_and_gated() {
+    type Case<'a> = (&'a str, Option<(u32, u32, u32)>, bool);
+    let cases: &[Case<'_>] = &[
+        ("git version 2.56.1\n", Some((2, 56, 1)), true),
+        ("git version 2.37.0", Some((2, 37, 0)), true),
+        ("git version 2.36.6", Some((2, 36, 6)), false),
+        ("git version 2.34.1", Some((2, 34, 1)), false),
+        ("git version 1.99.9", Some((1, 99, 9)), false),
+        ("git version 3.0", Some((3, 0, 0)), true),
+        ("git version 2.39.3 (Apple Git-145)", Some((2, 39, 3)), true),
+        ("git version 2.45.1.windows.1", Some((2, 45, 1)), true),
+        ("git version 2.37.0.rc1", Some((2, 37, 0)), true),
+        ("git version 2.36.0-rc2", Some((2, 36, 0)), false),
+        ("git version 2", None, false),
+        ("git version ", None, false),
+        ("hub version 2.40.0", None, false),
+        ("", None, false),
+    ];
+    for (output, parsed, supported) in cases {
+        assert_eq!(parse_git_version(output), *parsed, "{output:?}");
+        assert_eq!(version_supported(output), *supported, "{output:?}");
+    }
+    // The Git these tests run against is new enough (and the check runs it once).
+    assert!(git_version_supported(), "{:?}", git_version());
+}

@@ -269,6 +269,17 @@ async fn scrape(Extension(pool): Extension<PgPool>) -> Response {
          bigit_db_pool_max_connections {max}",
         size.saturating_sub(idle)
     );
+    // Mirrors and imports refuse to run on a Git that cannot pin addresses (GIT-1).
+    let git = tokio::task::spawn_blocking(bigit_git::remote::git_version_supported)
+        .await
+        .unwrap_or(false);
+    let _ = writeln!(
+        out,
+        "# HELP bigit_git_remote_supported Whether the installed Git is new enough (2.37+) for mirrors and imports.\n\
+         # TYPE bigit_git_remote_supported gauge\n\
+         bigit_git_remote_supported {}",
+        u8::from(git)
+    );
     let stats = bigit_db::ops::queue_stats(&pool).await;
     let _ = writeln!(
         out,
@@ -428,6 +439,7 @@ mod tests {
         );
         let text = body(response).await;
         assert!(text.contains("bigit_db_up 1\n"));
+        assert!(text.contains("bigit_git_remote_supported 1\n"));
         assert!(text.contains("bigit_jobs{state=\"queued\"} 1\n"), "{text}");
         assert!(text.contains("bigit_db_pool_max_connections "));
         assert!(text.contains("# TYPE bigit_volume_available_bytes gauge\n"));
