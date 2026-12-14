@@ -1,5 +1,7 @@
 // k6 load test: users browsing projects, issues, merge requests and repository pages
 // through the API and the web app (docs/admin/LOADTEST.md). Run with deploy/loadtest/run.sh.
+// With a `SCALE=large` seed it also reads the long-history repository, pipelines and the
+// group issue list.
 //
 // Environment: BASE (API origin, e.g. http://server:8080), WEB (web origin, e.g.
 // http://web:3000, optional), VUS (default 50), DURATION (steady phase, default 3m),
@@ -13,6 +15,8 @@ const BASE = __ENV.BASE || config.base;
 const WEB = __ENV.WEB || "";
 const VUS = Number(__ENV.VUS || 50);
 const projects = new SharedArray("projects", () => config.projects);
+const pipelines = config.pipelines || [];
+const big = config.big || null;
 
 export const options = {
   scenarios: {
@@ -78,6 +82,23 @@ export default function (data) {
     get("GET /projects/{id}/repository/tree", `${BASE}/api/v1/projects/${id}/repository/tree?ref=main`, api, "api");
     get("GET /projects/{id}/repository/files/{path}", `${BASE}/api/v1/projects/${id}/repository/files/${encodeURIComponent(file)}?ref=main`, api, "api");
     get("GET /projects/{id}/repository/commits", `${BASE}/api/v1/projects/${id}/repository/commits?ref=main`, api, "api");
+    get("GET /user", `${BASE}/api/v1/user`, api, "api");
+    get("GET /projects/{id}/merge_requests/{iid}/discussions", `${BASE}/api/v1/projects/${id}/merge_requests/${mr}/discussions`, api, "api");
+    if (config.group_id) {
+      get("GET /groups/{id}/issues", `${BASE}/api/v1/groups/${config.group_id}/issues?state=opened&per_page=20`, api, "api");
+    }
+    if (big) {
+      // The long-history repository: deep tree, a deep file and history pages.
+      get("GET big tree (deep path)", `${BASE}/api/v1/projects/${big.id}/repository/tree?ref=main&path=${encodeURIComponent(big.deep_dir)}`, api, "api");
+      get("GET big file (deep path)", `${BASE}/api/v1/projects/${big.id}/repository/files/${encodeURIComponent(big.deep_file)}?ref=main`, api, "api");
+      get("GET big commits", `${BASE}/api/v1/projects/${big.id}/repository/commits?ref=main&per_page=20`, api, "api");
+    }
+    if (pipelines.length) {
+      const pid = pick(pipelines);
+      get("GET /projects/{id}/pipelines", `${BASE}/api/v1/projects/${config.ci_project}/pipelines?per_page=20`, api, "api");
+      get("GET /projects/{id}/pipelines/{pid}", `${BASE}/api/v1/projects/${config.ci_project}/pipelines/${pid}`, api, "api");
+      get("GET /projects/{id}/pipelines/{pid}/jobs", `${BASE}/api/v1/projects/${config.ci_project}/pipelines/${pid}/jobs`, api, "api");
+    }
   });
   if (WEB) {
     const page = { headers: { Cookie: data.cookie } };
