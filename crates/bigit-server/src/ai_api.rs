@@ -341,6 +341,11 @@ endpoint!(
     params(
         ("id" = String, Path),
         ("status" = Option<String>, Query),
+        (
+            "kind" = Option<String>,
+            Query,
+            description = "mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert or cve_fix"
+        ),
         ("target_type" = Option<String>, Query),
         ("target_id" = Option<i64>, Query),
         ("cursor" = Option<i64>, Query, description = "Tasks with a smaller id (keyset)"),

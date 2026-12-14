@@ -66,7 +66,7 @@ pub struct Pipeline {
     pub coverage: Option<f64>,
     /// The first line of the commit message.
     pub commit_title: Option<String>,
-    /// Stages with their status (single-pipeline responses only).
+    /// Stages with their status (single-pipeline responses and the project pipeline list).
     pub stages: Option<Vec<Stage>>,
 }
 
@@ -734,11 +734,55 @@ endpoint!(
         ("ref" = Option<String>, Query),
         ("sha" = Option<String>, Query),
         ("source" = Option<String>, Query),
+        ("username" = Option<String>, Query, description = "Pipelines triggered by this user"),
         ("before" = Option<i64>, Query, description = "Pipelines with a smaller id (keyset)"),
         ("per_page" = Option<i64>, Query)
     ),
     responses(
         (status = 200, body = Vec<Pipeline>),
+        (status = 400, description = "Invalid input"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    project_jobs,
+    get,
+    "/api/v1/projects/{id}/jobs",
+    params(
+        ("id" = String, Path),
+        (
+            "scope[]" = Option<Vec<String>>,
+            Query,
+            description = "Job statuses to include (repeatable); all when omitted"
+        ),
+        ("before" = Option<i64>, Query, description = "Jobs with a smaller id (keyset)"),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (
+            status = 200,
+            body = Vec<Job>,
+            description = "Newest first, retried jobs included; `X-Next-Cursor` is the next `before`"
+        ),
+        (status = 400, description = "Invalid input"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    project_artifacts,
+    get,
+    "/api/v1/projects/{id}/artifacts",
+    params(
+        ("id" = String, Path),
+        ("before" = Option<i64>, Query, description = "Jobs with a smaller id (keyset)"),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (
+            status = 200,
+            body = Vec<Job>,
+            description = "Jobs whose artifact archive exists (`artifact_size`, `artifact_expire_at`), newest first; `X-Next-Cursor` is the next `before`"
+        ),
         (status = 400, description = "Invalid input"),
         (status = 404, description = "Not found")
     )
@@ -1131,9 +1175,24 @@ endpoint!(
     instance_runners,
     get,
     "/api/v1/runners/all",
-    params(("after" = Option<i64>, Query), ("per_page" = Option<i64>, Query)),
+    params(
+        ("after" = Option<i64>, Query),
+        ("per_page" = Option<i64>, Query),
+        (
+            "type" = Option<String>,
+            Query,
+            description = "instance_type, group_type or project_type"
+        ),
+        ("status" = Option<String>, Query, description = "online, offline or never_contacted"),
+        ("paused" = Option<bool>, Query),
+        (
+            "tag_list" = Option<String>,
+            Query,
+            description = "Comma-separated tags the runner must all have"
+        )
+    ),
     responses(
-        (status = 200, body = Vec<Runner>),
+        (status = 200, body = Vec<Runner>, description = "Every runner, by id"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Administrator with sudo required")
     )
@@ -1795,6 +1854,8 @@ endpoint!(
         retry_pipeline,
         cancel_pipeline,
         pipeline_jobs,
+        project_jobs,
+        project_artifacts,
         job,
         retry_job,
         cancel_job,

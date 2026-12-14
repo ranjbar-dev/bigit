@@ -1,0 +1,152 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5)\n        RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,\n        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "default_branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "default_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "merge_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "merge_method"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "squash_option",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "squash_option"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "only_merge_if_threads_resolved",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "only_merge_if_threads_resolved"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reset_approvals_on_push",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "reset_approvals_on_push"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "remove_source_branch_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "remove_source_branch_default"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "only_merge_if_pipeline_succeeds",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "only_merge_if_pipeline_succeeds"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "allow_merge_on_skipped_pipeline",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "allow_merge_on_skipped_pipeline"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "wiki_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "wiki_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "snippets_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "snippets_enabled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6451cc336cff9dda6977e6129515e7c16ca2df717b37f0aa43c9416abd9acce4"
+}

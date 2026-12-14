@@ -99,6 +99,47 @@ pub struct Group {
     pub name: String,
     pub full_path: String,
     pub parent_id: Option<i64>,
+    /// Always present in responses.
+    #[serde(default)]
+    pub description: String,
+}
+
+/// `PATCH /groups/{id}` (Owner). Name, path, description and visibility are group
+/// settings; `require_2fa` and `grace_days` are the 2FA policy and also need sudo mode.
+/// A new path keeps permanent redirects for the group, its subgroups and projects.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateGroup {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `private` or `internal`: never more visible than the parent group, never less
+    /// visible than a subgroup or project it contains.
+    #[serde(default)]
+    pub visibility: Option<String>,
+    #[serde(default)]
+    pub require_2fa: Option<bool>,
+    /// 0 to 30.
+    #[serde(default)]
+    pub grace_days: Option<i32>,
+}
+
+/// `DELETE /groups/{id}`: the group's full path, typed to confirm.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteGroup {
+    pub confirm: String,
+}
+
+/// `POST /groups/{id}/transfer`: the new parent group, or top level when omitted.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TransferGroup {
+    #[serde(default)]
+    pub group_id: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -150,6 +191,22 @@ pub struct Project {
     /// present in responses.
     #[serde(default)]
     pub allow_merge_on_skipped_pipeline: bool,
+    /// The project wiki (pages, API and `<project>.wiki.git`) is available. Always present
+    /// in responses.
+    #[serde(default)]
+    pub wiki_enabled: bool,
+    /// Project snippets (API and snippet repositories) are available. Always present in
+    /// responses.
+    #[serde(default)]
+    pub snippets_enabled: bool,
+    /// Clone URL over HTTPS (`<external URL>/<full_path>.git`). Always present in
+    /// responses.
+    #[serde(default)]
+    pub http_url_to_repo: Option<String>,
+    /// Clone URL over SSH (`git@<host>:<full_path>.git`, or `ssh://git@<host>:<port>/…`
+    /// on a non-standard port). Always present in responses.
+    #[serde(default)]
+    pub ssh_url_to_repo: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -421,6 +478,41 @@ endpoint!(
     )
 );
 endpoint!(
+    totp_disable,
+    delete,
+    "/api/v1/user/totp",
+    responses(
+        (
+            status = 204,
+            description = "Disabled; other sessions revoked and the session rotated"
+        ),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Sudo mode required"),
+        (status = 404, description = "TOTP is not enabled"),
+        (
+            status = 409,
+            description = "2FA is enforced and no other second factor (passkey) remains"
+        ),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    regenerate_recovery_codes,
+    post,
+    "/api/v1/user/totp/recovery_codes",
+    responses(
+        (
+            status = 200,
+            body = RecoveryCodes,
+            description = "Ten new codes, shown once"
+        ),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Sudo mode required"),
+        (status = 404, description = "TOTP is not enabled"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
     totp_verify,
     post,
     "/api/v1/auth/mfa/totp",
@@ -645,6 +737,32 @@ pub struct SshKey {
     pub fingerprint_sha256: String,
     pub expires_at: Option<String>,
 }
+/// A deploy key (AUTH-8): an SSH key that can clone (and, with `can_push`, push to
+/// unprotected branches of) one project over SSH. It never works for the API or the web.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddDeployKey {
+    pub title: String,
+    pub key: String,
+    /// Write access: push to branches and tags that no protected-ref rule matches.
+    #[serde(default)]
+    pub can_push: bool,
+    /// RFC 3339; omitted for a key that never expires.
+    #[serde(default)]
+    pub expires_at: Option<String>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct DeployKey {
+    pub id: i64,
+    pub title: String,
+    pub key_type: String,
+    pub key: String,
+    pub fingerprint_sha256: String,
+    pub can_push: bool,
+    pub expires_at: Option<String>,
+    pub last_used_at: Option<String>,
+    pub created_at: String,
+}
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AddGpgKey {
@@ -707,6 +825,66 @@ endpoint!(
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
         (status = 409, description = "Conflict"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    deploy_keys,
+    get,
+    "/api/v1/projects/{id}/deploy_keys",
+    params(
+        ("id" = i64, Path),
+        ("cursor" = Option<i64>, Query),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (status = 200, body = [DeployKey], description = "Maintainer+; `X-Next-Cursor` when more"),
+        (status = 400, description = "Invalid input"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    create_deploy_key,
+    post,
+    "/api/v1/projects/{id}/deploy_keys",
+    params(("id" = i64, Path)),
+    request_body = AddDeployKey,
+    responses(
+        (
+            status = 200,
+            body = DeployKey,
+            description = "Maintainer+ in sudo mode; audited"
+        ),
+        (status = 400, description = "Invalid input"),
+        (
+            status = 403,
+            description = "Forbidden or sudo mode required"
+        ),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Archived project, or the key is already a user key or deploy key"
+        ),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    delete_deploy_key,
+    delete,
+    "/api/v1/projects/{id}/deploy_keys/{key_id}",
+    params(("id" = i64, Path), ("key_id" = i64, Path)),
+    responses(
+        (
+            status = 204,
+            description = "Maintainer+ in sudo mode; audited"
+        ),
+        (
+            status = 403,
+            description = "Forbidden or sudo mode required"
+        ),
+        (status = 404, description = "Not found"),
         (status = 429, description = "Rate limited")
     )
 );
@@ -935,6 +1113,10 @@ endpoint!(
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "2FA is enforced and this is the last second factor"
+        ),
         (status = 429, description = "Rate limited")
     )
 );
@@ -1046,14 +1228,85 @@ endpoint!(
     patch,
     "/api/v1/groups/{id}",
     params(("id" = i64, Path)),
-    request_body = GroupSecurity,
+    request_body = UpdateGroup,
     responses(
-        (status = 200, body = GroupSecurity),
+        (
+            status = 200,
+            body = Group,
+            description =
+                "Owner; the 2FA fields also need sudo mode. Audited (group.update, group.security)"
+        ),
         (status = 400, description = "Invalid input"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Path taken, or a visibility conflict with the parent or the contents"
+        ),
         (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    delete_group,
+    delete,
+    "/api/v1/groups/{id}",
+    params(("id" = i64, Path)),
+    request_body = DeleteGroup,
+    responses(
+        (
+            status = 204,
+            description = "Soft-deleted with its subgroups and projects; restorable for 7 days"
+        ),
+        (
+            status = 400,
+            description = "The confirmation is not the group's full path"
+        ),
+        (status = 403, description = "Owner in sudo mode required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    restore_group,
+    post,
+    "/api/v1/groups/{id}/restore",
+    params(("id" = i64, Path)),
+    responses(
+        (
+            status = 200,
+            body = Group,
+            description = "Owner, within 7 days of deletion"
+        ),
+        (
+            status = 404,
+            description = "Not found or no longer restorable"
+        ),
+        (
+            status = 409,
+            description = "The parent group is deleted, or the path is taken"
+        )
+    )
+);
+endpoint!(
+    transfer_group,
+    post,
+    "/api/v1/groups/{id}/transfer",
+    params(("id" = i64, Path)),
+    request_body = TransferGroup,
+    responses(
+        (
+            status = 200,
+            body = Group,
+            description =
+                "Owner of the group and of the new parent; redirects keep old paths working"
+        ),
+        (status = 403, description = "Not an Owner of the new parent"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description =
+                "Same parent, own subgroup, depth over 10, path taken, or a visibility conflict"
+        )
     )
 );
 #[derive(OpenApi)]
@@ -1081,11 +1334,17 @@ endpoint!(
         audit_events,
         admin_health,
         group_security,
+        delete_group,
+        restore_group,
+        transfer_group,
         forgot_password,
         reset_password,
         ssh_keys,
         create_ssh_keys,
         delete_ssh_keys,
+        deploy_keys,
+        create_deploy_key,
+        delete_deploy_key,
         gpg_keys,
         create_gpg_keys,
         delete_gpg_keys,
@@ -1107,6 +1366,8 @@ endpoint!(
         invite,
         totp_setup,
         totp_enable,
+        totp_disable,
+        regenerate_recovery_codes,
         totp_verify,
         recovery_verify,
         sudo,
@@ -1141,6 +1402,9 @@ endpoint!(
         AdminUser,
         Settings,
         GroupSecurity,
+        UpdateGroup,
+        DeleteGroup,
+        TransferGroup,
         AuditEvent,
         AuditChainHealth,
         AdminHealth,
@@ -1150,6 +1414,8 @@ endpoint!(
         SshKey,
         AddGpgKey,
         GpgKey,
+        AddDeployKey,
+        DeployKey,
         CreateToken,
         TokenInfo,
         IssuedToken,
@@ -1198,6 +1464,12 @@ pub struct UpdateProject {
     pub remove_source_branch_after_merge: Option<bool>,
     pub only_allow_merge_if_pipeline_succeeds: Option<bool>,
     pub allow_merge_on_skipped_pipeline: Option<bool>,
+    /// Maintainer+, like the merge request settings: turn the project wiki on or off.
+    #[serde(default)]
+    pub wiki_enabled: Option<bool>,
+    /// Maintainer+: turn project snippets on or off.
+    #[serde(default)]
+    pub snippets_enabled: Option<bool>,
 }
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

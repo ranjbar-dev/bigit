@@ -335,22 +335,33 @@ pub async fn task_for_pipeline(pool: &PgPool, pipeline: i64) -> Result<Option<Ta
         .await
 }
 
+/// Filters of the task list; `target` narrows to one target.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TaskFilter<'a> {
+    pub status: Option<&'a str>,
+    pub target: Option<(&'a str, i64)>,
+    pub kind: Option<&'a str>,
+}
+
 /// A project's tasks `viewer` may see (the caller checked Reporter+; tasks on issues the
-/// viewer cannot read are left out), newest first (keyset on id). `target` narrows to one
-/// target.
+/// viewer cannot read are left out), newest first (keyset on id).
 pub async fn tasks(
     pool: &PgPool,
     viewer: i64,
     project: i64,
     before: Option<i64>,
     limit: i64,
-    status: Option<&str>,
-    target: Option<(&str, i64)>,
+    filter: TaskFilter<'_>,
 ) -> Result<Vec<Task>> {
+    let TaskFilter {
+        status,
+        target,
+        kind,
+    } = filter;
     let (target_type, target_id) = target.unzip();
     task_query!(
         "WHERE project_id=$1 AND ($2::bigint IS NULL OR id<$2) AND ($3::text IS NULL OR status=$3)
- AND ($4::text IS NULL OR (target_type=$4 AND target_id=$5))
+ AND ($4::text IS NULL OR (target_type=$4 AND target_id=$5)) AND ($8::text IS NULL OR kind=$8)
  AND (target_type<>'issue' OR issue_visible($7,target_id)) ORDER BY id DESC LIMIT $6",
         project,
         before,
@@ -358,7 +369,8 @@ pub async fn tasks(
         target_type,
         target_id,
         limit,
-        viewer
+        viewer,
+        kind
     )
     .fetch_all(pool)
     .await

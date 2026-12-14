@@ -1,0 +1,339 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,\n input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,\n cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,\n to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at,\n to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at\n FROM ai_tasks WHERE project_id=$1 AND ($2::bigint IS NULL OR id<$2) AND ($3::text IS NULL OR status=$3)\n AND ($4::text IS NULL OR (target_type=$4 AND target_id=$5)) AND ($8::text IS NULL OR kind=$8)\n AND (target_type<>'issue' OR issue_visible($7,target_id)) ORDER BY id DESC LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "backend",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "backend"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "requested_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "requested_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "trigger",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "trigger"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "target_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "target_type"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "target_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "note_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "note_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "discussion_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "discussion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "input",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "input"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "prompt_text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "prompt_text"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "pipeline_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "ci_job_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "ci_job_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "branch"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "result",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "result"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "links",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "links"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "merge_request_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "merge_request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "cost_usd",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
+        "name": "tokens_in",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "tokens_in"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "tokens_out",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "tokens_out"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "duration_ms",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "retried_from_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "retried_from_id"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 26,
+        "name": "started_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 27,
+        "name": "finished_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4b4198dbf6e1f43282762787740b240e2a33928a4b84f5fcb822d5c87186bf0e"
+}

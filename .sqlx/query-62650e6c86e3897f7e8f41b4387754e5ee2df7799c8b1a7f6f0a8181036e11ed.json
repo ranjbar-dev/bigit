@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO instance_settings(key,value) VALUES('security',\n         jsonb_build_object('require_2fa',true,'grace_days',30,'started_at',now()))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "62650e6c86e3897f7e8f41b4387754e5ee2df7799c8b1a7f6f0a8181036e11ed"
+}

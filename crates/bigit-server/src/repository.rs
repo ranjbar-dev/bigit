@@ -103,6 +103,7 @@ pub struct Protection {
     pub allow_delete: bool,
     pub require_signed_commits: bool,
     pub required_approvals: i16,
+    /// Code owners are not supported: must be `false` (`true` is refused with 400).
     pub code_owner_approval: bool,
 }
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
@@ -118,6 +119,7 @@ pub struct ProtectedRef {
     pub allow_delete: bool,
     pub require_signed_commits: bool,
     pub required_approvals: i16,
+    /// Always `false` (code owners are not supported).
     pub code_owner_approval: bool,
 }
 #[derive(Clone, Serialize, Deserialize, ToSchema)]

@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.full_path::text AS \"full_path!\",n.depth,g.visibility,\n                effective_level($2,n.id,NULL) AS \"level!\",\n                EXISTS(WITH RECURSIVE up AS (SELECT id,parent_id FROM namespaces WHERE id=$1\n                    UNION SELECT x.id,x.parent_id FROM namespaces x JOIN up ON x.id=up.parent_id)\n                  SELECT 1 FROM up WHERE id=$3) AS \"inside!\"\n                FROM namespaces n JOIN groups g ON g.namespace_id=n.id\n                WHERE n.id=$1 AND g.deleted_at IS NULL FOR SHARE OF n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "depth",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "namespaces",
+            "name": "depth"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "groups",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "inside!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "7553989cc05e25c4736018de9e9f10f91c1fb149b9f8aa60b8bf80e06c497d62"
+}

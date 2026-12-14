@@ -224,6 +224,29 @@ pub(crate) async fn mr_views(
         db::latest_versions(pool, &ids),
     )
     .map_err(internal)?;
+    let (auto, heads) =
+        tokio::try_join!(db::auto_merge(pool, &ids), db::head_pipelines(pool, &ids))
+            .map_err(internal)?;
+    let auto: std::collections::HashSet<i64> = auto
+        .into_iter()
+        .filter(|a| a.enabled)
+        .map(|a| a.mr_id)
+        .collect();
+    let mut heads: HashMap<i64, api::HeadPipeline> = heads
+        .into_iter()
+        .map(|h| {
+            (
+                h.mr_id,
+                api::HeadPipeline {
+                    id: h.id,
+                    iid: h.iid,
+                    status: h.status,
+                    ref_name: h.ref_name,
+                    sha: h.sha,
+                },
+            )
+        })
+        .collect();
     let (milestones, mut award_map) = tokio::try_join!(
         async {
             crate::issues::milestones::refs(pool, &milestone_ids)
@@ -286,13 +309,23 @@ pub(crate) async fn mr_views(
         .map(|(m, description_html)| {
             let (upvotes, downvotes) = votes.get(&m.id).copied().unwrap_or((0, 0));
             let (resolvable, resolved) = threads.get(&m.id).copied().unwrap_or((0, 0));
+            let auto_merge = auto.contains(&m.id);
             Ok(api::MergeRequest {
+                merge_when_pipeline_succeeds: auto_merge,
+                merge_user: m.merge_user_id.map(|id| users.get(id)).transpose()?,
+                head_pipeline: heads.remove(&m.id),
                 author: users.get(m.author_id)?,
                 assignees: by_mr.remove(&m.id).unwrap_or_default(),
                 reviewers: reviewing.remove(&m.id).unwrap_or_default(),
                 labels: label_map.remove(&m.id).unwrap_or_default(),
                 milestone: m.milestone_id.and_then(|id| milestones.get(&id).cloned()),
-                merged_by: m.merge_user_id.map(|id| users.get(id)).transpose()?,
+                // While "merge when pipeline succeeds" is pending, merge_user_id is the user
+                // who set it: nobody has merged yet.
+                merged_by: m
+                    .merge_user_id
+                    .filter(|_| m.state == "merged")
+                    .map(|id| users.get(id))
+                    .transpose()?,
                 closed_by: m.closed_by_id.map(|id| users.get(id)).transpose()?,
                 user_notes_count: notes.get(&m.id).copied().unwrap_or(0),
                 upvotes,

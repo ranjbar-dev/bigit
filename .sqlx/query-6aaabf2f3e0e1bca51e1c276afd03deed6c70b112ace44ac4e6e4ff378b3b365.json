@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM ssh_keys WHERE deploy_user_id=$1) AS \"bot!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6aaabf2f3e0e1bca51e1c276afd03deed6c70b112ace44ac4e6e4ff378b3b365"
+}

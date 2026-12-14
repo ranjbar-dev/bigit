@@ -3,18 +3,27 @@ use crate::namespaces::Project;
 use serde_json::{Value, json};
 use sqlx::{PgPool, Result};
 
-pub async fn ssh_user(pool: &PgPool, fingerprint: &str) -> Result<Option<i64>> {
-    Ok(sqlx::query!(
+/// Who a verified SSH public key acts as: a user's own key, or a deploy key's bot user
+/// (`deploy_project` set: the key may only reach that project's repository).
+pub struct SshPrincipal {
+    pub user: i64,
+    pub deploy_project: Option<i64>,
+}
+
+pub async fn ssh_user(pool: &PgPool, fingerprint: &str) -> Result<Option<SshPrincipal>> {
+    sqlx::query_as!(
+        SshPrincipal,
         r#"UPDATE ssh_keys k SET last_used_at=now()
-        FROM users u WHERE k.user_id=u.id AND k.fingerprint_sha256=$1
-          AND (k.expires_at IS NULL OR k.expires_at>now())
-          AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)
-        RETURNING u.id"#,
+        FROM users u WHERE u.id=coalesce(k.user_id,k.deploy_user_id) AND k.fingerprint_sha256=$1
+          AND (k.expires_at IS NULL OR k.expires_at>now()) AND u.state='active'
+          AND ((k.user_id IS NOT NULL AND NOT u.is_bot AND NOT enrollment_due(u.id))
+            OR (k.deploy_user_id IS NOT NULL AND u.is_bot AND NOT u.is_admin
+              AND EXISTS(SELECT 1 FROM projects p WHERE p.id=k.project_id AND p.deleted_at IS NULL)))
+        RETURNING u.id AS user,k.project_id AS deploy_project"#,
         fingerprint
     )
     .fetch_optional(pool)
-    .await?
-    .map(|r| r.id))
+    .await
 }
 
 pub async fn password_allowed(pool: &PgPool, id: i64, password_hash: &str) -> Result<bool> {
@@ -69,7 +78,7 @@ pub async fn access(pool: &PgPool, actor: i64, id: i64, write: bool) -> Result<O
           AND j.status='running' AND j.cancel_requested_at IS NULL),0)
           ELSE effective_level($1,p.namespace_id,p.id) END)::smallint AS "level!",p.merge_method,p.squash_option,
         p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
-        p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline
+        p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled
         FROM projects p JOIN users u ON u.id=$1
         WHERE p.id=$2 AND p.deleted_at IS NULL AND u.state='active' AND (u.is_bot OR NOT enrollment_due(u.id))"#,actor,id)
         .fetch_optional(pool).await?;

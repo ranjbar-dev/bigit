@@ -152,12 +152,61 @@ async fn group_runners(
     list(&a.pool, "group", Some(g.id), None, &q).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AllQuery {
+    after: Option<i64>,
+    per_page: Option<i64>,
+    #[serde(rename = "type")]
+    runner_type: Option<String>,
+    status: Option<String>,
+    paused: Option<bool>,
+    tag_list: Option<String>,
+}
+
+/// `GET /runners/all`: every runner (instance, group and project), for administrators in
+/// sudo mode, filtered like GitLab (`type`, `status`, `paused`, `tag_list`).
 async fn instance_runners(
     a: Identity<AdminSudo>,
-    Query(q): Query<Page>,
+    Query(q): Query<AllQuery>,
 ) -> Result<Json<Vec<api::Runner>>> {
     a.principal()?;
-    list(&a.pool, "instance", None, None, &q).await
+    let runner_type = match q.runner_type.as_deref() {
+        None => None,
+        Some("instance_type") => Some("instance"),
+        Some("group_type") => Some("group"),
+        Some("project_type") => Some("project"),
+        Some(_) => return Err(BAD),
+    };
+    if q.status
+        .as_deref()
+        .is_some_and(|s| !matches!(s, "online" | "offline" | "never_contacted"))
+    {
+        return Err(BAD);
+    }
+    let tags = q
+        .tag_list
+        .as_deref()
+        .map(|list| {
+            let split: Vec<String> = list.split(',').map(str::to_owned).collect();
+            super::runner::valid_tags(&split)
+        })
+        .transpose()?
+        .unwrap_or_default();
+    let rows = rdb::all(
+        &a.pool,
+        &rdb::AllRunners {
+            runner_type,
+            status: q.status.as_deref(),
+            paused: q.paused,
+            tags: &tags,
+            after: q.after.unwrap_or(0),
+            limit: per_page(q.per_page)?,
+        },
+    )
+    .await
+    .map_err(internal)?;
+    Ok(Json(rows.into_iter().map(runner_view).collect()))
 }
 
 /// Who may change a runner: an administrator for instance runners, a group Owner for group

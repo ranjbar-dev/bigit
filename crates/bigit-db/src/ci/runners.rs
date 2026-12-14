@@ -222,6 +222,45 @@ pub async fn list(
     .await
 }
 
+/// Filters of the administrator's list of every runner (GitLab `GET /runners/all`).
+pub struct AllRunners<'a> {
+    /// `instance`, `group` or `project`.
+    pub runner_type: Option<&'a str>,
+    /// `online`, `offline` or `never_contacted`.
+    pub status: Option<&'a str>,
+    pub paused: Option<bool>,
+    /// Runners carrying every one of these tags.
+    pub tags: &'a [String],
+    pub after: i64,
+    pub limit: i64,
+}
+
+pub async fn all(pool: &PgPool, f: &AllRunners<'_>) -> Result<Vec<RunnerView>> {
+    sqlx::query_as!(
+        RunnerView,
+        r#"SELECT r.id,r.runner_type,r.description,r.token_prefix,r.tags,r.run_untagged,r.locked,r.paused,r.protected_only,
+ r.executors,r.max_concurrent,r.maximum_timeout_s,r.version,r.platform,r.architecture,r.ip_address,
+ to_char(r.contacted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS contacted_at,
+ to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+ coalesce(r.contacted_at>now()-interval '2 hours',false) AS "online!"
+ FROM ci_runners r WHERE r.id>$1 AND ($2::text IS NULL OR r.runner_type=$2)
+ AND ($3::text IS NULL
+   OR ($3='online' AND r.contacted_at>now()-interval '2 hours')
+   OR ($3='offline' AND r.contacted_at<=now()-interval '2 hours')
+   OR ($3='never_contacted' AND r.contacted_at IS NULL))
+ AND ($4::boolean IS NULL OR r.paused=$4) AND r.tags @> $5::text[]
+ ORDER BY r.id LIMIT $6"#,
+        f.after,
+        f.runner_type,
+        f.status,
+        f.paused,
+        f.tags,
+        f.limit
+    )
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn get(pool: &PgPool, id: i64) -> Result<Option<RunnerView>> {
     sqlx::query_as!(
         RunnerView,

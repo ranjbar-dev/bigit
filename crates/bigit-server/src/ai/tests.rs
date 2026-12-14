@@ -1311,6 +1311,29 @@ async fn endpoint_and_trigger_matrix(pool: PgPool) {
             404
         );
     }
+    // The kind filter.
+    for (query, expected) in [("?kind=mr_review", 1), ("?kind=triage", 0)] {
+        let page = ok(
+            &pool,
+            "GET",
+            &format!("{tasks}{query}"),
+            &w.reporter,
+            json!(null),
+        )
+        .await;
+        assert_eq!(page.as_array().unwrap().len(), expected, "{query}");
+    }
+    assert_eq!(
+        code(
+            &pool,
+            "GET",
+            &format!("{tasks}?kind=nope"),
+            Some(&w.reporter),
+            json!(null)
+        )
+        .await,
+        400
+    );
     // Unknown and invalid requests.
     for bad in [
         json!({"kind": "nope", "target_type": "merge_request", "target_id": iid}),

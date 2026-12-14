@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET full_path=($2::text||substr(full_path::text,length($1::text)+1))::citext,updated_at=now()\n             WHERE left(full_path::text,length($1::text)+1)=$1::text||'/'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fccd733dec2ee1a131d7b226ec9f22053e0d4426a691a6b2d356dfb0393b303f"
+}

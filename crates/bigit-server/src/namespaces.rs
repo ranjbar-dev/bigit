@@ -14,9 +14,12 @@ use bigit_server::contract::{
 };
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod clone_urls;
+mod groups;
 mod lifecycle;
 pub fn register(mut app: Router) -> Router {
     app = lifecycle::register(app);
+    app = groups::register(app);
     app = api::groups(app, groups);
     app = api::projects(app, projects);
     app = api::create_group(app, create_group);
@@ -68,6 +71,10 @@ pub(crate) enum Bucket {
     Import,
     /// Manual mirror syncs (REPO-8).
     MirrorSync,
+    /// Deploy key changes (AUTH-8).
+    DeployKey,
+    /// User lookups for pickers (`GET /users?search=`).
+    UserLookup,
 }
 
 impl Bucket {
@@ -85,6 +92,8 @@ impl Bucket {
             Self::Snippet => 120,
             Self::Import => 30,
             Self::MirrorSync => 60,
+            Self::DeployKey => 60,
+            Self::UserLookup => 1800,
         };
         bigit_db::identity::Limit {
             max,
@@ -105,11 +114,17 @@ impl Bucket {
             Self::Snippet => "snippet-create",
             Self::Import => "project-import",
             Self::MirrorSync => "mirror-sync",
+            Self::DeployKey => "deploy-key",
+            Self::UserLookup => "user-lookup",
         }
     }
 }
 
 impl Authorized {
+    /// Whether the request comes from a browser session in sudo mode (never a token).
+    pub(crate) fn sudo(&self) -> bool {
+        self.sudo
+    }
     /// Acts as `viewer` outside a request (e.g. "merge when pipeline succeeds").
     pub(crate) fn for_user(pool: PgPool, viewer: i64) -> Self {
         Self {
@@ -299,9 +314,12 @@ fn group_json(g: db::Group) -> Group {
         name: g.name,
         full_path: g.full_path,
         parent_id: g.parent_id,
+        description: g.description,
     }
 }
 fn project_json(p: db::Project) -> Project {
+    let http_url_to_repo = Some(clone_urls::http(&p.full_path));
+    let ssh_url_to_repo = Some(clone_urls::ssh(&p.full_path));
     Project {
         default_branch: p.default_branch,
         archived: p.archived,
@@ -318,6 +336,10 @@ fn project_json(p: db::Project) -> Project {
         remove_source_branch_after_merge: p.remove_source_branch_default,
         only_allow_merge_if_pipeline_succeeds: p.only_merge_if_pipeline_succeeds,
         allow_merge_on_skipped_pipeline: p.allow_merge_on_skipped_pipeline,
+        wiki_enabled: p.wiki_enabled,
+        snippets_enabled: p.snippets_enabled,
+        http_url_to_repo,
+        ssh_url_to_repo,
     }
 }
 fn member_json(m: db::Member) -> Member {
@@ -459,8 +481,8 @@ pub(crate) async fn new_project(
     tx.commit().await.map_err(|_| DB)?;
     Ok((project_json(project), import))
 }
-async fn group(a: Authorized, Path(id): Path<String>) -> Result<Json<Group>> {
-    Ok(Json(group_json(a.group(lookup(&id)?, Action::Read).await?)))
+async fn group(a: Authorized, Path(id): Path<String>) -> Result<Response> {
+    groups::get(a, id).await
 }
 async fn project(a: Authorized, Path(id): Path<String>) -> Result<Response> {
     lifecycle::get(a, id).await

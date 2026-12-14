@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x.u AS \"u!\" FROM unnest($2::bigint[]) AS x(u) WHERE ci_project_visible(x.u,$1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "u!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a1bab91b5e07fc5298041c6cfc48b27d80bc476192b75dfe8de0a12734a364c4"
+}

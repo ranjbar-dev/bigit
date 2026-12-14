@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.deploy_user_id AS \"bot!\",m.access_level,u.is_bot,u.username::text AS \"username!\"\n            FROM ssh_keys k JOIN users u ON u.id=k.deploy_user_id\n            JOIN members m ON m.user_id=u.id AND m.source_type='project' AND m.source_id=k.project_id\n            WHERE k.id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ssh_keys",
+            "name": "deploy_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "access_level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "access_level"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_bot",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_bot"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "cc15c733058e7d144f70641f97f9aaa01ce90093dbeb96368ea69e1a4f842b39"
+}

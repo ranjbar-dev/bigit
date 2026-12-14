@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE groups SET deleted_at=now()-interval '8 days' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf36c11d2dc762d0385c31e27a8428f69a11cbde2f825c57d89f1555c8916a76"
+}

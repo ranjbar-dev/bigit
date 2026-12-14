@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET merge_method=$2,squash_option=$3,only_merge_if_threads_resolved=$4,\n        reset_approvals_on_push=$5,remove_source_branch_default=$6,only_merge_if_pipeline_succeeds=$7,\n        allow_merge_on_skipped_pipeline=$8,wiki_enabled=$9,snippets_enabled=$10,updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "93426b6bcb4f4b6b84ff2a1ecbdba48cb07c31c1c1f96ead035e214a8272a538"
+}

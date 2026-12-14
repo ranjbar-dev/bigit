@@ -260,8 +260,9 @@ async fn list(auth: Authorized<Session>, Query(page): Query<Page>) -> ApiResult<
 }
 
 async fn delete(auth: Authorized<Sudo>, Path(id): Path<i64>) -> ApiResult<Response> {
+    use db::factors::Outcome;
     let cookies = Cookies::fresh()?;
-    if !keys::delete(
+    match keys::delete(
         &auth.pool,
         auth.principal()?.user_id,
         &auth.new_session(&cookies),
@@ -270,7 +271,9 @@ async fn delete(auth: Authorized<Sudo>, Path(id): Path<i64>) -> ApiResult<Respon
     .await
     .map_err(internal)?
     {
-        return Err(Status::NOT_FOUND);
+        Outcome::Done => Ok((cookies.headers, Status::NO_CONTENT).into_response()),
+        Outcome::NotEnabled => Err(Status::NOT_FOUND),
+        // 2FA is enforced and this is the last second factor.
+        Outcome::Required => Err(Status::CONFLICT),
     }
-    Ok((cookies.headers, Status::NO_CONTENT).into_response())
 }

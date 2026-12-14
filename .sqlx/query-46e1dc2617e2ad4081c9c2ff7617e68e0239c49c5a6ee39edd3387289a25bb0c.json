@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE namespaces SET full_path=($3::text||substr(full_path::text,length($2::text)+1))::citext,\n             depth=depth+$4,parent_id=CASE WHEN id=$1 THEN $5 ELSE parent_id END,updated_at=now()\n             WHERE id=$1 OR left(full_path::text,length($2::text)+1)=$2::text||'/'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int2",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "46e1dc2617e2ad4081c9c2ff7617e68e0239c49c5a6ee39edd3387289a25bb0c"
+}

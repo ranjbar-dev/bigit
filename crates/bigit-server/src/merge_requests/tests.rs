@@ -800,6 +800,50 @@ async fn lifecycle_versions_and_retraced_positions(pool: PgPool) {
         json!({"body":"About l4","position":position(&mr, "app.txt", Some(4), Some(4))}),
     )
     .await;
+    // Multi-line comments (MR-3): from l1 down to the added L2.
+    let ranged = |start: Value, end: Value, anchor_new: u32| {
+        let mut p = position(&mr, "app.txt", None, Some(anchor_new));
+        p["line_range"] = json!({"start": start, "end": end});
+        json!({"body":"About l1-L2","position":p})
+    };
+    for bad in [
+        // The end is not the position's line.
+        ranged(json!({"old_line":1,"new_line":1}), json!({"new_line":3}), 2),
+        // The start comes after the end.
+        ranged(json!({"old_line":4,"new_line":4}), json!({"new_line":2}), 2),
+        // The start is not in the diff.
+        ranged(json!({"old_line":9,"new_line":9}), json!({"new_line":2}), 2),
+    ] {
+        assert_eq!(
+            status(&pool, "POST", &threads, Some(&f.reporter), bad.clone()).await,
+            400,
+            "{bad}"
+        );
+    }
+    // Unknown fields are refused by the JSON extractor.
+    let unknown = ranged(
+        json!({"old_line":1,"new_line":1,"x":1}),
+        json!({"new_line":2}),
+        2,
+    );
+    assert_eq!(
+        status(&pool, "POST", &threads, Some(&f.reporter), unknown).await,
+        422
+    );
+    let on_range = ok(
+        &pool,
+        "POST",
+        &threads,
+        &f.reporter,
+        ranged(json!({"old_line":1,"new_line":1}), json!({"new_line":2}), 2),
+    )
+    .await;
+    let range = &on_range["notes"][0]["position"]["line_range"];
+    assert_eq!(range["start"]["old_line"], 1);
+    assert_eq!(range["start"]["type"], Value::Null);
+    assert_eq!(range["end"]["new_line"], 2);
+    assert_eq!(range["end"]["type"], "new");
+    assert_eq!(range["end"]["line_code"], line_code(&changes, 2));
     // Push: a line above moves the added line down; l4 is rewritten.
     let pushed = commit(
         &f.root,
@@ -840,6 +884,13 @@ async fn lifecycle_versions_and_retraced_positions(pool: PgPool) {
     };
     let moved = find(&on_added["id"]);
     assert_eq!(moved["notes"][0]["position"]["new_line"], 3);
+    let moved_range = find(&on_range["id"]);
+    assert_eq!(moved_range["notes"][0]["position"]["new_line"], 3);
+    let traced = &moved_range["notes"][0]["position"]["line_range"];
+    assert!(
+        traced.is_null() || traced["end"]["new_line"] == 3,
+        "{traced}"
+    );
     assert_eq!(moved["notes"][0]["position"]["head_sha"], pushed);
     assert_eq!(moved["outdated"], false);
     assert_eq!(find(&on_context["id"])["outdated"], true);

@@ -52,7 +52,7 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         r#"SELECT namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",visibility,default_branch,
         (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
         reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,
-        allow_merge_on_skipped_pipeline FROM projects WHERE id=$1 AND
+        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled FROM projects WHERE id=$1 AND
         (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)
         FOR UPDATE"#,
         id,restoring
@@ -97,8 +97,11 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         remove_source_branch_default: before.remove_source_branch_default,
         only_merge_if_pipeline_succeeds: before.only_merge_if_pipeline_succeeds,
         allow_merge_on_skipped_pipeline: before.allow_merge_on_skipped_pipeline,
+        wiki_enabled: before.wiki_enabled,
+        snippets_enabled: before.snippets_enabled,
     };
     let mut merge_changes = None;
+    let mut feature_changes = None;
     let mut segment = before.path;
     let action = match change {
         Change::Update {
@@ -109,6 +112,7 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         } => {
             if !merge.is_empty() {
                 merge_changes = Some(merge_details(&next, &merge));
+                feature_changes = merge.has_features().then(|| feature_details(&next, &merge));
                 apply_merge(&mut next, merge);
             }
             if let Some(name) = name {
@@ -160,11 +164,12 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
          deleted_at=CASE WHEN $8 THEN now() END,merge_method=$9,squash_option=$10,
          only_merge_if_threads_resolved=$11,reset_approvals_on_push=$12,remove_source_branch_default=$13,
          only_merge_if_pipeline_succeeds=$14,allow_merge_on_skipped_pipeline=$15,
-         updated_at=now() WHERE id=$1",
+         wiki_enabled=$16,snippets_enabled=$17,updated_at=now() WHERE id=$1",
          id,destination,&next.name,&segment,&next.full_path,&next.visibility,next.archived,deleting,
          &next.merge_method,&next.squash_option,next.only_merge_if_threads_resolved,
          next.reset_approvals_on_push,next.remove_source_branch_default,
-         next.only_merge_if_pipeline_succeeds,next.allow_merge_on_skipped_pipeline)
+         next.only_merge_if_pipeline_succeeds,next.allow_merge_on_skipped_pipeline,
+         next.wiki_enabled,next.snippets_enabled)
          .execute(&mut *tx).await?;
     let mut details = serde_json::json!({
         "old_path":before.full_path,"new_path":next.full_path,
@@ -174,6 +179,9 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
     });
     if let Some(merge) = merge_changes {
         details["merge_settings"] = merge;
+    }
+    if let Some(features) = feature_changes {
+        details["features"] = features;
     }
     sqlx::query!("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details) VALUES ($1,$2,'project',$3,$4)",
         viewer,action,id,details).execute(&mut *tx).await?;
@@ -239,6 +247,24 @@ fn merge_details(current: &Project, change: &MergeSettings) -> serde_json::Value
     serde_json::Value::Object(details)
 }
 
+/// Old and new values of the project features (wiki, snippets) that `change` touches.
+fn feature_details(current: &Project, change: &MergeSettings) -> serde_json::Value {
+    let mut details = serde_json::Map::new();
+    for (key, old, new) in [
+        ("wiki_enabled", current.wiki_enabled, change.wiki_enabled),
+        (
+            "snippets_enabled",
+            current.snippets_enabled,
+            change.snippets_enabled,
+        ),
+    ] {
+        if let Some(new) = new {
+            details.insert(key.to_owned(), serde_json::json!({"old": old, "new": new}));
+        }
+    }
+    serde_json::Value::Object(details)
+}
+
 fn apply_merge(project: &mut Project, change: MergeSettings) {
     if let Some(v) = change.merge_method {
         project.merge_method = v;
@@ -261,6 +287,12 @@ fn apply_merge(project: &mut Project, change: MergeSettings) {
     if let Some(v) = change.allow_merge_on_skipped_pipeline {
         project.allow_merge_on_skipped_pipeline = v;
     }
+    if let Some(v) = change.wiki_enabled {
+        project.wiki_enabled = v;
+    }
+    if let Some(v) = change.snippets_enabled {
+        project.snippets_enabled = v;
+    }
 }
 
 /// Change only the merge request settings, as a Maintainer or Owner (rechecked under the
@@ -276,7 +308,8 @@ pub async fn merge_settings(
         r#"SELECT namespace_id,name,full_path::text AS "full_path!",visibility,default_branch,
         (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
         reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,
-        allow_merge_on_skipped_pipeline,effective_level($2,namespace_id,id) AS "level!"
+        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,
+        effective_level($2,namespace_id,id) AS "level!"
         FROM projects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE"#,
         id,
         viewer
@@ -308,13 +341,31 @@ pub async fn merge_settings(
         remove_source_branch_default: row.remove_source_branch_default,
         only_merge_if_pipeline_succeeds: row.only_merge_if_pipeline_succeeds,
         allow_merge_on_skipped_pipeline: row.allow_merge_on_skipped_pipeline,
+        wiki_enabled: row.wiki_enabled,
+        snippets_enabled: row.snippets_enabled,
     };
-    let details = serde_json::json!({ "merge_settings": merge_details(&next, &change) });
+    let features = change.has_features();
+    let only_features = features
+        && MergeSettings {
+            wiki_enabled: None,
+            snippets_enabled: None,
+            ..change.clone()
+        }
+        .is_empty();
+    let mut details = serde_json::json!({ "merge_settings": merge_details(&next, &change) });
+    if features {
+        details["features"] = feature_details(&next, &change);
+    }
+    let action = if only_features {
+        "project.features"
+    } else {
+        "project.merge_settings"
+    };
     apply_merge(&mut next, change);
     sqlx::query!(
         "UPDATE projects SET merge_method=$2,squash_option=$3,only_merge_if_threads_resolved=$4,
         reset_approvals_on_push=$5,remove_source_branch_default=$6,only_merge_if_pipeline_succeeds=$7,
-        allow_merge_on_skipped_pipeline=$8,updated_at=now() WHERE id=$1",
+        allow_merge_on_skipped_pipeline=$8,wiki_enabled=$9,snippets_enabled=$10,updated_at=now() WHERE id=$1",
         id,
         &next.merge_method,
         &next.squash_option,
@@ -322,16 +373,19 @@ pub async fn merge_settings(
         next.reset_approvals_on_push,
         next.remove_source_branch_default,
         next.only_merge_if_pipeline_succeeds,
-        next.allow_merge_on_skipped_pipeline
+        next.allow_merge_on_skipped_pipeline,
+        next.wiki_enabled,
+        next.snippets_enabled
     )
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
         "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)
-        VALUES ($1,'project.merge_settings','project',$2,$3)",
+        VALUES ($1,$4,'project',$2,$3)",
         viewer,
         id,
-        details
+        details,
+        action
     )
     .execute(&mut *tx)
     .await?;

@@ -4,6 +4,7 @@ pub mod ai;
 pub mod audit_chain;
 pub mod boards;
 pub mod ci;
+pub mod deploy_keys;
 pub mod events;
 pub mod git;
 pub mod group_lists;

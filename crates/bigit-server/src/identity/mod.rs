@@ -13,10 +13,12 @@ use std::{marker::PhantomData, net::SocketAddr};
 use tokio::sync::OnceCell;
 
 type ApiResult<T> = Result<T, Status>;
+mod factors;
 mod passkeys;
 mod profile;
 
 pub fn register(mut router: Router) -> Router {
+    router = factors::register(router);
     router = passkeys::register(router);
     router = profile::register(router);
     router = api::login(router, login);

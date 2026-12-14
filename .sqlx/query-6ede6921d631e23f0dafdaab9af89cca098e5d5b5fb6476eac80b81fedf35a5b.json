@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM redirect_routes r\n             WHERE (r.source_path=$1::text::citext OR left(r.source_path::text,length($1::text)+1)=$1::text||'/')\n             AND ((r.target_type='group' AND r.target_id IN (\n                    SELECT g.id FROM groups g JOIN namespaces n ON n.id=g.namespace_id\n                    WHERE n.id=$2 OR left(n.full_path::text,length($3::text)+1)=$3::text||'/'))\n               OR (r.target_type='project' AND r.target_id IN (\n                    SELECT p.id FROM projects p WHERE left(p.full_path::text,length($3::text)+1)=$3::text||'/')))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ede6921d631e23f0dafdaab9af89cca098e5d5b5fb6476eac80b81fedf35a5b"
+}

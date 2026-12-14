@@ -66,11 +66,14 @@ fn merge_settings(input: &api::UpdateProject) -> Result<db::MergeSettings> {
         remove_source_branch_default: input.remove_source_branch_after_merge,
         only_merge_if_pipeline_succeeds: input.only_allow_merge_if_pipeline_succeeds,
         allow_merge_on_skipped_pipeline: input.allow_merge_on_skipped_pipeline,
+        wiki_enabled: input.wiki_enabled,
+        snippets_enabled: input.snippets_enabled,
     })
 }
 
-/// Name, path and visibility need Owner; the merge request settings need Maintainer.
-/// A request with both is applied atomically and needs Owner.
+/// Name, path and visibility need Owner; the merge request settings and the wiki and
+/// snippet toggles need Maintainer. A request with both is applied atomically and needs
+/// Owner.
 async fn update(
     a: Authorized,
     Path(id): Path<i64>,

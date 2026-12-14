@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ssh_keys k USING projects p\n        WHERE k.id=$1 AND k.project_id=$2 AND p.id=k.project_id AND p.deleted_at IS NULL\n        AND effective_level($3,p.namespace_id,p.id)>=40\n        RETURNING k.deploy_user_id AS \"bot!\",k.fingerprint_sha256",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ssh_keys",
+            "name": "deploy_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "fingerprint_sha256",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_keys",
+            "name": "fingerprint_sha256"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "83d0a121af608c79edafacfc967963b32c5f58d7418fd254360b4b2da6f7aae9"
+}

@@ -16,11 +16,13 @@ const BAD: Status = Status::BAD_REQUEST;
 const INTERNAL: Status = Status::INTERNAL_SERVER_ERROR;
 type Result<T> = std::result::Result<T, Status>;
 static PARSERS: Semaphore = Semaphore::const_new(4);
+mod deploy;
 
 pub fn register(mut app: Router) -> Router {
     app = api::ssh_keys(app, ssh_keys);
     app = api::create_ssh_keys(app, create_ssh);
     app = api::delete_ssh_keys(app, delete_ssh);
+    app = deploy::register(app);
     app = api::gpg_keys(app, gpg_keys);
     app = api::create_gpg_keys(app, create_gpg);
     api::delete_gpg_keys(app, delete_gpg)

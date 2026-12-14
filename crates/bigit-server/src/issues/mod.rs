@@ -26,6 +26,7 @@ pub(crate) mod service;
 #[cfg(test)]
 pub(crate) mod tests;
 mod todos;
+mod users;
 pub(crate) mod views;
 
 pub fn register(mut app: axum::Router) -> axum::Router {
@@ -34,6 +35,7 @@ pub fn register(mut app: axum::Router) -> axum::Router {
     app = labels::register(app);
     app = milestones::register(app);
     app = editing::register(app);
+    app = users::register(app);
     todos::register(app)
 }
 
@@ -189,6 +191,7 @@ impl Users {
                             username: u.username,
                             name: u.name,
                             avatar_path: u.avatar_path,
+                            is_bot: u.is_bot,
                         },
                     )
                 })

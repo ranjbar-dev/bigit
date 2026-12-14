@@ -425,6 +425,7 @@ async fn review_notes(
             new_line,
             position_type: Some("text".into()),
             line_code: None,
+            line_range: None,
         };
         let Ok(placed) = place_at(pool, p.id, task.target_id, pos).await else {
             dropped = true;

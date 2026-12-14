@@ -154,6 +154,8 @@ impl Mailer {
             ("lock",None)=>("Your BiGit account was locked","Too many failed attempts locked your account for 30 minutes. Contact your administrator if you did not try to sign in.".into()),
             ("login",None)=>("New sign-in to BiGit","Your account was used to sign in. If this was unexpected, revoke the session and contact your administrator.".into()),
             ("totp",None)=>("BiGit two-factor authentication enabled","Two-factor authentication was enabled for your account. Contact your administrator if this was unexpected.".into()),
+            ("totp_disabled",None)=>("BiGit two-factor authentication disabled","The authenticator app (TOTP) was removed from your account and its recovery codes no longer work. Your other sessions have been signed out. Contact your administrator if this was unexpected.".into()),
+            ("recovery_codes",None)=>("BiGit recovery codes regenerated","New two-factor recovery codes were generated for your account; the previous codes no longer work. Contact your administrator if this was unexpected.".into()),
             ("pipeline_failed",None)=>("BiGit pipeline failed",format!("A pipeline you started has failed. Open BiGit to see the failed jobs.\n\n{}/dashboard\n",origin())),
             _=>return Err(MailError::Configuration)
         };

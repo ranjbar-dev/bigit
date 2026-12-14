@@ -915,6 +915,20 @@ async fn ci_endpoint_matrix(pool: PgPool) {
         200
     );
     ok(&pool, "GET", "/runners/all", &admin, json!(null)).await;
+    for bad in ["type=shared", "status=stale", "tag_list=", "owner=1"] {
+        assert_eq!(
+            code(
+                &pool,
+                "GET",
+                &format!("/runners/all?{bad}"),
+                Some(&admin),
+                json!(null)
+            )
+            .await,
+            400,
+            "{bad}"
+        );
+    }
     let token = f.runner(&pool, &[], true).await;
     let runner_id = call(
         &pool,
@@ -939,6 +953,31 @@ async fn ci_endpoint_matrix(pool: PgPool) {
     .await;
     assert_eq!(updated["paused"], true);
     assert!(updated.get("token").is_none());
+    // The administrator's list covers every runner type and filters like GitLab.
+    for (query, found) in [
+        ("", true),
+        ("?type=project_type&paused=true&status=online", true),
+        ("?type=project_type&status=never_contacted", false),
+        ("?type=instance_type", false),
+        ("?paused=false", false),
+        ("?tag_list=gpu", false),
+    ] {
+        let page = ok(
+            &pool,
+            "GET",
+            &format!("/runners/all{query}"),
+            &admin,
+            json!(null),
+        )
+        .await;
+        let ids: Vec<i64> = page
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(ids.contains(&runner_id), found, "{query}");
+    }
 
     // Variables: project Maintainer, group Maintainer, instance admin.
     let var = json!({"key":"DEPLOY_KEY","value":"s3cr3t-value-1234","masked":true});

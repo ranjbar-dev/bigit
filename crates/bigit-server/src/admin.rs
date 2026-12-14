@@ -1,13 +1,13 @@
-use crate::identity::{AdminSudo, Authenticated, Authorized};
+use crate::identity::{AdminSudo, Authorized};
 use axum::{
     Json, Router,
     extract::{OriginalUri, Path, Query},
     http::{HeaderValue, StatusCode as Status, header},
     response::{IntoResponse, Response},
 };
-use bigit_db::{admin as db, namespaces};
+use bigit_db::admin as db;
 use bigit_server::contract::{
-    self as api, AdminHealth, AdminUser, AuditChainHealth, AuditEvent, GroupSecurity, Settings,
+    self as api, AdminHealth, AdminUser, AuditChainHealth, AuditEvent, Settings,
 };
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -24,8 +24,7 @@ pub fn register(app: Router) -> Router {
     let app = api::settings(app, settings);
     let app = api::save_settings(app, save);
     let app = api::audit_events(app, events);
-    let app = api::admin_health(app, health);
-    api::group_security(app, group)
+    api::admin_health(app, health)
 }
 #[derive(Deserialize)]
 struct Page {
@@ -151,33 +150,6 @@ async fn save(auth: Admin, Json(body): Json<Settings>) -> Result<Json<Settings>>
     )
     .await
     .map_err(|_| ERROR)?;
-    Ok(Json(body))
-}
-async fn group(
-    auth: Authorized<Authenticated>,
-    Path(id): Path<i64>,
-    Json(body): Json<GroupSecurity>,
-) -> Result<Json<GroupSecurity>> {
-    let p = auth.principal()?;
-    let row = namespaces::group(&auth.pool, p.user_id, namespaces::Lookup::Id(id))
-        .await
-        .map_err(|_| ERROR)?
-        .ok_or(Status::NOT_FOUND)?;
-    if row.level < 10 {
-        return Err(Status::NOT_FOUND);
-    }
-    if row.level != 50 || !p.sudo {
-        return Err(Status::FORBIDDEN);
-    }
-    if !(0..=30).contains(&body.grace_days) {
-        return Err(BAD);
-    }
-    if !db::group_policy(&auth.pool, p.user_id, id, body.require_2fa, body.grace_days)
-        .await
-        .map_err(|_| ERROR)?
-    {
-        return Err(Status::FORBIDDEN);
-    }
     Ok(Json(body))
 }
 #[derive(Deserialize)]

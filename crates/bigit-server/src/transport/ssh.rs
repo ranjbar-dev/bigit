@@ -92,15 +92,23 @@ impl Connection {
     async fn authorize(&self, command: &[u8]) -> Option<Authorized<Access>> {
         let (service, path) = parse(command)?;
         // Recheck key validity when opening a pack, even on an idle connection.
-        let user = db::ssh_user(&self.pool, self.fingerprint.as_ref()?)
+        let principal = db::ssh_user(&self.pool, self.fingerprint.as_ref()?)
             .await
             .ok()??;
+        let user = principal.user;
         let target = super::content::target(path)?;
         let (id, repo) = if matches!(target, super::content::Target::Project(_)) {
             let project = db::project(&self.pool, user, path, service == Service::Push)
                 .await
                 .ok()??;
+            // A deploy key reaches only its own project's repository.
+            if principal.deploy_project.is_some_and(|p| p != project.id) {
+                return None;
+            }
             (project.id, super::Repo::Project)
+        } else if principal.deploy_project.is_some() {
+            // Wikis and snippets have their own permission model: never via deploy keys.
+            return None;
         } else {
             super::content::resolve(&self.pool, user, &target, service == Service::Push)
                 .await
@@ -194,12 +202,21 @@ impl server::Handler for Connection {
             return session.channel_failure(id);
         };
         if let Some((path, write)) = lfs::parse_authenticate(data) {
-            let user = match self.fingerprint.as_ref() {
+            let principal = match self.fingerprint.as_ref() {
                 Some(fingerprint) => db::ssh_user(&self.pool, fingerprint).await.ok().flatten(),
                 None => None,
             };
-            let reply = match user {
-                Some(user) => lfs::authenticate(&self.pool, user, path, write).await,
+            let reply = match principal {
+                // LFS for a deploy key: only its own project (checked against the path).
+                Some(p) if p.deploy_project.is_some() => {
+                    match db::project_id(&self.pool, path).await.ok().flatten() {
+                        Some(id) if Some(id) == p.deploy_project => {
+                            lfs::authenticate(&self.pool, p.user, path, write).await
+                        }
+                        _ => None,
+                    }
+                }
+                Some(p) => lfs::authenticate(&self.pool, p.user, path, write).await,
                 None => None,
             };
             let Some(reply) = reply else {

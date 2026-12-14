@@ -25,6 +25,8 @@ pub(crate) fn register(mut app: axum::Router) -> axum::Router {
     app = api::retry_pipeline(app, retry_pipeline);
     app = api::cancel_pipeline(app, cancel_pipeline);
     app = api::pipeline_jobs(app, jobs);
+    app = api::project_jobs(app, project_jobs);
+    app = api::project_artifacts(app, project_artifacts);
     app = api::job(app, job);
     app = api::retry_job(app, retry_job);
     app = api::cancel_job(app, cancel_job);
@@ -54,6 +56,7 @@ struct ListQuery {
     ref_name: Option<String>,
     sha: Option<String>,
     source: Option<String>,
+    username: Option<String>,
     before: Option<i64>,
     per_page: Option<i64>,
 }
@@ -68,6 +71,9 @@ async fn list(
         .as_deref()
         .is_some_and(|s| bigit_ci::Status::parse(s).is_none())
         || q.sha.as_deref().is_some_and(|s| !bigit_core::refs::oid(s))
+        || q.username
+            .as_deref()
+            .is_some_and(|u| u.is_empty() || u.len() > 255)
     {
         return Err(BAD);
     }
@@ -80,14 +86,29 @@ async fn list(
             sha: q.sha.as_deref(),
             source: q.source.as_deref(),
             mr_id: None,
+            username: q.username.as_deref(),
             before: q.before.unwrap_or(i64::MAX),
             limit: per_page(q.per_page)?,
         },
     )
     .await
     .map_err(internal)?;
+    let ids: Vec<i64> = rows.iter().map(|p| p.id).collect();
+    let mut stages: std::collections::HashMap<i64, Vec<api::Stage>> = Default::default();
+    for (pipeline, s) in db::stages_of(&a.pool, &ids).await.map_err(internal)? {
+        stages.entry(pipeline).or_default().push(api::Stage {
+            name: s.name,
+            position: s.position,
+            status: s.status,
+        });
+    }
     Ok(Json(
-        rows.into_iter().map(|p| pipeline_view(p, None)).collect(),
+        rows.into_iter()
+            .map(|p| {
+                let own = stages.remove(&p.id).unwrap_or_default();
+                pipeline_view(p, Some(own))
+            })
+            .collect(),
     ))
 }
 
@@ -299,6 +320,91 @@ async fn jobs(
     Ok(Json(rows.into_iter().map(job_view).collect()))
 }
 
+/// `scope[]` (repeatable job statuses), `before` (keyset) and `per_page` of the project
+/// jobs and artifacts lists. Unknown keys are refused like everywhere else.
+struct ProjectJobsQuery {
+    scope: Vec<String>,
+    before: Option<i64>,
+    per_page: Option<i64>,
+}
+
+fn project_jobs_query(raw: Option<&str>, scoped: bool) -> Result<ProjectJobsQuery> {
+    let mut q = ProjectJobsQuery {
+        scope: Vec::new(),
+        before: None,
+        per_page: None,
+    };
+    for pair in raw.unwrap_or("").split('&').filter(|p| !p.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        match key {
+            "scope[]" | "scope%5B%5D" | "scope%5b%5d" | "scope" if scoped => {
+                if bigit_ci::Status::parse(value).is_none() || q.scope.len() >= 16 {
+                    return Err(BAD);
+                }
+                q.scope.push(value.to_owned());
+            }
+            "before" if q.before.is_none() => q.before = Some(value.parse().map_err(|_| BAD)?),
+            "per_page" if q.per_page.is_none() => {
+                q.per_page = Some(value.parse().map_err(|_| BAD)?)
+            }
+            _ => return Err(BAD),
+        }
+    }
+    Ok(q)
+}
+
+async fn list_project_jobs(
+    a: Authorized,
+    id: String,
+    raw: Option<String>,
+    artifacts_only: bool,
+) -> Result<Response> {
+    let q = project_jobs_query(raw.as_deref(), !artifacts_only)?;
+    let ctx = project(&a, &id, REPORTER).await?;
+    let limit = per_page(q.per_page)?;
+    let mut rows = db::project_jobs(
+        &a.pool,
+        ctx.project.id,
+        &q.scope,
+        artifacts_only,
+        q.before.unwrap_or(i64::MAX),
+        limit + 1,
+    )
+    .await
+    .map_err(internal)?;
+    let mut headers = axum::http::HeaderMap::new();
+    if rows.len() as i64 > limit {
+        rows.truncate(limit as usize);
+        if let Some(last) = rows.last() {
+            headers.insert("x-next-cursor", last.id.into());
+        }
+    }
+    Ok((
+        headers,
+        Json(rows.into_iter().map(job_view).collect::<Vec<_>>()),
+    )
+        .into_response())
+}
+
+/// `GET /projects/{id}/jobs?scope[]=failed&scope[]=success`: the project's jobs, newest
+/// first; `X-Next-Cursor` is the `before` value of the next page.
+async fn project_jobs(
+    a: Authorized,
+    Path(id): Path<String>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Result<Response> {
+    list_project_jobs(a, id, raw, false).await
+}
+
+/// `GET /projects/{id}/artifacts`: jobs whose artifact archive still exists.
+async fn project_artifacts(
+    a: Authorized,
+    Path(id): Path<String>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Result<Response> {
+    list_project_jobs(a, id, raw, true).await
+}
+
 async fn load_job(a: &Authorized, ctx: &Ctx, job: i64) -> Result<db::Job> {
     db::job(&a.pool, ctx.project.id, job)
         .await
@@ -357,8 +463,46 @@ async fn cancel_job(a: Authorized, Path((id, jid)): Path<(String, i64)>) -> Resu
     job_action(a, id, jid, Action::CancelJob).await.map(Json)
 }
 
-async fn play_job(a: Authorized, Path((id, jid)): Path<(String, i64)>) -> Result<Json<api::Job>> {
+async fn play_job(
+    a: Authorized,
+    Path((id, jid)): Path<(String, i64)>,
+    body: axum::body::Bytes,
+) -> Result<Json<api::Job>> {
+    // GitLab's `job_variables_attributes` is not supported: refuse any body that asks for
+    // something rather than silently running the job without the caller's variables.
+    if !play_body_is_empty(&body) {
+        return Err(BAD);
+    }
     job_action(a, id, jid, Action::PlayJob).await.map(Json)
+}
+
+/// An absent body, whitespace, `{}` or `null`.
+fn play_body_is_empty(body: &[u8]) -> bool {
+    if body.iter().all(u8::is_ascii_whitespace) {
+        return true;
+    }
+    match serde_json::from_slice::<serde_json::Value>(body) {
+        Ok(serde_json::Value::Null) => true,
+        Ok(serde_json::Value::Object(map)) => map.is_empty(),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod play_body {
+    #[test]
+    fn only_empty_bodies() {
+        for ok in [&b""[..], b"  ", b"{}", b"null", b" { } "] {
+            assert!(super::play_body_is_empty(ok));
+        }
+        for bad in [
+            &br#"{"job_variables_attributes":[{"key":"A","value":"1"}]}"#[..],
+            b"[]",
+            b"x",
+        ] {
+            assert!(!super::play_body_is_empty(bad));
+        }
+    }
 }
 
 async fn erase_job(a: Authorized, Path((id, jid)): Path<(String, i64)>) -> Result<Json<api::Job>> {
@@ -635,6 +779,7 @@ async fn mr_pipelines(
             sha: None,
             source: None,
             mr_id: Some(m.id),
+            username: None,
             before: i64::MAX,
             limit: 100,
         },
@@ -650,6 +795,7 @@ async fn mr_pipelines(
             sha: Some(&m.head_sha),
             source: None,
             mr_id: None,
+            username: None,
             before: i64::MAX,
             limit: 100,
         },

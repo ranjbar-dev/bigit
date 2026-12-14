@@ -502,3 +502,50 @@ async fn listener_reconnects_and_asks_for_a_resync(pool: PgPool) {
     assert_eq!(next(&mut owner, WAIT).await.unwrap().0, "update");
     stop(&hub, listener).await;
 }
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn project_pipeline_topic(pool: PgPool) {
+    let w = world(&pool).await;
+    let project = sqlx::query_scalar!("SELECT project_id FROM issues WHERE id=$1", w.issue)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let hub = started(&pool, limits()).await;
+    let topic = format!("project:{project}:pipelines");
+    let (mut owner, ready) = stream(&pool, &hub, &w.owner, &topic).await;
+    assert_eq!(ready, json!({"topics":[topic]}));
+    // Guests cannot read pipelines of a private project: dropped like a missing target.
+    let (mut member, _) = stream(&pool, &hub, &w.member, &topic).await;
+    let (mut outsider, _) = stream(&pool, &hub, &w.outsider, &topic).await;
+    listening(&pool).await;
+    let pipeline = sqlx::query_scalar!(
+        "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)
+         VALUES($1,1,'main',repeat('a',40),'push','created','{}',$2) RETURNING id",
+        project,
+        w.owner.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let expected = Some(("update".into(), json!({"topic":topic,"change":"pipelines"})));
+    assert_eq!(next(&mut owner, WAIT).await, expected);
+    // Only status changes are announced on the list topic.
+    sqlx::query!(
+        "UPDATE ci_pipelines SET updated_at=now() WHERE id=$1",
+        pipeline
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(next(&mut owner, QUIET).await.is_none());
+    sqlx::query!(
+        "UPDATE ci_pipelines SET status='running' WHERE id=$1",
+        pipeline
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(next(&mut owner, WAIT).await, expected);
+    assert!(next(&mut member, QUIET).await.is_none());
+    assert!(next(&mut outsider, QUIET).await.is_none());
+}

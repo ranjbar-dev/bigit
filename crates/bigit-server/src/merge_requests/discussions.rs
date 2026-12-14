@@ -69,6 +69,7 @@ fn position_json(
     old_line: Option<u32>,
     new_line: Option<u32>,
     line_code: Option<String>,
+    line_range: Option<plan::LineRange>,
 ) -> Result<Value> {
     serde_json::to_value(plan::DiffPosition {
         base_sha: refs.0.to_owned(),
@@ -80,8 +81,46 @@ fn position_json(
         new_line,
         position_type: Some("text".into()),
         line_code,
+        line_range,
     })
     .map_err(internal)
+}
+
+/// The most diff lines one comment may span.
+const MAX_RANGE_LINES: usize = 1000;
+
+fn point(
+    old_line: Option<u32>,
+    new_line: Option<u32>,
+    line_code: Option<String>,
+) -> plan::LineRangePoint {
+    plan::LineRangePoint {
+        old_line,
+        new_line,
+        line_code,
+        line_type: match (old_line, new_line) {
+            (Some(_), None) => Some("old".into()),
+            (None, Some(_)) => Some("new".into()),
+            _ => None,
+        },
+    }
+}
+
+/// A range between two traced lines (line codes are only kept for the written version).
+pub(super) fn range(start: &LinePosition, end: &LinePosition) -> plan::LineRange {
+    plan::LineRange {
+        start: point(start.old_line, start.new_line, None),
+        end: point(end.old_line, end.new_line, None),
+    }
+}
+
+/// Whether diff line `l` is the line `(old, new)` names (added, removed or context).
+fn is_line(l: &bigit_git::diff::DiffLine, old: Option<u32>, new: Option<u32>) -> bool {
+    match (old, new) {
+        (None, Some(n)) => l.kind == LineKind::Added && l.new_line == Some(n),
+        (Some(o), None) => l.kind == LineKind::Removed && l.old_line == Some(o),
+        (o, n) => l.kind == LineKind::Context && l.old_line == o && l.new_line == n,
+    }
 }
 
 async fn place(a: &Authorized, p: &Project, m: &Row, pos: plan::DiffPosition) -> Result<Placed> {
@@ -105,6 +144,20 @@ pub(crate) async fn place_at(
     {
         return Err(BAD);
     }
+    // A range ends on the position's own line and starts on a real line.
+    let start_point = match pos.line_range {
+        Some(r) => {
+            if (r.end.old_line, r.end.new_line) != (pos.old_line, pos.new_line)
+                || (r.start.old_line.is_none() && r.start.new_line.is_none())
+                || r.start.old_line == Some(0)
+                || r.start.new_line == Some(0)
+            {
+                return Err(BAD);
+            }
+            Some((r.start.old_line, r.start.new_line))
+        }
+        None => None,
+    };
     let versions = db::versions(pool, mr).await.map_err(internal)?;
     let latest = versions.first().ok_or(ERROR)?;
     let version = versions
@@ -137,7 +190,7 @@ pub(crate) async fn place_at(
         old_line: pos.old_line,
         new_line: pos.new_line,
     };
-    let (code, written, traced) = storage::run(move || {
+    let (code, written_range, written, traced) = storage::run(move || {
         let root = storage::root(project_id)?;
         let file = bigit_git::diff::file_diff(
             &root,
@@ -151,27 +204,56 @@ pub(crate) async fn place_at(
             bigit_git::Error::NotFound => BAD,
             e => git_error(e),
         })?;
-        let code = file
-            .hunks
+        let lines: Vec<&bigit_git::diff::DiffLine> =
+            file.hunks.iter().flat_map(|h| &h.lines).collect();
+        let end = lines
             .iter()
-            .flat_map(|h| &h.lines)
-            .find(|l| match (line.old_line, line.new_line) {
-                (None, Some(n)) => l.kind == LineKind::Added && l.new_line == Some(n),
-                (Some(o), None) => l.kind == LineKind::Removed && l.old_line == Some(o),
-                (o, n) => l.kind == LineKind::Context && l.old_line == o && l.new_line == n,
-            })
-            .map(|l| l.line_code.clone())
+            .position(|l| is_line(l, line.old_line, line.new_line))
             .ok_or(BAD)?;
+        let code = lines[end].line_code.clone();
+        // The start must be a line of the same file diff, at most MAX_RANGE_LINES before.
+        let written_range = match start_point {
+            Some((o, n)) => {
+                let start = lines.iter().position(|l| is_line(l, o, n)).ok_or(BAD)?;
+                if start > end || end - start >= MAX_RANGE_LINES {
+                    return Err(BAD);
+                }
+                Some(plan::LineRange {
+                    start: point(o, n, Some(lines[start].line_code.clone())),
+                    end: point(line.old_line, line.new_line, Some(code.clone())),
+                })
+            }
+            None => None,
+        };
+        let start_line = start_point.map(|(o, n)| LinePosition {
+            old_path: line.old_path.clone(),
+            new_path: line.new_path.clone(),
+            old_line: o,
+            new_line: n,
+        });
         if old == new {
-            return Ok((code, line.clone(), Some(line)));
+            return Ok((
+                code,
+                written_range.clone(),
+                line.clone(),
+                Some((line, written_range)),
+            ));
         }
         let mut tracer = Tracer::new(&root, old, new).map_err(git_error)?;
         let traced = match tracer.trace(&line) {
-            Ok(Traced::Current(moved)) => Some(moved),
+            Ok(Traced::Current(moved)) => {
+                let moved_range = match start_line.map(|s| tracer.trace(&s)) {
+                    Some(Ok(Traced::Current(s))) if s.new_path == moved.new_path => {
+                        Some(range(&s, &moved))
+                    }
+                    _ => None,
+                };
+                Some((moved, moved_range))
+            }
             Ok(Traced::Outdated) | Err(bigit_git::Error::Limit) => None,
             Err(e) => return Err(git_error(e)),
         };
-        Ok((code, line, traced))
+        Ok((code, written_range, line, traced))
     })
     .await?;
     let same_version = version_refs == latest_refs;
@@ -182,9 +264,10 @@ pub(crate) async fn place_at(
         written.old_line,
         written.new_line,
         Some(code.clone()),
+        written_range,
     )?;
     Ok(match traced {
-        Some(l) => Placed {
+        Some((l, line_range)) => Placed {
             current: position_json(
                 (&latest_refs.0, &latest_refs.1, &latest_refs.2),
                 &l.old_path,
@@ -192,6 +275,7 @@ pub(crate) async fn place_at(
                 l.old_line,
                 l.new_line,
                 same_version.then_some(code),
+                line_range,
             )?,
             original,
             outdated: false,

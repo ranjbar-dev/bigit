@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users(username,email,name,state,is_bot) VALUES($1::text,$1::text||'@example.test',$2,$3,$4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2282fa16c621450be2b8d7eb620d0c4eb7f9629ea8831a916985fae53a64e56"
+}

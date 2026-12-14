@@ -1,6 +1,7 @@
 //! Transactions for the account and session lifecycle. No bearer secrets are persisted.
 use serde_json::json;
 use sqlx::{PgConnection, PgPool, Result};
+pub mod factors;
 pub mod passkeys;
 
 pub struct Account {

@@ -78,6 +78,27 @@ pub struct MergeRequest {
     /// Every resolvable thread is resolved.
     pub blocking_discussions_resolved: bool,
     pub references: IssueReferences,
+    /// "Merge when pipeline succeeds" is set. Always present in responses.
+    #[serde(default)]
+    pub merge_when_pipeline_succeeds: bool,
+    /// Who set "merge when pipeline succeeds", or who merged (GitLab's `merge_user`).
+    #[serde(default)]
+    pub merge_user: Option<UserRef>,
+    /// The newest pipeline for the head commit (merge request or source branch pipeline).
+    #[serde(default)]
+    pub head_pipeline: Option<HeadPipeline>,
+}
+
+/// The head pipeline of a merge request (GitLab's `head_pipeline`, abridged).
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HeadPipeline {
+    pub id: i64,
+    pub iid: i64,
+    pub status: String,
+    #[serde(rename = "ref")]
+    pub ref_name: String,
+    pub sha: String,
 }
 
 /// Counts for the list tabs, under the list's filters.
@@ -894,6 +915,7 @@ endpoint!(create_upload,post,"/api/v1/projects/{id}/uploads",params(("id"=String
         DiffRefs,
         Reviewer,
         MergeRequest,
+        HeadPipeline,
         MergeRequestStatistics,
         CreateMergeRequest,
         UpdateMergeRequest,

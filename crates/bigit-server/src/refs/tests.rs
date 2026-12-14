@@ -230,12 +230,29 @@ async fn ref_policy_and_git_mutations(pool: PgPool) {
         ("required_approvals", json!(1)),
         ("require_signed_commits", json!(true)),
         ("push_access_level", json!(0)),
-        ("code_owner_approval", json!(true)),
     ] {
         let mut updated = rule();
         updated[field] = value;
         ok(request(&pool, "PATCH", &uri, Some(&maintainer), None, updated).await).await;
         assert!(!pre_receive(&pool, &input, None).await.allowed, "{field}");
+    }
+    // Code-owner approval is not offered: setting it is refused and nothing changes.
+    let mut owners = rule();
+    owners["code_owner_approval"] = json!(true);
+    for (method, target) in [("PATCH", &uri), ("POST", &rules)] {
+        assert_eq!(
+            request(
+                &pool,
+                method,
+                target,
+                Some(&maintainer),
+                None,
+                owners.clone()
+            )
+            .await
+            .status(),
+            400
+        );
     }
     let mut overlap = rule();
     overlap["pattern"] = json!("*");
@@ -248,6 +265,42 @@ async fn ref_policy_and_git_mutations(pool: PgPool) {
         204
     );
     assert!(pre_receive(&pool, &input, None).await.allowed);
+    // A deploy key with write access may push only where no protection rule matches; the
+    // `*` rule above lets the Developer push but never a deploy key.
+    let parsed = bigit_git::parse_ssh(
+        "deploy",
+        include_str!("../../../bigit-git/tests/public.pub"),
+        None,
+    )
+    .unwrap();
+    bigit_db::deploy_keys::add(
+        &pool,
+        id,
+        owner.user_id,
+        bigit_db::deploy_keys::NewKey {
+            title: "deploy",
+            key_type: &parsed.key_type,
+            public_key: &parsed.public_key,
+            fingerprint: &parsed.fingerprint,
+            expiry: None,
+            can_push: true,
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let bot = sqlx::query_scalar!(
+        r#"SELECT deploy_user_id AS "bot!" FROM ssh_keys WHERE project_id=$1"#,
+        id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let as_deploy = HookInput {
+        user_id: bot,
+        ..input.clone()
+    };
+    assert!(!pre_receive(&pool, &as_deploy, None).await.allowed);
     let event=sqlx::query!(r#"SELECT count(*) AS "n!" FROM events WHERE actor_id=$1 AND project_id=$2 AND action='push'"#,developer.user_id,id).fetch_one(&pool).await.unwrap();
     assert_eq!(event.n, 5);
     let incoming = root.join("objects/incoming-test");

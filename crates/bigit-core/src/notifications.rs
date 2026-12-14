@@ -233,6 +233,15 @@ pub enum Topic {
     Job(i64),
     /// An issue board (its lists and the issues on them).
     Board(i64),
+    /// `project:<id>:pipelines`: a project's pipeline list (created or changed status).
+    ProjectPipelines(i64),
+}
+
+fn positive_id(id: &str) -> Option<i64> {
+    if id.is_empty() || id.len() > 18 || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    id.parse().ok().filter(|id| *id > 0)
 }
 
 impl Topic {
@@ -240,11 +249,14 @@ impl Topic {
         if value == "todos" {
             return Some(Self::Todos);
         }
-        let (kind, id) = value.split_once(':')?;
-        if id.is_empty() || id.len() > 18 || !id.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
+        if let Some(id) = value
+            .strip_prefix("project:")
+            .and_then(|rest| rest.strip_suffix(":pipelines"))
+        {
+            return positive_id(id).map(Self::ProjectPipelines);
         }
-        let id: i64 = id.parse().ok().filter(|id| *id > 0)?;
+        let (kind, id) = value.split_once(':')?;
+        let id = positive_id(id)?;
         match kind {
             "issue" => Some(Self::Issue(id)),
             "mr" => Some(Self::MergeRequest(id)),
@@ -263,13 +275,14 @@ impl Topic {
             Self::Pipeline(id) => format!("pipeline:{id}"),
             Self::Job(id) => format!("job:{id}"),
             Self::Board(id) => format!("board:{id}"),
+            Self::ProjectPipelines(id) => format!("project:{id}:pipelines"),
         }
     }
 }
 
 /// Parse `topics=a,b,c`: 1 to `MAX_TOPICS` distinct, well-formed topics.
 pub fn topics(list: &str) -> Option<Vec<Topic>> {
-    if list.len() > MAX_TOPICS * 24 {
+    if list.len() > MAX_TOPICS * 32 {
         return None;
     }
     let mut out: Vec<Topic> = Vec::new();
@@ -328,6 +341,7 @@ pub enum Channel {
     Pipeline(i64),
     Job(i64),
     Board(i64),
+    ProjectPipelines(i64),
 }
 
 impl Channel {
@@ -340,6 +354,7 @@ impl Channel {
             Topic::Pipeline(id) => Self::Pipeline(id),
             Topic::Job(id) => Self::Job(id),
             Topic::Board(id) => Self::Board(id),
+            Topic::ProjectPipelines(id) => Self::ProjectPipelines(id),
         }
     }
     pub fn topic(self) -> Topic {
@@ -350,6 +365,7 @@ impl Channel {
             Self::Pipeline(id) => Topic::Pipeline(id),
             Self::Job(id) => Topic::Job(id),
             Self::Board(id) => Topic::Board(id),
+            Self::ProjectPipelines(id) => Topic::ProjectPipelines(id),
         }
     }
 }
@@ -381,6 +397,7 @@ pub fn change(payload: &str) -> Option<(Channel, Change)> {
         ("job", Change::Updated | Change::Trace) => Channel::Job(id),
         ("todos", Change::Count) => Channel::Todos(id),
         ("board", Change::Updated) => Channel::Board(id),
+        ("project", Change::Pipelines) => Channel::ProjectPipelines(id),
         _ => return None,
     };
     Some((channel, change))
@@ -622,6 +639,24 @@ mod tests {
             change("mr:6:pipelines"),
             Some((Channel::MergeRequest(6), Change::Pipelines))
         );
+        assert_eq!(
+            change("project:7:pipelines"),
+            Some((Channel::ProjectPipelines(7), Change::Pipelines))
+        );
+        assert_eq!(change("project:7:updated"), None);
+        assert_eq!(
+            topics("project:7:pipelines,pipeline:1"),
+            Some(vec![Topic::ProjectPipelines(7), Topic::Pipeline(1)])
+        );
+        assert_eq!(Topic::ProjectPipelines(7).name(), "project:7:pipelines");
+        for bad in [
+            "project:0:pipelines",
+            "project:7",
+            "project:x:pipelines",
+            "project:7:jobs",
+        ] {
+            assert_eq!(Topic::parse(bad), None, "{bad}");
+        }
         assert_eq!(Channel::of(Topic::Todos, 8), Channel::Todos(8));
         assert_eq!(Channel::Todos(8).topic(), Topic::Todos);
     }

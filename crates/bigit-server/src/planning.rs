@@ -15,6 +15,10 @@ pub struct UserRef {
     pub username: String,
     pub name: String,
     pub avatar_path: Option<String>,
+    /// A bot account (`bigit-bot`, project/deploy token and deploy key users). Always
+    /// present in responses.
+    #[serde(default)]
+    pub is_bot: bool,
 }
 
 /// A project label (`project_id`) or a group label (`group_id`). Names containing `::` are
@@ -207,6 +211,34 @@ pub struct DiffPosition {
     /// `<sha1(path)>_<old>_<new>` of the line (ignored on input).
     #[serde(default)]
     pub line_code: Option<String>,
+    /// A multi-line comment (MR-3): the lines from `start` to `end` of this file's diff.
+    /// `end` must be the line the position names (`old_line`/`new_line`), and `start`
+    /// must not come after it. Omitted for a single-line comment.
+    #[serde(default)]
+    pub line_range: Option<LineRange>,
+}
+
+/// The lines a multi-line diff comment covers (GitLab's `line_range`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineRange {
+    pub start: LineRangePoint,
+    pub end: LineRangePoint,
+}
+
+/// One end of a line range.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineRangePoint {
+    pub old_line: Option<u32>,
+    pub new_line: Option<u32>,
+    /// `<sha1(path)>_<old>_<new>` of the line (ignored on input).
+    #[serde(default)]
+    pub line_code: Option<String>,
+    /// `old` (a removed line), `new` (an added line) or `null` (unchanged); ignored on
+    /// input.
+    #[serde(default, rename = "type")]
+    pub line_type: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -802,6 +834,29 @@ endpoint!(
     )
 );
 
+endpoint!(
+    users_lookup,
+    get,
+    "/api/v1/users",
+    params(
+        (
+            "search" = String,
+            Query,
+            description = "Prefix of the username or name (1-64 characters, case-insensitive)"
+        ),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 20)
+    ),
+    responses(
+        (
+            status = 200,
+            body = [UserRef],
+            description = "Active, non-bot users for pickers (signed-in callers only), by username"
+        ),
+        (status = 400, description = "Invalid input"),
+        (status = 404, description = "Not signed in"),
+        (status = 429, description = "Rate limited")
+    )
+);
 endpoint!(todos,get,"/api/v1/todos",params(("state"=Option<String>,Query,description="pending (default) or done"),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Todo]),(status=400,description="Invalid input"),(status=401,description="Authentication required")));
 endpoint!(
     todo_done,
@@ -982,6 +1037,7 @@ endpoint!(
         create_group_milestone,
         update_group_milestone,
         delete_group_milestone,
+        users_lookup,
         todos,
         todo_done,
         todos_done
@@ -999,6 +1055,8 @@ endpoint!(
         IssueStatistics,
         Note,
         DiffPosition,
+        LineRange,
+        LineRangePoint,
         Discussion,
         NoteBody,
         ResolveDiscussion,

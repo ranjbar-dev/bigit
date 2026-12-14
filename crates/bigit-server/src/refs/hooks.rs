@@ -132,7 +132,7 @@ fn inspect_update(
     u: &RefUpdate,
     project: &namespaces::Project,
     rules: &[db::Rule],
-    (ai, policy): (bool, &Policy),
+    (ai, deploy, policy): (bool, bool, &Policy),
     signed: &tokio::sync::mpsc::Sender<String>,
 ) -> Result<()> {
     let (kind, name) = names::parse(&u.ref_name).ok_or(BAD)?;
@@ -164,7 +164,10 @@ fn inspect_update(
                 (rule.push_access_level, rule.required_approvals == 0)
             }
         };
+        // bigit-bot and deploy keys never write a protected ref (restrictive default:
+        // BiGit has no per-rule "allowed deploy keys" list, DECISIONS.md).
         if ai
+            || deploy
             || level == 0
             || project.level < level
             || !approvals_met
@@ -253,6 +256,9 @@ pub(crate) async fn check(
             return Err(DENIED);
         }
     }
+    let deploy = bigit_db::deploy_keys::is_deploy_bot(pool, input.user_id)
+        .await
+        .map_err(|_| ERROR)?;
     let rules = db::rules(pool, id, 0, None).await.map_err(|_| ERROR)?;
     let updates = input.updates.clone();
     let dir = quarantine.clone();
@@ -271,7 +277,7 @@ pub(crate) async fn check(
                 &update,
                 &project,
                 &rules,
-                (ai, &policy),
+                (ai, deploy, &policy),
                 &tx,
             )?;
         }

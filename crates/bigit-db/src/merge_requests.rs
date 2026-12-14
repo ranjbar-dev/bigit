@@ -114,6 +114,49 @@ macro_rules! select {
 
 pub use crate::issues::{After, Order, Presence};
 
+/// "Merge when pipeline succeeds" state of a page of merge requests.
+pub struct AutoMerge {
+    pub mr_id: i64,
+    pub enabled: bool,
+}
+
+pub async fn auto_merge(pool: &PgPool, ids: &[i64]) -> Result<Vec<AutoMerge>> {
+    sqlx::query_as!(
+        AutoMerge,
+        "SELECT id AS mr_id,merge_when_pipeline_succeeds AS enabled FROM merge_requests WHERE id=ANY($1)",
+        ids
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// The head pipeline of each merge request: the newest non-AI pipeline for its head commit,
+/// run for the merge request or its source branch. Merge requests without one are absent.
+pub struct HeadPipeline {
+    pub mr_id: i64,
+    pub id: i64,
+    pub iid: i64,
+    pub status: String,
+    pub ref_name: String,
+    pub sha: String,
+}
+
+pub async fn head_pipelines(pool: &PgPool, ids: &[i64]) -> Result<Vec<HeadPipeline>> {
+    sqlx::query_as!(
+        HeadPipeline,
+        r#"SELECT m.id AS mr_id,p.id,p.iid,p.status,p.ref AS ref_name,p.sha
+        FROM merge_requests m CROSS JOIN LATERAL (
+            SELECT c.id,c.iid,c.status,c.ref,c.sha FROM ci_pipelines c
+            WHERE c.project_id=m.project_id AND c.sha=m.head_sha AND c.source<>'ai'
+              AND (c.ref=m.source_branch OR c.mr_id=m.id)
+            ORDER BY c.id DESC LIMIT 1) p
+        WHERE m.id=ANY($1)"#,
+        ids
+    )
+    .fetch_all(pool)
+    .await
+}
+
 /// Filters for merge request lists.
 pub struct Filter<'a> {
     pub project_id: i64,

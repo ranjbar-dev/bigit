@@ -74,7 +74,11 @@ pub async fn registration(pool: &PgPool, id: i64) -> Result<Registration> {
     .await
 }
 
-async fn lock_sudo(db: &mut PgConnection, user: i64, session: Option<i64>) -> Result<()> {
+pub(super) async fn lock_sudo(
+    db: &mut PgConnection,
+    user: i64,
+    session: Option<i64>,
+) -> Result<()> {
     sqlx::query!(
         "SELECT id FROM users WHERE id=$1 AND state='active' AND NOT is_bot FOR UPDATE",
         user
@@ -127,7 +131,15 @@ pub async fn add(
     Ok(summary)
 }
 
-pub async fn delete(pool: &PgPool, user: i64, session: &NewSession<'_>, id: i64) -> Result<bool> {
+/// Remove a passkey. Under 2FA enforcement the last second factor stays (`Required`):
+/// the passkey cannot go when no other passkey and no TOTP remain.
+pub async fn delete(
+    pool: &PgPool,
+    user: i64,
+    session: &NewSession<'_>,
+    id: i64,
+) -> Result<super::factors::Outcome> {
+    use super::factors::Outcome;
     let mut tx = pool.begin().await?;
     lock_sudo(&mut tx, user, session.previous).await?;
     let deleted = sqlx::query!(
@@ -138,11 +150,22 @@ pub async fn delete(pool: &PgPool, user: i64, session: &NewSession<'_>, id: i64)
     .execute(&mut *tx)
     .await?;
     if deleted.rows_affected() != 1 {
-        return Ok(false);
+        return Ok(Outcome::NotEnabled);
+    }
+    let last = sqlx::query_scalar!(
+        r#"SELECT (two_factor_required(u.id) AND u.totp_enabled_at IS NULL
+          AND NOT EXISTS(SELECT 1 FROM webauthn_credentials w WHERE w.user_id=u.id)) AS "last!"
+        FROM users u WHERE u.id=$1"#,
+        user
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if last {
+        return Ok(Outcome::Required);
     }
     changed(&mut tx, user, session, "passkey.remove").await?;
     tx.commit().await?;
-    Ok(true)
+    Ok(Outcome::Done)
 }
 
 pub async fn list(pool: &PgPool, user: i64, cursor: i64, take: i64) -> Result<Vec<Summary>> {

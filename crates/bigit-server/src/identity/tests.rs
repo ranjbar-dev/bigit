@@ -6,6 +6,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
+mod factors;
 mod passkeys;
 
 pub(crate) struct TestSession {

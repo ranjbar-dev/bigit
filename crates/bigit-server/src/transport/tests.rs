@@ -522,3 +522,94 @@ async fn exchange_outcome_follows_the_git_exit_status() {
             .is_err()
     );
 }
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn real_git_deploy_key_clone_is_project_bound(pool: PgPool) {
+    let (group, owner) = setup(&pool).await;
+    let sub = ns::group(&pool, owner, ns::Lookup::Path("dev/team"))
+        .await
+        .unwrap()
+        .unwrap();
+    ns::create_project(&pool, owner, sub, "Other".into(), "other", "private".into())
+        .await
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let storage = Storage(root.join("repos"));
+    let host = generate(root, "host").await;
+    let key = generate(root, "client").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::fs::write(
+        root.join("known_hosts"),
+        format!(
+            "[127.0.0.1]:{} {}\n",
+            addr.port(),
+            host.public_key().to_openssh().unwrap()
+        ),
+    )
+    .unwrap();
+    ssh::serve(pool.clone(), host, listener, storage.clone());
+    let mut ids = Vec::new();
+    for path in ["dev/team/demo", "dev/team/other"] {
+        let id = db::project_id(&pool, path).await.unwrap().unwrap();
+        seed_main(&bigit_git::repo::ensure_at(&storage.0, id).unwrap()).await;
+        ids.push(id);
+    }
+    let parsed =
+        bigit_git::parse_ssh("deploy", &key.public_key().to_openssh().unwrap(), None).unwrap();
+    let deploy = bigit_db::deploy_keys::add(
+        &pool,
+        ids[0],
+        owner,
+        bigit_db::deploy_keys::NewKey {
+            title: "ci",
+            key_type: &parsed.key_type,
+            public_key: &parsed.public_key,
+            fingerprint: &parsed.fingerprint,
+            expiry: None,
+            can_push: false,
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let own = format!("ssh://git@{addr}/dev/team/demo.git");
+    assert!(clone_git(root, &own, "own", None).await);
+    assert!(
+        !clone_git(
+            root,
+            &format!("ssh://git@{addr}/dev/team/other.git"),
+            "other",
+            None
+        )
+        .await
+    );
+    assert!(
+        !clone_git(
+            root,
+            &format!("ssh://git@{addr}/dev/team/demo.wiki.git"),
+            "wiki",
+            None
+        )
+        .await
+    );
+    let used = bigit_db::deploy_keys::list(&pool, ids[0], 0, 10)
+        .await
+        .unwrap();
+    assert!(used[0].last_used_at.is_some());
+    // The key's bot is a member of this project only, never of the group.
+    assert!(
+        !ns::members(&pool, "group", group.id, 0, 100)
+            .await
+            .unwrap()
+            .iter()
+            .any(|m| m.username.starts_with("deploy_"))
+    );
+    assert!(
+        bigit_db::deploy_keys::remove(&pool, ids[0], owner, deploy.id)
+            .await
+            .unwrap()
+    );
+    assert!(!clone_git(root, &own, "removed", None).await);
+}

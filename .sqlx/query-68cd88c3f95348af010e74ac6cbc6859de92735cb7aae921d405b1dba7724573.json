@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (totp_enabled_at IS NOT NULL) AS \"enabled!\" FROM users\n        WHERE id=$1 AND state='active' AND NOT is_bot FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "68cd88c3f95348af010e74ac6cbc6859de92735cb7aae921d405b1dba7724573"
+}

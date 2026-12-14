@@ -39,6 +39,15 @@ pub async fn readers(pool: &PgPool, kind: &str, target: i64, users: &[i64]) -> R
     if matches!(kind, "pipeline" | "job") {
         return crate::ci::event_readers(pool, kind, target, users).await;
     }
+    if kind == "project_pipelines" {
+        return sqlx::query_scalar!(
+            r#"SELECT x.u AS "u!" FROM unnest($2::bigint[]) AS x(u) WHERE ci_project_visible(x.u,$1)"#,
+            target,
+            users
+        )
+        .fetch_all(pool)
+        .await;
+    }
     if kind == "board" {
         return sqlx::query_scalar!(
             r#"SELECT x.u AS "u!" FROM unnest($2::bigint[]) AS x(u)
@@ -84,6 +93,15 @@ pub async fn ended_sessions(pool: &PgPool, sessions: &[i64]) -> Result<Vec<i64>>
 pub async fn readable(pool: &PgPool, user: i64, kind: &str, targets: &[i64]) -> Result<Vec<i64>> {
     if matches!(kind, "pipeline" | "job") {
         return crate::ci::event_readable(pool, user, kind, targets).await;
+    }
+    if kind == "project_pipelines" {
+        return sqlx::query_scalar!(
+            r#"SELECT x.id AS "id!" FROM unnest($2::bigint[]) AS x(id) WHERE ci_project_visible($1,x.id)"#,
+            user,
+            targets
+        )
+        .fetch_all(pool)
+        .await;
     }
     if kind == "board" {
         return sqlx::query_scalar!(

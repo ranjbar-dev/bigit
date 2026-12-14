@@ -288,12 +288,31 @@ pub struct UserRef {
     pub username: String,
     pub name: String,
     pub avatar_path: Option<String>,
+    pub is_bot: bool,
+}
+
+/// Active, non-bot users whose username or name starts with `prefix` (lowercased by the
+/// caller), by username. Byte-wise ranges so the `users_lookup_*` (text_pattern_ops)
+/// indexes serve it with a generic plan too.
+pub async fn lookup(pool: &PgPool, prefix: &str, limit: i64) -> Result<Vec<UserRef>> {
+    sqlx::query_as!(
+        UserRef,
+        r#"SELECT id,username::text AS "username!",name,avatar_path,is_bot FROM users
+        WHERE state='active' AND NOT is_bot
+        AND ((lower(username::text) ~>=~ $1 AND lower(username::text) ~<~ ($1 || chr(1114111)))
+          OR (lower(name) ~>=~ $1 AND lower(name) ~<~ ($1 || chr(1114111))))
+        ORDER BY lower(username::text) LIMIT $2"#,
+        prefix,
+        limit
+    )
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn users(pool: &PgPool, ids: &[i64]) -> Result<Vec<UserRef>> {
     sqlx::query_as!(
         UserRef,
-        r#"SELECT id,username::text AS "username!",name,avatar_path FROM users WHERE id=ANY($1)"#,
+        r#"SELECT id,username::text AS "username!",name,avatar_path,is_bot FROM users WHERE id=ANY($1)"#,
         ids
     )
     .fetch_all(pool)

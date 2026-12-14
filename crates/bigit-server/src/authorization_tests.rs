@@ -1,3 +1,4 @@
+mod groups;
 mod projects;
 mod tokens;
 use crate::{
@@ -388,8 +389,9 @@ async fn group_security_matrix(pool: PgPool) {
         ok(request(&pool,"POST",&format!("/groups/{id}/members"),Some(&owner),None,json!({"user_id":if id==&child["id"]{outsider.user_id}else{guest.user_id},"access_level":10})).await).await;
     }
     let policy = json!({"require_2fa":true,"grace_days":0});
+    // Anonymous callers get 404 like every namespace endpoint.
     for (session, expected) in [
-        (None, 401),
+        (None, 404),
         (Some(&outsider), 404),
         (Some(&guest), 403),
         (Some(&owner), 200),

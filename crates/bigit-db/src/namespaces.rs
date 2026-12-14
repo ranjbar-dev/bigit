@@ -1,4 +1,5 @@
 use sqlx::{PgPool, Postgres, Result, Transaction};
+pub mod groups;
 pub mod lifecycle;
 #[cfg(test)]
 mod tests;
@@ -13,6 +14,8 @@ pub struct Group {
     pub parent_id: Option<i64>,
     pub depth: i16,
     pub level: i16,
+    pub description: String,
+    pub visibility: String,
 }
 pub struct Project {
     pub default_branch: String,
@@ -33,9 +36,13 @@ pub struct Project {
     pub only_merge_if_pipeline_succeeds: bool,
     /// "Skipped pipelines are considered successful".
     pub allow_merge_on_skipped_pipeline: bool,
+    /// Project features (Settings > General > Visibility, project features).
+    pub wiki_enabled: bool,
+    pub snippets_enabled: bool,
 }
 
-/// The merge request settings a Maintainer can change; `None` keeps the current value.
+/// The project settings a Maintainer can change (merge requests, wiki and snippet
+/// features); `None` keeps the current value.
 #[derive(Default, Clone)]
 pub struct MergeSettings {
     pub merge_method: Option<String>,
@@ -45,6 +52,8 @@ pub struct MergeSettings {
     pub remove_source_branch_default: Option<bool>,
     pub only_merge_if_pipeline_succeeds: Option<bool>,
     pub allow_merge_on_skipped_pipeline: Option<bool>,
+    pub wiki_enabled: Option<bool>,
+    pub snippets_enabled: Option<bool>,
 }
 impl MergeSettings {
     pub fn is_empty(&self) -> bool {
@@ -55,6 +64,11 @@ impl MergeSettings {
             && self.remove_source_branch_default.is_none()
             && self.only_merge_if_pipeline_succeeds.is_none()
             && self.allow_merge_on_skipped_pipeline.is_none()
+            && !self.has_features()
+    }
+    /// Whether a project feature (wiki, snippets) changes.
+    pub fn has_features(&self) -> bool {
+        self.wiki_enabled.is_some() || self.snippets_enabled.is_some()
     }
 }
 pub struct Member {
@@ -68,7 +82,7 @@ pub fn is_conflict(e: &sqlx::Error) -> bool {
 }
 
 pub async fn groups(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Result<Vec<Group>> {
-    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,a.level as "level!"
+    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,a.level as "level!",g.description,g.visibility
         FROM group_grants($1) a JOIN groups g ON g.id=a.group_id
         JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
         WHERE g.id>$2 ORDER BY g.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
@@ -89,7 +103,7 @@ pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Res
     )
     SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!",
     p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
-    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline
+    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
     GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
@@ -111,7 +125,7 @@ impl<'a> Lookup<'a> {
 pub async fn group(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option<Group>> {
     let (id, path, ns) = key.parts();
     sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,
-        effective_level($1,n.id,NULL) as "level!" FROM groups g JOIN namespaces n ON g.namespace_id=n.id
+        effective_level($1,n.id,NULL) as "level!",g.description,g.visibility FROM groups g JOIN namespaces n ON g.namespace_id=n.id
         LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
         WHERE g.deleted_at IS NULL AND (g.id=$2 OR n.full_path=$3::text::citext OR n.id=$4)"#,viewer,id,path,ns).fetch_optional(pool).await
 }
@@ -120,7 +134,7 @@ pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Opti
     sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,default_branch,(archived_at IS NOT NULL) AS "archived!",
         effective_level($1,namespace_id,id) as "level!",
         merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
-        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline
+        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled
         FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
 }
 
@@ -183,6 +197,8 @@ pub async fn create_group(
         full_path,
         depth,
         level: 50,
+        description: String::new(),
+        visibility: "private".into(),
     })
 }
 
@@ -212,7 +228,7 @@ pub async fn begin_project(
     let mut tx = pool.begin().await?;
     let row=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5)
         RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
-        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline",
+        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled",
         namespace_id,name,path,full_path,visibility).fetch_one(&mut *tx).await?;
     created(&mut tx, viewer, "project", row.id).await?;
     Ok((
@@ -232,6 +248,8 @@ pub async fn begin_project(
             remove_source_branch_default: row.remove_source_branch_default,
             only_merge_if_pipeline_succeeds: row.only_merge_if_pipeline_succeeds,
             allow_merge_on_skipped_pipeline: row.allow_merge_on_skipped_pipeline,
+            wiki_enabled: row.wiki_enabled,
+            snippets_enabled: row.snippets_enabled,
         },
         tx,
     ))

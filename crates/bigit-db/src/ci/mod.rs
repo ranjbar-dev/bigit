@@ -681,6 +681,8 @@ pub struct PipelineFilter<'a> {
     pub sha: Option<&'a str>,
     pub source: Option<&'a str>,
     pub mr_id: Option<i64>,
+    /// The triggering user's username (GitLab's `username` filter).
+    pub username: Option<&'a str>,
     pub before: i64,
     pub limit: i64,
 }
@@ -707,6 +709,7 @@ pub async fn pipelines(
  FROM ci_pipelines p
  WHERE p.project_id=$1 AND p.id<$2 AND p.source<>'ai' AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.ref=$4)
  AND ($5::text IS NULL OR p.sha=$5) AND ($6::text IS NULL OR p.source=$6) AND ($7::bigint IS NULL OR p.mr_id=$7)
+ AND ($9::text IS NULL OR p.user_id=(SELECT u.id FROM users u WHERE u.username=$9::text::citext))
  ORDER BY p.id DESC LIMIT $8"#,
         project,
         f.before,
@@ -715,7 +718,8 @@ pub async fn pipelines(
         f.sha,
         f.source,
         f.mr_id,
-        f.limit
+        f.limit,
+        f.username
     )
     .fetch_all(pool)
     .await
@@ -735,6 +739,29 @@ pub async fn stages(pool: &PgPool, pipeline: i64) -> Result<Vec<StageRow>> {
     )
     .fetch_all(pool)
     .await
+}
+
+/// The stages of several pipelines in one query (pipeline lists), by position.
+pub async fn stages_of(pool: &PgPool, pipelines: &[i64]) -> Result<Vec<(i64, StageRow)>> {
+    Ok(sqlx::query!(
+        "SELECT pipeline_id,name,position,status FROM ci_stages WHERE pipeline_id=ANY($1)
+         ORDER BY pipeline_id,position",
+        pipelines
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|r| {
+        (
+            r.pipeline_id,
+            StageRow {
+                name: r.name,
+                position: r.position,
+                status: r.status,
+            },
+        )
+    })
+    .collect())
 }
 
 /// The newest pipeline of a ref (badges, branch status).
@@ -880,6 +907,55 @@ pub async fn jobs(
         project,
         pipeline,
         include_retried
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// A project's jobs, newest first (keyset on id): every pipeline except AI ones, retried
+/// jobs included (GitLab's project jobs list). `statuses` empty means any status;
+/// `artifacts_only` keeps the jobs whose artifact archive still exists.
+pub async fn project_jobs(
+    pool: &PgPool,
+    project: i64,
+    statuses: &[String],
+    artifacts_only: bool,
+    before: i64,
+    limit: i64,
+) -> Result<Vec<Job>> {
+    sqlx::query_as!(
+        Job,
+        r#"SELECT j.id,j.pipeline_id,j.project_id,j.name,s.name AS stage,j.stage_position,j.status,j.when_,j.allow_failure,
+ j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,
+ (SELECT r.description FROM ci_runners r WHERE r.id=j.runner_id) AS "runner_description?",
+ (SELECT r.tags FROM ci_runners r WHERE r.id=j.runner_id) AS "runner_tags?",j.user_id,
+ (SELECT u.username::text FROM users u WHERE u.id=j.user_id) AS "username?",
+ (SELECT u.name FROM users u WHERE u.id=j.user_id) AS "user_name?",
+ j.failure_reason,j.exit_code,j.coverage::float8 AS coverage,j.trace_size,(j.erased_at IS NOT NULL) AS "erased!",
+ to_char(j.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+ to_char(j.queued_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS queued_at,
+ to_char(j.started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS started_at,
+ to_char(j.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at,
+ to_char(j.run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS run_at,
+ extract(epoch FROM coalesce(j.finished_at,now())-j.started_at)::float8 AS duration_s,
+ p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,
+ (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive') AS "artifact_size?",
+ (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
+  WHERE a.job_id=j.id AND a.kind='archive') AS artifact_expire_at,j.timeout_s,
+ extract(epoch FROM coalesce(j.started_at,now())-j.queued_at)::float8 AS queued_duration_s,
+ (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='junit') AS "junit_size?",
+ (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
+  WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at
+ FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id
+ WHERE j.project_id=$1 AND j.id<$2 AND j.executor_kind<>'agent' AND p.source<>'ai'
+ AND (cardinality($3::text[])=0 OR j.status=ANY($3))
+ AND (NOT $4 OR EXISTS(SELECT 1 FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive'))
+ ORDER BY j.id DESC LIMIT $5"#,
+        project,
+        before,
+        statuses,
+        artifacts_only,
+        limit
     )
     .fetch_all(pool)
     .await

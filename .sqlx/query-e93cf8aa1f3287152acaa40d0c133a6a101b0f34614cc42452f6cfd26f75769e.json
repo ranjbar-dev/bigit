@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO redirect_routes(source_path,target_type,target_id)\n            SELECT n.full_path,'group',g.id FROM namespaces n JOIN groups g ON g.namespace_id=n.id\n            WHERE n.id=$1 OR left(n.full_path::text,length($2::text)+1)=$2::text||'/'\n            UNION ALL\n            SELECT p.full_path,'project',p.id FROM projects p\n            WHERE left(p.full_path::text,length($2::text)+1)=$2::text||'/'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e93cf8aa1f3287152acaa40d0c133a6a101b0f34614cc42452f6cfd26f75769e"
+}

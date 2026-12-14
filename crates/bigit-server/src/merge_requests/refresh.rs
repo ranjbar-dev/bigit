@@ -237,6 +237,12 @@ async fn new_version(pool: &PgPool, p: &Project, m: &Row, head: String, actor: i
                     outdated.push(t.discussion_id);
                     continue;
                 };
+                let start = pos.line_range.as_ref().map(|r| LinePosition {
+                    old_path: pos.old_path.clone(),
+                    new_path: pos.new_path.clone(),
+                    old_line: r.start.old_line,
+                    new_line: r.start.new_line,
+                });
                 let line = LinePosition {
                     old_path: pos.old_path,
                     new_path: pos.new_path,
@@ -245,6 +251,13 @@ async fn new_version(pool: &PgPool, p: &Project, m: &Row, head: String, actor: i
                 };
                 match tracer.trace(&line) {
                     Ok(Traced::Current(l)) => {
+                        // A range keeps its start only while that line can be traced too.
+                        let line_range = match start.map(|s| tracer.trace(&s)) {
+                            Some(Ok(Traced::Current(s))) if s.new_path == l.new_path => {
+                                Some(super::discussions::range(&s, &l))
+                            }
+                            _ => None,
+                        };
                         let value = serde_json::to_value(plan::DiffPosition {
                             base_sha: base.clone(),
                             start_sha: target.clone(),
@@ -255,6 +268,7 @@ async fn new_version(pool: &PgPool, p: &Project, m: &Row, head: String, actor: i
                             new_line: l.new_line,
                             position_type: Some("text".into()),
                             line_code: None,
+                            line_range,
                         })
                         .map_err(internal)?;
                         moved.push((t.note_id, value));

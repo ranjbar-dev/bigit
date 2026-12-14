@@ -306,6 +306,7 @@ async fn create(
 #[serde(deny_unknown_fields)]
 struct ListQuery {
     status: Option<String>,
+    kind: Option<String>,
     target_type: Option<String>,
     target_id: Option<i64>,
     cursor: Option<i64>,
@@ -316,12 +317,26 @@ async fn list(
     a: Authorized,
     Path(id): Path<String>,
     Query(q): Query<ListQuery>,
-) -> Result<Json<Vec<api::AiTask>>> {
+    uri: axum::extract::OriginalUri,
+) -> Result<Response> {
     let p = project(&a, &id).await?;
     if q.status.as_deref().is_some_and(|s| {
         !matches!(
             s,
             "queued" | "running" | "succeeded" | "failed" | "canceled"
+        )
+    }) || q.kind.as_deref().is_some_and(|k| {
+        !matches!(
+            k,
+            "mr_review"
+                | "mention_answer"
+                | "implement_issue"
+                | "fix_pipeline"
+                | "mr_description"
+                | "release_notes"
+                | "triage"
+                | "ci_convert"
+                | "cve_fix"
         )
     }) || q.per_page.is_some_and(|n| !(1..=100).contains(&n))
         || q.cursor.is_some_and(|c| c <= 0)
@@ -345,25 +360,52 @@ async fn list(
             };
             match id {
                 Some(id) => Some((t, id)),
-                None => return Ok(Json(Vec::new())),
+                None => return Ok(Json(Vec::<api::AiTask>::new()).into_response()),
             }
         }
         (Some(t @ ("ci_job" | "image_scan")), Some(id)) => Some((t, id)),
         (Some("project"), None) => Some(("project", p.id)),
         _ => return Err(BAD),
     };
-    let tasks = db::tasks(
+    let size = q.per_page.unwrap_or(20);
+    let mut tasks = db::tasks(
         &a.pool,
         a.viewer,
         p.id,
         q.cursor,
-        q.per_page.unwrap_or(20),
-        q.status.as_deref(),
-        target,
+        size + 1,
+        db::TaskFilter {
+            status: q.status.as_deref(),
+            target,
+            kind: q.kind.as_deref(),
+        },
     )
     .await
     .map_err(internal)?;
-    Ok(Json(views(&a.pool, tasks).await?))
+    let mut headers = axum::http::HeaderMap::new();
+    if tasks.len() as i64 > size {
+        tasks.truncate(size as usize);
+        if let Some(last) = tasks.last() {
+            let cursor = last.id;
+            headers.insert("x-next-cursor", cursor.into());
+            // Keep the caller's filters; only the cursor changes.
+            let mut query: Vec<String> = uri
+                .0
+                .query()
+                .unwrap_or("")
+                .split('&')
+                .filter(|p| !p.is_empty() && !p.starts_with("cursor="))
+                .map(str::to_owned)
+                .collect();
+            query.push(format!("cursor={cursor}"));
+            let link = format!("<{}?{}>; rel=\"next\"", uri.0.path(), query.join("&"));
+            headers.insert(
+                axum::http::header::LINK,
+                axum::http::HeaderValue::from_str(&link).map_err(internal)?,
+            );
+        }
+    }
+    Ok((headers, Json(views(&a.pool, tasks).await?)).into_response())
 }
 
 async fn show(a: Authorized, Path((id, task)): Path<(String, i64)>) -> Result<Json<api::AiTask>> {

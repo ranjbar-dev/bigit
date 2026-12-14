@@ -224,6 +224,9 @@ async fn save(
         || !matches!(r.push_access_level, 0 | 30 | 40 | 50)
         || !matches!(r.merge_access_level, 0 | 30 | 40 | 50)
         || !(0..=100).contains(&r.required_approvals)
+        // Code owners are not part of the PRD (REPO-5, MR-4); the flag stays in the
+        // contract for compatibility but can only be false (DECISIONS.md).
+        || r.code_owner_approval
     {
         return Err(BAD);
     }

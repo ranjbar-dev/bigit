@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n            SELECT n.id,n.parent_id FROM groups g JOIN namespaces n ON n.id=g.namespace_id\n            WHERE g.id=$2 AND g.deleted_at>now()-interval '7 days'\n            UNION SELECT n.id,n.parent_id FROM namespaces n JOIN up ON n.id=up.parent_id)\n        SELECT coalesce(max(m.access_level),0)::smallint AS \"level!\" FROM up\n        JOIN groups g ON g.namespace_id=up.id\n        JOIN members m ON m.source_type='group' AND m.source_id=g.id AND m.user_id=$1\n          AND (m.expires_at IS NULL OR m.expires_at>now())\n        HAVING EXISTS(SELECT 1 FROM groups x WHERE x.id=$2 AND x.deleted_at>now()-interval '7 days')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5bb416494e4dc4be3c4473f7a2455c842887be2a21f51f5f6178e8f7c7f1a907"
+}

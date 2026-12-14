@@ -297,3 +297,106 @@ async fn transfer_visibility_aliases_and_audit(pool: PgPool) {
         404
     );
 }
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn feature_toggles_and_clone_urls(pool: PgPool) {
+    let owner = signed_in(&pool, false, true).await;
+    let maintainer = signed_in(&pool, false, false).await;
+    let developer = signed_in(&pool, false, false).await;
+    let outsider = signed_in(&pool, false, false).await;
+    let team = group(&pool, &owner, "team").await;
+    let project = create(&pool, &owner, &team, "code").await;
+    grant(&pool, &owner, &project, &maintainer, 40).await;
+    grant(&pool, &owner, &project, &developer, 30).await;
+    let read = ok(request(&pool, "GET", &project, Some(&developer), None, Value::Null).await).await;
+    assert_eq!(read["wiki_enabled"], true);
+    assert_eq!(read["snippets_enabled"], true);
+    let http = read["http_url_to_repo"].as_str().unwrap();
+    assert!(http.ends_with("/team/code.git"), "{http}");
+    assert!(http.starts_with(&bigit_mail::origin()));
+    let ssh = read["ssh_url_to_repo"].as_str().unwrap();
+    assert!(
+        ssh.contains("team/code.git") && ssh.contains("git@"),
+        "{ssh}"
+    );
+    let off = json!({"wiki_enabled":false,"snippets_enabled":false});
+    for (session, status) in [(None, 404), (Some(&outsider), 404), (Some(&developer), 403)] {
+        assert_eq!(
+            request(&pool, "PATCH", &project, session, None, off.clone())
+                .await
+                .status(),
+            status
+        );
+    }
+    let updated = ok(request(&pool, "PATCH", &project, Some(&maintainer), None, off).await).await;
+    assert_eq!(updated["wiki_enabled"], false);
+    assert_eq!(updated["snippets_enabled"], false);
+    let id = updated["id"].as_i64().unwrap();
+    let details = sqlx::query_scalar!(
+        "SELECT details FROM audit_events WHERE action='project.features' AND entity_id=$1 AND actor_id=$2",
+        id,
+        maintainer.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        details["features"]["wiki_enabled"],
+        json!({"old":true,"new":false})
+    );
+    // Disabled features answer 404, even to the owner.
+    for path in ["wikis", "snippets"] {
+        assert_eq!(
+            request(
+                &pool,
+                "GET",
+                &format!("{project}/{path}"),
+                Some(&owner),
+                None,
+                Value::Null
+            )
+            .await
+            .status(),
+            404,
+            "{path}"
+        );
+    }
+    let wiki = bigit_db::wikis::git_access(&pool, owner.user_id, id)
+        .await
+        .unwrap();
+    assert!(wiki.is_none());
+    // Mixed with merge settings the audit action stays project.merge_settings.
+    ok(request(
+        &pool,
+        "PATCH",
+        &project,
+        Some(&maintainer),
+        None,
+        json!({"wiki_enabled":true,"merge_method":"ff"}),
+    )
+    .await)
+    .await;
+    let actions: Vec<String> = sqlx::query_scalar!(
+        "SELECT action FROM audit_events WHERE entity_id=$1 AND action LIKE 'project.%' AND actor_id=$2 ORDER BY id",
+        id,
+        maintainer.user_id
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(actions, ["project.features", "project.merge_settings"]);
+    let back = ok(request(&pool, "GET", &project, Some(&developer), None, Value::Null).await).await;
+    assert_eq!(
+        (
+            back["wiki_enabled"].as_bool(),
+            back["snippets_enabled"].as_bool()
+        ),
+        (Some(true), Some(false))
+    );
+    assert!(
+        bigit_db::wikis::git_access(&pool, owner.user_id, id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
