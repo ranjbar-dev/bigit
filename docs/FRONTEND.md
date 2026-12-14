@@ -61,6 +61,9 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /-/admin/registry                   → garbage collection and instance signing keys (sudo)
 /-/admin/settings/network           → Outbound requests allowlist for webhooks (sudo)
 /groups/new ; /projects/new (blank | template | import)
+/groups/new ; /projects/new (Create blank project) ; /projects/import (Import project tab: repository by URL, or
+                                    GitLab instance URL + project + token; then /<proj>/-/import shows the status)
+/-/snippets[/new|/<id>[/edit]]      → personal snippets ("Your snippets"); /explore/snippets lists internal ones
 /[...path]                          → catch-all resolver: group page or project page
   group subroutes: /<group>/-/labels   /<group>/-/milestones[/new|/<id>[/edit]]
                    /<group>/-/issues   /<group>/-/merge_requests   (lists across the group and its subgroups,
@@ -68,11 +71,17 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
                    /<group>/-/settings/ci_cd (group variables for Maintainers, group runners for Owners)
                    /<group>/-/settings/registry (group signing keys, Maintainer+)
                    /<group>/-/settings/webhooks[/<id>[/hook_logs/<delivery id>]] (Owner)
+                   /<group>/-/boards[/<id>] (group issue boards; cards show the project path)
   project subroutes (after /-/ separator, GitLab-style):
   /<proj>                           → repo overview (README, clone box, last commit, languages)
   /<proj>/-/tree/<ref>/<path>       /-/blob/<ref>/<path>   /-/blame/<ref>/<path>   /-/raw/<ref>/<path>
   /<proj>/-/commits/<ref>           /-/commit/<sha>        /-/compare/<from>...<to>
-  /<proj>/-/branches  /-/tags  /-/releases
+  /<proj>/-/branches  /-/tags (each tag links to its release, or "Create release")
+  /<proj>/-/releases[/new[?tag_name=]|/permalink/latest|/<tag>[/edit]]   (Deploy > Releases)
+  /<proj>/-/edit/<ref>/<path>   /-/new/<ref>[/<dir>]   /-/upload/<ref>[/<dir>]   /-/create_dir/<ref>[/<dir>]
+    the web editor (one file per commit; <ref> is one encoded segment): commit to the branch or to a new branch
+    started from it, then optionally the new merge request form. Delete is a dialog on the blob page; the
+    directory "+" menu links New file / Upload file / New directory (adds <dir>/.gitkeep).
   /<proj>/-/merge_requests[/new|/<iid>[/diffs|/commits|/pipelines]]
     merge request list query: state=opened|merged|closed|all, search, author_username, assignee_username |
     assignee_id=None|Any, reviewer_username | reviewer_id=None|Any, label_name[], milestone_title, draft=yes|no,
@@ -84,10 +93,13 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
     #note_<id> deep-link a line or a note. M3 ships the inline (unified) view only; side-by-side and
     virtualized rendering are not built yet (files mount progressively, large files start collapsed).
   /<proj>/-/issues[/new|/<iid>]     /-/boards[/<id>]       /-/milestones[/new|/<id>[/edit]]  /-/labels
+    boards accept the issue list's filter query (without state and sort); new issue and merge request forms
+    offer the project's description templates (.bigit/ then .gitlab/ issue_templates, merge_request_templates)
     issue list query (GitLab names): state, search, author_username, assignee_username | assignee_id=None|Any,
     label_name[] (repeatable, or None|Any), milestone_title (or None|Any), confidential=yes|no,
     sort=created_date|created_asc|updated_desc|updated_asc, cursor
-  /<proj>/-/wikis[/<slug>[/edit|/history]]    /-/snippets
+  /<proj>/-/wikis[/pages|/git_access|/new|/<slug>[/edit|/history|/diff?from=&to=]]   (?version_id= shows a version)
+  /<proj>/-/snippets[/new|/<id>[/edit]]   (Code > Snippets)
   /<proj>/-/pipelines[/new|/<id>[/builds|/failures|/test_report]]
     list query: status, source, ref, before (keyset cursor); new: ?ref= plus variables; <id>: Pipeline (graph with
     a "Show dependencies" toggle), Jobs (builds), Failed jobs (failures) and Tests (test_report, shown when the
@@ -105,6 +117,8 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
   /<proj>/-/packages[/<package id>][?type=&search=]               (Deploy > Package registry)
   /<proj>/-/ai/tasks[/<id>]
   /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
+    repository: protected refs and Git LFS (switch, usage against the limit, client setup); mirroring: push and pull
+    mirrors with write-only credentials, "Update now" (rate limited) and the last status and error
     merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
     with an explanation below Maintainer)
     registry: "Packages and registries" (container registry, cleanup policy with dry run, signing keys,

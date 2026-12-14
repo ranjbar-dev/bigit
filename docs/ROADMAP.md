@@ -76,12 +76,12 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - **Gate:** `npm publish/install` and `cargo publish` plus a dependency fetch work against BiGit, a webhook delivery is verified with its HMAC, and code search finds symbols.
 
 ## M7 — Boards, wiki, snippets, mirroring, LFS, import
-- [ ] BE + FE: Kanban boards (project and group, label lists, drag and drop, reorder)
-- [ ] GIT + FE: wiki (git-backed, pages, sidebar, history, clone)
-- [ ] BE + FE: snippets (multi-file, versioned)
+- [x] BE + FE: Kanban boards (project and group, label lists, drag and drop, reorder)
+- [x] GIT + FE: wiki (git-backed, pages, sidebar, history, clone)
+- [x] BE + FE: snippets (multi-file, versioned)
 - [x] GIT: Git LFS (batch, transfer, locks, SSH `git-lfs-authenticate`)
 - [x] GIT + BE: pull and push mirroring, plus import from a GitLab or GitHub URL (repo) and the GitLab API (issues, MRs, labels, milestones) (API and background runs; settings and import pages are FE work)
-- [ ] BE + FE: releases (P2) and web file edit (P2), if time allows
+- [x] BE + FE: releases (P2) and web file edit (P2), if time allows
 - **Gate:** e2e covers the board drag and drop, a wiki edit, an LFS push and pull, a GitLab project import with its issues, and a pull mirror syncing.
 
 ## M8 — AI assist
