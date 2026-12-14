@@ -62,9 +62,17 @@ pub struct Principal {
     pub scopes: Vec<String>,
 }
 pub async fn resolve(pool: &PgPool, hash: &[u8]) -> Result<Option<Principal>> {
-    sqlx::query_as!(Principal,"UPDATE personal_access_tokens t SET last_used_at=now()
-      FROM users u WHERE t.token_hash=$1 AND t.user_id=u.id AND t.revoked_at IS NULL AND t.expires_at>now()
-      AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id) RETURNING t.user_id,t.scopes",hash).fetch_optional(pool).await
+    // `last_used_at` is written at most every ten minutes (as in GitLab), so a busy token
+    // does not turn every request into a write on one row.
+    sqlx::query_as!(Principal,r#"WITH t AS (
+        SELECT t.id,t.user_id,t.scopes,t.last_used_at FROM personal_access_tokens t JOIN users u ON u.id=t.user_id
+        WHERE t.token_hash=$1 AND t.revoked_at IS NULL AND t.expires_at>now()
+        AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)
+      ), used AS (
+        UPDATE personal_access_tokens p SET last_used_at=now() FROM t
+        WHERE p.id=t.id AND (t.last_used_at IS NULL OR t.last_used_at<now()-interval '10 minutes')
+      )
+      SELECT user_id AS "user_id!",scopes AS "scopes!" FROM t"#,hash).fetch_optional(pool).await
 }
 
 #[cfg(test)]

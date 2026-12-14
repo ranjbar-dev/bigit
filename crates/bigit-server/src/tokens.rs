@@ -35,17 +35,33 @@ pub(crate) fn issue_secret(prefix: &str) -> Result<SecretString> {
     bigit_crypto::prefixed_token(prefix).map_err(|_| ERROR)
 }
 
+/// The personal access token a request presents to the REST API, if any:
+/// `Authorization: Bearer <token>` or GitLab's `PRIVATE-TOKEN: <token>` (docs/API.md
+/// "Conventions"). Only consulted when the request has no session cookie.
+pub(crate) fn presented(headers: &HeaderMap) -> Option<&str> {
+    if let Some(v) = headers.get(header::AUTHORIZATION) {
+        return Some(
+            v.to_str()
+                .ok()
+                .and_then(|v| v.strip_prefix("Bearer "))
+                .unwrap_or_default(),
+        );
+    }
+    headers
+        .get("private-token")
+        .map(|v| v.to_str().unwrap_or_default())
+}
+
+/// The scope a REST request needs (SECURITY.md §2 "Tokens"): `read_api` or `api` for safe
+/// methods, `api` for everything else. Tokens with only Git, registry or package scopes
+/// get 403 here; unknown, malformed, expired and revoked tokens, tokens of blocked users
+/// and of users whose forced 2FA enrollment is due get 401.
 pub enum RequireScope {
     ReadApi,
     Api,
 }
 impl RequireScope {
-    pub async fn bearer(&self, pool: &PgPool, headers: &HeaderMap) -> Result<i64> {
-        let raw = headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .ok_or(Status::UNAUTHORIZED)?;
+    pub async fn resolve(&self, pool: &PgPool, raw: &str) -> Result<i64> {
         if !raw.starts_with("bgt_") || raw.len() != 55 || !raw.is_ascii() {
             return Err(Status::UNAUTHORIZED);
         }
@@ -53,14 +69,15 @@ impl RequireScope {
             .await
             .map_err(|_| ERROR)?
             .ok_or(Status::UNAUTHORIZED)?;
-        if !principal
-            .scopes
-            .iter()
-            .any(|s| s == "api" || (s == "read_api" && matches!(self, Self::ReadApi)))
-        {
+        if !self.allows(&principal.scopes) {
             return Err(Status::FORBIDDEN);
         }
         Ok(principal.user_id)
+    }
+    fn allows(&self, scopes: &[String]) -> bool {
+        scopes
+            .iter()
+            .any(|s| s == "api" || (s == "read_api" && matches!(self, Self::ReadApi)))
     }
 }
 
@@ -159,6 +176,37 @@ async fn revoke(auth: Authorized<Sudo>, Path(id): Path<i64>) -> Result<Status> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scopes_per_method() {
+        let has = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        for scope in SCOPES {
+            let scopes = has(&[scope]);
+            assert_eq!(
+                RequireScope::ReadApi.allows(&scopes),
+                matches!(scope, "api" | "read_api")
+            );
+            assert_eq!(RequireScope::Api.allows(&scopes), scope == "api");
+        }
+        assert!(!RequireScope::ReadApi.allows(&[]));
+    }
+    #[test]
+    fn presented_credentials() {
+        let mut h = HeaderMap::new();
+        assert_eq!(presented(&h), None);
+        h.insert("private-token", HeaderValue::from_static("bgt_x"));
+        assert_eq!(presented(&h), Some("bgt_x"));
+        // Authorization wins, and a non-Bearer scheme is an empty (invalid) credential.
+        h.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Basic eDp5"),
+        );
+        assert_eq!(presented(&h), Some(""));
+        h.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer bgt_y"),
+        );
+        assert_eq!(presented(&h), Some("bgt_y"));
+    }
     #[test]
     fn encoded_secret() {
         let token = issue_secret("bgt_").unwrap();

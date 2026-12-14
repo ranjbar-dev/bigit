@@ -11,7 +11,7 @@
 //! query per event for all subscribers, so a user who loses access stops receiving events
 //! for that target. Sessions are re-validated periodically and streams have a maximum
 //! lifetime; the browser's EventSource reconnects and re-authenticates.
-use crate::identity::{Authenticated, Authorized};
+use crate::identity::{Authorized, Session};
 use axum::{
     Extension, Router,
     extract::Query,
@@ -468,7 +468,7 @@ struct Params {
 }
 
 async fn stream(
-    auth: Authorized<Authenticated>,
+    auth: Authorized<Session>,
     hub: Option<Extension<Arc<Hub>>>,
     Query(params): Query<Params>,
 ) -> Result<Response, Status> {

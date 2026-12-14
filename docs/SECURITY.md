@@ -29,7 +29,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 - **Tokens:** `bgt_` (PAT), `bgp_` (project token), `bgd_` (deploy token), `bgr_` (runner), and `bgj_` (job token).
   - Each token is 32 random bytes in base62 with a CRC32 checksum suffix, which lets secret scanners recognize them.
   - Only SHA-256 hashes are stored. Expiry is mandatory, and users get an email 7 days before a token expires.
-  - Scopes are checked on every endpoint through a typed `RequireScope` extractor.
+  - Scopes are checked on every endpoint through a typed `RequireScope` extractor. On the REST API a PAT is accepted by the `Authorized` extractors (identity and namespace) in one place: `read_api` or `api` for `GET`/`HEAD`, `api` otherwise. A PAT is never sudo and never passes CSRF-protected session-only routes (sign-in, sessions, password, email, 2FA and passkey changes, token, SSH and GPG key management, notification settings, the event stream, every administrator route): those answer a token as if it were anonymous. A request that carries a session cookie is authenticated by the session only. Project and deploy tokens work only on the Git, LFS, registry and package protocols. Use of a token is recorded at most once every 10 minutes (`last_used_at`), not on every request (DECISIONS.md, "Personal access tokens on the REST API"). A route-walk test (`authorization_tests::tokens`) sends every OpenAPI operation with anonymous, session, each scope, expired, revoked and malformed tokens.
 - **SSH:** public-key auth only. DSA keys and RSA keys under 3072 bits are rejected. The host key is Ed25519, and its fingerprint is published on the `/-/ssh-help` page.
 
 ## 3. Authorization

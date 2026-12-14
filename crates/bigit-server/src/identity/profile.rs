@@ -233,7 +233,7 @@ async fn change_email(
 }
 
 async fn confirm_email(
-    auth: Authorized<Authenticated>,
+    auth: Authorized<Session>,
     Json(input): Json<api::EmailConfirmation>,
 ) -> ApiResult<Status> {
     let p = auth.principal()?;
@@ -263,7 +263,7 @@ async fn confirm_email(
 /// re-authentication SECURITY.md §2 requires for this action. Wrong guesses count
 /// towards the account soft-lock like failed sign-ins.
 async fn change_password(
-    auth: Authorized<Authenticated>,
+    auth: Authorized<Session>,
     Json(input): Json<api::ChangePassword>,
 ) -> ApiResult<Response> {
     let p = auth.principal()?;
@@ -337,7 +337,7 @@ async fn source<'a, R>(
 }
 
 async fn notifications(
-    auth: Authorized<Authenticated>,
+    auth: Authorized<Session>,
     Query(query): Query<Source>,
 ) -> ApiResult<Json<api::Notifications>> {
     let id = auth.principal()?.user_id;
@@ -353,7 +353,7 @@ async fn notifications(
 }
 
 async fn set_notifications(
-    auth: Authorized<Authenticated>,
+    auth: Authorized<Session>,
     Json(input): Json<api::Notifications>,
 ) -> ApiResult<Json<api::Notifications>> {
     let id = auth.principal()?.user_id;

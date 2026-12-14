@@ -227,7 +227,7 @@ fn summary(row: keys::Summary) -> api::Passkey {
     }
 }
 
-async fn list(auth: Authorized<Authenticated>, Query(page): Query<Page>) -> ApiResult<Response> {
+async fn list(auth: Authorized<Session>, Query(page): Query<Page>) -> ApiResult<Response> {
     let cursor = page.cursor.unwrap_or(0);
     let take = page.per_page.unwrap_or(20);
     if cursor < 0 || !(1..=100).contains(&take) {

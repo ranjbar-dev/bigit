@@ -139,24 +139,17 @@ impl<S: Sync> FromRequestParts<S> for Authorized {
     type Rejection = Status;
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self> {
         let pool = parts.extensions.get::<PgPool>().ok_or(DB)?.clone();
-        use crate::tokens::RequireScope;
-        let (viewer, sudo) = if !parts.headers.contains_key("cookie")
-            && parts.headers.contains_key("authorization")
-        {
-            let scope = if !matches!(
-                parts.method,
-                axum::http::Method::GET | axum::http::Method::HEAD
-            ) {
-                RequireScope::Api
+        // Sessions and personal access tokens are resolved by the identity extractor (one
+        // place for CSRF, Origin, scopes, expiry and enrollment). Without any credential
+        // the resource is hidden; a rejected token keeps its 401.
+        let token = crate::tokens::presented(&parts.headers).is_some();
+        let (viewer, sudo) = crate::identity::authenticated(parts).await.map_err(|s| {
+            if s == Status::UNAUTHORIZED && !token {
+                HIDDEN
             } else {
-                RequireScope::ReadApi
-            };
-            (scope.bearer(&pool, &parts.headers).await?, false)
-        } else {
-            crate::identity::authenticated(parts)
-                .await
-                .map_err(|s| if s == Status::UNAUTHORIZED { HIDDEN } else { s })?
-        };
+                s
+            }
+        })?;
         let action = if !matches!(
             parts.method,
             axum::http::Method::GET | axum::http::Method::HEAD

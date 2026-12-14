@@ -1,4 +1,5 @@
 mod projects;
+mod tokens;
 use crate::{
     identity::tests::{TestSession, signed_in},
     routes,

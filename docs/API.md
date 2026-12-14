@@ -5,9 +5,13 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 ## Conventions
 - **Auth**, tried in this order:
   1. Session cookie `__Host-bigit_session`. Cookie mutations require the matching Origin, `__Host-bigit_csrf` cookie and `X-CSRF-Token` header. GET /csrf returns `{token}`. Read it again after session rotation.
-  2. `Authorization: Bearer bgt_...` (PAT, project token, or deploy token).
+  2. A personal access token: `Authorization: Bearer bgt_...` or GitLab's `PRIVATE-TOKEN: bgt_...` (used only when the request has no session cookie). Token requests need no Origin and no CSRF token. See "Personal access tokens" below.
   3. `JOB-TOKEN: <CI_JOB_TOKEN>`, or HTTP basic auth with user `gitlab-ci-token`.
   4. Runner token (`bgr_...`), only on `/runner/*`.
+- **Personal access tokens** (PRD AUTH-6, SECURITY.md §2) work on every REST route except the session-only ones listed here and the protocol routes with their own credentials (runner, pipeline trigger, registry token, package protocols, unsubscribe), and need `read_api` or `api` for `GET` and `api` for every other method (the same rule as GitLab). A token with only Git, registry or package scopes gets 403; an unknown, malformed, expired or revoked token, a token of a blocked user and a token of a user whose forced 2FA enrollment is due get 401. Tokens never carry sudo mode, so routes that need it answer 403 (administrator routes: 404 to non-administrators).
+  - **Session-only routes**, where a token is not a credential and the request is answered as an anonymous one: the `/auth/*` routes, `GET /csrf`, `GET|DELETE /user/sessions[/:id]`, `PUT /user/password`, `POST /user/email/confirm`, `GET /user/webauthn`, the notification settings (`/user/notification_settings[/overrides]`), the event stream, and every route that needs sudo mode in the identity module (credential creation and deletion, TOTP and passkey enrollment, email change, project access and deploy tokens) and every `/admin/*` route. A dead token on a project access or deploy token route gets 401 instead.
+  - Project, group and deploy tokens (`bgp_`, `bgd_`) have only repository, registry and package scopes: they authenticate Git, LFS, registry and package protocol requests, and get 401 from the other REST routes.
+  - `last_used_at` is updated at most every ten minutes. Write rate limits (issues, comments, …) count per user, whatever the credential.
 - **Project addressing:** use `:id` (numeric) or the URL-encoded full path (`group%2Fsub%2Fproj`). Groups work the same way.
 - **Pagination:** keyset pagination with `?per_page=` (default 20, max 100) and `?cursor=`. Responses carry a `Link` header with `rel="next"`, plus `X-Next-Cursor`.
 - **Errors:** RFC 9457 `application/problem+json`, shaped as `{type, title, status, detail, errors: {field: [msg]}}`.

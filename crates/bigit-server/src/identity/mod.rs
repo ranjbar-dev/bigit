@@ -114,17 +114,37 @@ pub(crate) fn client_ip(parts: &Parts) -> std::net::IpAddr {
 
 pub(crate) trait Requirement {
     const ACCESS: IdentityAccess;
+    /// Whether a personal access token may satisfy the requirement (docs/API.md
+    /// "Conventions"). Only plain signed-in access can: tokens never carry sudo mode,
+    /// never complete a pending sign-in and never act as a browser session.
+    const TOKENS: bool = false;
 }
 macro_rules! access {
     ($($name:ident),*)=>{$(pub(crate) struct $name;
     impl Requirement for $name {const ACCESS:IdentityAccess=IdentityAccess::$name;})*}
 }
-access!(Public, Authenticated, Pending, Sudo, AdminSudo);
+access!(Public, Pending, Sudo, AdminSudo);
+/// A signed-in browser session or a personal access token (`read_api` for safe methods,
+/// `api` for the others; docs/API.md "Conventions").
+pub(crate) struct Authenticated;
+impl Requirement for Authenticated {
+    const ACCESS: IdentityAccess = IdentityAccess::Authenticated;
+    const TOKENS: bool = true;
+}
+/// A signed-in browser session only: session management, sudo, password and email
+/// confirmation, notification settings and the event stream. A token is not a credential
+/// here, so the request is answered as an anonymous one.
+pub(crate) struct Session;
+impl Requirement for Session {
+    const ACCESS: IdentityAccess = IdentityAccess::Authenticated;
+}
 
 pub type RateWindow = std::sync::Arc<std::sync::OnceLock<db::Window>>;
 pub(crate) struct Authorized<R> {
     window: RateWindow,
     pub(crate) pool: PgPool,
+    /// The session's principal, or for a personal access token a principal without a
+    /// session (`id` 0, never in sudo mode, never an administrator, no CSRF secret).
     principal: Option<db::Principal>,
     ip: String,
     user_agent: Option<String>,
@@ -177,6 +197,32 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
             .clone();
         let headers = &parts.headers;
         let mutation = !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS);
+        // Tokens are not sent by browsers on their own, so token requests need neither the
+        // Origin check nor a CSRF token. A session cookie always wins (API.md order).
+        if R::TOKENS
+            && cookie(headers, SESSION)?.is_none()
+            && let Some(raw) = crate::tokens::presented(headers)
+        {
+            let scope = if mutation {
+                crate::tokens::RequireScope::Api
+            } else {
+                crate::tokens::RequireScope::ReadApi
+            };
+            let user_id = scope.resolve(&pool, raw).await?;
+            return Ok(Self {
+                pool,
+                principal: Some(db::Principal::token(user_id)),
+                ip: client_ip(parts).to_string(),
+                user_agent: None,
+                csrf: None,
+                window: parts
+                    .extensions
+                    .get::<RateWindow>()
+                    .cloned()
+                    .unwrap_or_default(),
+                requirement: PhantomData,
+            });
+        }
         if mutation
             && headers.get(header::ORIGIN).and_then(|h| h.to_str().ok())
                 != Some(bigit_mail::origin().as_str())
@@ -241,6 +287,9 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
     }
 }
 
+/// The signed-in user and whether the session is in sudo mode, for the namespace policy
+/// extractor: the same rules as `Authorized<Authenticated>` (session or personal access
+/// token; a token is never in sudo mode).
 pub async fn authenticated(parts: &mut Parts) -> ApiResult<(i64, bool)> {
     let auth = Authorized::<Authenticated>::from_request_parts(parts, &()).await?;
     let user = auth.principal()?;
@@ -425,7 +474,7 @@ async fn reset_password(
     Ok((Cookies::clear()?, Status::NO_CONTENT).into_response())
 }
 async fn sudo(
-    auth: Authorized<Authenticated>,
+    auth: Authorized<Session>,
     Json(input): Json<api::Reauthenticate>,
 ) -> ApiResult<Response> {
     let account = db::account(&auth.pool, auth.principal()?.user_id)
@@ -635,10 +684,7 @@ struct Page {
     cursor: Option<i64>,
     per_page: Option<i64>,
 }
-async fn sessions(
-    auth: Authorized<Authenticated>,
-    Query(page): Query<Page>,
-) -> ApiResult<Response> {
+async fn sessions(auth: Authorized<Session>, Query(page): Query<Page>) -> ApiResult<Response> {
     let p = auth.principal()?;
     let cursor = page.cursor.unwrap_or(0);
     let take = page.per_page.unwrap_or(20);
@@ -677,7 +723,7 @@ async fn sessions(
         .collect::<Vec<_>>();
     Ok((headers, Json(list)).into_response())
 }
-async fn revoke(auth: Authorized<Authenticated>, Path(id): Path<i64>) -> ApiResult<Response> {
+async fn revoke(auth: Authorized<Session>, Path(id): Path<i64>) -> ApiResult<Response> {
     let p = auth.principal()?;
     if !db::revoke(&auth.pool, p.user_id, id)
         .await

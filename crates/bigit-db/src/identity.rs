@@ -35,6 +35,22 @@ pub struct Principal {
     pub is_admin: bool,
     pub csrf_hash: Vec<u8>,
 }
+impl Principal {
+    /// The principal of a personal access token: no session (`id` 0 never names one), no
+    /// sudo mode, no administrator powers and no CSRF secret.
+    pub fn token(user_id: i64) -> Self {
+        Self {
+            impersonator_id: None,
+            enrollment_required: false,
+            id: 0,
+            user_id,
+            mfa_verified: true,
+            sudo: false,
+            is_admin: false,
+            csrf_hash: Vec::new(),
+        }
+    }
+}
 pub struct Session {
     pub impersonator_id: Option<i64>,
     pub id: i64,
@@ -463,11 +479,20 @@ pub(crate) fn idle_days() -> Result<i32> {
 }
 
 pub async fn resolve(pool: &PgPool, hash: &[u8]) -> Result<Option<Principal>> {
-    sqlx::query_as!(Principal,r#"UPDATE sessions s SET last_seen_at=now(),updated_at=now() FROM users u
-        WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now()
+    // `last_seen_at` (idle timeout, session list) is written at most once a minute, so
+    // concurrent requests of one session do not queue on its row lock.
+    sqlx::query_as!(Principal,r#"WITH s AS (
+        SELECT s.id,s.user_id,s.impersonator_id,s.mfa_verified,s.sudo_until,s.csrf_hash,s.last_seen_at,u.is_admin
+        FROM sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
         AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'
         AND (s.impersonator_id IS NULL OR (NOT u.is_admin AND EXISTS(SELECT FROM users a WHERE a.id=s.impersonator_id AND a.state='active' AND a.is_admin AND NOT enrollment_due(a.id))))
-        RETURNING s.impersonator_id,enrollment_due(u.id) as "enrollment_required!",s.id,s.user_id,s.mfa_verified,coalesce(s.sudo_until>now(),false) AS "sudo!",CASE WHEN s.sudo_until>now() THEN to_char(s.sudo_until AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS sudo_until,u.is_admin,s.csrf_hash"#,hash,idle_days()?).fetch_optional(pool).await
+      ), seen AS (
+        UPDATE sessions t SET last_seen_at=now(),updated_at=now() FROM s
+        WHERE t.id=s.id AND s.last_seen_at<now()-interval '1 minute'
+      )
+      SELECT s.impersonator_id,enrollment_due(s.user_id) as "enrollment_required!",s.id AS "id!",s.user_id AS "user_id!",
+      s.mfa_verified AS "mfa_verified!",coalesce(s.sudo_until>now(),false) AS "sudo!",CASE WHEN s.sudo_until>now() THEN to_char(s.sudo_until AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS "sudo_until?",s.is_admin AS "is_admin!",s.csrf_hash AS "csrf_hash!" FROM s"#,hash,idle_days()?).fetch_optional(pool).await
 }
 
 pub async fn sessions(pool: &PgPool, id: i64, before: i64, take: i64) -> Result<Vec<Session>> {

@@ -2,7 +2,7 @@
 //! from emails, the list of group and project level overrides, and the outbox hook that
 //! the issue and merge request services call inside their own transactions.
 use crate::{
-    identity::{self, Authenticated},
+    identity::{self, Session},
     namespaces::{Authorized, Bucket},
 };
 use axum::{
@@ -141,7 +141,7 @@ fn cursor(value: &str) -> Option<(&str, i64)> {
 }
 
 async fn overrides(
-    auth: identity::Authorized<Authenticated>,
+    auth: identity::Authorized<Session>,
     Query(page): Query<Page>,
     uri: OriginalUri,
 ) -> Result<Response> {
