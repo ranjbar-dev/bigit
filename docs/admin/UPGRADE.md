@@ -41,11 +41,11 @@ Rollback re-tags the previous release's images and recreates the services withou
 
 - **No migrations in the release:** the rollback is complete.
 - **Additive migrations** (new tables, new nullable columns, new indexes): the previous release usually runs on the newer schema. Check it the same way as after an upgrade.
-- **The previous release cannot run on the newer schema:** restore the dump taken before the upgrade. Its path is the `BACKUP=` line of `deploy/.release`; read it **before** you roll back, because rollback rewrites the file. Follow DEPLOYMENT.md §8. Writes made after that dump are lost. To restore repositories and storage too, restore the full backup from step 3 into a fresh stack with `restore.sh` (docs/admin/BACKUP.md).
+- **The previous release cannot run on the newer schema:** restore the dump taken before the upgrade. Its path is the `BACKUP=` line of `deploy/.release` before the rollback and of `deploy/.release.previous` after it (`release.sh status` shows both). With `secrets/backup_age_pubkey` present it is encrypted (`.dump.age`), so you need the offline age identity. Follow DEPLOYMENT.md §8, which checks that the dump decrypts before anything is changed. Writes made after that dump are lost. To restore repositories and storage too, restore the full backup from step 3 into a fresh stack with `restore.sh` (docs/admin/BACKUP.md).
 
 Do not redeploy an older commit with `release.sh` to go back. The older migrator refuses the newer schema, and the stack keeps running the current release.
 
 ## Housekeeping
 
-- `release.sh` never removes images or dumps. Remove images older than the previous release with `docker image rm bigit-server:<sha> bigit-web:<sha> bigit-mail:<sha>`. Remove old dumps from `/var/backups/bigit`, keeping at least the one named in `.release` and the newest full backup.
+- `release.sh` never removes images. Remove images older than the previous release with `docker image rm bigit-server:<sha> bigit-web:<sha> bigit-mail:<sha>`. It keeps the newest 10 pre-deploy dumps in `/var/backups/bigit` (`BIGIT_RELEASE_DUMPS_KEEP=N` changes the number) plus the ones named in `.release` and `.release.previous`, and deletes older ones after a successful deploy or rollback. Full backups (`bigit-backup-*` directories) are never touched by it; prune them with `backup.sh --keep N`.
 - After an upgrade that changes `crates/bigit-runner`, update the runner (docs/admin/RUNNER.md §5).

@@ -15,6 +15,11 @@ STATE="$DEPLOY_DIR/.release"
 PREVIOUS="$DEPLOY_DIR/.release.previous"
 LOCK="$DEPLOY_DIR/.release.lock"
 BACKUP_DIR=${BIGIT_BACKUP_DIR:-/var/backups/bigit}
+# Pre-deploy dumps are encrypted to this age recipient when it exists (as deploy/backup.sh does).
+RECIPIENT_FILE="$DEPLOY_DIR/secrets/backup_age_pubkey"
+# Pre-deploy dumps kept (newest first); the dumps named in .release and .release.previous are
+# always kept as well.
+DUMPS_KEEP=${BIGIT_RELEASE_DUMPS_KEEP:-10}
 HEALTH_TIMEOUT=${BIGIT_HEALTH_TIMEOUT:-300}
 export BIGIT_SOURCE=${BIGIT_SOURCE:-https://github.com/ranjbar-dev/bigit}
 # image repository -> the service whose running container identifies the deployed image
@@ -80,7 +85,8 @@ check_secrets() {
   [[ $missing -eq 0 ]] || die "create secrets with the setup profile (docs/DEPLOYMENT.md §5)"
 }
 
-# Validate every Caddyfile with the same bind mounts the caddy service uses.
+# Validate every Caddyfile with the same bind mounts and the same user (10001) the caddy
+# service uses, so a file Caddy cannot read fails here rather than at start.
 validate_caddy() {
   local image binds=() line type="" src="" dst="" candidates=() effective="" c
   image=$(service_image caddy)
@@ -110,9 +116,9 @@ validate_caddy() {
   done
   for c in "${candidates[@]}"; do
     log "validating $c"
-    docker run --rm --network none "${binds[@]}" -v "$c:/etc/caddy/Caddyfile:ro" "$image" \
+    docker run --rm --network none --user 10001:10001 "${binds[@]}" -v "$c:/etc/caddy/Caddyfile:ro" "$image" \
       caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile >/dev/null 2>&1 ||
-      die "Caddy rejected $c (run: docker run --rm -v $c:/etc/caddy/Caddyfile:ro $image caddy validate --config /etc/caddy/Caddyfile)"
+      die "Caddy rejected $c, or UID 10001 cannot read it or a file it imports (make them mode 0644; run: docker run --rm --user 10001:10001 -v $c:/etc/caddy/Caddyfile:ro $image caddy validate --config /etc/caddy/Caddyfile)"
   done
 }
 
@@ -150,21 +156,67 @@ wait_postgres() {
   done
 }
 
-backup_database() { # label -> path of a verified dump
-  local stamp file
+# Encrypts stdin to the age recipient with bigit-admin from the server image, in a throw-away
+# container without network or privileges (no age binary is needed on the host).
+seal() { # recipient
+  docker run --rm -i --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user 10001:10001 \
+    --entrypoint /usr/local/bin/bigit-admin "$(service_image server)" backup-encrypt --recipient "$1"
+}
+
+# Runs in a command substitution (a subshell): its EXIT trap only removes its partial files.
+backup_database() { # label -> path of a verified (and, with a recipient, encrypted) dump
+  local stamp plain sealed recipient="" listing
   install -d -m 0700 -o root -g root "$BACKUP_DIR"
+  if [[ -s $RECIPIENT_FILE ]]; then
+    recipient=$(tr -d '[:space:]' <"$RECIPIENT_FILE")
+    [[ $recipient =~ ^age1[0-9a-z]+$ ]] || die "$RECIPIENT_FILE does not hold an age recipient; nothing was changed"
+  fi
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
-  file="$BACKUP_DIR/bigit-$stamp-$1.dump"
-  log "dumping database to $file"
-  compose exec -T postgres pg_dump -U bigit_owner -d bigit -Fc >"$file.partial" ||
+  plain="$BACKUP_DIR/bigit-$stamp-$1.dump"
+  sealed="$plain.age"
+  log "dumping database to ${recipient:+$sealed}${recipient:-$plain}"
+  # The plaintext exists only while it is verified and encrypted, in the root-only directory.
+  trap 'rm -f -- "$plain.partial" "$sealed.partial"' EXIT
+  compose exec -T postgres pg_dump -U bigit_owner -d bigit -Fc >"$plain.partial" ||
     die "pg_dump failed; nothing was changed"
-  local listing
-  listing=$(compose exec -T postgres pg_restore --list <"$file.partial") ||
-    die "pg_restore --list could not read $file.partial; nothing was changed"
-  [[ $listing == *"Format: CUSTOM"* ]] || die "$file.partial is not a custom-format dump"
-  chmod 0600 "$file.partial"
-  mv "$file.partial" "$file"
-  printf '%s\n' "$file"
+  listing=$(compose exec -T postgres pg_restore --list <"$plain.partial") ||
+    die "pg_restore --list could not read $plain.partial; nothing was changed"
+  [[ $listing == *"Format: CUSTOM"* ]] || die "$plain.partial is not a custom-format dump"
+  chmod 0600 "$plain.partial"
+  if [[ -n $recipient ]]; then
+    seal "$recipient" <"$plain.partial" >"$sealed.partial" ||
+      die "encrypting the dump failed; nothing was changed"
+    [[ -s $sealed.partial ]] || die "the encrypted dump is empty; nothing was changed"
+    chmod 0600 "$sealed.partial"
+    rm -f -- "$plain.partial"
+    mv "$sealed.partial" "$sealed"
+    printf '%s\n' "$sealed"
+  else
+    log "WARNING: $RECIPIENT_FILE is missing; the dump is NOT encrypted (docs/admin/BACKUP.md)"
+    mv "$plain.partial" "$plain"
+    printf '%s\n' "$plain"
+  fi
+  trap - EXIT
+}
+
+# Keeps the newest DUMPS_KEEP pre-deploy dumps plus every dump named in the release state.
+prune_dumps() {
+  local keep=() dump name old=() k
+  [[ $DUMPS_KEEP =~ ^[1-9][0-9]*$ ]] || die "BIGIT_RELEASE_DUMPS_KEEP must be a positive number"
+  keep+=("$(state_get "$STATE" BACKUP)" "$(state_get "$PREVIOUS" BACKUP)")
+  mapfile -t old < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type f \
+    \( -name 'bigit-[0-9]*Z-*.dump' -o -name 'bigit-[0-9]*Z-*.dump.age' \) | sort -r | tail -n +"$((DUMPS_KEEP + 1))")
+  for dump in "${old[@]}"; do
+    name=$dump
+    for k in "${keep[@]}"; do
+      [[ -n $k && $k == "$dump" ]] && name=""
+    done
+    if [[ -n $name ]]; then
+      log "removing old pre-deploy dump $dump"
+      rm -f -- "$dump"
+    fi
+  done
 }
 
 wait_healthy() {
@@ -248,6 +300,7 @@ cmd_deploy() {
   previous=""
   if [[ -n $current && $current != "$version" ]]; then
     previous="BIGIT_VERSION=$current"
+    previous+=$'\n'"BACKUP=$(state_get "$STATE" BACKUP)"
     for entry in "${IMAGE_SERVICES[@]}"; do
       repo_name=${entry%%:*} svc=${entry#*:}
       id=$(running_image "$svc")
@@ -277,6 +330,7 @@ cmd_deploy() {
   refresh_caddy
   wait_healthy
   write_state "$STATE" "$version" "$backup"
+  prune_dumps
   log "deployed $version (rollback: $0 rollback)"
 }
 
@@ -315,6 +369,7 @@ cmd_rollback() {
   # Swap state so that a second rollback returns to the newer release.
   {
     printf 'BIGIT_VERSION=%s\n' "$current"
+    printf 'BACKUP=%s\n' "$(state_get "$STATE" BACKUP)"
     for entry in "${IMAGE_SERVICES[@]}"; do
       repo_name=${entry%%:*}
       printf 'IMAGE_%s=%s\n' "${repo_name//-/_}" \
@@ -324,6 +379,7 @@ cmd_rollback() {
   chmod 0644 "$PREVIOUS.tmp"
   mv "$PREVIOUS.tmp" "$PREVIOUS"
   write_state "$STATE" "$target" "$backup"
+  prune_dumps
   log "rolled back to $target. Schema changes from $current remain; restore the dump only if $target cannot run on it."
 }
 
@@ -331,6 +387,7 @@ cmd_status() {
   printf 'deployed: %s\n' "$(state_get "$STATE" BIGIT_VERSION)"
   printf 'deployed at: %s\n' "$(state_get "$STATE" DEPLOYED_AT)"
   printf 'pre-deploy dump: %s\n' "$(state_get "$STATE" BACKUP)"
+  printf 'previous pre-deploy dump: %s\n' "$(state_get "$PREVIOUS" BACKUP)"
   printf 'previous: %s\n' "$(state_get "$PREVIOUS" BIGIT_VERSION)"
   BIGIT_VERSION=$(state_get "$STATE" BIGIT_VERSION) compose ps
 }
