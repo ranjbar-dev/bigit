@@ -29,7 +29,7 @@ export default async function Resource({
       ciRoute(route) ||
       aiRoute(route) ||
       registryRoute(route) ||
-      webhooksRoute(route)
+      webhooksRoute(route) ||
       contentRoute(route)
     )
   )
