@@ -10,14 +10,20 @@ mod notify;
 mod pipeline;
 #[cfg(test)]
 mod tests;
+mod webhooks;
 
-/// Job kinds this worker runs.
+/// Job kinds of the mail loop.
 const KINDS: [&str; 2] = ["send_email", "notify"];
+/// Job kinds of the webhook loops (outbound HTTP must not hold up e-mail).
+const HOOK_KINDS: [&str; 2] = ["webhook_event", "deliver_webhook"];
+/// Concurrent webhook loops.
+const HOOK_LOOPS: usize = 4;
 
 struct Worker {
     pool: PgPool,
     mailer: Mailer,
     key: MasterKey,
+    http: bigit_core::net::SafeClient,
 }
 
 impl Worker {
@@ -97,14 +103,15 @@ impl Worker {
     async fn handle(&self, job: &Job) -> anyhow::Result<()> {
         match job.kind.as_str() {
             "notify" => self.fan_out(job).await,
+            "webhook_event" => self.webhook_event(job).await,
+            "deliver_webhook" => self.deliver_webhook(job).await,
             _ => self.email(job).await,
         }
     }
 
-    /// Claim and run one due job. `Ok(false)` when the queue has nothing due.
-    async fn step(&self, worker: &str) -> anyhow::Result<bool> {
-        let kinds = KINDS.map(str::to_owned);
-        let Some(job) = bigit_db::claim(&self.pool, worker, &kinds).await? else {
+    /// Claim and run one due job of `kinds`. `Ok(false)` when nothing is due.
+    async fn step(&self, worker: &str, kinds: &[String]) -> anyhow::Result<bool> {
+        let Some(job) = bigit_db::claim(&self.pool, worker, kinds).await? else {
             return Ok(false);
         };
         let success = matches!(
@@ -120,16 +127,48 @@ impl Worker {
         Ok(true)
     }
 
-    async fn run(&self) -> anyhow::Result<()> {
-        let worker = std::process::id().to_string();
+    async fn run_loop(&self, worker: String, kinds: &[&str]) -> anyhow::Result<()> {
+        let kinds: Vec<String> = kinds.iter().map(|k| (*k).to_owned()).collect();
         loop {
-            if !self.step(&worker).await? {
+            if !self.step(&worker, &kinds).await? {
                 tokio::select! {
                     _=tokio::signal::ctrl_c()=>return Ok(()),
                     _=tokio::time::sleep(Duration::from_secs(2))=>{}
                 }
             }
         }
+    }
+
+    /// Hourly housekeeping: the webhook delivery log retention.
+    async fn housekeeping(&self) -> anyhow::Result<()> {
+        loop {
+            match self.prune_deliveries().await {
+                Ok(n) if n > 0 => tracing::info!(deleted = n, "webhook delivery log pruned"),
+                Ok(_) => {}
+                Err(_) => tracing::warn!("webhook delivery log pruning failed"),
+            }
+            tokio::select! {
+                _=tokio::signal::ctrl_c()=>return Ok(()),
+                _=tokio::time::sleep(Duration::from_secs(3600))=>{}
+            }
+        }
+    }
+
+    async fn run(self: std::sync::Arc<Self>) -> anyhow::Result<()> {
+        let id = std::process::id();
+        let mut tasks = tokio::task::JoinSet::new();
+        let me = self.clone();
+        tasks.spawn(async move { me.run_loop(id.to_string(), &KINDS).await });
+        for n in 0..HOOK_LOOPS {
+            let me = self.clone();
+            tasks.spawn(async move { me.run_loop(format!("{id}-hooks-{n}"), &HOOK_KINDS).await });
+        }
+        let me = self.clone();
+        tasks.spawn(async move { me.housekeeping().await });
+        while let Some(result) = tasks.join_next().await {
+            result??;
+        }
+        Ok(())
     }
 }
 
@@ -140,11 +179,12 @@ async fn main() -> anyhow::Result<()> {
     let pool = bigit_db::connect(&config.database_url)
         .await
         .map_err(|_| anyhow::anyhow!("database connection failed"))?;
-    let worker = Worker {
+    let worker = std::sync::Arc::new(Worker {
         pool,
         mailer: tokio::task::spawn_blocking(Mailer::load).await??,
         key: MasterKey::load().await?,
-    };
+        http: webhooks::client()?,
+    });
     worker
         .run()
         .await

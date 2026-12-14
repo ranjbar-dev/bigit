@@ -56,6 +56,10 @@ pub(crate) enum Bucket {
     Reaction,
     /// Markdown previews and task-list toggles.
     Edit,
+    /// Search queries (GitLab: 30 per minute for signed-in users).
+    Search,
+    /// Webhook test and redeliver requests.
+    WebhookTest,
 }
 
 impl Bucket {
@@ -67,6 +71,8 @@ impl Bucket {
             Self::Upload => 200,
             Self::Reaction => 600,
             Self::Edit => 1200,
+            Self::Search => 1800,
+            Self::WebhookTest => 60,
         };
         bigit_db::identity::Limit {
             max,
@@ -81,6 +87,8 @@ impl Bucket {
             Self::Upload => "upload-create",
             Self::Reaction => "reaction-create",
             Self::Edit => "markdown-edit",
+            Self::Search => "search",
+            Self::WebhookTest => "webhook-test",
         }
     }
 }

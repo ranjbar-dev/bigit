@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id,p.default_branch,p.visibility='internal' AS \"internal!\",\n        namespace_ancestors(p.namespace_id) AS \"namespaces!\",\n        (SELECT s.indexed_sha FROM search_code_state s WHERE s.project_id=p.id) AS indexed_sha\n        FROM projects p WHERE p.id=$1 AND p.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "default_branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "default_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "internal!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "namespaces!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "indexed_sha",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "51acf5b50281ccc8b9615ace5ff177f6c3e928945e2dcad7e338def0cb0f477f"
+}

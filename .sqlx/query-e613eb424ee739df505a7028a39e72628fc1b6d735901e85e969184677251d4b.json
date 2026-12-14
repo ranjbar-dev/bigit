@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT $5::jsonb || jsonb_build_object('user_id',u.id,'user_name',u.name,\n            'user_username',u.username::text,'user_email','[REDACTED]',\n            'user_avatar',CASE WHEN EXISTS (SELECT 1 FROM user_avatars a WHERE a.user_id=u.id)\n                THEN $3 || '/-/avatars/' || u.id END,\n            'project_id',p.id,'project',hook_project(p.id,$3,$4),\n            'repository',hook_repository(p.id,$3,$4)) AS \"payload!\"\n        FROM projects p CROSS JOIN users u WHERE p.id=$1 AND u.id=$2 AND p.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e613eb424ee739df505a7028a39e72628fc1b6d735901e85e969184677251d4b"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_pipelines SET status='running' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d439e903f25589e29e4d8e6a0c53bcbe8fe8f92861c5e46ee7a8168e09c09c7a"
+}

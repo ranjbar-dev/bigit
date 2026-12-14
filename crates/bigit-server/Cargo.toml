@@ -43,6 +43,7 @@ bigit-markdown = {version="=0.1.0",path="../bigit-markdown"}
 bigit-storage = {version="=0.1.0",path="../bigit-storage"}
 bigit-ci = {version="=0.1.0",path="../bigit-ci"}
 bigit-registry = {version="=0.1.0",path="../bigit-registry"}
+bigit-search = {version="=0.1.0",path="../bigit-search"}
 croner = { version = "5", default-features = false, features = ["jiff", "std"] }
 jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 

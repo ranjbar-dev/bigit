@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM webhooks",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "8af3082c8d513a5da235eaaf7951fd67e7b456d02d8acc3770298c39e9b5da0a"
+}

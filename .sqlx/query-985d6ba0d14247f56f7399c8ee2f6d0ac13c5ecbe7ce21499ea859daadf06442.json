@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE below(id) AS (\n            SELECT $1::bigint UNION ALL SELECT n.id FROM namespaces n JOIN below b ON n.parent_id=b.id)\n        INSERT INTO search_queue(kind,target_id)\n        SELECT $2,p.id FROM projects p JOIN below b ON p.namespace_id=b.id\n        ON CONFLICT (kind,target_id) DO UPDATE SET seq=search_queue.seq+1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "985d6ba0d14247f56f7399c8ee2f6d0ac13c5ecbe7ce21499ea859daadf06442"
+}

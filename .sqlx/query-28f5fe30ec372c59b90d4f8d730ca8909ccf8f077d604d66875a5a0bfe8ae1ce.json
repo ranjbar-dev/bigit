@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhooks SET push_events_branch_filter='release/*' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28f5fe30ec372c59b90d4f8d730ca8909ccf8f077d604d66875a5a0bfe8ae1ce"
+}

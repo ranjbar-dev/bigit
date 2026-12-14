@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT indexed_sha,files,bytes FROM search_code_state WHERE project_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "indexed_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_code_state",
+            "name": "indexed_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "files",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "search_code_state",
+            "name": "files"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "search_code_state",
+            "name": "bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "04766b332424b2d2ef54ced57f58f8870f2bf6ca3656c59c572f5710d8032775"
+}

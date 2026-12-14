@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT webhook_enqueue(i.project_id,\n            CASE WHEN i.confidential THEN 'confidential_issues_events' ELSE 'issues_events' END,\n            jsonb_build_object('issue_id',i.id,'actor_id',$2::bigint,'action',$3::text,'changes',$4::jsonb))\n        FROM issues i WHERE i.id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "webhook_enqueue",
+        "type_info": "Void",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cfa28497d3834809dbf03e0bc7bb197e078ae534b210f9481da7841b93ad657f"
+}

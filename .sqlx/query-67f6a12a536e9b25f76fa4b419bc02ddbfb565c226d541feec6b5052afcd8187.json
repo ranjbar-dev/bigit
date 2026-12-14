@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO instance_settings(key,value) VALUES('outbound_requests',jsonb_build_object('allowlist',$1::jsonb))\n        ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67f6a12a536e9b25f76fa4b419bc02ddbfb565c226d541feec6b5052afcd8187"
+}

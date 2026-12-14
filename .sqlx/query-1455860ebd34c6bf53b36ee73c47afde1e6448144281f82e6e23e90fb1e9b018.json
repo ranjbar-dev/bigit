@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhooks SET active=false",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "1455860ebd34c6bf53b36ee73c47afde1e6448144281f82e6e23e90fb1e9b018"
+}

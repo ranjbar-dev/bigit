@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE below(id) AS (\n            SELECT $1::bigint UNION ALL SELECT n.id FROM namespaces n JOIN below b ON n.parent_id=b.id)\n        SELECT p.id FROM projects p JOIN below b ON p.namespace_id=b.id\n        WHERE p.deleted_at IS NULL ORDER BY p.id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "305efae878024325461a4382076631611660a5770bc6445eaed0b6b74548091a"
+}

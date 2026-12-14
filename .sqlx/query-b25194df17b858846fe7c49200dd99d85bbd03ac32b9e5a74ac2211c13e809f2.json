@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO search_queue(kind,target_id)\n        SELECT 'issue',id FROM issues WHERE project_id=$1\n        UNION ALL SELECT 'mr',id FROM merge_requests WHERE project_id=$1\n        UNION ALL SELECT 'code_full',$1\n        ON CONFLICT (kind,target_id) DO UPDATE SET seq=search_queue.seq+1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b25194df17b858846fe7c49200dd99d85bbd03ac32b9e5a74ac2211c13e809f2"
+}

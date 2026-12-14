@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('object_kind','build','ref',c.ref,'tag',c.tag,\n            'before_sha',coalesce(c.before_sha,'0000000000000000000000000000000000000000'),'sha',c.sha,\n            'retries_count',(SELECT count(*) FROM ci_jobs r WHERE r.pipeline_id=j.pipeline_id\n                AND r.name=j.name AND r.retried),\n            'build_id',j.id,'build_name',j.name,'build_stage',s.name,'build_status',$4::text,\n            'build_created_at',utc_time(j.created_at),'build_started_at',utc_time(j.started_at),\n            'build_finished_at',utc_time(j.finished_at),\n            'build_duration',extract(epoch FROM j.finished_at-j.started_at),\n            'build_queued_duration',extract(epoch FROM coalesce(j.started_at,now())-j.queued_at),\n            'build_allow_failure',j.allow_failure,'build_failure_reason',coalesce(j.failure_reason,'unknown_failure'),\n            'pipeline_id',j.pipeline_id,\n            'runner',(SELECT jsonb_build_object('id',r.id,'description',r.description,\n                'active',NOT r.paused,'runner_type',r.runner_type,'is_shared',r.runner_type='instance',\n                'tags',to_jsonb(r.tags)) FROM ci_runners r WHERE r.id=j.runner_id),\n            'project_id',j.project_id,'project_name',p.name,'user',hook_user(j.user_id,$2),\n            'commit',jsonb_build_object('id',c.id,'name',c.name,'sha',c.sha,\n                'message',c.info->'commit'->>'message',\n                'author_name',trim(split_part(coalesce(c.info->'commit'->>'author',''),'<',1)),\n                'author_email',nullif(rtrim(split_part(coalesce(c.info->'commit'->>'author',''),'<',2),'>'),''),\n                'status',c.status,'duration',c.duration_s,'started_at',utc_time(c.started_at),\n                'finished_at',utc_time(c.finished_at)),\n            'repository',hook_repository(j.project_id,$2,$3),\n            'project',hook_project(j.project_id,$2,$3),'environment',NULL) AS \"payload!\"\n        FROM ci_jobs j JOIN ci_pipelines c ON c.id=j.pipeline_id JOIN ci_stages s ON s.id=j.stage_id\n        JOIN projects p ON p.id=j.project_id WHERE j.id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9f64c33bf6d7cd3629cc7833fd3c388aaeb191e583d429ca91ecf90b8a4b2d11"
+}

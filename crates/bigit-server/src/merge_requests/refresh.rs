@@ -137,6 +137,16 @@ async fn run(pool: &PgPool, input: &HookInput) -> Result<()> {
                 .map_err(internal)?;
             let notice = super::notice("merge", input.user_id, p.id, id);
             crate::notify::queue(&mut tx, notice).await?;
+            bigit_db::webhooks::emit_merge_request(
+                &mut tx,
+                id,
+                input.user_id,
+                "merge",
+                &serde_json::json!({}),
+                None,
+            )
+            .await
+            .map_err(internal)?;
         }
         tx.commit().await.map_err(internal)?;
     }
@@ -315,5 +325,15 @@ async fn new_version(pool: &PgPool, p: &Project, m: &Row, head: String, actor: i
         .map_err(internal)?;
     let notice = super::notice("push", actor, p.id, m.id);
     crate::notify::queue(&mut tx, notice).await?;
+    bigit_db::webhooks::emit_merge_request(
+        &mut tx,
+        m.id,
+        actor,
+        "update",
+        &serde_json::json!({}),
+        Some(&m.head_sha),
+    )
+    .await
+    .map_err(internal)?;
     tx.commit().await.map_err(internal)
 }

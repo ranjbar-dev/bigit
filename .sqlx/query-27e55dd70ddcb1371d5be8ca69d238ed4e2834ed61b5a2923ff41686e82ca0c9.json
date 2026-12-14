@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO search_queue(kind,target_id)\n        SELECT 'project',id FROM projects WHERE deleted_at IS NULL\n        UNION ALL SELECT 'code_full',id FROM projects WHERE deleted_at IS NULL\n        UNION ALL SELECT 'issue',id FROM issues\n        UNION ALL SELECT 'mr',id FROM merge_requests\n        UNION ALL SELECT 'user',id FROM users WHERE state='active'\n        ON CONFLICT (kind,target_id) DO UPDATE SET seq=search_queue.seq+1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "27e55dd70ddcb1371d5be8ca69d238ed4e2834ed61b5a2923ff41686e82ca0c9"
+}

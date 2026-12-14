@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET visibility='private' WHERE id=97402",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "cfb4a4834cf848283e8478f98cf3cce2cc7d7a5b9067f5c989c7d01ae6f45b07"
+}

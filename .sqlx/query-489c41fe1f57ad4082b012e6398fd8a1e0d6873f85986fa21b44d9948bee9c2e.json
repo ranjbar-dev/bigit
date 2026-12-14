@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET state='queued',attempts=0 WHERE kind='webhook_event'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "489c41fe1f57ad4082b012e6398fd8a1e0d6873f85986fa21b44d9948bee9c2e"
+}

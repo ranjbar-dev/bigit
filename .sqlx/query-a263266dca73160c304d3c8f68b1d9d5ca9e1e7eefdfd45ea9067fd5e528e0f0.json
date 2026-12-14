@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('object_kind','pipeline',\n            'object_attributes',jsonb_build_object('id',c.id,'iid',c.iid,'name',c.name,'ref',c.ref,\n                'tag',c.tag,'sha',c.sha,'before_sha',coalesce(c.before_sha,'0000000000000000000000000000000000000000'),\n                'source',c.source,'status',$4::text,'detailed_status',$4::text,\n                'stages',(SELECT coalesce(jsonb_agg(s.name ORDER BY s.position),'[]'::jsonb)\n                    FROM ci_stages s WHERE s.pipeline_id=c.id),\n                'created_at',utc_time(c.created_at),'finished_at',utc_time(c.finished_at),\n                'duration',c.duration_s,'variables','[]'::jsonb,\n                'url',$2 || '/' || p.full_path || '/-/pipelines/' || c.id),\n            'merge_request',(SELECT jsonb_build_object('id',m.id,'iid',m.iid,'title',m.title,\n                'source_branch',m.source_branch,'source_project_id',m.source_project_id,\n                'target_branch',m.target_branch,'target_project_id',m.project_id,'state',m.state,\n                'merge_status',m.merge_status,\n                'url',$2 || '/' || p.full_path || '/-/merge_requests/' || m.iid)\n                FROM merge_requests m WHERE m.id=c.mr_id),\n            'user',hook_user(c.user_id,$2),'project',hook_project(c.project_id,$2,$3),\n            'commit',jsonb_build_object('id',c.sha,'message',c.info->'commit'->>'message',\n                'title',split_part(coalesce(c.info->'commit'->>'message',''),E'\\n',1),\n                'timestamp',c.info->'commit'->>'timestamp',\n                'url',$2 || '/' || p.full_path || '/-/commit/' || c.sha,\n                'author',jsonb_build_object(\n                    'name',trim(split_part(coalesce(c.info->'commit'->>'author',''),'<',1)),\n                    'email',nullif(rtrim(split_part(coalesce(c.info->'commit'->>'author',''),'<',2),'>'),''))),\n            'builds',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.id,'stage',s.name,'name',j.name,\n                'status',j.status,'created_at',utc_time(j.created_at),'started_at',utc_time(j.started_at),\n                'finished_at',utc_time(j.finished_at),'duration',extract(epoch FROM j.finished_at-j.started_at),\n                'queued_duration',extract(epoch FROM coalesce(j.started_at,now())-j.queued_at),\n                'failure_reason',j.failure_reason,'when',j.when_,'manual',j.when_='manual',\n                'allow_failure',j.allow_failure,'user',hook_user(j.user_id,$2),\n                'runner',(SELECT jsonb_build_object('id',r.id,'description',r.description,\n                    'active',NOT r.paused,'runner_type',r.runner_type,'is_shared',r.runner_type='instance',\n                    'tags',to_jsonb(r.tags)) FROM ci_runners r WHERE r.id=j.runner_id),\n                'artifacts_file',jsonb_build_object('filename',(SELECT 'artifacts.zip' FROM ci_job_artifacts a\n                    WHERE a.job_id=j.id AND a.kind='archive'),'size',(SELECT a.size FROM ci_job_artifacts a\n                    WHERE a.job_id=j.id AND a.kind='archive')),\n                'environment',NULL) ORDER BY j.stage_position,j.id),'[]'::jsonb)\n                FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id WHERE j.pipeline_id=c.id AND NOT j.retried))\n            AS \"payload!\"\n        FROM ci_pipelines c JOIN projects p ON p.id=c.project_id WHERE c.id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a263266dca73160c304d3c8f68b1d9d5ca9e1e7eefdfd45ea9067fd5e528e0f0"
+}

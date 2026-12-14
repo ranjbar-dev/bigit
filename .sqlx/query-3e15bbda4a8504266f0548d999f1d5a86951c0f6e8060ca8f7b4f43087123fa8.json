@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhooks SET recent_failures=41,disabled_until=now()+interval '1 hour' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e15bbda4a8504266f0548d999f1d5a86951c0f6e8060ca8f7b4f43087123fa8"
+}

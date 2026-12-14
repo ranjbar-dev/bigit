@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('object_kind','issue',\n            'event_type',CASE WHEN i.confidential THEN 'confidential_issue' ELSE 'issue' END,\n            'user',hook_user($2,$3),'project',hook_project(i.project_id,$3,$4),\n            'object_attributes',hook_issue(i.id,$3) || jsonb_build_object('action',$5::text),\n            'labels',hook_labels('issue',i.id),'changes',$6::jsonb,\n            'assignees',(SELECT coalesce(jsonb_agg(hook_user(a.user_id,$3) ORDER BY a.user_id),'[]'::jsonb)\n                FROM issue_assignees a WHERE a.issue_id=i.id),\n            'repository',hook_repository(i.project_id,$3,$4)) AS \"payload!\"\n        FROM issues i WHERE i.id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7b056a3c1fd00dd9bf6ecbe9951dc0fa44c977f09f99de464d71ae853a1339fe"
+}

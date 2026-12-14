@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO merge_requests(project_id,iid,title,author_id,source_project_id,source_branch,target_branch,head_sha,base_sha)\n        VALUES($1,(SELECT coalesce(max(iid),0)+1 FROM merge_requests WHERE project_id=$1),$2,$3,$1,'feature','main',$4,$4)\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "97eb4f049300d039202b4208e9c256d906449a2815558977802ff567f4ae2849"
+}

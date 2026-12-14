@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhooks SET recent_failures=least(recent_failures+1,1000000),last_failure_at=now(),\n                disabled_until=CASE WHEN $2::bigint IS NULL THEN disabled_until\n                    ELSE now()+make_interval(secs=>$2::bigint) END WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c3a184129745b3463f914a38796375eb192c2c01a9b0c902f54bb8a36ff0c49"
+}

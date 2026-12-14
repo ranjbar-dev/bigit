@@ -132,6 +132,16 @@ async fn approve(
     .map_err(internal)?;
     let notice = super::notice("approve", a.viewer, p.id, m.id);
     crate::notify::queue(&mut tx, notice).await?;
+    bigit_db::webhooks::emit_merge_request(
+        &mut tx,
+        m.id,
+        a.viewer,
+        "approved",
+        &serde_json::json!({}),
+        None,
+    )
+    .await
+    .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     approvals_view(&a, &p, &m).await.map(Json)
 }
@@ -163,6 +173,16 @@ async fn unapprove(
     .map_err(internal)?;
     let notice = super::notice("unapprove", a.viewer, p.id, m.id);
     crate::notify::queue(&mut tx, notice).await?;
+    bigit_db::webhooks::emit_merge_request(
+        &mut tx,
+        m.id,
+        a.viewer,
+        "unapproved",
+        &serde_json::json!({}),
+        None,
+    )
+    .await
+    .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     approvals_view(&a, &p, &m).await.map(Json)
 }
@@ -617,6 +637,16 @@ async fn finish(
         .map_err(internal)?;
     let notice = super::notice("merge", a.viewer, p.id, m.id);
     crate::notify::queue(&mut tx, notice).await?;
+    bigit_db::webhooks::emit_merge_request(
+        &mut tx,
+        m.id,
+        a.viewer,
+        "merge",
+        &serde_json::json!({}),
+        None,
+    )
+    .await
+    .map_err(internal)?;
     if m.target_branch == p.default_branch {
         let issues = db::closable(&mut tx, m.id, a.viewer)
             .await
@@ -651,6 +681,15 @@ async fn finish(
                 let notice =
                     crate::issues::service::notice("close", a.viewer, issue.project_id, issue.id);
                 crate::notify::queue(&mut tx, notice).await?;
+                bigit_db::webhooks::emit_issue(
+                    &mut tx,
+                    issue.id,
+                    a.viewer,
+                    "close",
+                    &serde_json::json!({"state_id": {"previous": 1, "current": 2}}),
+                )
+                .await
+                .map_err(internal)?;
             }
         }
     }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)\n        VALUES($1,'admin.outbound_requests','instance',NULL,$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eff3f48f7f3998f50bcf8b3c1e3f1efd09bd5f42f0e8ce402681a387256856ec"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload,run_at,max_attempts,dedup_key)\n        VALUES('deliver_webhook',jsonb_build_object('delivery_id',$1::bigint),\n        now()+make_interval(secs=>$2::bigint),3,'webhook-delivery:' || $1::bigint)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f9793d75634996fab12c0417009c33e17a6e7f1910a6f22f61915a93caf905f"
+}

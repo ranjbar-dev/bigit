@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT recent_failures,coalesce(disabled_until>now(),false) AS \"paused!\" FROM webhooks WHERE id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "recent_failures",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "recent_failures"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "paused!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "2a85ea81dd76c9f661abfe2fb07a26547c8bee9f9c0acbd59f9bd06d837f89f2"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM webhook_deliveries WHERE id IN (SELECT id FROM webhook_deliveries\n        WHERE created_at<now()-make_interval(days=>$1) ORDER BY created_at LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1c4c86374f74e642c796e404262c42c072874b43b2e82fd3403f57b0b53ed95d"
+}

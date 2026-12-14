@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET run_at=now() WHERE state='queued'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "4812339e795dbe15f07a148a8861de1ca2ea8df31c1478df8a6af49b39243b11"
+}

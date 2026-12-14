@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT extract(epoch FROM j.run_at-now())::float8 AS \"s!\" FROM jobs j\n            JOIN webhook_deliveries d ON d.id=(j.payload->>'delivery_id')::bigint\n            WHERE j.kind='deliver_webhook' AND j.state='queued' AND d.attempt=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "s!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8ce106f09d743a4979d7007413d8a8f17742b037c19260f7990d5023dc584f72"
+}

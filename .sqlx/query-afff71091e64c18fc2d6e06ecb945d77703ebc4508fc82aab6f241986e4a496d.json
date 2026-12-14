@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)\n        VALUES(NULL,'admin.search_reindex',$1,$2,'{}'::jsonb)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "afff71091e64c18fc2d6e06ecb945d77703ebc4508fc82aab6f241986e4a496d"
+}

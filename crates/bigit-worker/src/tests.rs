@@ -6,17 +6,20 @@ use bigit_db::{
 };
 use std::collections::BTreeSet;
 
+mod webhooks;
+
 fn worker(pool: &PgPool) -> Worker {
     Worker {
         pool: pool.clone(),
         mailer: Mailer::capture(),
         key: MasterKey::generate().unwrap(),
+        http: crate::webhooks::client().unwrap(),
     }
 }
 
 async fn drain(w: &Worker) {
     for _ in 0..200 {
-        if !w.step("test").await.unwrap() {
+        if !w.step("test", &KINDS.map(str::to_owned)).await.unwrap() {
             return;
         }
     }
@@ -318,7 +321,7 @@ async fn access_is_checked_again_when_sending(pool: PgPool) {
     notify(&pool, &notice("reopen", &w, w.owner, target, None, &[])).await;
     let k = worker(&pool);
     // Fan out only: the notify job is the only one due.
-    assert!(k.step("test").await.unwrap());
+    assert!(k.step("test", &KINDS.map(str::to_owned)).await.unwrap());
     let queued = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM jobs WHERE kind='send_email' AND state='queued'"#
     )

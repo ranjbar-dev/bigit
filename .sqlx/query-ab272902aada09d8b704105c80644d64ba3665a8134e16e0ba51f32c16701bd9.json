@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM search_queue q USING unnest($1::bigint[],$2::bigint[]) AS t(id,seq)\n        WHERE q.id=t.id AND q.seq=t.seq",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab272902aada09d8b704105c80644d64ba3665a8134e16e0ba51f32c16701bd9"
+}

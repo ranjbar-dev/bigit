@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT response_body_excerpt FROM webhook_deliveries",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "response_body_excerpt",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "webhook_deliveries",
+            "name": "response_body_excerpt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "fc83e662a856577aab8ddd1bcab40491b942467bbf177f918bf8cef47956f82d"
+}

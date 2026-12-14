@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('object_kind','note',\n            'event_type',CASE WHEN d.noteable_type='issue' AND coalesce(\n                (SELECT i.confidential FROM issues i WHERE i.id=d.noteable_id),false)\n                THEN 'confidential_note' ELSE 'note' END,\n            'user',hook_user(n.author_id,$2),'project_id',d.project_id,\n            'project',hook_project(d.project_id,$2,$3),\n            'object_attributes',jsonb_build_object('id',n.id,'note',n.body_md,\n                'noteable_type',CASE d.noteable_type WHEN 'issue' THEN 'Issue' WHEN 'mr' THEN 'MergeRequest' ELSE 'Commit' END,\n                'author_id',n.author_id,'created_at',utc_time(n.created_at),'updated_at',utc_time(n.updated_at),\n                'project_id',d.project_id,'noteable_id',d.noteable_id,'system',n.system,\n                'discussion_id',d.id::text,\n                'type',CASE WHEN n.position IS NOT NULL THEN 'DiffNote'\n                    WHEN NOT d.individual_note THEN 'DiscussionNote' END,\n                'position',n.position,'action','create',\n                'url',$2 || '/' || p.full_path || CASE d.noteable_type\n                    WHEN 'issue' THEN '/-/issues/' || (SELECT i.iid FROM issues i WHERE i.id=d.noteable_id)\n                    ELSE '/-/merge_requests/' || (SELECT m.iid FROM merge_requests m WHERE m.id=d.noteable_id) END\n                    || '#note_' || n.id),\n            'repository',hook_repository(d.project_id,$2,$3),\n            'issue',CASE WHEN d.noteable_type='issue' THEN hook_issue(d.noteable_id,$2) END,\n            'merge_request',CASE WHEN d.noteable_type='mr' THEN hook_merge_request(d.noteable_id,$2,$3) END)\n            AS \"payload!\"\n        FROM notes n JOIN discussions d ON d.id=n.discussion_id JOIN projects p ON p.id=d.project_id\n        WHERE n.id=$1 AND NOT n.system AND d.noteable_type IN ('issue','mr')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a81889240b2bd45be9038c020710901efea88cb58d1c1eb28e475aca14c7a033"
+}

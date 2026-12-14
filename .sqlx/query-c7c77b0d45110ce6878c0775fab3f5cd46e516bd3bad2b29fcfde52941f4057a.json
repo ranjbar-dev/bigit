@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)\n        VALUES($1,1,'main',$2,'push','pending',\n        '{\"commit\":{\"message\":\"Fix the build\\n\\nDetails\",\"author\":\"Ada <ada@example.test>\",\"timestamp\":\"2026-12-14T00:00:00Z\"}}',$3)\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c7c77b0d45110ce6878c0775fab3f5cd46e516bd3bad2b29fcfde52941f4057a"
+}

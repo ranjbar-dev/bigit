@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO webhook_deliveries(webhook_id,delivery_uuid,event,trigger,attempt,source_job_id,\n        request_url,request_body) VALUES($1,$2::text::uuid,$3,$4,$5,$6,$7,$8)\n        ON CONFLICT (webhook_id,source_job_id) WHERE trigger='event' DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "webhook_deliveries",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "881561eaab919acc95facb74118f9b526d1f55d8b16e3d32ba9ae501f115337d"
+}

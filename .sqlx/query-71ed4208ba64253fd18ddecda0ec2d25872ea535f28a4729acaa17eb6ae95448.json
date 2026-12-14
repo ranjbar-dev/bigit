@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM search_code_state",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "71ed4208ba64253fd18ddecda0ec2d25872ea535f28a4729acaa17eb6ae95448"
+}

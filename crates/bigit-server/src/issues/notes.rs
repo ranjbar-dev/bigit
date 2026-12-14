@@ -200,6 +200,9 @@ async fn post(
         },
     )
     .await?;
+    bigit_db::webhooks::emit_note(&mut tx, note)
+        .await
+        .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     Ok((scope, discussion, note))
 }

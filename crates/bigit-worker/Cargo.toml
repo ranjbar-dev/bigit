@@ -8,7 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-bigit-core.workspace = true
+bigit-core = { workspace = true, features = ["net"] }
 bigit-db.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -16,6 +16,8 @@ anyhow.workspace = true
 bigit-crypto = { version = "=0.1.0", path = "../bigit-crypto" }
 bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
 secrecy.workspace = true
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 bigit-mail = { version = "=0.1.0", path = "../bigit-mail", features = ["capture"] }

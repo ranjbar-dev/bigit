@@ -263,6 +263,9 @@ async fn post(
         ..super::notice("new_note", a.viewer, p.id, m.id)
     };
     crate::notify::queue(&mut tx, notice).await?;
+    bigit_db::webhooks::emit_note(&mut tx, note)
+        .await
+        .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     Ok((p, m, discussion, note))
 }

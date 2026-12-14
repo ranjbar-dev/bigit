@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO issues(project_id,iid,title,author_id,confidential,description_md)\n        VALUES($1,(SELECT coalesce(max(iid),0)+1 FROM issues WHERE project_id=$1),$2,$3,$4,'Steps')\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "46f0c423f43a81ae2c32e7025209969861c2c3412ff32120d02b08cf1699a6ef"
+}

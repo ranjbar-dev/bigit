@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('object_kind','merge_request','event_type','merge_request',\n            'user',hook_user($2,$3),'project',hook_project(m.project_id,$3,$4),\n            'object_attributes',hook_merge_request(m.id,$3,$4) || jsonb_build_object('action',$5::text)\n                || CASE WHEN $7::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('oldrev',$7::text) END,\n            'labels',hook_labels('mr',m.id),'changes',$6::jsonb,\n            'assignees',(SELECT coalesce(jsonb_agg(hook_user(a.user_id,$3) ORDER BY a.user_id),'[]'::jsonb)\n                FROM mr_assignees a WHERE a.mr_id=m.id),\n            'reviewers',(SELECT coalesce(jsonb_agg(hook_user(r.user_id,$3) ORDER BY r.user_id),'[]'::jsonb)\n                FROM mr_reviewers r WHERE r.mr_id=m.id),\n            'repository',hook_repository(m.project_id,$3,$4)) AS \"payload!\"\n        FROM merge_requests m WHERE m.id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ff60d6c646ea757dd197860b037af4d34fda9ea218cd8214329f77ab23530724"
+}

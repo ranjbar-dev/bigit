@@ -305,6 +305,9 @@ pub(crate) async fn post_receive(pool: &PgPool, input: &HookInput) -> HookResult
         crate::merge_requests::refresh::pushed(pool, input).await;
         // Pipelines are queued here and created off the push path.
         crate::ci::create::pushed(pool, input).await;
+        // Push webhooks and code search indexing.
+        crate::webhooks::pushed(pool, input).await;
+        crate::search::pushed(pool, input).await;
     }
     HookResult {
         allowed,

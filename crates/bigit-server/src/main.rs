@@ -16,11 +16,13 @@ mod refs;
 mod registry;
 mod repo_tokens;
 mod routes;
+mod search;
 mod signatures;
 mod ssh_keys;
 mod tokens;
 mod transport;
 mod uploads;
+mod webhooks;
 use anyhow::{Context, Result};
 use bigit_core::config::Config;
 use utoipa::OpenApi;
@@ -37,6 +39,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::notifications::NotificationApi::openapi());
         schema.merge(bigit_server::pipelines::CiApi::openapi());
         schema.merge(bigit_server::registry_api::RegistryApi::openapi());
+        schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }
@@ -98,6 +101,8 @@ async fn main() -> Result<()> {
         });
         registry::tasks::spawn(pool.clone(), state.clone());
     }
+    let search_index = search::open(&pool).await?;
+    search::spawn(pool.clone(), search_index.clone());
     tracing::info!("listening");
     let closing = hub.clone();
     let app = match registry {
@@ -107,6 +112,7 @@ async fn main() -> Result<()> {
     axum::serve(
         listener,
         app.layer(axum::Extension(hub))
+            .layer(axum::Extension(search_index))
             .layer(axum::Extension(host_key))
             .layer(axum::Extension(pool))
             .layer(axum::Extension(identity::TrustedProxy(proxy)))

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO search_code_state(project_id,indexed_sha,files,bytes) VALUES($1,$2,$3,$4)\n        ON CONFLICT(project_id) DO UPDATE SET indexed_sha=EXCLUDED.indexed_sha,files=EXCLUDED.files,\n        bytes=EXCLUDED.bytes,indexed_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23f655ba1fb117e0cb3d9197c7d7c5397459cde89446946ab0be6544d9460dc6"
+}

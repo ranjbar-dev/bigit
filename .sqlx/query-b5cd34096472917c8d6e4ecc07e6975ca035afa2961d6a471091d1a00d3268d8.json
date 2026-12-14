@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT recent_failures FROM webhooks WHERE id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "recent_failures",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "recent_failures"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b5cd34096472917c8d6e4ecc07e6975ca035afa2961d6a471091d1a00d3268d8"
+}

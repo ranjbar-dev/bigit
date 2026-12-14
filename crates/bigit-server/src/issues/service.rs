@@ -259,6 +259,9 @@ pub(super) async fn create(pool: &PgPool, scope: &Scope, actor: i64, new: NewIss
         },
     )
     .await?;
+    bigit_db::webhooks::emit_issue(&mut tx, id, actor, "open", &serde_json::json!({}))
+        .await
+        .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     Ok(iid)
 }
@@ -514,5 +517,49 @@ pub(super) async fn apply(
             .await?;
         }
     }
+    // Webhooks (GitLab's `changes`: previous and current values of what changed).
+    let mut changes = serde_json::Map::new();
+    let mut change = |key: &str, previous: serde_json::Value, current: serde_json::Value| {
+        if previous != current {
+            changes.insert(
+                key.into(),
+                serde_json::json!({"previous": previous, "current": current}),
+            );
+        }
+    };
+    change("title", issue.title.as_str().into(), title.into());
+    change(
+        "description",
+        issue.description.as_str().into(),
+        description.into(),
+    );
+    change(
+        "state_id",
+        (if was_closed { 2 } else { 1 }).into(),
+        (if closed { 2 } else { 1 }).into(),
+    );
+    change(
+        "confidential",
+        issue.confidential.into(),
+        confidential.into(),
+    );
+    change("milestone_id", issue.milestone_id.into(), milestone.into());
+    change(
+        "due_date",
+        issue.due_date.clone().into(),
+        due.clone().into(),
+    );
+    if let Some(current) = &reassigned {
+        let previous: Vec<i64> = assignees.iter().map(|a| a.id).collect();
+        change("assignee_ids", previous.into(), current.clone().into());
+    }
+    let action = match (was_closed, closed) {
+        (false, true) => "close",
+        (true, false) => "reopen",
+        _ => "update",
+    };
+    bigit_db::webhooks::emit_issue(tx, issue.id, actor, action, &changes.into())
+        .await
+        .map_err(internal)?;
     Ok(Some(()))
 }

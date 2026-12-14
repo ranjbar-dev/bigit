@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhook_deliveries SET status=CASE WHEN $2 THEN 'succeeded' ELSE 'failed' END,\n        request_url=$3,request_headers=$4,response_status=$5,response_headers=$6,\n        response_body_excerpt=$7,error_class=$8,duration_ms=$9,delivered_at=now()\n        WHERE id=$1 AND status='pending' RETURNING webhook_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "webhook_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "webhook_deliveries",
+            "name": "webhook_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Text",
+        "Jsonb",
+        "Int4",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "58b503e40733bb3f2f63eff7d47e61a84eedf2b943029216e9c9cc50ae0979d2"
+}

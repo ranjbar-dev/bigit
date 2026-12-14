@@ -672,6 +672,16 @@ async fn create(
         },
     )
     .await?;
+    bigit_db::webhooks::emit_merge_request(
+        &mut tx,
+        mr,
+        a.viewer,
+        "open",
+        &serde_json::json!({}),
+        None,
+    )
+    .await
+    .map_err(internal)?;
     let mut texts = vec![description.clone()];
     texts.extend(messages);
     let closing = closing_issue_ids(&mut tx, a.viewer, p.id, texts).await?;
@@ -1052,6 +1062,45 @@ async fn update(
         db::set_closing_issues(&mut tx, m.id, &closing)
             .await
             .map_err(internal)?;
+    }
+    if !notes.is_empty() {
+        let mut changes = serde_json::Map::new();
+        let mut change = |key: &str, previous: serde_json::Value, current: serde_json::Value| {
+            if previous != current {
+                changes.insert(
+                    key.into(),
+                    serde_json::json!({"previous": previous, "current": current}),
+                );
+            }
+        };
+        change("title", m.title.as_str().into(), title.as_str().into());
+        change(
+            "description",
+            m.description.as_str().into(),
+            description.as_str().into(),
+        );
+        change(
+            "target_branch",
+            m.target_branch.as_str().into(),
+            target_branch.as_str().into(),
+        );
+        change("milestone_id", m.milestone_id.into(), milestone_id.into());
+        change("draft", m.draft.into(), draft.into());
+        let action = match state_change {
+            Some("closed") => "close",
+            Some(_) => "reopen",
+            None => "update",
+        };
+        bigit_db::webhooks::emit_merge_request(
+            &mut tx,
+            m.id,
+            a.viewer,
+            action,
+            &changes.into(),
+            None,
+        )
+        .await
+        .map_err(internal)?;
     }
     tx.commit().await.map_err(conflict_or_error)?;
     let row = readable(&a, &p, iid).await?;
