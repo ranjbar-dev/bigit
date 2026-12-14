@@ -6,11 +6,11 @@ import {
   CLIENTS_REASON,
   clientsEnabled,
   cleanEnv,
-  mintToken,
   ok,
   run,
   scratch,
 } from "./clients";
+import { runToken } from "./pool";
 import { mutate } from "./git-client";
 import { until, workspace, type Workspace } from "./m5-m6";
 import { cosignKeys, cosignSign, registryToken } from "./oci";
@@ -37,7 +37,6 @@ test.describe.configure({ mode: "serial" });
 
 let w: Workspace;
 let token: string;
-let revoke: (() => Promise<unknown>) | undefined;
 let dir: ReturnType<typeof scratch>;
 let host: string;
 let repository: string;
@@ -93,10 +92,7 @@ async function requireSigned(on: boolean) {
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(120_000);
   w = await workspace(browser, baseURL, "Docker");
-  ({ token, revoke } = await mintToken(w.page, "Docker CLI e2e " + w.suffix, [
-    "read_registry",
-    "write_registry",
-  ]));
+  token = runToken(["read_registry", "write_registry"]);
   dir = scratch("docker");
   mkdirSync(dir.path("docker"));
   // A config with an (unrelated) auth entry: Docker then stores the login in
@@ -120,7 +116,6 @@ test.afterAll(async () => {
   }
   if (w) {
     await requireSigned(false).catch(() => undefined);
-    await revoke?.();
     expect(w.errors, "Uncaught page errors").toEqual([]);
   }
 });

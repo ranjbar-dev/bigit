@@ -51,7 +51,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     title: issueTitle,
     description: "Found while testing search.",
   });
-  const pat = await personalToken(w.page, "Search e2e " + w.suffix, [
+  const pat = personalToken([
     "read_repository",
     "write_repository",
   ]);

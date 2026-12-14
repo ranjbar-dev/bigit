@@ -13,6 +13,7 @@ import {
   provisionAdmin,
   type Account,
 } from "./account";
+import { mutate } from "./git-client";
 
 /**
  * Two accounts shared by the issue and merge request specs, so the whole suite
@@ -28,6 +29,25 @@ import {
  */
 const KEY = "BIGIT_E2E_POOL";
 const SESSIONS = "BIGIT_E2E_POOL_SESSIONS";
+const TOKEN = "BIGIT_E2E_POOL_TOKEN";
+
+/**
+ * The scopes of the run's token. Creating and revoking personal access tokens
+ * is limited per user (10 per 15 minutes, SECURITY.md §2), so the specs that
+ * only need a credential for git, docker, npm or cargo share one token of the
+ * first pooled account instead of minting their own. Specs that test token
+ * behavior (scopes, expiry, revocation) still create their own.
+ */
+const RUN_SCOPES = [
+  "read_repository",
+  "write_repository",
+  "read_registry",
+  "write_registry",
+  "read_package",
+  "write_package",
+];
+
+type RunToken = { id: number; token: string };
 
 type Stored = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
@@ -48,6 +68,21 @@ export async function createPool(baseURL: string, channel?: string) {
     for (const person of people) {
       const page = await signIn(browser, baseURL, person, "light");
       sessions[person.username] = await page.context().storageState();
+      if (person === people[0]) {
+        const issued = await mutate<{ token: string; info: { id: number } }>(
+          page,
+          "/user/tokens",
+          {
+            name: "E2E run",
+            scopes: RUN_SCOPES,
+            expires_at: new Date(Date.now() + 3 * 3600000).toISOString(),
+          },
+        );
+        process.env[TOKEN] = JSON.stringify({
+          id: issued.info.id,
+          token: issued.token,
+        } satisfies RunToken);
+      }
       await page.context().close();
     }
     process.env[SESSIONS] = JSON.stringify(sessions);
@@ -138,4 +173,37 @@ async function signIn(
     page.getByRole("button", { name: "User menu for @" + person.username }),
   ).toBeVisible();
   return page;
+}
+
+/**
+ * The run's shared token of the first pooled account (see `RUN_SCOPES`). It
+ * lives in memory only and global teardown revokes it.
+ */
+export function runToken(scopes: string[]): string {
+  const raw = process.env[TOKEN];
+  if (!raw) throw new Error("The run token was not created");
+  const missing = scopes.filter((scope) => !RUN_SCOPES.includes(scope));
+  if (missing.length > 0)
+    throw new Error("The run token lacks the scopes " + missing.join(", "));
+  return (JSON.parse(raw) as RunToken).token;
+}
+
+/** Revokes the run token from global teardown. */
+export async function revokeRunToken(baseURL: string, channel?: string) {
+  const raw = process.env[TOKEN];
+  if (!raw) return;
+  const { id } = JSON.parse(raw) as RunToken;
+  const [owner] = pool();
+  const browser = await chromium.launch({ channel });
+  try {
+    const context = await browser.newContext({
+      baseURL,
+      storageState: shared(owner),
+    });
+    const page = await context.newPage();
+    await mutate(page, "/user/tokens/" + String(id), {}, "DELETE", 204);
+  } finally {
+    await browser.close();
+  }
+  delete process.env[TOKEN];
 }

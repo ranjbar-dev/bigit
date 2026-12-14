@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
-import { mintToken } from "./clients";
 import { gitClient } from "./git-client";
+import { runToken } from "./pool";
 
 type Schema = components["schemas"];
 
@@ -94,7 +94,7 @@ export function ciClient(page: Page, project: Schema["Project"]) {
 }
 
 /**
- * A clone of `project` over HTTPS with a fresh token (revoked by `dispose`),
+ * A clone of `project` over HTTPS with the run token (pool.ts),
  * to commit files and push them.
  */
 export async function repository(
@@ -103,10 +103,7 @@ export async function repository(
   username: string,
   label: string,
 ) {
-  const { token, revoke } = await mintToken(page, label, [
-    "read_repository",
-    "write_repository",
-  ]);
+  const token = runToken(["read_repository", "write_repository"]);
   const root = mkdtempSync(join(tmpdir(), "bigit-ci-"));
   const git = gitClient(root, username, token);
   git("", ["clone", "https://localhost:8443/" + project.full_path + ".git", "https"]);
@@ -129,7 +126,6 @@ export async function repository(
     },
     dispose: async () => {
       rmSync(root, { recursive: true, force: true });
-      await revoke();
     },
   };
 }

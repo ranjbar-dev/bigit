@@ -5,7 +5,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
 import type { Account } from "./account";
 import { mutate, origin } from "./git-client";
-import { pool, signedIn } from "./pool";
+import { pool, runToken, signedIn } from "./pool";
 
 type Schema = components["schemas"];
 
@@ -52,18 +52,12 @@ export async function workspace(
   };
 }
 
-/** A personal access token for non-browser clients, valid for an hour. */
-export async function personalToken(
-  page: Page,
-  name: string,
-  scopes: string[],
-): Promise<string> {
-  const issued = await mutate<Schema["IssuedToken"]>(page, "/user/tokens", {
-    name,
-    scopes,
-    expires_at: new Date(Date.now() + 3600000).toISOString(),
-  } satisfies Schema["CreateToken"]);
-  return issued.token;
+/**
+ * A personal access token of the owner for non-browser clients: the run token
+ * (pool.ts `runToken`), since creating tokens is rate limited per user.
+ */
+export function personalToken(scopes: string[]): string {
+  return runToken(scopes);
 }
 
 /** Polls `read` until `done` holds or the deadline passes. */

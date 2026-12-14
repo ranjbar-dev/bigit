@@ -92,7 +92,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   w = await workspace(browser, baseURL, "Packages");
   scope = w.group.full_path;
   npmName = "@" + scope + "/widget";
-  token = await personalToken(w.page, "Packages e2e " + w.suffix, [
+  token = personalToken([
     "read_package",
     "write_package",
   ]);

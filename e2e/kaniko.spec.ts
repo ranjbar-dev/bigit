@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
 import { ciClient, ciExec, repository, RUNNER_REASON, runnerEnabled } from "./ci-client";
-import { mintToken } from "./clients";
 import { mutate } from "./git-client";
 import { workspace, type Workspace } from "./m5-m6";
 import { pushImage, registryToken } from "./oci";
+import { runToken } from "./pool";
 
 type Schema = components["schemas"];
 
@@ -66,7 +66,6 @@ image:
 `;
 
 let w: Workspace;
-let revoke: (() => Promise<unknown>) | undefined;
 let repo: Awaited<ReturnType<typeof repository>> | undefined;
 const marker = "built by kaniko " + randomBytes(6).toString("hex") + "\n";
 
@@ -84,16 +83,13 @@ test.beforeAll(async ({ browser, baseURL }) => {
     201,
   );
   // A base image in the project's registry, pushed with a personal access token.
-  const pat = await mintToken(w.page, "Kaniko base " + w.suffix, ["read_registry", "write_registry"]);
-  revoke = pat.revoke;
   const base = w.project.full_path.toLowerCase() + "/base";
-  const auth = await registryToken(base, w.owner.username, pat.token);
+  const auth = await registryToken(base, w.owner.username, runToken(["read_registry", "write_registry"]));
   await pushImage(base, auth, "1", { name: "base.txt", data: Buffer.from("base layer\n") });
 });
 
 test.afterAll(async () => {
   await repo?.dispose();
-  await revoke?.();
   if (w) expect(w.errors, "Uncaught page errors").toEqual([]);
 });
 

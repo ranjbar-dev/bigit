@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { startFakeGitlab, type FakeGitlab, type GitlabData, type GitlabUser } from "./fake-gitlab";
-import { mintToken } from "./clients";
 import { gitClient } from "./git-client";
 import { call, setup, type Schema } from "./m7";
+import { runToken } from "./pool";
 
 const expect = baseExpect.configure({ timeout: 15000 });
 
@@ -40,7 +40,6 @@ let fake: FakeGitlab;
 let root: string;
 let addedAllowlist = false;
 let allowEntry = "";
-let revoke: (() => Promise<unknown>) | undefined;
 let main: string;
 let feature: string;
 let imported: Schema["Project"];
@@ -228,15 +227,11 @@ test.beforeAll(async ({ browser, baseURL }) => {
   ctx = await setup(browser, baseURL, "Glimport");
   page = ctx.page;
   page.on("pageerror", (error) => errors.push(error.message));
-  const issued = await mintToken(page, "GitLab import e2e " + ctx.suffix, [
-    "read_repository",
-    "write_repository",
-  ]);
-  revoke = issued.revoke;
+  const token = runToken(["read_repository", "write_repository"]);
 
   // The source repository: main with the README, and a feature branch.
   root = mkdtempSync(join(tmpdir(), "bigit-glimport-"));
-  const git = gitClient(root, ctx.owner.username, issued.token);
+  const git = gitClient(root, ctx.owner.username, token);
   git("", ["clone", "https://localhost:8443/" + ctx.project.full_path + ".git", "https"]);
   main = git("https", ["rev-parse", "HEAD"]);
   git("https", ["checkout", "-b", "feature"]);
@@ -266,7 +261,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
       origin: "http://127.0.0.1:8080",
       path: ctx.project.full_path,
       authorization:
-        "Basic " + Buffer.from(ctx.owner.username + ":" + issued.token).toString("base64"),
+        "Basic " + Buffer.from(ctx.owner.username + ":" + token).toString("base64"),
     },
   });
 
@@ -288,7 +283,6 @@ test.afterAll(async () => {
       ),
     } satisfies Schema["OutboundRequests"]);
   }
-  await revoke?.();
   await fake?.close();
   if (root) rmSync(root, { recursive: true, force: true });
   await page?.context().close();

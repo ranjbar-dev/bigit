@@ -2,11 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { expect, type Page } from "@playwright/test";
-import type { components } from "../web/src/lib/api/schema";
-import { mutate } from "./git-client";
-
-type Schema = components["schemas"];
+import { expect } from "@playwright/test";
 
 /**
  * Helpers for the specs that drive real clients (docker, npm, cargo) against
@@ -126,16 +122,3 @@ export function cleanEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, ...extra };
 }
 
-/** A personal access token valid for an hour, and how to revoke it. */
-export async function mintToken(page: Page, name: string, scopes: string[]) {
-  const issued = await mutate<Schema["IssuedToken"]>(page, "/user/tokens", {
-    name,
-    scopes,
-    expires_at: new Date(Date.now() + 3600000).toISOString(),
-  } satisfies Schema["CreateToken"]);
-  return {
-    token: issued.token,
-    revoke: () =>
-      mutate(page, "/user/tokens/" + String(issued.info.id), {}, "DELETE", 204),
-  };
-}

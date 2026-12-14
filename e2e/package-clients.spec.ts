@@ -6,12 +6,12 @@ import {
   CLIENTS_REASON,
   clientsEnabled,
   cleanEnv,
-  mintToken,
   npmCommand,
   ok,
   run,
   scratch,
 } from "./clients";
+import { runToken } from "./pool";
 import { workspace, type Workspace } from "./m5-m6";
 
 type Schema = components["schemas"];
@@ -27,7 +27,7 @@ type Schema = components["schemas"];
  * empty `--globalconfig` and its own cache; cargo its own CARGO_HOME. The
  * token reaches them through the environment (`${BIGIT_TOKEN}` in .npmrc,
  * CARGO_REGISTRIES_BIGIT_TOKEN), never a file outside the temporary
- * directory, which is removed afterwards, and the token is revoked.
+ * directory, which is removed afterwards. The token is the run token (pool.ts).
  *
  *   BIGIT_E2E_CLIENTS=1 pnpm -C e2e exec playwright test package-clients.spec.ts
  */
@@ -37,7 +37,6 @@ test.describe.configure({ mode: "serial" });
 const WEB = "http://localhost:3000";
 let w: Workspace;
 let token: string;
-let revoke: (() => Promise<unknown>) | undefined;
 let dir: ReturnType<typeof scratch>;
 const marker = randomBytes(6).toString("hex");
 
@@ -52,17 +51,13 @@ async function packages() {
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(120_000);
   w = await workspace(browser, baseURL, "Clients");
-  ({ token, revoke } = await mintToken(w.page, "Package clients e2e " + w.suffix, [
-    "read_package",
-    "write_package",
-  ]));
+  token = runToken(["read_package", "write_package"]);
   dir = scratch("packages");
 });
 
 test.afterAll(async () => {
   dir?.dispose();
   if (w) {
-    await revoke?.();
     expect(w.errors, "Uncaught page errors").toEqual([]);
   }
 });

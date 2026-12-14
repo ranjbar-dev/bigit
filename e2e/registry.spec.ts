@@ -115,7 +115,7 @@ test("empty registry shows token-only CLI instructions", async () => {
 });
 
 test("push a hand-built OCI image with a personal access token", async () => {
-  const pat = await personalToken(w.page, "Registry e2e " + w.suffix, [
+  const pat = personalToken([
     "read_registry",
     "write_registry",
   ]);
