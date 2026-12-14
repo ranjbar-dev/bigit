@@ -10,7 +10,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use crate::{
     ObjectReader, PutOptions, RegistryUploadId, Sha256Digest, Storage, StorageError, StorageKey,
-    StoredObject,
+    StoredObject, UploadSecret,
 };
 
 const TMP_DIR: &str = "tmp";
@@ -296,18 +296,41 @@ impl LocalDisk {
         &self,
         max_age: Duration,
     ) -> Result<Vec<RegistryUploadId>, StorageError> {
+        self.stale_in(&["registry", "uploads"], max_age, RegistryUploadId::parse)
+            .await
+    }
+
+    /// Package uploads (`StorageKey::package_upload`) last modified more than `max_age`
+    /// ago: left behind by crashed or abandoned publishes.
+    pub async fn stale_package_uploads(
+        &self,
+        max_age: Duration,
+    ) -> Result<Vec<UploadSecret>, StorageError> {
+        self.stale_in(&["packages", "uploads"], max_age, UploadSecret::parse)
+            .await
+    }
+
+    async fn stale_in<T>(
+        &self,
+        dir: &[&str],
+        max_age: Duration,
+        parse: fn(&str) -> Option<T>,
+    ) -> Result<Vec<T>, StorageError> {
         let cutoff = SystemTime::now()
             .checked_sub(max_age)
             .unwrap_or(SystemTime::UNIX_EPOCH);
-        let dir = self.root.join("registry").join("uploads");
-        let mut entries = match fs::read_dir(&dir).await {
+        let mut path = self.root.clone();
+        for part in dir {
+            path.push(part);
+        }
+        let mut entries = match fs::read_dir(&path).await {
             Ok(entries) => entries,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e.into()),
         };
         let mut out = Vec::new();
         while let Some(entry) = entries.next_entry().await? {
-            let Some(id) = entry.file_name().to_str().and_then(RegistryUploadId::parse) else {
+            let Some(id) = entry.file_name().to_str().and_then(parse) else {
                 continue;
             };
             let metadata = entry.metadata().await?;

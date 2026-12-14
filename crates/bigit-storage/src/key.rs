@@ -149,6 +149,24 @@ pub enum ArtifactFile {
     Metadata,
 }
 
+/// Package formats; each has its own directory under `packages/` (docs/REGISTRY.md §2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PackageStore {
+    Npm,
+    Cargo,
+    Generic,
+}
+
+impl PackageStore {
+    fn dir(self) -> &'static str {
+        match self {
+            Self::Npm => "npm",
+            Self::Cargo => "cargo",
+            Self::Generic => "generic",
+        }
+    }
+}
+
 /// The relative location of an object inside a storage backend.
 ///
 /// Keys can only be built by the constructors below from numeric IDs, upload secrets and
@@ -203,6 +221,28 @@ impl StorageKey {
         Ok(Self(format!("artifacts/{project_id}/{job_id}/{name}")))
     }
 
+    /// `packages/<type>/<project_id>/sha256/<aa>/<hex>` — a package file, content-addressed
+    /// within its project (identical files of one project share one object).
+    pub fn package_file(
+        store: PackageStore,
+        project_id: i64,
+        digest: &Sha256Digest,
+    ) -> Result<Self, StorageError> {
+        let project_id = positive(project_id)?;
+        let hex = digest.to_hex();
+        Ok(Self(format!(
+            "packages/{}/{project_id}/sha256/{}/{hex}",
+            store.dir(),
+            &hex[..2]
+        )))
+    }
+
+    /// `packages/uploads/<secret>` — a package file being received, before it is checked
+    /// and moved to its content address.
+    pub fn package_upload(id: &UploadSecret) -> Self {
+        Self(format!("packages/uploads/{}", id.as_str()))
+    }
+
     /// The relative path with `/` separators.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -253,6 +293,18 @@ mod tests {
             assert!(RegistryUploadId::parse(bad).is_none(), "{bad}");
         }
         assert!(RegistryUploadId::parse(&RegistryUploadId::generate().to_string()).is_some());
+        assert_eq!(
+            StorageKey::package_file(PackageStore::Cargo, 4, &digest)
+                .unwrap()
+                .as_str(),
+            format!("packages/cargo/4/sha256/ab/{hex}")
+        );
+        assert!(StorageKey::package_file(PackageStore::Npm, 0, &digest).is_err());
+        let staged = UploadSecret::parse("0123456789abcdef0123456789abcdef").unwrap();
+        assert_eq!(
+            StorageKey::package_upload(&staged).as_str(),
+            "packages/uploads/0123456789abcdef0123456789abcdef"
+        );
         assert_eq!(
             StorageKey::artifact(3, 9, ArtifactFile::Metadata)
                 .unwrap()

@@ -10,6 +10,7 @@
 //! * [`cosign`]: cosign public keys and simple-signing signature verification.
 //! * [`trivy`]: the Trivy client invocation and JSON report parsing.
 //! * [`cleanup`]: tag cleanup policy evaluation.
+//! * [`packages`]: npm, cargo and generic package registries (protocol and validation).
 //!
 //! bigit-server serves the OCI distribution API on its registry listener and keeps the
 //! metadata in Postgres; this crate never touches either.
@@ -20,6 +21,7 @@ pub mod digest;
 pub mod error;
 pub mod manifest;
 pub mod name;
+pub mod packages;
 pub mod token;
 pub mod trivy;
 
