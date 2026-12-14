@@ -60,13 +60,14 @@ For all key combinations, see [Keyboard shortcuts](keyboard-shortcuts.md).
 
 ### Left sidebar
 
-The sidebar changes with where you are:
+The sidebar changes with where you are. Pages are grouped into sections: select a section's name to open or close it. The section of the page you are on opens by itself, and BiGit remembers which other sections you opened.
 
-- **Everywhere:** **Projects** (the projects you can access), **Groups**, and **To-Do List**.
-- **In a group:** **Group overview**, **Group members**, **Issues**, **Merge requests**, **Labels**, **Milestones**, and **CI/CD settings** for Maintainers and Owners.
-- **In a project:** **Project overview**, **Project members**, **Labels**, **Issues**, **Milestones**, **Merge requests**, **Code repository** and **Pipelines**. Developers also see **Pipeline editor** and **Pipeline schedules**. Maintainers also see **Repository settings**, **Merge request settings** and **CI/CD settings**. Owners also see **Project settings** and **Project tokens**.
+- **In a project:** **Project overview**, then **Manage** (**Members**, **Labels**), **Plan** (**Issues**, **Issue boards**, **Milestones**, **Wiki**), **Code** (**Merge requests**, **Repository**, **Branches**, **Commits**, **Tags**, **Compare revisions**, **Snippets**), **Build** (**Pipelines**, and for Developers **Pipeline editor** and **Pipeline schedules**), **Deploy** (**Releases**, **Container registry**, **Package registry**) and, for Maintainers and Owners, **Settings** (**General** and **Access tokens** for Owners; **Webhooks**, **Repository**, **Merge requests**, **CI/CD**, **Packages and registries**, **Mirroring repositories** and **AI** for Maintainers).
+- **In a group:** **Group overview**, then **Manage** (**Members**, **Labels**), **Plan** (**Issues**, **Issue boards**, **Milestones**), **Code** (**Merge requests**) and, for Maintainers and Owners, **Settings**.
+- **In your user settings:** **Profile** (**Profile**, **Account**, **Preferences**, **Notifications**) and **Access** (**Password**, **Access tokens**, **SSH keys**, **GPG keys**, **Security**, **Active sessions**).
+- **Everywhere:** **Your work** (**Projects**, **Groups**, **To-Do List**), and **Admin area** for administrators. On pages outside a project or group, **Projects**, **Groups** and **To-Do List** are shown directly.
 
-Counts next to **Issues** and **Merge requests** show how many are open.
+Counts next to **Issues** and **Merge requests** show how many are open. When the sidebar is collapsed to icons, select a section's icon to see its pages in a menu.
 
 ### URLs
 

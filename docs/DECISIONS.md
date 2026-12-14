@@ -639,3 +639,13 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** the `cve_fix` AI task kind needs an image scan id, which no endpoint exposes.
 - **Decision:** the registry "Fix with AI" button waits until the scan id is returned on the tag scan summary or on `Vulnerability`.
 - **Consequences:** AI-assisted CVE fixes can be started through the API only.
+## 2026-12-14 - Grouped, collapsible sidebar; group overview project list waits for an endpoint
+
+- **Context:** the product owner found the sidebar "really full on all pages" and asked for it to be compact and grouped. Every context showed one flat list: the project or group pages, then Projects, Groups and To-Do List, then eight admin pages for administrators. They also asked to see a group's projects on the group overview.
+- **Decision:**
+  - The sidebar follows current self-hosted GitLab: pinned entries (Project overview, Group overview, or Your work pages outside a project or group), then collapsible sections (Manage, Plan, Code, Build, Deploy, Settings; Admin area: Overview, CI/CD, Monitoring, Settings; User settings: Profile, Access). "Your work" and "Admin area" become closed sections at the bottom of project, group, admin and user settings pages. The structure is in `docs/FRONTEND.md` → "Sidebar navigation".
+  - No destination was removed; a unit test checks every previous link against the new model. The Code section gains Branches, Commits, Tags and Compare revisions, which were existing pages without a sidebar entry. Sidebar labels inside sections are short ("Members", "Repository", "CI/CD"); the command palette keeps the long names.
+  - The section of the current page opens automatically, others are closed by default, and the viewer's choices are stored per context in `localStorage`. Closing the current section is not stored: it opens again on the next page in that section.
+  - The user settings pages move into the main sidebar on wide screens; the in-page "User settings" strip remains below `md`, where the sidebar is a drawer.
+  - The group overview does not list projects yet. `docs/API.md` lists `GET /groups/:id/projects` and `/subgroups`, but neither is implemented or in the OpenAPI document, and `GET /projects` has no namespace filter. Listing every accessible project and filtering in the browser would not scale and is not keyset-paginated per group, so the UI waits for the endpoint (contract first).
+- **Consequences:** a link in a closed section is hidden until its section is opened; E2E specs use `e2e/sidebar.ts`. Keyboard shortcuts and routes are unchanged. A backend task is needed: `GET /api/v1/groups/{id}/projects` (and `/subgroups`).

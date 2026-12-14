@@ -22,7 +22,7 @@
 - Dark and light themes through `next-themes`, defaulting to the system setting and stored in the user profile.
 - Layout:
   - Top bar: logo, global search (`/`), command palette (`⌘K`), "+" create menu, to-dos, avatar menu (with **Help** and **Keyboard shortcuts**).
-  - Left sidebar: context-aware (project, group, or user). It can collapse to icons.
+  - Left sidebar: context-aware (project, group, admin, user settings, or "Your work"). It can collapse to icons. See "Sidebar navigation" below.
   - Content: max width 1280 px, except for diffs and logs, which use the full width.
 - Every list has empty states with a call to action, loading skeletons (no spinners for page loads), and error boundaries with a retry action.
 - Accessibility: Radix primitives, a visible focus ring, `aria-live` for pipeline status changes, WCAG AA color contrast in both themes.
@@ -34,6 +34,25 @@
   - Keyboard: "Skip to content" is the first Tab stop and moves focus to `<main>`. Every overlay closes on Escape and returns focus. In CodeMirror, Esc then Tab leaves the editor (no trap). A board card moves with its "Move issue" menu.
   - A page a user may not see renders the same "Page not found" as a missing one. A page whose data fails to load shows its title as the `h1`, the error and "Try again".
   - `RenderedMarkdown` passes a memoized `{ __html }`: Next.js's bundled React replaces inner HTML when the object changes, which dropped the task boxes' names and state on every re-render.
+
+## Sidebar navigation
+
+The sidebar is defined in `web/src/features/shell/nav.ts` (`buildNav`: pure, unit-tested) and rendered by `web/src/features/shell/sidebar.tsx`. Like current self-hosted GitLab, it shows a few pinned entries and then collapsible sections (dense 32 px rows, nested pages indented without icons):
+
+| Context | Pinned | Sections → pages (each only for roles that can open it) |
+|---|---|---|
+| Project | Project overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones, Wiki · **Code**: Merge requests, Repository, Branches, Commits, Tags, Compare revisions, Snippets · **Build**: Pipelines, Pipeline editor, Pipeline schedules, AI tasks · **Deploy**: Releases, Container registry, Package registry · **Settings**: General, Webhooks, Access tokens, Repository, Merge requests, CI/CD, Packages and registries, Mirroring repositories, AI · then **Your work** and, for administrators, **Admin area** |
+| Group | Group overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones · **Code**: Merge requests · **Settings**: Webhooks, CI/CD, Packages and registries · Your work · Admin area |
+| Admin area (`/-/admin`) | – | **Overview**: Users · **CI/CD**: Runners, CI/CD variables · **Monitoring**: Audit events · **Settings**: General, Network, Registry, AI · Your work |
+| User settings (`/-/profile`) | – | **Profile**: Profile, Account, Preferences, Notifications · **Access**: Password, Access tokens, SSH keys, GPG keys, Security, Active sessions · Your work · Admin area. Below `md` the page also shows its own "User settings" strip. |
+| Everything else | Projects, Groups, To-Do List | Admin area |
+
+- The section holding the current page (by its entry, or by the route family, e.g. `/-/blob/…` → Code, `/-/jobs/…` → Build) opens on its own. The others are closed by default; opening or closing one is stored per context in `localStorage` (`bigit:sidebar:<context>`). Closing the current section lasts until the next navigation. The stored state is read with `useSyncExternalStore` and an empty server snapshot, so hydration never mismatches.
+- Section headers are `<button>`s with `aria-expanded` and `aria-controls`; the controlled list is always rendered (`hidden` when closed). The opening animation is skipped under `prefers-reduced-motion`.
+- Collapsed to icons, a pinned entry is an icon link (named by `aria-label`, with a tooltip) and a section is a menu button whose dropdown lists its pages. Below `md` the full sidebar opens in the navigation drawer.
+- Names follow the accessibility rules above: counts read "Issues 3 open"; a label that repeats another one gets `sr-only` context ("Repository settings").
+- The command palette lists every sidebar destination with its long name ("Repository settings", "Admin · Users").
+- E2E specs click sidebar links through `e2e/sidebar.ts` (`sidebarLink` opens a closed section first).
 
 ## GitLab-familiar structure
 

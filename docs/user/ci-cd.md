@@ -36,7 +36,7 @@ By default BiGit reads `.bigit-ci.yml` at the root of the repository. If that fi
 
 To use another path:
 
-1. In the project, open **CI/CD settings** in the left sidebar (Maintainer).
+1. In the project, open **Settings > CI/CD** in the left sidebar (Maintainer).
 2. Expand **General pipelines**.
 3. Enter the path in **CI/CD configuration file**, relative to the repository root.
 4. Select **Save changes**.
@@ -213,7 +213,7 @@ When the same key is defined more than once, the later source in this list wins:
 ### Add a variable
 
 1. Open the variables page:
-   - Project: **CI/CD settings** in the left sidebar, then **Variables** (Maintainer).
+   - Project: **Settings > CI/CD** in the left sidebar, then **Variables** (Maintainer).
    - Group: the group's **CI/CD settings**, then **Variables** (group Maintainer).
    - Instance: **Admin · CI/CD variables** (administrator).
 2. Select **Add variable**.

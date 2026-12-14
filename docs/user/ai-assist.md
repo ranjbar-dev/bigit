@@ -83,7 +83,7 @@ In the pipeline editor, select **Convert CI config**, choose **GitLab CI** or **
 
 Every request becomes a task. After you start one, the button shows its status and a link to it. The page updates by itself when the task finishes.
 
-The project's **AI tasks** page (in the sidebar when AI assist is enabled) lists all tasks with their kind, status, target, who started them and how, backend, duration and cost. Filter by status with the tabs at the top.
+The project's **AI tasks** page (under **Build** in the sidebar when AI assist is enabled) lists all tasks with their kind, status, target, who started them and how, backend, duration and cost. Filter by status with the tabs at the top.
 
 A task page shows:
 
@@ -109,7 +109,7 @@ The assistant only sees what you can see in the project. It gets no CI/CD variab
 
 ## Settings for Maintainers
 
-Open **AI settings** in the project sidebar (Maintainer role):
+Open **Settings > AI** in the project sidebar (Maintainer role):
 
 - **Enable AI assist in this project**.
 - **Review merge requests automatically**.

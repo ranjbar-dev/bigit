@@ -37,7 +37,7 @@ The **Code** dialog also offers **Download source** as zip or tar.gz for the bra
 
 ## Browse the repository
 
-Select **Code repository** in the project sidebar. The repository pages have these tabs: **Files**, **Commits**, **Branches**, **Tags**, **Compare revisions**, and, for Maintainers, **Protected refs**.
+Select **Code > Repository** in the project sidebar. The repository pages have these tabs: **Files**, **Commits**, **Branches**, **Tags**, **Compare revisions**, and, for Maintainers, **Protected refs**.
 
 ### Files
 

@@ -39,13 +39,13 @@ An Owner can change the visibility under **Project settings**.
 
 Each member has one of five roles. A role given on a group applies to all of its subgroups and projects. When you have several roles through a group and its parents and the project itself, the highest one applies.
 
-To see the members, select **Project members** or **Group members** in the sidebar. The list shows direct members only.
+To see the members, select **Manage > Members** in the project or group sidebar. The list shows direct members only.
 
 ### Add or change a member
 
 Only Owners can manage members.
 
-1. Open **Project members** or **Group members**.
+1. Open **Manage > Members**.
 2. Enter the person's **User ID** and choose an **Access level**.
 3. Select **Add member**.
 
@@ -77,7 +77,7 @@ Instance administrators manage users and instance settings. They don't automatic
 
 ## Project settings
 
-Project settings are split across pages in the sidebar:
+Project settings are split across pages in the sidebar's **Settings** section (**Members** is under **Manage**):
 
 | Page | Path | Who |
 |---|---|---|
@@ -138,7 +138,7 @@ Use them for Git over HTTPS, the container registry and the package registries. 
 
 To create one:
 
-1. Select **Project tokens** in the sidebar.
+1. Select **Settings > Access tokens** in the sidebar.
 2. Enter your current password and select **Continue**. The token settings stay unlocked for 15 minutes; select **Lock token settings** to lock them sooner.
 3. Choose **Project access tokens** or **Deploy tokens**.
 4. Select **Add project access token** or **Add deploy token**.
