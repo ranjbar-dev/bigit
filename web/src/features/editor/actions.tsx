@@ -34,6 +34,7 @@ import {
   useIsBranch,
   useLastCommit,
 } from "./commit";
+import { useEditShortcut } from "@/features/shortcuts/pages";
 import { isLfsPointer, lfsPointer } from "./model";
 
 const canEdit = (project: Models["Project"]) =>
@@ -48,14 +49,18 @@ export function BlobActions({
   file: Models["RepositoryFile"];
 }) {
   const { project, revision, path } = browse;
-  if (!canEdit(project)) return null;
   const text = file.content != null ? decode(file.content) : null;
   const editable = text !== null && !isLfsPointer(text);
+  useEditShortcut("Edit this file", "Repository", canEdit(project) && editable);
+  if (!canEdit(project)) return null;
   return (
     <>
       {editable && (
         <Button variant="outline" className="h-8" asChild>
-          <Link href={link(project, "edit", revision, path)}>
+          <Link
+            href={link(project, "edit", revision, path)}
+            data-shortcut="edit"
+          >
             <Pencil />
             Edit
           </Link>

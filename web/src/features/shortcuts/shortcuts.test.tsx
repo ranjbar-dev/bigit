@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEditShortcut, useNavigationShortcuts } from "./pages";
 import { ShortcutsProvider, useShortcuts } from "./provider";
 import {
   groupShortcuts,
@@ -222,5 +223,97 @@ describe("provider", () => {
       press("?", screen.getByLabelText("Comment"), { shiftKey: true });
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+function Project({ repository }: { repository: boolean }) {
+  useNavigationShortcuts({
+    signedIn: true,
+    openSearch: vi.fn(),
+    project: {
+      full_path: "eng/web",
+      default_branch: "main",
+      issues: true,
+      mergeRequests: repository,
+      repository,
+    },
+  });
+  return null;
+}
+
+function WikiPage({ canEdit }: { canEdit: boolean }) {
+  useEditShortcut("Edit the wiki page", "Wiki", canEdit);
+  return canEdit ? (
+    <a href="#edit" data-shortcut="edit">
+      Edit
+    </a>
+  ) : null;
+}
+
+describe("page shortcuts", () => {
+  async function help() {
+    press("?", document.body, { shiftKey: true });
+    return screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  }
+
+  it("lists the boards, wiki, snippets and releases chords", async () => {
+    render(
+      <ShortcutsProvider>
+        <Project repository />
+      </ShortcutsProvider>,
+    );
+    const project = within(await help()).getByRole("region", {
+      name: "Project",
+    }).textContent;
+    for (const description of [
+      "Go to the issue boards",
+      "Go to the wiki",
+      "Go to the snippets",
+      "Go to the releases",
+    ])
+      expect(project).toContain(description);
+  });
+
+  it("leaves out snippets and releases without repository access", async () => {
+    render(
+      <ShortcutsProvider>
+        <Project repository={false} />
+      </ShortcutsProvider>,
+    );
+    const project = within(await help()).getByRole("region", {
+      name: "Project",
+    }).textContent;
+    expect(project).toContain("Go to the wiki");
+    expect(project).not.toContain("Go to the snippets");
+    expect(project).not.toContain("Go to the releases");
+  });
+
+  it("`e` follows the page's Edit control, only when there is one", async () => {
+    const clicked = vi.fn();
+    const { unmount } = render(
+      <ShortcutsProvider>
+        <WikiPage canEdit />
+      </ShortcutsProvider>,
+    );
+    screen
+      .getByRole("link", { name: "Edit" })
+      .addEventListener("click", (e) => {
+        e.preventDefault();
+        clicked();
+      });
+    press("e");
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(
+      within(await help()).getByRole("region", { name: "Wiki" }).textContent,
+    ).toContain("Edit the wiki page");
+    unmount();
+    render(
+      <ShortcutsProvider>
+        <WikiPage canEdit={false} />
+      </ShortcutsProvider>,
+    );
+    expect(
+      within(await help()).queryByRole("region", { name: "Wiki" }),
+    ).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ export const SHORTCUT_GROUPS = [
   "Issues and merge requests",
   "Merge request changes",
   "Repository",
+  "Wiki",
 ] as const;
 export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number];
 

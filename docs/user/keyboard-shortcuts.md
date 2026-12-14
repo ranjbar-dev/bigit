@@ -33,6 +33,10 @@ Inside a project:
 | `g` then `l` | Pipelines |
 | `g` then `i` | Issues |
 | `g` then `m` | Merge requests |
+| `g` then `b` | Issue boards |
+| `g` then `w` | Wiki |
+| `g` then `s` | Snippets |
+| `g` then `r` | Releases |
 
 Inside a group, `g` then `o` opens the group overview, `g` then `i` the group's issues, and `g` then `m` its merge requests.
 
@@ -66,8 +70,15 @@ On the **Changes** tab of a merge request:
 | Keys | Action |
 |---|---|
 | `t` | Find a file in the current branch |
+| `e` | Edit the file you are viewing (when you may change it) |
 
 See [Repositories](repositories.md).
+
+## Wiki
+
+| Keys | Action |
+|---|---|
+| `e` | Edit the wiki page you are viewing (when you may change it) |
 
 ## In the editor
 
@@ -81,5 +92,7 @@ The comment and description editor has its own shortcuts, which work while you t
 | `Ctrl+Enter` | Submit |
 
 On macOS, use `⌘` instead of `Ctrl`. When you type `@` in a project, the editor suggests people to mention: use the arrow keys, then `Enter` or `Tab` to insert one, or `Esc` to close the list.
+
+In the file editor and the pipeline editor, `Tab` indents the code. To move on to the next control with the keyboard, press `Esc` and then `Tab` (`Shift+Tab` goes back).
 
 Keyboard shortcuts are always on; there is no setting to turn them off yet.

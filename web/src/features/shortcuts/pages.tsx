@@ -1,7 +1,7 @@
 "use client";
 import { useShortcuts } from "./provider";
 import { link } from "@/features/repository/model";
-import type { Shortcut } from "./registry";
+import type { Shortcut, ShortcutGroup } from "./registry";
 
 /**
  * Page shortcuts act through the page's own controls (found by their
@@ -206,12 +206,26 @@ export function useNavigationShortcuts({
     );
     if (project) {
       const base = "/" + project.full_path;
-      list.push({
-        keys: "g o",
-        description: "Go to the project overview",
-        group: "Project",
-        run: go(base),
-      });
+      list.push(
+        {
+          keys: "g o",
+          description: "Go to the project overview",
+          group: "Project",
+          run: go(base),
+        },
+        {
+          keys: "g b",
+          description: "Go to the issue boards",
+          group: "Project",
+          run: go(base + "/-/boards"),
+        },
+        {
+          keys: "g w",
+          description: "Go to the wiki",
+          group: "Project",
+          run: go(base + "/-/wikis"),
+        },
+      );
       if (project.repository) {
         const branch = project.default_branch;
         list.push(
@@ -232,6 +246,18 @@ export function useNavigationShortcuts({
             description: "Go to the pipelines",
             group: "Project",
             run: go(base + "/-/pipelines"),
+          },
+          {
+            keys: "g s",
+            description: "Go to the snippets",
+            group: "Project",
+            run: go(base + "/-/snippets"),
+          },
+          {
+            keys: "g r",
+            description: "Go to the releases",
+            group: "Project",
+            run: go(base + "/-/releases"),
           },
         );
       }
@@ -274,6 +300,30 @@ export function useNavigationShortcuts({
     }
   }
   useShortcuts(list);
+}
+
+/**
+ * `e` follows the page's own Edit control (`data-shortcut="edit"`): GitLab's
+ * "Edit wiki page", and Edit on a file. Nothing is registered when the viewer
+ * has no such control.
+ */
+export function useEditShortcut(
+  description: string,
+  group: ShortcutGroup,
+  enabled: boolean,
+) {
+  useShortcuts(
+    enabled
+      ? [
+          {
+            keys: "e",
+            description,
+            group,
+            run: () => click('[data-shortcut="edit"]'),
+          },
+        ]
+      : [],
+  );
 }
 
 /** Mount on an issue or merge request page. */

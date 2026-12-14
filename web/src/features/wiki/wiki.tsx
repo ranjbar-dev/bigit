@@ -39,6 +39,7 @@ import {
 } from "@/features/content/ui";
 import { api, ApiFailure, failure, read, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+import { useEditShortcut } from "@/features/shortcuts/pages";
 import {
   diffLines,
   pageTree,
@@ -199,6 +200,7 @@ function EmptyWiki({ project }: { project: Project }) {
       <Empty
         icon={<BookText className="text-accent" size={36} aria-hidden />}
         title="Get started with wikis"
+        heading="h1"
       >
         <p className="max-w-md text-muted">
           Use the wiki to share documentation and information about this
@@ -222,6 +224,7 @@ function EmptyWiki({ project }: { project: Project }) {
 }
 
 function PageActions({ project, slug }: { project: Project; slug: string }) {
+  useEditShortcut("Edit the wiki page", "Wiki", canEdit(project));
   return (
     <div className="flex flex-wrap gap-2">
       {canEdit(project) && (
@@ -240,7 +243,7 @@ function PageActions({ project, slug }: { project: Project; slug: string }) {
       </Button>
       {canEdit(project) && (
         <Button asChild>
-          <Link href={wikiLink(project, slug, "edit")}>
+          <Link href={wikiLink(project, slug, "edit")} data-shortcut="edit">
             <Pencil />
             Edit
           </Link>
@@ -508,7 +511,11 @@ function GitAccess({ project }: { project: Project }) {
         </p>
         <CloneFields path={project.full_path + ".wiki.git"} />
         <h2 className="font-semibold">Start editing locally</h2>
-        <pre className="overflow-x-auto rounded-lg bg-zinc-500/10 p-4 font-mono text-xs leading-6">
+        <pre
+          tabIndex={0}
+          aria-label="Commands to edit the wiki locally"
+          className="overflow-x-auto rounded-lg bg-zinc-500/10 p-4 font-mono text-xs leading-6"
+        >
           {"git clone git@bigit.nshub.net:" +
             project.full_path +
             ".wiki.git\ncd " +
@@ -948,6 +955,7 @@ function Diff({ project, slug }: { project: Project; slug: string }) {
           </p>
           {lines.length ? (
             <pre
+              tabIndex={0}
               aria-label="Unified diff"
               className="overflow-x-auto py-2 font-mono text-[13px] leading-6"
             >
