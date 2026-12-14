@@ -7,19 +7,25 @@
 //! * network `egress` (a normal bridge: the helper and the proxy) and network `sandbox`
 //!   (`internal`: no route out of the host);
 //! * the egress proxy (`bigit-runner egress-proxy`), on both networks, which tunnels
-//!   `CONNECT` to the backend's provider API and the operator's `egress_allow` only;
+//!   `CONNECT` to the operator's `egress_allow` only, and serves the job's credential
+//!   gateway (`gateway.rs`): the provider credential is sent to it on stdin and never
+//!   enters the sandbox, which only holds a per-task placeholder;
 //! * helper containers (`bigit-runner agent-helper`) that clone before and push after,
 //!   with the job token on stdin;
 //! * the sandbox: non-root, all capabilities dropped, no new privileges, read-only root,
 //!   memory/CPU/process limits, no Docker socket, only the work tree (read-write), the
-//!   context (read-only), the output directory and the operator's CLI login (read-only)
-//!   mounted, no job token, no CI variables, logging disabled, and a hard time limit.
+//!   context (read-only) and the output directory mounted, no job token, no CI
+//!   variables, no provider credential, logging disabled, and a hard time limit.
 //!
-//! The runner reads the CLI's final message back from the stopped sandbox, validates it
-//! for the task's kind and sends it to the server; it never executes it.
+//! The runner reads the CLI's final message back from the stopped sandbox, scans the
+//! output and (write kinds) the work tree for its own credentials (`leak.rs`), validates
+//! the result for the task's kind and sends it to the server; it never executes it.
 
+pub mod credential;
 pub mod fake;
+pub mod gateway;
 pub mod helper;
+pub mod leak;
 pub mod output;
 pub mod proxy;
 
@@ -31,8 +37,9 @@ use crate::executor::docker::{
 use crate::executor::{Executor, JobEnv, PhaseError, StepResult, clone_url};
 use crate::job::JobCtx;
 use crate::protocol::{PullPolicy, Step};
-use bigit_core::ai::AgentTask;
+use bigit_core::ai::{AgentTask, CREDENTIAL_LEAK_EXIT};
 use bollard::Docker;
+use bollard::container::AttachContainerResults;
 use bollard::container::LogOutput;
 use bollard::models::{
     ContainerCreateBody, EndpointSettings, HostConfig, HostConfigLogConfig, Mount, MountType,
@@ -43,19 +50,23 @@ use bollard::query_parameters::{
     DownloadFromContainerOptionsBuilder, KillContainerOptions, RemoveContainerOptions,
     WaitContainerOptions,
 };
+use credential::{Delivery, Plan};
 use futures_util::StreamExt;
 use helper::{AgentAction, AgentHelperRequest, PUSHED_MARKER, SANDBOX_UID, UNCHANGED_MARKER};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 
-/// The proxy's name on the sandbox network and its port.
+/// The proxy's name on the sandbox network and its port (the gateway listens on
+/// [`gateway::GATEWAY_PORT`] of the same container).
 pub const PROXY_ALIAS: &str = "egress-proxy";
 pub const PROXY_PORT: u16 = 3128;
-/// Where the operator's CLI login is mounted (read-only) in the sandbox.
+/// Where an interactive CLI login is mounted (read-only) in the sandbox, only with
+/// `allow_credential_in_sandbox` (unsafe).
 pub const CONFIG_MOUNT: &str = "/run/bigit-agent/config";
+/// Largest work tree archive scanned for credentials before a push.
+const MAX_WORK_SCAN: u64 = 4 * 1024 * 1024 * 1024;
 /// The sandbox image's entry point (deploy/docker/agent.Dockerfile).
 pub const AGENT_ENTRYPOINT: &str = "/usr/local/bin/bigit-agent-run";
 /// Capabilities of the helper (it clones as root and hands the tree to the sandbox user).
@@ -102,21 +113,13 @@ fn volume(source: &str, target: &str, read_only: bool) -> Mount {
     }
 }
 
-/// The operator's CLI login directory for `backend`, if configured.
-pub fn config_dir(cfg: &AgentConfig, backend: &str) -> Option<PathBuf> {
-    match backend {
-        "claude" => cfg.claude_config.clone(),
-        "codex" => cfg.codex_config.clone(),
-        _ => None,
-    }
-}
-
 /// The sandbox container: see the module documentation for what it gets.
 pub fn sandbox_spec(
     cfg: &AgentConfig,
     helper_image: &str,
     names: &Names,
     task: &AgentTask,
+    plan: &Plan,
     labels: HashMap<String, String>,
 ) -> ContainerCreateBody {
     let backend = task.backend.as_str();
@@ -126,7 +129,7 @@ pub fn sandbox_spec(
         volume(&names.output, "/output", false),
     ];
     if !cfg.fake_agent
-        && let Some(dir) = config_dir(cfg, backend)
+        && let Delivery::InSandbox(dir) = &plan.delivery
     {
         mounts.push(Mount {
             target: Some(format!("{CONFIG_MOUNT}/{backend}")),
@@ -137,7 +140,7 @@ pub fn sandbox_spec(
         });
     }
     let proxy = format!("http://{PROXY_ALIAS}:{PROXY_PORT}");
-    let env = vec![
+    let mut env = vec![
         format!("BIGIT_AGENT_BACKEND={backend}"),
         format!("BIGIT_AGENT_KIND={}", task.kind.as_str()),
         format!("BIGIT_AGENT_WRITE={}", u8::from(task.write)),
@@ -146,10 +149,13 @@ pub fn sandbox_spec(
         format!("https_proxy={proxy}"),
         format!("HTTP_PROXY={proxy}"),
         format!("http_proxy={proxy}"),
-        "NO_PROXY=".to_owned(),
+        // $HOME is on the tmpfs: CLI state never outlives the sandbox and holds nothing
+        // the runner put there.
         "HOME=/tmp/home".to_owned(),
         "LANG=C.UTF-8".to_owned(),
     ];
+    // The gateway URL, the placeholder and NO_PROXY (never a real credential).
+    env.extend(plan.env.iter().cloned());
     let (image, entrypoint) = if cfg.fake_agent {
         (
             helper_image.to_owned(),
@@ -204,10 +210,13 @@ pub fn sandbox_spec(
 }
 
 /// The egress proxy: on the egress network (with the sandbox network connected later).
+/// With `gateway` it also serves the credential gateway, configured through stdin.
 pub fn proxy_spec(
     helper_image: &str,
     names: &Names,
     allow: &[String],
+    allow_private: &[String],
+    gateway: bool,
     labels: HashMap<String, String>,
 ) -> ContainerCreateBody {
     let mut cmd = vec![
@@ -219,7 +228,18 @@ pub fn proxy_spec(
         cmd.push("--allow".to_owned());
         cmd.push(a.clone());
     }
+    for a in allow_private {
+        cmd.push("--allow-private".to_owned());
+        cmd.push(a.clone());
+    }
+    if gateway {
+        cmd.push("--gateway-listen".to_owned());
+        cmd.push(format!("0.0.0.0:{}", gateway::GATEWAY_PORT));
+    }
     ContainerCreateBody {
+        open_stdin: Some(gateway),
+        stdin_once: Some(gateway),
+        attach_stdin: Some(gateway),
         image: Some(helper_image.to_owned()),
         entrypoint: Some(vec![HELPER_BINARY.to_owned()]),
         cmd: Some(cmd),
@@ -319,16 +339,37 @@ pub async fn create_networks(
     Ok(())
 }
 
+/// The open stdin of a job's credential gateway: dropping (or [`GatewayHandle::close`])
+/// ends stdin, which closes the gateway for good.
+pub struct GatewayHandle(tokio::sync::Mutex<std::pin::Pin<Box<dyn AsyncWrite + Send>>>);
+
+impl GatewayHandle {
+    pub async fn close(self) {
+        let mut input = self.0.into_inner();
+        let _ = input.shutdown().await;
+    }
+}
+
 /// Starts the egress proxy on the egress network, reachable from the sandbox network
-/// as [`PROXY_ALIAS`].
+/// as [`PROXY_ALIAS`]. With a gateway configuration, the proxy also serves the gateway,
+/// which gets the configuration on stdin (never in its arguments or environment).
 pub async fn start_proxy(
     docker: &Docker,
     names: &Names,
     helper_image: &str,
     allow: &[String],
+    allow_private: &[String],
+    gateway: Option<&gateway::GatewayConfig>,
     labels: HashMap<String, String>,
-) -> Result<(), String> {
-    let body = proxy_spec(helper_image, names, allow, labels);
+) -> Result<Option<GatewayHandle>, String> {
+    let body = proxy_spec(
+        helper_image,
+        names,
+        allow,
+        allow_private,
+        gateway.is_some(),
+        labels,
+    );
     docker
         .create_container(
             Some(CreateContainerOptions {
@@ -352,11 +393,44 @@ pub async fn start_proxy(
         )
         .await
         .map_err(|e| format!("cannot attach the egress proxy: {e}"))?;
+    let attached = match gateway {
+        Some(_) => Some(
+            docker
+                .attach_container(
+                    &names.proxy,
+                    Some(AttachContainerOptions {
+                        stdin: true,
+                        stdout: false,
+                        stderr: false,
+                        stream: true,
+                        logs: false,
+                        detach_keys: None,
+                    }),
+                )
+                .await
+                .map_err(|e| format!("cannot attach to the egress proxy: {e}"))?,
+        ),
+        None => None,
+    };
     docker
         .start_container(&names.proxy, None)
         .await
         .map_err(|e| format!("cannot start the egress proxy: {e}"))?;
-    Ok(())
+    let (Some(cfg), Some(AttachContainerResults { mut input, .. })) = (gateway, attached) else {
+        return Ok(None);
+    };
+    let mut line =
+        serde_json::to_vec(cfg).map_err(|_| "cannot encode the gateway configuration")?;
+    line.push(b'\n');
+    let sent = input.write_all(&line).await;
+    // Overwrite the copy that held the credential.
+    line.iter_mut().for_each(|b| *b = 0);
+    sent.map_err(|e| format!("cannot configure the credential gateway: {e}"))?;
+    input
+        .flush()
+        .await
+        .map_err(|e| format!("cannot configure the credential gateway: {e}"))?;
+    Ok(Some(GatewayHandle(tokio::sync::Mutex::new(input))))
 }
 
 struct Shared {
@@ -377,15 +451,24 @@ impl AgentExecutor {
         let agent = runner.agent.clone().unwrap_or_default();
         agent.validate().map_err(anyhow::Error::msg)?;
         for b in &agent.backends {
-            if !agent.fake_agent
-                && let Some(dir) = config_dir(&agent, b)
-                && !dir.is_dir()
-            {
-                anyhow::bail!(
-                    "runner `{}`: {b}_config {} is not a directory",
-                    runner.name,
-                    dir.display()
-                );
+            let Some(backend) = bigit_core::ai::Backend::parse(b) else {
+                continue;
+            };
+            match credential::plan(&agent, backend) {
+                Ok(plan) => {
+                    if let Delivery::InSandbox(dir) = &plan.delivery {
+                        if !dir.is_dir() {
+                            anyhow::bail!(
+                                "runner `{}`: {b}_config {} is not a directory",
+                                runner.name,
+                                dir.display()
+                            );
+                        }
+                        tracing::warn!(runner = %runner.name, backend = %b, "allow_credential_in_sandbox = true: the {b} login is copied into the agent sandbox, where a hijacked agent can read it (docs/AI_AGENTS.md section 3)");
+                    }
+                }
+                // Tasks on this backend are refused with the same message in their log.
+                Err(e) => tracing::error!(runner = %runner.name, backend = %b, "{e}"),
             }
         }
         if agent.fake_agent {
@@ -431,6 +514,8 @@ impl Executor for AgentExecutor {
                 task.backend.as_str()
             )));
         }
+        let plan = credential::plan(&sh.agent, task.backend).map_err(PhaseError::User)?;
+        let scanner = leak::LeakScanner::new(&plan.secrets);
         let uid = uuid::Uuid::new_v4().simple().to_string()[..12].to_owned();
         let names = Names::new(&sh.runner, ctx.job.id, &uid);
         let labels = HashMap::from([
@@ -445,6 +530,9 @@ impl Executor for AgentExecutor {
             names,
             labels,
             task,
+            plan,
+            scanner,
+            gateway: None,
             steps: 0,
         };
         let res = tokio::select! {
@@ -467,6 +555,10 @@ pub struct AgentEnv {
     names: Names,
     labels: HashMap<String, String>,
     task: AgentTask,
+    plan: Plan,
+    scanner: leak::LeakScanner,
+    /// The gateway's stdin, open while the agent may use the gateway.
+    gateway: Option<GatewayHandle>,
     steps: u32,
 }
 
@@ -481,8 +573,16 @@ impl AgentEnv {
         l
     }
 
-    async fn remove_all(&self) -> Sweep {
+    async fn remove_all(&mut self) -> Sweep {
+        self.close_gateway().await;
         sweep(self.docker(), &format!("{LABEL_UID}={}", self.uid)).await
+    }
+
+    /// Closes the credential gateway: the placeholder is useless from now on.
+    async fn close_gateway(&mut self) {
+        if let Some(g) = self.gateway.take() {
+            g.close().await;
+        }
     }
 
     async fn ensure_image(
@@ -560,22 +660,37 @@ impl AgentEnv {
             self.ensure_image(ctx, &agent.image, agent.pull_policy)
                 .await?;
         }
-        let allow = agent.egress_for(self.task.backend.as_str());
-        start_proxy(
+        let allow = agent.egress_for(self.task.backend.as_str(), self.plan.in_sandbox());
+        let gateway_cfg = match &self.plan.delivery {
+            Delivery::Gateway(g) => Some(g),
+            Delivery::InSandbox(_) => None,
+        };
+        self.gateway = start_proxy(
             self.docker(),
             &self.names,
             &helper_image,
             &allow,
+            &agent.egress_allow_private,
+            gateway_cfg,
             self.labels("agent-proxy"),
         )
         .await
         .map_err(PhaseError::Failed)?;
+        trace.info(&format!("Provider credential: {}", self.plan.describe));
+        let mut shown: Vec<String> = allow.clone();
+        shown.extend(
+            agent
+                .egress_allow_private
+                .iter()
+                .filter(|e| !allow.contains(e))
+                .cloned(),
+        );
         trace.info(&format!(
             "Network access limited to: {}",
-            if allow.is_empty() {
+            if shown.is_empty() {
                 "nothing".to_owned()
             } else {
-                allow.join(", ")
+                shown.join(", ")
             }
         ));
         Ok(())
@@ -655,19 +770,17 @@ impl AgentEnv {
         res
     }
 
-    /// Runs the sandbox until it exits, the limit passes or the job is aborted, then
-    /// reads `/output` back.
-    async fn run_sandbox(
-        &mut self,
-        ctx: &JobCtx,
-        limit: Duration,
-    ) -> (StepResult, Option<Vec<u8>>) {
+    /// Runs the sandbox until it exits, the limit passes or the job is aborted, closes
+    /// the credential gateway, then reads `/output` back and (write kinds) checks the
+    /// work tree for credentials.
+    async fn run_sandbox(&mut self, ctx: &JobCtx, limit: Duration) -> Sandboxed {
         let name = self.names.sandbox.clone();
         let body = sandbox_spec(
             &self.sh.agent,
             &self.sh.cfg.helper_image,
             &self.names,
             &self.task,
+            &self.plan,
             self.labels("agent-sandbox"),
         );
         let docker = self.docker().clone();
@@ -681,16 +794,12 @@ impl AgentEnv {
             )
             .await
         {
-            return (
-                StepResult::System(format!("cannot create the sandbox: {e}")),
-                None,
-            );
+            return Sandboxed::failed(StepResult::System(format!(
+                "cannot create the sandbox: {e}"
+            )));
         }
         if let Err(e) = docker.start_container(&name, None).await {
-            return (
-                StepResult::System(format!("cannot start the sandbox: {e}")),
-                None,
-            );
+            return Sandboxed::failed(StepResult::System(format!("cannot start the sandbox: {e}")));
         }
         let mut wait = docker.wait_container(
             &name,
@@ -721,11 +830,15 @@ impl AgentEnv {
                 )
                 .await;
         }
-        let archive = if matches!(result, StepResult::Exit(_)) {
-            download(&docker, &name, "/output").await
-        } else {
-            None
-        };
+        // The agent is done: its placeholder stops working now.
+        self.close_gateway().await;
+        let mut out = Sandboxed::failed(result);
+        if matches!(out.result, StepResult::Exit(_)) {
+            out.archive = download(&docker, &name, "/output").await;
+            if self.task.write {
+                out.work = scan_download(&docker, &name, "/work", &self.scanner).await;
+            }
+        }
         let _ = docker
             .remove_container(
                 &name,
@@ -736,19 +849,41 @@ impl AgentEnv {
                 }),
             )
             .await;
-        (result, archive)
+        out
     }
 
     async fn agent_step(&mut self, ctx: &JobCtx, limit: Duration) -> StepResult {
         let trace = &ctx.trace;
         trace.section_start("agent", "Running the agent in its sandbox");
-        let (res, archive) = self.run_sandbox(ctx, limit).await;
+        let ran = self.run_sandbox(ctx, limit).await;
         trace.section_end("agent");
-        let code = match res {
+        let code = match ran.result {
             StepResult::Exit(c) => c,
             other => return other,
         };
-        let files = match archive.as_deref().map(output::read_archive) {
+        // Before anything of the agent's is shown, pushed or sent: does it contain a
+        // credential of this runner?
+        let leaked = ran
+            .archive
+            .as_deref()
+            .is_some_and(|a| self.scanner.found_in(a))
+            || ran.work == WorkScan::Leak;
+        if leaked {
+            tracing::error!(
+                job = ctx.job.id,
+                "agent output contains a provider credential; task failed"
+            );
+            trace.error(
+                "The agent's work tree or output contains a credential of this runner. \
+Nothing was pushed or sent (failure code: credential_leak).",
+            );
+            return StepResult::Exit(CREDENTIAL_LEAK_EXIT);
+        }
+        if ran.work == WorkScan::Unreadable {
+            trace.error("The agent's work tree could not be checked for credentials");
+            return StepResult::Exit(1);
+        }
+        let files = match ran.archive.as_deref().map(output::read_archive) {
             Some(Ok(f)) => f,
             Some(Err(m)) => {
                 trace.error(&m);
@@ -764,7 +899,8 @@ impl AgentEnv {
             if let Some(t) = output::stderr_tail(&files) {
                 trace.write(format!("{t}\n").as_bytes());
             }
-            return StepResult::Exit(code);
+            // Never the agent's own code: it could pose as a runner failure code.
+            return StepResult::Exit(1);
         }
         let validated = output::final_message(&files)
             .and_then(|f| output::validate(self.task.kind, &f.text).map(|v| (v, f.usage)));
@@ -834,6 +970,66 @@ impl AgentEnv {
             Err(e) => StepResult::System(format!("cannot send the result: {e}")),
         }
     }
+}
+
+/// What a sandbox run left behind.
+struct Sandboxed {
+    result: StepResult,
+    /// `/output` as a tar archive.
+    archive: Option<Vec<u8>>,
+    work: WorkScan,
+}
+
+impl Sandboxed {
+    fn failed(result: StepResult) -> Sandboxed {
+        Sandboxed {
+            result,
+            archive: None,
+            work: WorkScan::Skipped,
+        }
+    }
+}
+
+/// The credential check of the agent's work tree.
+#[derive(Debug, PartialEq, Eq)]
+enum WorkScan {
+    /// Read-only kinds push nothing.
+    Skipped,
+    Clean,
+    Leak,
+    /// Could not be read in full (fails the task: the check is fail-closed).
+    Unreadable,
+}
+
+/// Streams `path` of a stopped container (as a tar archive) through the leak scanner.
+async fn scan_download(
+    docker: &Docker,
+    name: &str,
+    path: &str,
+    scanner: &leak::LeakScanner,
+) -> WorkScan {
+    if scanner.is_empty() {
+        return WorkScan::Clean;
+    }
+    let opts = DownloadFromContainerOptionsBuilder::default()
+        .path(path)
+        .build();
+    let mut stream = docker.download_from_container(name, Some(opts));
+    let mut scan = scanner.stream();
+    let mut total = 0u64;
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else {
+            return WorkScan::Unreadable;
+        };
+        total += chunk.len() as u64;
+        if total > MAX_WORK_SCAN {
+            return WorkScan::Unreadable;
+        }
+        if scan.push(&chunk) {
+            return WorkScan::Leak;
+        }
+    }
+    WorkScan::Clean
 }
 
 /// Reads `path` of a stopped container as a tar archive (at most `output::MAX_ARCHIVE`).
@@ -998,7 +1194,7 @@ impl JobEnv for AgentEnv {
         Ok(())
     }
 
-    async fn cleanup(self, _ctx: &JobCtx) {
+    async fn cleanup(mut self, _ctx: &JobCtx) {
         let swept = self.remove_all().await;
         tracing::debug!(
             containers = swept.containers,
@@ -1031,18 +1227,28 @@ mod tests {
         }
     }
 
-    fn cfg() -> AgentConfig {
-        AgentConfig {
-            claude_config: Some("/srv/agent/claude".into()),
-            codex_config: Some("/srv/agent/codex".into()),
+    const KEY: &str = "sk-ant-api03-SANDBOXTESTKEYSANDBOXTESTKEY";
+
+    /// A gateway plan (API key file) next to an interactive login that is not used.
+    fn gateway_plan(dir: &std::path::Path) -> (AgentConfig, Plan) {
+        let key = dir.join("anthropic");
+        crate::config::write_private_file(&key, KEY.as_bytes()).unwrap();
+        let cfg = AgentConfig {
+            anthropic_api_key_file: Some(key),
+            claude_config: Some(dir.to_path_buf()),
+            codex_config: Some(dir.to_path_buf()),
             ..AgentConfig::default()
-        }
+        };
+        let plan = credential::plan(&cfg, Backend::Claude).unwrap();
+        (cfg, plan)
     }
 
     #[test]
     fn sandbox_is_locked_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let (cfg, plan) = gateway_plan(dir.path());
         let names = Names::new("r1", 5, "abc");
-        let body = sandbox_spec(&cfg(), "helper:x", &names, &task(true), HashMap::new());
+        let body = sandbox_spec(&cfg, "helper:x", &names, &task(true), &plan, HashMap::new());
         let h = body.host_config.clone().unwrap();
         assert_eq!(body.user.as_deref(), Some("10001:10001"));
         assert_eq!(body.image.as_deref(), Some("bigit-agent:latest"));
@@ -1069,40 +1275,78 @@ mod tests {
         assert_eq!(find("/work").unwrap().read_only, Some(false));
         assert_eq!(find("/context").unwrap().read_only, Some(true));
         assert_eq!(find("/output").unwrap().read_only, Some(false));
-        let config = find("/run/bigit-agent/config/claude").unwrap();
-        assert_eq!(config.read_only, Some(true));
-        assert_eq!(config.typ, Some(MountType::BIND));
-        // Only the task's backend login; never the Git directory or a runtime socket.
-        assert_eq!(mounts.len(), 4);
+        // The credential stays in the gateway: no login, no key file, no Git directory,
+        // no runtime socket.
+        assert_eq!(mounts.len(), 3);
         for m in &mounts {
             let s = m.source.clone().unwrap_or_default();
             assert!(
-                !s.contains("docker.sock") && !s.contains("containerd") && s != names.git,
+                !s.contains("docker.sock")
+                    && !s.contains("containerd")
+                    && s != names.git
+                    && !s.contains(&*dir.path().to_string_lossy()),
                 "{s}"
             );
             assert_ne!(m.target.as_deref(), Some(helper::GIT_DIR));
         }
-        // No token, no CI variables: the environment is fixed.
+        // No token, no CI variables, no credential: the environment is fixed.
         let env = body.env.unwrap();
         assert!(
             env.iter()
-                .all(|e| !e.contains("bgj_") && !e.starts_with("CI_"))
+                .all(|e| !e.contains("bgj_") && !e.starts_with("CI_") && !e.contains(KEY))
         );
+        let Delivery::Gateway(g) = &plan.delivery else {
+            panic!()
+        };
+        assert!(env.contains(&format!("ANTHROPIC_AUTH_TOKEN={}", g.placeholder.expose())));
+        assert!(env.contains(&"ANTHROPIC_BASE_URL=http://egress-proxy:8081".to_owned()));
+        assert!(env.contains(&"NO_PROXY=egress-proxy".to_owned()));
         assert!(env.contains(&"HTTPS_PROXY=http://egress-proxy:3128".to_owned()));
+        assert!(env.contains(&"HOME=/tmp/home".to_owned()));
         assert!(env.contains(&"BIGIT_AGENT_WRITE=1".to_owned()));
+        // Nothing in the command line either.
+        let cmd = format!("{:?}{:?}", body.cmd, body.entrypoint);
+        assert!(!cmd.contains(KEY) && !cmd.contains(g.placeholder.expose()));
+    }
+
+    #[test]
+    fn unsafe_login_mode_mounts_the_login_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = AgentConfig {
+            claude_config: Some(dir.path().to_path_buf()),
+            allow_credential_in_sandbox: true,
+            ..AgentConfig::default()
+        };
+        let plan = credential::plan(&cfg, Backend::Claude).unwrap();
+        let names = Names::new("r1", 5, "abc");
+        let body = sandbox_spec(&cfg, "helper:x", &names, &task(true), &plan, HashMap::new());
+        let mounts = body.host_config.unwrap().mounts.unwrap();
+        assert_eq!(mounts.len(), 4);
+        let config = mounts
+            .iter()
+            .find(|m| m.target.as_deref() == Some("/run/bigit-agent/config/claude"))
+            .unwrap();
+        assert_eq!(config.read_only, Some(true));
+        assert_eq!(config.typ, Some(MountType::BIND));
+        assert!(
+            body.env
+                .unwrap()
+                .contains(&"BIGIT_AGENT_CREDENTIAL=login".to_owned())
+        );
     }
 
     #[test]
     fn fake_agent_runs_from_the_helper_image_without_a_login() {
-        let c = AgentConfig {
-            fake_agent: true,
-            ..cfg()
-        };
+        let dir = tempfile::tempdir().unwrap();
+        let (mut c, _) = gateway_plan(dir.path());
+        c.fake_agent = true;
+        let plan = credential::plan(&c, Backend::Claude).unwrap();
         let names = Names::new("r1", 5, "abc");
-        let body = sandbox_spec(&c, "helper:x", &names, &task(false), HashMap::new());
+        let body = sandbox_spec(&c, "helper:x", &names, &task(false), &plan, HashMap::new());
         assert_eq!(body.image.as_deref(), Some("helper:x"));
         assert_eq!(body.entrypoint.unwrap()[1], "fake-agent");
         assert_eq!(body.host_config.unwrap().mounts.unwrap().len(), 3);
+        assert!(!body.env.unwrap().iter().any(|e| e.contains(KEY)));
     }
 
     #[test]
@@ -1111,12 +1355,27 @@ mod tests {
         let p = proxy_spec(
             "helper:x",
             &names,
-            &["api.anthropic.com:443".into()],
+            &["registry.npmjs.org:443".into()],
+            &["npm.internal:443".into()],
+            true,
             HashMap::new(),
         );
         let cmd = p.cmd.unwrap();
         assert_eq!(cmd[..3], ["egress-proxy", "--listen", "0.0.0.0:3128"]);
-        assert_eq!(cmd[3..], ["--allow", "api.anthropic.com:443"]);
+        assert_eq!(
+            cmd[3..],
+            [
+                "--allow",
+                "registry.npmjs.org:443",
+                "--allow-private",
+                "npm.internal:443",
+                "--gateway-listen",
+                "0.0.0.0:8081"
+            ]
+        );
+        // The gateway's configuration comes on stdin, never in the spec.
+        assert_eq!(p.open_stdin, Some(true));
+        assert!(p.env.unwrap_or_default().is_empty());
         let ph = p.host_config.unwrap();
         assert_eq!(ph.network_mode.as_deref(), Some(names.egress_net.as_str()));
         assert_eq!(ph.readonly_rootfs, Some(true));

@@ -489,6 +489,46 @@ mod tests {
         assert!(w.join("keep.txt").exists() && w.join("a").exists());
     }
 
+    /// `git add` with the helper's settings commits a symbolic link as a link: a link to
+    /// a file outside the work tree never commits that file's content.
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_out_of_the_work_tree_commit_only_the_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (git, work, outside) = (
+            dir.path().join("git"),
+            dir.path().join("work"),
+            dir.path().join("secret.txt"),
+        );
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::write(&outside, "sk-ant-api03-OUTSIDE-THE-WORK-TREE").unwrap();
+        std::os::unix::fs::symlink(&outside, work.join("link")).unwrap();
+        std::os::unix::fs::symlink("/proc/self/environ", work.join("env")).unwrap();
+        let run = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg(format!("--git-dir={}", git.display()))
+                .arg(format!("--work-tree={}", work.display()))
+                .args(["-c", "core.symlinks=true", "-c", "core.hooksPath=/dev/null"])
+                .args(args)
+                .current_dir(&work)
+                .output()
+                .expect("git is required for this test");
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        };
+        run(&["init", "--quiet"]);
+        run(&["add", "--all", "."]);
+        let staged = run(&["ls-files", "--stage"]);
+        assert!(staged.lines().all(|l| l.starts_with("120000 ")), "{staged}");
+        let blob = run(&["cat-file", "-p", ":link"]);
+        assert_eq!(blob, outside.display().to_string());
+        assert_eq!(run(&["cat-file", "-p", ":env"]), "/proc/self/environ");
+    }
+
     #[test]
     fn requests_reject_unknown_fields_and_hide_the_token() {
         let json = r#"{"action":"push","url":"https://x/p.git","token":"bgj_secret","ref":"main",

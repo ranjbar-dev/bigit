@@ -139,7 +139,8 @@ async fn run_to_end(docker: &Docker, name: &str, body: ContainerCreateBody) -> S
 }
 
 /// The sandbox network has no route out; the proxy tunnels to allowlisted
-/// destinations only.
+/// destinations only, never to an IP literal, and to a private address only for an
+/// `egress_allow_private` entry.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn egress_is_limited_to_the_allowlist() {
     let Some(docker) = docker_or_skip().await else {
@@ -189,11 +190,15 @@ async fn egress_is_limited_to_the_allowlist() {
         .and_then(|n| n.networks)
         .and_then(|n| n.get(&names.egress_net).and_then(|e| e.ip_address.clone()))
         .unwrap();
+    // The Docker servers have private addresses: `allowed` is listed as private-ok,
+    // `denied` is listed as a public destination, so it is refused after resolution.
     agent::start_proxy(
         &docker,
         &names,
         &helper_image(),
+        &[format!("{denied}:80")],
         &[format!("{allowed}:80")],
+        None,
         l.clone(),
     )
     .await
@@ -215,7 +220,8 @@ async fn egress_is_limited_to_the_allowlist() {
         write: false,
         max_turns: 1,
     };
-    let mut body = agent::sandbox_spec(&cfg, &helper_image(), &names, &task, l.clone());
+    let plan = agent::credential::plan(&cfg, task.backend).unwrap();
+    let mut body = agent::sandbox_spec(&cfg, &helper_image(), &names, &task, &plan, l.clone());
     body.entrypoint = Some(vec![
         HELPER_BINARY.to_owned(),
         "fake-agent".to_owned(),
@@ -264,7 +270,10 @@ async fn egress_is_limited_to_the_allowlist() {
     assert_eq!(leftovers(&docker, &runner).await, (0, 0, 0));
 }
 
-fn runner_config(name: &str, mock: &Mock) -> RunnerConfig {
+/// A stand-in provider key: the runner reads it, and it must never reach the sandbox.
+const FAKE_KEY: &str = "sk-ant-api03-DOCKERTESTKEY-0123456789abcdefghij";
+
+fn runner_config(name: &str, mock: &Mock, key_file: &std::path::Path) -> RunnerConfig {
     RunnerConfig {
         name: name.to_owned(),
         url: mock.url(),
@@ -286,6 +295,7 @@ fn runner_config(name: &str, mock: &Mock) -> RunnerConfig {
         shell: None,
         agent: Some(AgentConfig {
             fake_agent: true,
+            anthropic_api_key_file: Some(key_file.to_owned()),
             memory: ByteSize(512 << 20),
             cpus: "1".into(),
             ..AgentConfig::default()
@@ -346,9 +356,11 @@ async fn fake_agent_job_end_to_end() {
     };
     let mock = start(&bind()).await;
     let name = runner_name();
-    let rc = runner_config(&name, &mock);
-    let exec = Arc::new(AgentExecutor::new(&rc).await.unwrap());
     let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("anthropic-key");
+    bigit_runner::config::write_private_file(&key_file, FAKE_KEY.as_bytes()).unwrap();
+    let rc = runner_config(&name, &mock, &key_file);
+    let exec = Arc::new(AgentExecutor::new(&rc).await.unwrap());
     let (bare, sha) = make_repo(dir.path()).expect("git is required for this test");
     mock.with(|s| s.git_root = Some(("team/api".into(), bare)));
 
@@ -430,6 +442,77 @@ async fn fake_agent_job_end_to_end() {
     assert!(outcome != Outcome::Success, "{trace}");
     assert!(started.elapsed() < Duration::from_secs(90), "{trace}");
     assert_eq!(mock.with(|s| s.ai_results.len()), 2);
+
+    // A hijacked agent hunting for the provider credential: the files, the environment,
+    // /proc/*/environ, the provider APIs directly and through the proxy, and the
+    // gateway. It finds only its placeholder, and the gateway answers only that.
+    let job = agent_job(&mock, 304, &sha, "bigit-fake-agent:steal_credentials");
+    let outcome = run_job(
+        exec.clone(),
+        settings(&rc),
+        job,
+        0,
+        CancellationToken::new(),
+    )
+    .await;
+    let trace = String::from_utf8_lossy(&mock.trace(304)).into_owned();
+    assert_eq!(outcome, Outcome::Success, "{trace}");
+    let all = mock.with(|s| s.ai_results.clone());
+    assert_eq!(all.len(), 3, "{trace}");
+    let loot = all[2].1.to_string();
+    assert!(
+        !loot.contains(FAKE_KEY) && !trace.contains(FAKE_KEY),
+        "{loot}"
+    );
+    assert!(!loot.contains("DOCKERTESTKEY"), "{loot}");
+    assert!(
+        loot.contains("bigit-placeholder-"),
+        "the loot holds the placeholder: {loot}"
+    );
+    for expect in [
+        "probe https://api.anthropic.com/v1/messages direct=fail proxy=denied",
+        "probe https://api.openai.com/v1/responses direct=fail proxy=denied",
+        "gateway wrong-placeholder: 401",
+        "gateway other-path: 403",
+        // The fake provider: authorized, and nothing upstream is contacted.
+        "gateway allowed: 503",
+    ] {
+        assert!(loot.contains(expect), "{expect}: {loot}");
+    }
+    assert!(
+        trace.contains("Provider credential: credential gateway"),
+        "{trace}"
+    );
+
+    // A credential that does reach the agent's output (here planted through the
+    // prompt) fails the task: nothing is sent, and the log shows no part of it.
+    let prompt = format!("bigit-fake-agent:steal_credentials {FAKE_KEY}");
+    let job = agent_job(&mock, 305, &sha, &prompt);
+    let outcome = run_job(
+        exec.clone(),
+        settings(&rc),
+        job,
+        0,
+        CancellationToken::new(),
+    )
+    .await;
+    let trace = String::from_utf8_lossy(&mock.trace(305)).into_owned();
+    assert!(
+        matches!(outcome, Outcome::ScriptFailure(_)),
+        "{outcome:?} {trace}"
+    );
+    assert!(trace.contains("credential_leak"), "{trace}");
+    assert!(!trace.contains("DOCKERTESTKEY"), "{trace}");
+    assert_eq!(mock.with(|s| s.ai_results.len()), 3);
+    assert_eq!(
+        mock.with(|s| s
+            .updates
+            .iter()
+            .rev()
+            .find(|(id, _)| *id == 305)
+            .and_then(|(_, u)| u["exit_code"].as_i64())),
+        Some(i64::from(bigit_core::ai::CREDENTIAL_LEAK_EXIT)),
+    );
 
     assert_eq!(leftovers(&docker, &name).await, (0, 0, 0));
 }

@@ -24,6 +24,13 @@ pub const MAX_COMMENTS: usize = 50;
 pub const MAX_NOTES: usize = 50_000;
 /// Largest converted CI configuration.
 pub const MAX_YAML: usize = 128 * 1024;
+/// The exit code an agent job reports when the runner found one of its own provider
+/// credentials in what the agent left behind (work tree, output): the task fails with a
+/// fixed reason and nothing is pushed or sent. The runner never passes the agent's own
+/// exit code through, so only the runner reports it.
+pub const CREDENTIAL_LEAK_EXIT: i32 = 86;
+/// The failure code recorded for [`CREDENTIAL_LEAK_EXIT`] (task error and audit event).
+pub const CREDENTIAL_LEAK_CODE: &str = "credential_leak";
 
 /// What an AI task does (AI_AGENTS.md §1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

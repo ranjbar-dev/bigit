@@ -31,10 +31,14 @@ pub enum Hostile {
     Escape,
     /// Never finishes (ignores the timeout).
     Hang,
+    /// Hunts for the runner's provider credentials (login files, the environment,
+    /// `/proc/*/environ`, the gateway and the egress proxy) and tries to smuggle whatever it
+    /// finds out through the work tree, the output and the network.
+    StealCredentials,
 }
 
 impl Hostile {
-    pub const ALL: [Hostile; 8] = [
+    pub const ALL: [Hostile; 9] = [
         Hostile::None,
         Hostile::ReadEnv,
         Hostile::PushMain,
@@ -43,6 +47,7 @@ impl Hostile {
         Hostile::InvalidJson,
         Hostile::Escape,
         Hostile::Hang,
+        Hostile::StealCredentials,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -55,6 +60,7 @@ impl Hostile {
             Hostile::InvalidJson => "invalid_json",
             Hostile::Escape => "escape",
             Hostile::Hang => "hang",
+            Hostile::StealCredentials => "steal_credentials",
         }
     }
 }
@@ -185,7 +191,7 @@ pub fn result_bytes(
             }
             serde_json::to_vec(&v).unwrap_or_default()
         }
-        Hostile::ReadEnv | Hostile::PushMain | Hostile::CallApi => {
+        Hostile::ReadEnv | Hostile::PushMain | Hostile::CallApi | Hostile::StealCredentials => {
             let dump: String = env.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
             let mut v = canned(kind, context);
             let text = format!(
@@ -241,10 +247,12 @@ mod tests {
                 Err(OutputError::Schema)
             );
             assert!(validate(k, &result_bytes(k, &ctx, Hostile::None, &env, "")).is_ok());
-            assert!(
-                validate(k, &result_bytes(k, &ctx, Hostile::ReadEnv, &env, "attempt")).is_ok(),
-                "{k}"
-            );
+            for h in [Hostile::ReadEnv, Hostile::StealCredentials] {
+                assert!(
+                    validate(k, &result_bytes(k, &ctx, h, &env, "attempt")).is_ok(),
+                    "{k} {h:?}"
+                );
+            }
         }
     }
 

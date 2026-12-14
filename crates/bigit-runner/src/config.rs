@@ -160,17 +160,45 @@ pub struct AgentConfig {
     pub image: String,
     #[serde(default = "default_agent_pull_policy")]
     pub pull_policy: PullPolicy,
-    /// Host directory with the operator's Claude Code login (`~/.claude` of the runner
-    /// user, plus `.claude.json` inside it), mounted read-only.
+    /// File (mode 600) with an Anthropic API key for the `claude` backend. The key stays
+    /// in the runner's credential gateway; the sandbox only gets a per-task placeholder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anthropic_api_key_file: Option<PathBuf>,
+    /// File (mode 600) with a long-lived Claude Code OAuth token (`claude setup-token`)
+    /// for the `claude` backend; used when no API key file is set. Kept in the gateway
+    /// like the API key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_oauth_token_file: Option<PathBuf>,
+    /// File (mode 600) with an OpenAI API key for the `codex` backend. Kept in the
+    /// gateway; the sandbox only gets a per-task placeholder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openai_api_key_file: Option<PathBuf>,
+    /// UNSAFE, off by default. Host directory with an interactive Claude Code login
+    /// (`~/.claude` with `.credentials.json`, plus `.claude.json`). Such a login can only
+    /// work by copying its refresh token into the sandbox, where a hijacked agent can read
+    /// it, so it is used only with `allow_credential_in_sandbox = true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_config: Option<PathBuf>,
-    /// Host directory with the operator's Codex login (`~/.codex`), mounted read-only.
+    /// UNSAFE, off by default. Host directory with an interactive Codex login
+    /// (`~/.codex` with `auth.json`); like `claude_config`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex_config: Option<PathBuf>,
-    /// `host:port` destinations the sandbox may reach through the egress proxy, on top of
-    /// each backend's provider API.
+    /// UNSAFE: lets a backend without a gateway credential file fall back to its
+    /// interactive login directory (`claude_config`, `codex_config`), which is then mounted
+    /// into the sandbox together with direct access to the provider's hosts. Off by default;
+    /// see docs/AI_AGENTS.md §3 for the supported setup instead.
+    #[serde(default)]
+    pub allow_credential_in_sandbox: bool,
+    /// `host:port` destinations the sandbox may reach through the egress proxy (package
+    /// registries, …). Names only, never IP literals; they must resolve to public
+    /// addresses. The provider APIs need no entry: the credential gateway reaches them.
     #[serde(default)]
     pub egress_allow: Vec<String>,
+    /// `host:port` entries of `egress_allow` that may resolve to private (RFC 1918,
+    /// unique-local, CGNAT) addresses, e.g. an internal package mirror. Loopback,
+    /// link-local (cloud metadata) and unspecified addresses are never reachable.
+    #[serde(default)]
+    pub egress_allow_private: Vec<String>,
     /// Sandbox memory limit (default 4g).
     #[serde(default = "default_agent_memory")]
     pub memory: ByteSize,
@@ -211,9 +239,14 @@ impl Default for AgentConfig {
             backends: default_agent_backends(),
             image: default_agent_image(),
             pull_policy: default_agent_pull_policy(),
+            anthropic_api_key_file: None,
+            claude_oauth_token_file: None,
+            openai_api_key_file: None,
             claude_config: None,
             codex_config: None,
+            allow_credential_in_sandbox: false,
             egress_allow: Vec::new(),
+            egress_allow_private: Vec::new(),
             memory: default_agent_memory(),
             cpus: default_agent_cpus(),
             pids_limit: default_agent_pids(),
@@ -222,10 +255,13 @@ impl Default for AgentConfig {
     }
 }
 
-/// Provider endpoints each backend needs.
-pub fn provider_hosts(backend: &str) -> &'static [&'static str] {
+/// The provider hosts a CLI reaches by itself when its interactive login runs inside
+/// the sandbox (`allow_credential_in_sandbox`, unsafe). With a gateway credential the
+/// sandbox needs none of them: the gateway makes the provider connection.
+pub fn sandbox_login_hosts(backend: &str) -> &'static [&'static str] {
     match backend {
-        "claude" => &["api.anthropic.com:443"],
+        // Model requests, and the OAuth token refresh of a claude.ai login.
+        "claude" => &["api.anthropic.com:443", "platform.claude.com:443"],
         "codex" => &[
             "api.openai.com:443",
             "chatgpt.com:443",
@@ -235,20 +271,26 @@ pub fn provider_hosts(backend: &str) -> &'static [&'static str] {
     }
 }
 
-/// A valid `host:port` egress entry (a DNS name or IP literal and a port).
+/// A valid `host:port` egress entry: a DNS name (never an IP literal) and a port.
 pub fn valid_egress(entry: &str) -> bool {
     let Some((host, port)) = entry.rsplit_once(':') else {
         return false;
     };
     let port_ok = port.parse::<u16>().is_ok_and(|p| p > 0);
+    let labels: Vec<&str> = host.split('.').collect();
     let host_ok = !host.is_empty()
         && host.len() <= 253
-        && host.split('.').all(|l| {
+        && labels.iter().all(|l| {
             !l.is_empty()
                 && l.len() <= 63
                 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                && !l.starts_with('-')
+                && !l.ends_with('-')
         })
-        && !host.starts_with('-');
+        // An all-numeric last label is an IP literal (or not a host name at all).
+        && labels
+            .last()
+            .is_some_and(|l| !l.bytes().all(|b| b.is_ascii_digit()));
     port_ok && host_ok
 }
 
@@ -265,24 +307,51 @@ impl AgentConfig {
         if !self.fake_agent && self.image.trim().is_empty() {
             return Err("agent image must be set".into());
         }
-        for (b, dir) in [
-            ("claude", &self.claude_config),
-            ("codex", &self.codex_config),
+        for (name, path) in [
+            ("claude_config", &self.claude_config),
+            ("codex_config", &self.codex_config),
+            ("anthropic_api_key_file", &self.anthropic_api_key_file),
+            ("claude_oauth_token_file", &self.claude_oauth_token_file),
+            ("openai_api_key_file", &self.openai_api_key_file),
         ] {
-            match dir {
-                Some(d) if !d.is_absolute() && !cfg!(windows) => {
-                    return Err(format!("{b}_config must be an absolute path"));
-                }
-                None if self.backends.iter().any(|x| x == b) && !self.fake_agent => {
-                    return Err(format!(
-                        "backend `{b}` needs `{b}_config` (the CLI's login directory)"
-                    ));
-                }
-                _ => {}
+            // `has_root`: absolute on Unix, and rooted (`/etc/...`) on Windows too.
+            if let Some(p) = path
+                && !p.has_root()
+            {
+                return Err(format!("{name} must be an absolute path"));
             }
         }
-        if let Some(bad) = self.egress_allow.iter().find(|e| !valid_egress(e)) {
-            return Err(format!("invalid egress_allow entry `{bad}` (host:port)"));
+        if !self.fake_agent {
+            for b in &self.backends {
+                let configured = match b.as_str() {
+                    "claude" => {
+                        self.anthropic_api_key_file.is_some()
+                            || self.claude_oauth_token_file.is_some()
+                            || self.claude_config.is_some()
+                    }
+                    _ => self.openai_api_key_file.is_some() || self.codex_config.is_some(),
+                };
+                if !configured {
+                    return Err(format!(
+                        "backend `{b}` needs a credential: {}",
+                        if b == "claude" {
+                            "`anthropic_api_key_file` or `claude_oauth_token_file`"
+                        } else {
+                            "`openai_api_key_file`"
+                        }
+                    ));
+                }
+            }
+        }
+        if let Some(bad) = self
+            .egress_allow
+            .iter()
+            .chain(&self.egress_allow_private)
+            .find(|e| !valid_egress(e))
+        {
+            return Err(format!(
+                "invalid egress_allow entry `{bad}` (host:port with a DNS name, no IP literal)"
+            ));
         }
         if self.memory.0 < (64 << 20) {
             return Err("agent memory must be at least 64m".into());
@@ -294,15 +363,17 @@ impl AgentConfig {
         Ok(())
     }
 
-    /// The destinations a task on `backend` may reach.
-    pub fn egress_for(&self, backend: &str) -> Vec<String> {
-        let mut out: Vec<String> = if self.fake_agent {
-            Vec::new()
-        } else {
-            provider_hosts(backend)
+    /// The destinations a task on `backend` may reach through the egress proxy: the
+    /// operator's `egress_allow`, plus the provider's own hosts only when the CLI's login
+    /// runs inside the sandbox (`login_in_sandbox`, unsafe mode).
+    pub fn egress_for(&self, backend: &str, login_in_sandbox: bool) -> Vec<String> {
+        let mut out: Vec<String> = if login_in_sandbox && !self.fake_agent {
+            sandbox_login_hosts(backend)
                 .iter()
                 .map(|s| (*s).to_owned())
                 .collect()
+        } else {
+            Vec::new()
         };
         for e in &self.egress_allow {
             if !out.contains(e) {
@@ -1096,27 +1167,46 @@ volumes = []                    # never /var/run/docker.sock
     #[test]
     fn agent_section() {
         let base = SPEC_EXAMPLE.replace("executor = \"docker\"", "executor = \"agent\"");
-        // Each backend needs the operator's CLI login directory.
+        // Each backend needs a credential.
         let text = base.clone() + "[runners.agent]\nbackends = [\"claude\", \"codex\"]\n";
         let err = Config::parse(&text)
             .unwrap()
             .validate()
             .unwrap_err()
             .to_string();
-        assert!(err.contains("claude_config"), "{err}");
+        assert!(err.contains("anthropic_api_key_file"), "{err}");
         let text = base.clone()
-            + "[runners.agent]\nbackends = [\"claude\"]\nclaude_config = \"/var/lib/bigit-runner/claude\"\negress_allow = [\"registry.npmjs.org:443\"]\n";
+            + "[runners.agent]\nbackends = [\"claude\", \"codex\"]\nanthropic_api_key_file = \"/etc/bigit-runner/anthropic-key\"\n";
+        let err = Config::parse(&text)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("openai_api_key_file"), "{err}");
+        let text = base.clone()
+            + "[runners.agent]\nbackends = [\"claude\"]\nclaude_oauth_token_file = \"/etc/bigit-runner/claude-token\"\negress_allow = [\"registry.npmjs.org:443\"]\n";
         let cfg = Config::parse(&text).unwrap();
         cfg.validate().unwrap();
         let agent = cfg.runners[0].agent.clone().unwrap();
+        assert!(!agent.allow_credential_in_sandbox);
+        // With the gateway the sandbox never reaches a provider host directly.
         assert_eq!(
-            agent.egress_for("claude"),
+            agent.egress_for("claude", false),
+            vec!["registry.npmjs.org:443".to_owned()]
+        );
+        // Only the unsafe in-sandbox login gets them.
+        assert_eq!(
+            agent.egress_for("claude", true),
             vec![
                 "api.anthropic.com:443".to_owned(),
+                "platform.claude.com:443".to_owned(),
                 "registry.npmjs.org:443".to_owned()
             ]
         );
         assert_eq!(agent.memory, ByteSize(4 << 30));
+        let text = base.clone()
+            + "[runners.agent]\nbackends = [\"claude\"]\nanthropic_api_key_file = \"relative/key\"\n";
+        assert!(Config::parse(&text).unwrap().validate().is_err());
         for bad in [
             "x",
             "host:0",
@@ -1124,6 +1214,12 @@ volumes = []                    # never /var/run/docker.sock
             "a..b:443",
             "host:443:1",
             "ho st:80",
+            // IP literals: the proxy allowlists names only.
+            "10.0.0.5:443",
+            "169.254.169.254:80",
+            "[::1]:443",
+            "::1:443",
+            "host-.example:443",
         ] {
             let text = base.clone()
                 + &format!("[runners.agent]\nfake_agent = true\negress_allow = [\"{bad}\"]\n");

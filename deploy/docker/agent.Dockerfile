@@ -1,8 +1,9 @@
 # The AI agent sandbox image (docs/AI_AGENTS.md §4): the Claude Code and Codex CLIs, git,
 # ripgrep and the `bigit-agent-run` entry point. The runner's `agent` executor starts it as
 # uid 10001 with a read-only root, no capabilities, resource limits and no network except
-# the job's egress proxy. It holds no credentials: the operator's CLI logins are mounted
-# read-only at run time.
+# the job's egress proxy and credential gateway. It holds no credentials, and none is put
+# in it at run time: the CLIs get the gateway's URL and a per-task placeholder (only the
+# unsafe `allow_credential_in_sandbox` mode mounts an interactive login).
 #
 #   docker build -f deploy/docker/agent.Dockerfile -t bigit-agent:latest deploy/docker
 #

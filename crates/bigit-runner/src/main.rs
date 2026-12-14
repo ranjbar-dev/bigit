@@ -56,6 +56,13 @@ enum Command {
         /// `host:port`, repeatable.
         #[arg(long)]
         allow: Vec<String>,
+        /// `host:port` that may resolve to a private address, repeatable.
+        #[arg(long)]
+        allow_private: Vec<String>,
+        /// Also serve the credential gateway here; its configuration (one JSON line) is
+        /// read from stdin, and the gateway stops serving when stdin closes.
+        #[arg(long)]
+        gateway_listen: Option<String>,
     },
     /// Development and tests only: a stand-in for the AI CLIs inside the agent sandbox.
     /// It never contacts an AI provider.
@@ -124,12 +131,16 @@ struct RegisterArgs {
     /// Builds directory.
     #[arg(long)]
     builds_dir: Option<String>,
-    /// Agent: host directory with the operator's Claude Code login (enables `claude`).
+    /// Agent: file (mode 600) with an Anthropic API key (enables `claude`). The key
+    /// stays in the runner's credential gateway, never in the sandbox.
     #[arg(long)]
-    claude_config: Option<PathBuf>,
-    /// Agent: host directory with the operator's Codex login (enables `codex`).
+    anthropic_api_key_file: Option<PathBuf>,
+    /// Agent: file (mode 600) with a `claude setup-token` OAuth token (enables `claude`).
     #[arg(long)]
-    codex_config: Option<PathBuf>,
+    claude_oauth_token_file: Option<PathBuf>,
+    /// Agent: file (mode 600) with an OpenAI API key (enables `codex`).
+    #[arg(long)]
+    openai_api_key_file: Option<PathBuf>,
 }
 
 fn init_logging(format: LogFormat, level: Option<&str>) {
@@ -168,9 +179,19 @@ fn main() -> std::process::ExitCode {
     }
     let code = match &cli.command {
         Command::AgentHelper => Some(rt.block_on(bigit_runner::agent::helper::main_from_stdin())),
-        Command::EgressProxy { listen, allow } => {
+        Command::EgressProxy {
+            listen,
+            allow,
+            allow_private,
+            gateway_listen,
+        } => {
             init_logging(LogFormat::Text, None);
-            Some(rt.block_on(bigit_runner::agent::proxy::main(listen, allow)))
+            Some(rt.block_on(bigit_runner::agent::proxy::main(
+                listen,
+                allow,
+                allow_private,
+                gateway_listen.as_deref(),
+            )))
         }
         Command::FakeAgent { probe } => {
             let paths = bigit_runner::agent::fake::Paths {
@@ -391,19 +412,22 @@ async fn register(config_path: &Path, args: RegisterArgs) -> anyhow::Result<()> 
             entry.docker = Some(d);
             if args.executor == ExecutorKind::Agent {
                 let mut backends = Vec::new();
-                if args.claude_config.is_some() {
+                if args.anthropic_api_key_file.is_some() || args.claude_oauth_token_file.is_some() {
                     backends.push("claude".to_owned());
                 }
-                if args.codex_config.is_some() {
+                if args.openai_api_key_file.is_some() {
                     backends.push("codex".to_owned());
                 }
                 if backends.is_empty() {
-                    bail!("the agent executor needs --claude-config and/or --codex-config");
+                    bail!(
+                        "the agent executor needs --anthropic-api-key-file or --claude-oauth-token-file, and/or --openai-api-key-file"
+                    );
                 }
                 entry.agent = Some(bigit_runner::config::AgentConfig {
                     backends,
-                    claude_config: args.claude_config.clone(),
-                    codex_config: args.codex_config.clone(),
+                    anthropic_api_key_file: args.anthropic_api_key_file.clone(),
+                    claude_oauth_token_file: args.claude_oauth_token_file.clone(),
+                    openai_api_key_file: args.openai_api_key_file.clone(),
                     ..Default::default()
                 });
             }
