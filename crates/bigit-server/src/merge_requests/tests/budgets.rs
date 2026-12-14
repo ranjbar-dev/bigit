@@ -47,10 +47,11 @@ async fn merge_request_reads_stay_within_statement_budgets(
         &pool,
         s,
         &format!("{}/merge_requests?state=opened&per_page=20", f.base),
-        12,
+        // Two of them read the auto-merge state and the head pipelines of the whole page.
+        14,
     )
     .await;
-    within(&pool, s, &f.mr(6), 12).await;
+    within(&pool, s, &f.mr(6), 14).await;
     within(&pool, s, &format!("{}/discussions", f.mr(6)), 10).await;
     within(&pool, s, &format!("{}/changes", f.mr(6)), 5).await;
     pool.close().await;

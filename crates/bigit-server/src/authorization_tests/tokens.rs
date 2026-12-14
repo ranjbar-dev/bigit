@@ -46,6 +46,7 @@ const SESSION_ONLY: &[&str] = &[
     // Sudo mode (tokens never carry it).
     "POST /api/v1/user/email",
     "POST /api/v1/user/totp/*",
+    "DELETE /api/v1/user/totp",
     "POST /api/v1/user/webauthn/*",
     "DELETE /api/v1/user/webauthn/{id}",
     "POST /api/v1/user/tokens",
