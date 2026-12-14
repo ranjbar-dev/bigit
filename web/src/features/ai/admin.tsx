@@ -402,7 +402,12 @@ function Usage() {
             {usage.data.rows.length === 0 ? (
               <p className="p-4 pt-0 text-muted">No AI tasks in this period.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div
+                className="overflow-x-auto"
+                role="region"
+                aria-label="AI usage"
+                tabIndex={0}
+              >
                 <table className="w-full min-w-[44rem] text-left text-sm">
                   <caption className="sr-only">
                     AI tasks per day, project, user and kind
