@@ -331,6 +331,64 @@ async fn imports_refuse_unsafe_sources_and_are_limited(pool: PgPool) {
     );
 }
 
+/// `POST /projects/import`: anonymous and outsiders are hidden, a Developer of the group
+/// is refused, and a Maintainer (the lowest role that may create projects) imports.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn import_needs_the_project_creation_role(pool: PgPool) {
+    crate::identity::tests::master_key();
+    let (owner, namespace) = group(&pool).await;
+    let group_id = sqlx::query_scalar!("SELECT id FROM groups WHERE namespace_id=$1", namespace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let body = |path: &str| {
+        json!({"source": "github", "url": "https://github.com/x/y.git", "name": path,
+            "path": path, "namespace_id": namespace, "visibility": "private"})
+    };
+    let outsider = signed_in(&pool, false, false).await;
+    let mut members = Vec::new();
+    for level in [10, 20, 30, 40] {
+        let user = signed_in(&pool, false, false).await;
+        ns::add_member(&pool, owner.user_id, "group", group_id, user.user_id, level)
+            .await
+            .unwrap()
+            .unwrap();
+        members.push((level, user));
+    }
+    for (session, expected) in [
+        (None, StatusCode::NOT_FOUND),
+        (Some(&outsider), StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(
+            send(&pool, "POST", "/projects/import", session, body("hidden"))
+                .await
+                .0,
+            expected
+        );
+    }
+    for (level, user) in &members {
+        let (status, created) = send(
+            &pool,
+            "POST",
+            "/projects/import",
+            Some(user),
+            body(&format!("p{level}")),
+        )
+        .await;
+        let expected = if *level >= 40 {
+            StatusCode::OK
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        assert_eq!(status, expected, "level {level}: {created}");
+    }
+    let imports = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM imports"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(imports, 1);
+}
+
 /// The GitLab mock's state: fixtures and counters.
 #[derive(Default)]
 struct Mock {
@@ -384,17 +442,23 @@ async fn mock_handler(
     let alice = user(11, "alice");
     let bob = user(12, "bob-gitlab");
     let carol = user(13, "carol");
+    let dan = user(14, "dan");
     match rest.as_str() {
         "projects/team/app" => axum::Json(json!({
             "id": 7, "default_branch": "main",
             "http_url_to_repo": format!("http://127.0.0.1:{}/upstream.git", mock.git_port)
         }))
         .into_response(),
-        "users/11" => axum::Json(json!({"id": 11, "public_email": null})).into_response(),
+        "users/11" => {
+            axum::Json(json!({"id": 11, "public_email": "alice@example.test"})).into_response()
+        }
         "users/12" => {
             axum::Json(json!({"id": 12, "public_email": "bob@example.test"})).into_response()
         }
         "users/13" => StatusCode::NOT_FOUND.into_response(),
+        "users/14" => {
+            axum::Json(json!({"id": 14, "public_email": "dan@example.test"})).into_response()
+        }
         "projects/team/app/labels" => paged(
             vec![
                 json!({"id": 1, "name": "bug", "color": "#D9534F", "description": "Broken"}),
@@ -426,7 +490,7 @@ async fn mock_handler(
                         "due_date": "2020-03-01", "closed_at": "2020-01-05T12:00:00Z",
                         "created_at": "2020-01-02T09:30:00Z", "updated_at": "2020-01-05T12:00:00Z"}),
                     json!({"id": 102, "iid": 2, "title": "Docs", "description": null, "state": "opened",
-                        "author": carol, "assignees": [carol], "labels": ["feature", "unknown"],
+                        "author": carol, "assignees": [carol, dan], "labels": ["feature", "unknown"],
                         "created_at": "2021-06-01T00:00:00Z", "updated_at": "2021-06-02T00:00:00Z"}),
                 ],
                 page,
@@ -486,26 +550,27 @@ async fn mock_handler(
     }
 }
 
-#[sqlx::test(migrations = "../bigit-db/migrations")]
-async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
-    crate::identity::tests::master_key();
-    let temp = tempfile::tempdir().unwrap();
-    let up = upstream(temp.path());
+/// An upstream repository, its Git server and the API mock: (mock, API port, Git server).
+async fn gitlab_source(
+    temp: &std::path::Path,
+    break_issue_two: bool,
+) -> (Arc<Mock>, u16, GitHttpServer) {
+    let up = upstream(temp);
     let base = commit(&up, None, "base");
     let head = commit(&up, Some(&base), "feature");
     git(&up, &["update-ref", "refs/heads/main", &base]);
     git(&up, &["update-ref", "refs/merge-requests/5/head", &head]);
     let git_server = GitHttpServer::start(
-        temp.path().into(),
+        temp.into(),
         Mode::Serve {
             auth: Some("oauth2:glpat-test".into()),
         },
     );
     let mock = Arc::new(Mock {
         git_port: git_server.port,
-        head: head.clone(),
-        base: base.clone(),
-        break_issue_two: true.into(),
+        head,
+        base,
+        break_issue_two: break_issue_two.into(),
         ..Default::default()
     });
     let app = Router::new()
@@ -514,27 +579,55 @@ async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api_port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (mock, api_port, git_server)
+}
 
-    // Local users: alice by username, bob by public email; carol is unknown.
-    let alice = sqlx::query_scalar!("INSERT INTO users(username,email,name,state) VALUES('alice','alice@example.test','Alice','active') RETURNING id")
-        .fetch_one(&pool).await.unwrap();
-    let bob = sqlx::query_scalar!("INSERT INTO users(username,email,name,state) VALUES('robert','bob@example.test','Bob','active') RETURNING id")
-        .fetch_one(&pool).await.unwrap();
-    next_project_id(&pool, 95661).await;
-    let (owner, namespace) = group(&pool).await;
+/// Starts a GitLab import of the mock into a fresh group: (owner, project, client, the
+/// storage guard).
+async fn start_gitlab_import(
+    pool: &PgPool,
+    temp: &std::path::Path,
+    api_port: u16,
+    git_port: u16,
+    first_id: i64,
+) -> (
+    TestSession,
+    i64,
+    SafeClient,
+    crate::refs::storage::TestStorage,
+) {
+    next_project_id(pool, first_id).await;
+    let (owner, namespace) = group(pool).await;
     let entries = vec![
         format!("127.0.0.1:{api_port}"),
-        format!("127.0.0.1:{}", git_server.port),
+        format!("127.0.0.1:{git_port}"),
     ];
-    allow(&pool, owner.user_id, &entries).await;
+    allow(pool, owner.user_id, &entries).await;
     let body = json!({"source": "gitlab", "url": format!("http://127.0.0.1:{api_port}"),
         "source_project": "team/app", "password": "glpat-test",
         "name": "App", "path": "app", "namespace_id": namespace, "visibility": "private"});
-    let (status, created) = send(&pool, "POST", "/projects/import", Some(&owner), body).await;
+    let (status, created) = send(pool, "POST", "/projects/import", Some(&owner), body).await;
     assert_eq!(status, StatusCode::OK, "{created}");
     let project = created["project"]["id"].as_i64().unwrap();
-    let _storage = crate::refs::storage::test_storage(project, &temp.path().join("repos"));
-    let client = test_client(&entries);
+    let storage = crate::refs::storage::test_storage(project, &temp.join("repos"));
+    (owner, project, test_client(&entries), storage)
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
+    crate::identity::tests::master_key();
+    let temp = tempfile::tempdir().unwrap();
+    let (mock, api_port, git_server) = gitlab_source(temp.path(), true).await;
+    let (head, base) = (mock.head.clone(), mock.base.clone());
+
+    // Local users whose email or username matches the source: a non-admin importer never
+    // maps to them (IMP-1), so everything is attributed to the importer.
+    sqlx::query!("INSERT INTO users(username,email,name,state,email_verified_at) VALUES('alice','alice@example.test','Alice','active',now())")
+        .execute(&pool).await.unwrap();
+    sqlx::query!("INSERT INTO users(username,email,name,state,email_verified_at) VALUES('robert','bob@example.test','Bob','active',now())")
+        .execute(&pool).await.unwrap();
+    let (owner, project, client, _storage) =
+        start_gitlab_import(&pool, temp.path(), api_port, git_server.port, 95661).await;
 
     // First run: everything up to issue 2, whose comments keep failing.
     let import = run_once(&pool, &client).await.unwrap();
@@ -627,7 +720,7 @@ async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
     .unwrap();
     assert_eq!(
         (issue.state.as_str(), issue.confidential, issue.author_id),
-        ("closed", true, alice)
+        ("closed", true, owner.user_id)
     );
     assert!(
         issue.created.starts_with("2020-01-02T09:30:00"),
@@ -637,7 +730,7 @@ async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
     assert!(issue.closed.unwrap().starts_with("2020-01-05T12:00:00"));
     assert_eq!(issue.due.as_deref(), Some("2020-03-01"));
     assert_eq!(issue.milestone.as_deref(), Some("v1.0"));
-    assert_eq!(issue.assignees, Some(vec![bob]));
+    assert_eq!(issue.assignees, None, "a non-admin import assigns nobody");
     assert_eq!(issue.labels, 2);
     let notes: Vec<(i64, String)> = sqlx::query!(
         "SELECT n.author_id,n.body_md FROM notes n JOIN discussions d ON d.id=n.discussion_id
@@ -651,12 +744,18 @@ async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
     .map(|r| (r.author_id, r.body_md))
     .collect();
     assert_eq!(notes.len(), 2, "system notes are skipped");
-    assert_eq!(notes[0], (bob, "First reply".into()));
+    assert_eq!(
+        notes[0],
+        (
+            owner.user_id,
+            "First reply\n\n*Created by: `bob-gitlab` (imported from GitLab)*".into()
+        )
+    );
     assert_eq!(notes[1].0, owner.user_id);
     assert!(
         notes[1]
             .1
-            .starts_with("*Originally created by `carol` on GitLab*")
+            .ends_with("\n\n*Created by: `carol` (imported from GitLab)*")
     );
     // Issue 2 by an unknown user: attributed to the importer, number kept.
     let two = sqlx::query!(
@@ -706,7 +805,7 @@ async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!((mr.state.as_str(), mr.author_id), ("merged", bob));
+    assert_eq!((mr.state.as_str(), mr.author_id), ("merged", owner.user_id));
     assert_eq!((mr.head_sha, mr.base_sha), (head.clone(), base.clone()));
     assert!(mr.merged.unwrap().starts_with("2020-04-01"));
     assert_eq!(mr.commits, 1);
@@ -728,6 +827,112 @@ async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
         mock.hits.lock().unwrap()["projects/team/app/issues/1/discussions"],
         1
     );
+    // A non-admin import never looks source users up.
+    assert!(
+        !mock
+            .hits
+            .lock()
+            .unwrap()
+            .keys()
+            .any(|k| k.starts_with("users/"))
+    );
+}
+
+/// IMP-1/IMP-2: an administrator's import maps only by the source's public email against
+/// a verified primary email, never by username; assignees must be project members; no
+/// imported timestamp lies in the future.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn gitlab_import_maps_users_only_for_admins_by_verified_email(pool: PgPool) {
+    crate::identity::tests::master_key();
+    let temp = tempfile::tempdir().unwrap();
+    let (mock, api_port, git_server) = gitlab_source(temp.path(), false).await;
+    // alice: the source's public email matches, but it is not verified here.
+    let alice = sqlx::query_scalar!("INSERT INTO users(username,email,name,state) VALUES('alice','alice@example.test','Alice','active') RETURNING id")
+        .fetch_one(&pool).await.unwrap();
+    // bob: verified email match, and a Reporter of the target group.
+    let bob = sqlx::query_scalar!("INSERT INTO users(username,email,name,state,email_verified_at) VALUES('robert','bob@example.test','Bob','active',now()) RETURNING id")
+        .fetch_one(&pool).await.unwrap();
+    // carol: the same username as the source, but no email match.
+    let carol = sqlx::query_scalar!("INSERT INTO users(username,email,name,state,email_verified_at) VALUES('carol','carol@local.test','Carol','active',now()) RETURNING id")
+        .fetch_one(&pool).await.unwrap();
+    // dan: verified email match, but not a member of the target project.
+    let dan = sqlx::query_scalar!("INSERT INTO users(username,email,name,state,email_verified_at) VALUES('dan','dan@example.test','Dan','active',now()) RETURNING id")
+        .fetch_one(&pool).await.unwrap();
+    let (owner, project, client, _storage) =
+        start_gitlab_import(&pool, temp.path(), api_port, git_server.port, 95771).await;
+    sqlx::query!("UPDATE users SET is_admin=true WHERE id=$1", owner.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO members(user_id,source_type,source_id,access_level)
+        SELECT $1,'group',g.id,20 FROM groups g JOIN projects p ON p.namespace_id=g.namespace_id WHERE p.id=$2",
+        bob,
+        project
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(run_once(&pool, &client).await.is_some());
+    let issues: Vec<(i64, i64, Option<Vec<i64>>, String)> = sqlx::query!(
+        r#"SELECT i.iid,i.author_id,i.description_md,
+        (SELECT array_agg(user_id ORDER BY user_id) FROM issue_assignees a WHERE a.issue_id=i.id) AS assignees
+        FROM issues i WHERE i.project_id=$1 ORDER BY i.iid"#,
+        project
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|r| (r.iid, r.author_id, r.assignees, r.description_md))
+    .collect();
+    assert_eq!(issues.len(), 2);
+    // Issue 1: by alice (unverified: not mapped), assigned to bob (mapped, a member).
+    assert_eq!(issues[0].1, owner.user_id);
+    assert_ne!(issues[0].1, alice);
+    assert!(
+        issues[0]
+            .3
+            .ends_with("*Created by: `alice` (imported from GitLab)*")
+    );
+    assert_eq!(issues[0].2, Some(vec![bob]));
+    // Issue 2: by carol (username only: not mapped), assigned to carol and dan (dan is
+    // mapped but not a member, so nobody is assigned).
+    assert_eq!(issues[1].1, owner.user_id);
+    assert_ne!(issues[1].1, carol);
+    assert_eq!(issues[1].2, None);
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.2.iter().flatten().any(|u| *u == dan))
+    );
+    // The merge request by bob is his; its assignee alice is not mapped.
+    let mr = sqlx::query!(
+        r#"SELECT m.author_id,(SELECT count(*) FROM mr_assignees a WHERE a.mr_id=m.id) AS "assignees!"
+        FROM merge_requests m WHERE m.project_id=$1 AND m.iid=5"#,
+        project
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((mr.author_id, mr.assignees), (bob, 0));
+    // bob's note keeps no attribution; carol's carries one.
+    let notes: Vec<(i64, String)> = sqlx::query!(
+        "SELECT n.author_id,n.body_md FROM notes n JOIN discussions d ON d.id=n.discussion_id
+        JOIN issues i ON i.id=d.noteable_id AND d.noteable_type='issue'
+        WHERE i.project_id=$1 AND i.iid=1 ORDER BY n.id",
+        project
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|r| (r.author_id, r.body_md))
+    .collect();
+    assert_eq!(notes[0], (bob, "First reply".into()));
+    assert_eq!(notes[1].0, owner.user_id);
+    // Only the source users' profiles were read, never a local lookup by username.
+    assert!(mock.hits.lock().unwrap().contains_key("users/12"));
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]

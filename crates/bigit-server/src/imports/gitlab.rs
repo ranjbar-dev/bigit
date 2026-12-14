@@ -3,10 +3,12 @@
 //! hardened Git path. GitLab FOSS `Gitlab::ImportExport` and `lib/gitlab/github_import`
 //! informed the stages and the user mapping; the code is BiGit's own.
 //!
-//! Users are mapped to active BiGit users by public email, then by username. Anything by
-//! an unmapped user is attributed to the importing user with the original username in
-//! the text (code-formatted, so it never mentions anyone). Imported Markdown is stored as
-//! Markdown and rendered by the sanitizing renderer like any other content.
+//! Users are mapped only when an instance administrator imports, and only by the source
+//! user's public email against a verified primary email (GitLab's `MembersMapper`).
+//! Anything by an unmapped user is attributed to the importing user with the original
+//! username in the text (code-formatted, so it never mentions anyone). Assignees must be
+//! project members; system notes are not imported, and no timestamp lies in the future.
+//! Imported Markdown is stored as Markdown and rendered by the sanitizing renderer like any other content.
 use super::{Run, Stop};
 use axum::http::{HeaderMap, Method};
 use bigit_core::net::{
@@ -303,10 +305,13 @@ async fn pages<T: DeserializeOwned>(
     }
 }
 
+/// A source timestamp, never later than now: the source cannot date entities in the future
+/// (they would sort above everything created here).
 fn rfc3339(raw: Option<&str>) -> Option<String> {
     let raw = raw?;
     time::OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339)
         .ok()?
+        .min(time::OffsetDateTime::now_utc())
         .format(&time::format_description::well_known::Rfc3339)
         .ok()
 }
@@ -359,18 +364,33 @@ fn title(text: &str) -> String {
     }
 }
 
-/// Resolves source users to BiGit users: public email first, then username.
+/// Resolves source users to BiGit users, following GitLab's own importer: only when the
+/// importing user is an instance administrator, and only by the source's public email
+/// against a local verified primary email. Never by username (anyone can register a
+/// username on the source), never for a non-admin importer (who could otherwise make
+/// content appear authored by anyone and probe which email belongs to whom).
 struct Users {
+    /// Whether this import may map at all.
+    maps: bool,
+    project: i64,
     by_source: HashMap<i64, Option<i64>>,
+    /// Mapped users who are members of the target project (Reporter+).
+    assignable: HashSet<i64>,
     lookups: usize,
 }
 
 impl Users {
-    fn new() -> Self {
-        Self {
+    async fn new(run: &Run<'_>) -> Result<Self, Stop> {
+        let maps = db::maps_users(run.pool, run.import.created_by)
+            .await
+            .map_err(|_| Stop::Transient("users could not be read"))?;
+        Ok(Self {
+            maps,
+            project: run.import.project_id,
             by_source: HashMap::new(),
+            assignable: HashSet::new(),
             lookups: 0,
-        }
+        })
     }
 
     async fn resolve(&mut self, run: &Run<'_>, users: &[&User]) -> Result<(), Stop> {
@@ -384,6 +404,12 @@ impl Users {
         if pending.is_empty() {
             return Ok(());
         }
+        if !self.maps {
+            for user in pending {
+                self.by_source.insert(user.id, None);
+            }
+            return Ok(());
+        }
         let mut emails: HashMap<i64, String> = HashMap::new();
         for user in &pending {
             if self.lookups >= MAX_USER_LOOKUPS {
@@ -391,7 +417,7 @@ impl Users {
             }
             self.lookups += 1;
             let url = format!("{}/api/v4/users/{}", run.import.source_url, user.id);
-            // A missing or private profile is not an error: the username still maps.
+            // A missing or private profile is not an error: the user stays unmapped.
             if let Ok(response) = get(run, &url).await
                 && let Ok(profile) = parse::<Profile>(&response)
                 && let Some(email) = profile
@@ -401,25 +427,30 @@ impl Users {
                 emails.insert(user.id, email);
             }
         }
-        let usernames: Vec<String> = pending.iter().map(|u| u.username.clone()).collect();
         let addresses: Vec<String> = emails.values().cloned().collect();
-        let found = db::users(run.pool, &usernames, &addresses)
-            .await
-            .map_err(|_| Stop::Transient("users could not be read"))?;
+        let found = if addresses.is_empty() {
+            Vec::new()
+        } else {
+            db::users(run.pool, &addresses)
+                .await
+                .map_err(|_| Stop::Transient("users could not be read"))?
+        };
+        let mut mapped = Vec::new();
         for user in pending {
-            let by_email = emails.get(&user.id).and_then(|email| {
+            let id = emails.get(&user.id).and_then(|email| {
                 found
                     .iter()
-                    .find(|(_, _, e)| e.eq_ignore_ascii_case(email))
-                    .map(|(id, _, _)| *id)
+                    .find(|(_, e)| e.eq_ignore_ascii_case(email))
+                    .map(|(id, _)| *id)
             });
-            let by_name = || {
-                found
-                    .iter()
-                    .find(|(_, name, _)| name.eq_ignore_ascii_case(&user.username))
-                    .map(|(id, _, _)| *id)
-            };
-            self.by_source.insert(user.id, by_email.or_else(by_name));
+            mapped.extend(id);
+            self.by_source.insert(user.id, id);
+        }
+        if !mapped.is_empty() {
+            let members = db::assignable(run.pool, self.project, &mapped)
+                .await
+                .map_err(|_| Stop::Transient("users could not be read"))?;
+            self.assignable.extend(members);
         }
         Ok(())
     }
@@ -427,25 +458,45 @@ impl Users {
     fn get(&self, user: &User) -> Option<i64> {
         self.by_source.get(&user.id).copied().flatten()
     }
+
+    /// The BiGit users to assign: mapped users who are members of the project.
+    fn assignees(&self, users: &[User]) -> Vec<i64> {
+        let mut out: Vec<i64> = users
+            .iter()
+            .filter_map(|u| self.get(u))
+            .filter(|id| self.assignable.contains(id))
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
 }
 
-/// The author of an entity, and its text with an attribution when the author is unmapped.
+/// The author of an entity, and its text with an attribution when the author is unmapped:
+/// the importing user, with `*Created by: `name`*` appended (code-formatted, so it never
+/// mentions anyone, and kept intact when the text is clipped).
 fn attributed(users: &Users, run: &Run<'_>, author: &User, body: &str) -> (i64, String) {
     match users.get(author) {
         Some(id) => (id, clip(body, MAX_TEXT)),
-        None => {
-            let name: String = author
-                .username
-                .chars()
-                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-                .take(255)
-                .collect();
-            let prefix = format!("*Originally created by `{name}` on GitLab*\n\n");
-            (
-                run.import.created_by,
-                clip(&format!("{prefix}{body}"), MAX_TEXT),
-            )
-        }
+        None => (
+            run.import.created_by,
+            with_attribution(&author.username, body),
+        ),
+    }
+}
+
+fn with_attribution(username: &str, body: &str) -> String {
+    let name: String = username
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        .take(255)
+        .collect();
+    let suffix = format!("*Created by: `{name}` (imported from GitLab)*");
+    let body = clip(body, MAX_TEXT - suffix.len() - 2);
+    if body.trim().is_empty() {
+        suffix
+    } else {
+        format!("{body}\n\n{suffix}")
     }
 }
 
@@ -666,7 +717,7 @@ pub(super) async fn issues(run: &mut Run<'_>) -> Result<(), Stop> {
     let done: HashSet<i64> = mapped(run, "issue").await?.into_keys().collect();
     let milestones = mapped(run, "milestone").await?;
     let labels = label_ids(run).await?;
-    let mut users = Users::new();
+    let mut users = Users::new(run).await?;
     for issue in issues.iter().filter(|i| !done.contains(&i.id)) {
         if issue.iid <= 0 {
             run.count("skipped_issues", 1);
@@ -687,11 +738,7 @@ pub(super) async fn issues(run: &mut Run<'_>) -> Result<(), Stop> {
             &issue.author,
             issue.description.as_deref().unwrap_or_default(),
         );
-        let assignees: Vec<i64> = issue
-            .assignees
-            .iter()
-            .filter_map(|u| users.get(u))
-            .collect();
+        let assignees = users.assignees(&issue.assignees);
         let label_ids = label_list(&issue.labels, &labels);
         let title = title(&issue.title);
         let (created, updated) = (timestamp(&issue.created_at), timestamp(&issue.updated_at));
@@ -766,7 +813,7 @@ pub(super) async fn merge_requests(run: &mut Run<'_>) -> Result<(), Stop> {
     let done: HashSet<i64> = mapped(run, "merge_request").await?.into_keys().collect();
     let milestones = mapped(run, "milestone").await?;
     let labels = label_ids(run).await?;
-    let mut users = Users::new();
+    let mut users = Users::new(run).await?;
     let project = run.import.project_id;
     for mr in requests.iter().filter(|m| !done.contains(&m.id)) {
         // Only merge requests within the project: fork sources are not imported.
@@ -816,7 +863,7 @@ pub(super) async fn merge_requests(run: &mut Run<'_>) -> Result<(), Stop> {
             &mr.author,
             mr.description.as_deref().unwrap_or_default(),
         );
-        let assignees: Vec<i64> = mr.assignees.iter().filter_map(|u| users.get(u)).collect();
+        let assignees = users.assignees(&mr.assignees);
         let label_ids = label_list(&mr.labels, &labels);
         let title = title(&mr.title);
         let state = match mr.state.as_str() {
@@ -888,4 +935,36 @@ pub(super) async fn merge_requests(run: &mut Run<'_>) -> Result<(), Stop> {
         run.tick().await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod unit {
+    use super::*;
+
+    #[test]
+    fn imported_timestamps_are_not_in_the_future() {
+        let future = timestamp("2999-01-01T00:00:00Z");
+        let parsed =
+            time::OffsetDateTime::parse(&future, &time::format_description::well_known::Rfc3339)
+                .unwrap();
+        assert!(parsed <= time::OffsetDateTime::now_utc(), "{future}");
+        assert!(rfc3339(Some("2999-01-01T00:00:00Z")).unwrap().as_str() < "2999");
+        assert_eq!(timestamp("2020-01-02T09:30:00Z"), "2020-01-02T09:30:00Z");
+    }
+
+    #[test]
+    fn attribution_is_appended_and_survives_clipping() {
+        let text = with_attribution("ev<i>l `x`", "hello");
+        assert_eq!(
+            text,
+            "hello\n\n*Created by: `evilx` (imported from GitLab)*"
+        );
+        assert_eq!(
+            with_attribution("bob", "  "),
+            "*Created by: `bob` (imported from GitLab)*"
+        );
+        let long = with_attribution("bob", &"a".repeat(MAX_TEXT * 2));
+        assert!(long.len() <= MAX_TEXT);
+        assert!(long.ends_with("*Created by: `bob` (imported from GitLab)*"));
+    }
 }

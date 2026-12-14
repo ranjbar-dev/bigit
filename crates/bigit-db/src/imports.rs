@@ -234,24 +234,46 @@ pub async fn record(
     Ok(())
 }
 
-/// Active human users matching any of the usernames or emails: (id, username, email).
-pub async fn users(
-    pool: &PgPool,
-    usernames: &[String],
-    emails: &[String],
-) -> Result<Vec<(i64, String, String)>> {
+/// Whether an import by `user` may attribute content to other BiGit users: only an
+/// active instance administrator's (GitLab's `MembersMapper` maps only for admins).
+pub async fn maps_users(pool: &PgPool, user: i64) -> Result<bool> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT (is_admin AND state='active' AND NOT is_bot) AS "admin!" FROM users WHERE id=$1"#,
+        user
+    )
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or(false))
+}
+
+/// Active human users whose verified primary email is one of `emails`: (id, email).
+/// Never by username and never by an unverified or secondary address.
+pub async fn users(pool: &PgPool, emails: &[String]) -> Result<Vec<(i64, String)>> {
     Ok(sqlx::query!(
-        r#"SELECT id,username::text AS "username!",email::text AS "email!" FROM users
-        WHERE state='active' AND NOT is_bot
-          AND (username=ANY($1::text[]::citext[]) OR email=ANY($2::text[]::citext[]))"#,
-        usernames,
+        r#"SELECT id,email::text AS "email!" FROM users
+        WHERE state='active' AND NOT is_bot AND email_verified_at IS NOT NULL
+          AND email=ANY($1::text[]::citext[])"#,
         emails
     )
     .fetch_all(pool)
     .await?
     .into_iter()
-    .map(|r| (r.id, r.username, r.email))
+    .map(|r| (r.id, r.email))
     .collect())
+}
+
+/// Which of `users` are members of the project with at least Reporter access (they can
+/// see confidential issues), so they may be assigned.
+pub async fn assignable(pool: &PgPool, project: i64, users: &[i64]) -> Result<Vec<i64>> {
+    sqlx::query_scalar!(
+        r#"SELECT u.id AS "id!" FROM users u, projects p
+        WHERE p.id=$1 AND u.id=ANY($2::bigint[]) AND u.state='active'
+          AND effective_level(u.id,p.namespace_id,p.id)>=20"#,
+        project,
+        users
+    )
+    .fetch_all(pool)
+    .await
 }
 
 /// A project label (an existing one with the same title is reused).
