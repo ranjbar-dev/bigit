@@ -27,6 +27,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Breadcrumbs, NotFound, Person } from "@/features/issues/components";
 import { isNotFound, type Project } from "@/features/issues/model";
 import { useActiveMilestones } from "@/features/issues/queries";
+import { ReleaseNotesGenerator } from "@/features/ai/release";
 import { RefSelect } from "@/features/ci/pipelines";
 import { MarkdownEditor } from "@/features/markdown/editor";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
@@ -192,6 +193,8 @@ export function ReleaseCard({
 }) {
   const format = useFormat();
   const Heading = heading;
+  // Sections of the card sit one level below its title.
+  const Subheading = heading === "h1" ? "h2" : "h3";
   const groups = (Object.keys(LINK_TYPES) as LinkType[])
     .map((type) => ({
       type,
@@ -301,12 +304,12 @@ export function ReleaseCard({
           </span>
         </p>
         <section aria-label="Assets" className="grid gap-2">
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <Subheading className="flex items-center gap-2 text-sm font-semibold">
             Assets
             <span className="rounded-full bg-zinc-100 px-2 text-xs dark:bg-zinc-800">
               {release.assets.count}
             </span>
-          </h3>
+          </Subheading>
           <ul className="grid gap-1.5 text-sm">
             {release.assets.sources.map((source) => (
               <li key={source.format}>
@@ -780,6 +783,14 @@ export function ReleaseEditor({
               onChange={setDescription}
               placeholder="Write your release notes or drag files here…"
               minHeight={200}
+            />
+            <ReleaseNotesGenerator
+              project={project}
+              to={exists ? tag.trim() : ref}
+              tags={tags.items.map((item) => item.name)}
+              current={description}
+              pristine={release?.description ?? ""}
+              onApply={setDescription}
             />
             <fieldset className="grid gap-3">
               <legend className="mb-1 font-medium">Release assets</legend>
