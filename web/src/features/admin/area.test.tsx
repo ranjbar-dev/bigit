@@ -77,3 +77,39 @@ it("does not start a passkey challenge on unsupported browsers", () => {
   expect(screen.getByRole("alert").textContent).toMatch(/supports passkeys/);
   expect(post).not.toHaveBeenCalled();
 });
+it("skips the password prompt while the session is re-authenticated", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["user"], {
+    is_admin: true,
+    id: 7,
+    sudo_expires_at: new Date(Date.now() + 9 * 60_000).toISOString(),
+  });
+  const post = vi.spyOn(api, "POST");
+  render(
+    <QueryClientProvider client={client}>
+      <AdminArea title="Users">
+        <p>Directory contents</p>
+      </AdminArea>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Directory contents")).toBeDefined();
+  expect(screen.queryByLabelText("Current password")).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+});
+it("asks again once re-authentication has expired", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["user"], {
+    is_admin: true,
+    id: 7,
+    sudo_expires_at: new Date(Date.now() - 1000).toISOString(),
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <AdminArea title="Users">
+        <p>Directory contents</p>
+      </AdminArea>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByLabelText("Current password")).toBeDefined();
+  expect(screen.queryByText("Directory contents")).toBeNull();
+});

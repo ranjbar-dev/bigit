@@ -6,7 +6,7 @@ BiGit emails you about security events, such as a new sign-in, a password change
 
 ## Confirm your password for sensitive changes
 
-Sensitive changes ask for your **Current password** ("Confirm your password to authorize this change."). This re-authentication is sometimes called sudo mode, and it lasts 15 minutes. The forms below ask for your password each time, and the project token settings stay unlocked for 15 minutes after you confirm.
+Sensitive changes ask for your **Current password** ("Confirm your password to authorize this change."). This re-authentication is sometimes called sudo mode, and it lasts 10 minutes. After you confirm once, forms and administrator pages do not ask again until it expires.
 
 You confirm your password to:
 

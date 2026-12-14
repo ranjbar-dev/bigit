@@ -245,6 +245,13 @@ impl server::Handler for Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// OpenSSH 10 warns about sessions without a post-quantum key exchange.
+    #[test]
+    fn prefers_a_hybrid_post_quantum_key_exchange() {
+        let kex = &server::Config::default().preferred.kex;
+        assert_eq!(kex.first(), Some(&russh::kex::MLKEM768X25519_SHA256));
+        assert!(kex.contains(&russh::kex::CURVE25519));
+    }
     #[test]
     fn restrict_exec_to_git_commands_and_unambiguous_paths() {
         assert!(matches!(

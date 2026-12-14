@@ -516,3 +516,12 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - No test account was created on production: accounts cannot be deleted, and existing accounts must not be used for tests. Checks that need a session were left to the operator.
   - `release.sh` builds one service per image. Parallel builds of services that share an image failed on the host's Docker 29 with "image already exists".
 - **Consequences:** this release contains the open findings of the security review. They must be fixed and released before access is widened beyond the operator.
+
+## 2026-12-14 - Sudo window of 10 minutes, asked once; hybrid post-quantum SSH key exchange
+
+- **Context:** the operator reported that every administrator page and sensitive form asked for the password again, and asked for one confirmation to hold for 10 minutes. The pages ignored the server's sudo window and re-authenticated on each visit; ten confirmations within 15 minutes then hit the sign-in limit. The operator also reported OpenSSH's warning that Git over SSH did not use a post-quantum key exchange.
+- **Decision:**
+  - Sudo mode lasts 10 minutes (SECURITY.md §2 said 15). `GET /user` returns `sudo_expires_at` while it is in force. The web app hides the "Current password" field and opens administrator pages without a prompt during that time. The server still checks every request; the browser only remembers when the window ends.
+  - `POST /admin/users` answers 409 when the username or email address is already in use, instead of 400. Other database errors are 500, not 400.
+  - The SSH server enables russh's `mlkem768x25519-sha256` key exchange and prefers it. Classical X25519 stays available for older clients.
+- **Consequences:** a verified sign-in also starts the 10-minute window, as before. Impersonation is capped by the same window.

@@ -25,7 +25,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
   - Stored as a 256-bit random token in a cookie, with only its hash in the DB.
   - The cookie is `__Host-bigit_session; Secure; HttpOnly; SameSite=Lax; Path=/`.
   - Idle timeout is 7 days (configurable) and the absolute limit is 30 days. The session ID rotates on login, privilege change, and 2FA step.
-  - Sensitive actions require **re-authentication (sudo mode, 15 min)**: changing the password, 2FA, or email, creating tokens, deleting projects, and any admin action.
+  - Sensitive actions require **re-authentication (sudo mode, 10 min)**: changing the password, 2FA, or email, creating tokens, deleting projects, and any admin action.
 - **Tokens:** `bgt_` (PAT), `bgp_` (project token), `bgd_` (deploy token), `bgr_` (runner), and `bgj_` (job token).
   - Each token is 32 random bytes in base62 with a CRC32 checksum suffix, which lets secret scanners recognize them.
   - Only SHA-256 hashes are stored. Expiry is mandatory, and users get an email 7 days before a token expires.

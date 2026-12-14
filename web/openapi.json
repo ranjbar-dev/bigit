@@ -858,6 +858,9 @@
           "404": {
             "description": "Not found"
           },
+          "409": {
+            "description": "The username or email address is already in use"
+          },
           "429": {
             "description": "Rate limited"
           }
@@ -31639,6 +31642,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "sudo_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Until when the session is re-authenticated (sudo mode). Absent when it is not."
           },
           "theme": {
             "type": [

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { api, complete, read, type Models } from "@/lib/api/client";
 import { useAccount } from "@/features/auth/account";
-import { CurrentPassword, sudo } from "@/features/auth/sudo";
+import { CurrentPassword, sudo, useElevated } from "@/features/auth/sudo";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import {
@@ -27,7 +27,10 @@ export function AdminArea({
   actions?: ReactNode;
 }) {
   const { data } = useAccount();
-  const [open, setOpen] = useState(false);
+  const [confirmed, setOpen] = useState(false);
+  const active = useElevated();
+  // Once shown, the page stays open; its own requests fail closed if sudo has expired.
+  const open = confirmed || active;
   if (!data?.is_admin) return <p>Page unavailable</p>;
   return (
     <Section title={title} actions={actions}>
@@ -141,7 +144,7 @@ export function Directory() {
                       <strong>Impersonate @{user.username}?</strong>
                       <p>
                         This replaces your administrator session with read-only
-                        access until sudo expires, for at most 15 minutes. The
+                        access until sudo expires, for at most 10 minutes. The
                         action is audited and visible in the user’s sessions.
                       </p>
                       <p>

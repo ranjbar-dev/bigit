@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE sessions s SET last_seen_at=now(),updated_at=now() FROM users u\n        WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now()\n        AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'\n        AND (s.impersonator_id IS NULL OR (NOT u.is_admin AND EXISTS(SELECT FROM users a WHERE a.id=s.impersonator_id AND a.state='active' AND a.is_admin AND NOT enrollment_due(a.id))))\n        RETURNING s.impersonator_id,enrollment_due(u.id) as \"enrollment_required!\",s.id,s.user_id,s.mfa_verified,coalesce(s.sudo_until>now(),false) AS \"sudo!\",u.is_admin,s.csrf_hash",
+  "query": "UPDATE sessions s SET last_seen_at=now(),updated_at=now() FROM users u\n        WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now()\n        AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'\n        AND (s.impersonator_id IS NULL OR (NOT u.is_admin AND EXISTS(SELECT FROM users a WHERE a.id=s.impersonator_id AND a.state='active' AND a.is_admin AND NOT enrollment_due(a.id))))\n        RETURNING s.impersonator_id,enrollment_due(u.id) as \"enrollment_required!\",s.id,s.user_id,s.mfa_verified,coalesce(s.sudo_until>now(),false) AS \"sudo!\",CASE WHEN s.sudo_until>now() THEN to_char(s.sudo_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') END AS sudo_until,u.is_admin,s.csrf_hash",
   "describe": {
     "columns": [
       {
@@ -61,6 +61,12 @@
       },
       {
         "ordinal": 6,
+        "name": "sudo_until",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
         "name": "is_admin",
         "type_info": "Bool",
         "origin": {
@@ -71,7 +77,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "csrf_hash",
         "type_info": "Bytea",
         "origin": {
@@ -95,9 +101,10 @@
       false,
       false,
       null,
+      null,
       false,
       false
     ]
   },
-  "hash": "3bcbb4548414c9329fc126cf614196ee7bb53da9aa9a20f34a76247e7c4d147b"
+  "hash": "729849281c0dac4be4fa6726be0d05fbd5d90fb9239ce62cf28666ba1feb9248"
 }

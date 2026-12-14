@@ -32,6 +32,9 @@ pub struct User {
     pub theme: Option<String>,
     pub locale: Option<String>,
     pub impersonator_id: Option<i64>,
+    /// Until when the session is re-authenticated (sudo mode). Absent when it is not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sudo_expires_at: Option<String>,
     pub default_visibility: String,
     pub enrollment_required: bool,
     pub id: i64,
@@ -379,6 +382,10 @@ endpoint!(
     request_body = Invite,
     responses(
         (status = 200, body = User),
+        (
+            status = 409,
+            description = "The username or email address is already in use"
+        ),
         (status = 400, description = "Invalid input"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),

@@ -90,6 +90,7 @@ async fn respond(auth: &Authorized<Authenticated>) -> ApiResult<Json<User>> {
     let p = auth.principal()?;
     let mut account = user(db::account(&auth.pool, p.user_id).await.map_err(internal)?);
     account.impersonator_id = p.impersonator_id;
+    account.sudo_expires_at = p.sudo_until.clone();
     Ok(Json(account))
 }
 

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH retired AS (\n UPDATE sessions s SET revoked_at=now(),updated_at=now()\n FROM users admin, users subject\n WHERE s.id=$1 AND s.user_id=$2 AND admin.id=s.user_id AND admin.is_admin AND admin.state='active'\n AND s.mfa_verified AND s.sudo_until>now() AND s.revoked_at IS NULL AND s.expires_at>now()\n AND s.impersonator_id IS NULL AND subject.id=$3 AND subject.state='active' AND NOT subject.is_admin\n AND NOT subject.is_bot AND NOT enrollment_due(subject.id)\n RETURNING least(s.sudo_until,s.expires_at,now()+interval '10 minutes') AS deadline)\n INSERT INTO sessions(user_id,impersonator_id,token_hash,csrf_hash,ip,user_agent,mfa_verified,expires_at)\n SELECT $3,$2,$4,$5,$6::text::inet,$7,true,deadline FROM retired",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c0b4626e725cb80a12e3391e3fdc9c2bab98944cf30fa1303c5b6f599a069a6"
+}

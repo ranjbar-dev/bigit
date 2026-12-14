@@ -49,7 +49,7 @@ it("requires confirmation and only offers impersonation for active non-admin use
   );
   fireEvent.click(screen.getByRole("button", { name: "Impersonate" }));
   expect(screen.getByText("Impersonate @member?")).toBeDefined();
-  expect(screen.getByText(/at most 15 minutes/)).toBeDefined();
+  expect(screen.getByText(/at most 10 minutes/)).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Impersonate" }));

@@ -288,6 +288,7 @@ fn user(row: db::Account) -> User {
         theme: Some(row.theme),
         locale: Some(row.locale),
         impersonator_id: None,
+        sudo_expires_at: None,
         id: row.id,
         username: row.username,
         email: row.email,
@@ -448,6 +449,7 @@ async fn current(auth: Authorized<Authenticated>) -> ApiResult<Json<User>> {
     let p = auth.principal()?;
     let mut account = user(db::account(&auth.pool, p.user_id).await.map_err(internal)?);
     account.impersonator_id = p.impersonator_id;
+    account.sudo_expires_at = p.sudo_until.clone();
     Ok(Json(account))
 }
 async fn impersonate(auth: Authorized<AdminSudo>, Path(id): Path<i64>) -> ApiResult<Response> {
@@ -498,7 +500,17 @@ async fn invite(
         Some(nonce.expose_secret()),
     )
     .await
-    .map_err(|_| Status::BAD_REQUEST)?;
+    .map_err(|error| {
+        // A taken username, path or email address is the caller's to fix; anything else is ours.
+        if error
+            .as_database_error()
+            .is_some_and(|e| e.is_unique_violation())
+        {
+            Status::CONFLICT
+        } else {
+            internal(error)
+        }
+    })?;
     Ok(Json(user(account)))
 }
 async fn accept(

@@ -30,6 +30,8 @@ pub struct Principal {
     pub user_id: i64,
     pub mfa_verified: bool,
     pub sudo: bool,
+    /// When re-authentication expires (RFC 3339), while it is still in force.
+    pub sudo_until: Option<String>,
     pub is_admin: bool,
     pub csrf_hash: Vec<u8>,
 }
@@ -292,7 +294,7 @@ async fn issue(
     }
     let previous = session.previous.filter(|_| inherit_expiry);
     sqlx::query!("INSERT INTO sessions(user_id,token_hash,csrf_hash,ip,user_agent,mfa_verified,sudo_until,expires_at)
-        VALUES ($1,$2,$3,$4::text::inet,$5,$6,CASE WHEN $6 THEN now()+interval '15 minutes' END,
+        VALUES ($1,$2,$3,$4::text::inet,$5,$6,CASE WHEN $6 THEN now()+interval '10 minutes' END,
             coalesce((SELECT expires_at FROM sessions WHERE id=$7),
             CASE WHEN $6 THEN now()+interval '30 days' ELSE now()+interval '5 minutes' END))",
         id,session.token_hash,session.csrf_hash,session.ip,session.user_agent,verified,previous).execute(db).await?;
@@ -465,7 +467,7 @@ pub async fn resolve(pool: &PgPool, hash: &[u8]) -> Result<Option<Principal>> {
         WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now()
         AND s.last_seen_at>now()-make_interval(days => $2) AND u.state='active'
         AND (s.impersonator_id IS NULL OR (NOT u.is_admin AND EXISTS(SELECT FROM users a WHERE a.id=s.impersonator_id AND a.state='active' AND a.is_admin AND NOT enrollment_due(a.id))))
-        RETURNING s.impersonator_id,enrollment_due(u.id) as "enrollment_required!",s.id,s.user_id,s.mfa_verified,coalesce(s.sudo_until>now(),false) AS "sudo!",u.is_admin,s.csrf_hash"#,hash,idle_days()?).fetch_optional(pool).await
+        RETURNING s.impersonator_id,enrollment_due(u.id) as "enrollment_required!",s.id,s.user_id,s.mfa_verified,coalesce(s.sudo_until>now(),false) AS "sudo!",CASE WHEN s.sudo_until>now() THEN to_char(s.sudo_until AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS sudo_until,u.is_admin,s.csrf_hash"#,hash,idle_days()?).fetch_optional(pool).await
 }
 
 pub async fn sessions(pool: &PgPool, id: i64, before: i64, take: i64) -> Result<Vec<Session>> {
@@ -572,7 +574,7 @@ pub async fn impersonate(
  AND s.mfa_verified AND s.sudo_until>now() AND s.revoked_at IS NULL AND s.expires_at>now()
  AND s.impersonator_id IS NULL AND subject.id=$3 AND subject.state='active' AND NOT subject.is_admin
  AND NOT subject.is_bot AND NOT enrollment_due(subject.id)
- RETURNING least(s.sudo_until,s.expires_at,now()+interval '15 minutes') AS deadline)
+ RETURNING least(s.sudo_until,s.expires_at,now()+interval '10 minutes') AS deadline)
  INSERT INTO sessions(user_id,impersonator_id,token_hash,csrf_hash,ip,user_agent,mfa_verified,expires_at)
  SELECT $3,$2,$4,$5,$6::text::inet,$7,true,deadline FROM retired",
  session.previous,actor,target,session.token_hash,session.csrf_hash,session.ip,session.user_agent).execute(&mut *tx).await?;

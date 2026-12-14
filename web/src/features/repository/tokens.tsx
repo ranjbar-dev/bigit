@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, complete, read, type Models } from "@/lib/api/client";
 import { AddCredential, CredentialRow } from "@/features/auth/credentials";
-import { CurrentPassword, sudo } from "@/features/auth/sudo";
+import { CurrentPassword, sudo, useElevated } from "@/features/auth/sudo";
 import {
   Form,
   Panel,
@@ -104,10 +104,15 @@ function TokenList({
 export function ProjectTokens({ project }: { project: Project }) {
   const readOnly = useContext(ReadOnlySession);
   const [unlocked, setUnlocked] = useState<number>();
+  // A session that is already re-authenticated does not need to confirm again.
+  const active = useElevated();
+  useEffect(() => {
+    if (active) setUnlocked((current) => current ?? Date.now());
+  }, [active]);
   const [kind, setKind] = useState<Kind>("project");
   useEffect(() => {
     if (!unlocked) return;
-    const remaining = unlocked + 15 * 60 * 1000 - Date.now();
+    const remaining = unlocked + 10 * 60 * 1000 - Date.now();
     const timer = setTimeout(() => {
       setUnlocked(undefined);
     }, remaining);
@@ -170,7 +175,7 @@ export function ProjectTokens({ project }: { project: Project }) {
           >
             <p>
               Confirm your identity to view project access tokens and deploy
-              tokens for up to 15 minutes.
+              tokens for up to 10 minutes.
             </p>
             <CurrentPassword />
           </Form>

@@ -7669,6 +7669,8 @@ export interface components {
             is_admin: boolean;
             locale?: string | null;
             name: string;
+            /** @description Until when the session is re-authenticated (sudo mode). Absent when it is not. */
+            sudo_expires_at?: string | null;
             theme?: string | null;
             totp_enabled: boolean;
             username: string;
@@ -8674,6 +8676,13 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The username or email address is already in use */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
