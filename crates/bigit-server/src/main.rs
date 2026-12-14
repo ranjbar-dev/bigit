@@ -13,6 +13,7 @@ mod merge_requests;
 mod namespaces;
 mod notify;
 mod refs;
+mod registry;
 mod repo_tokens;
 mod routes;
 mod signatures;
@@ -35,6 +36,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
         schema.merge(bigit_server::notifications::NotificationApi::openapi());
         schema.merge(bigit_server::pipelines::CiApi::openapi());
+        schema.merge(bigit_server::registry_api::RegistryApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }
@@ -79,12 +81,32 @@ async fn main() -> Result<()> {
     let hub = events::Hub::new(pool.clone(), events::Limits::default());
     hub.start(events_pool);
     ci::tasks::spawn(pool.clone());
+    // The container registry: its own listener (registry host) and background tasks.
+    let registry = registry::load()?;
+    if let Some((state, address)) = &registry {
+        let oci = tokio::net::TcpListener::bind(address).await?;
+        let router = registry::oci::router(state.clone(), pool.clone())
+            .layer(axum::Extension(identity::TrustedProxy(proxy)))
+            .into_make_service_with_connect_info::<std::net::SocketAddr>();
+        tokio::spawn(async move {
+            if let Err(e) = axum::serve(oci, router)
+                .with_graceful_shutdown(shutdown())
+                .await
+            {
+                tracing::error!(error = %e, "registry listener failed");
+            }
+        });
+        registry::tasks::spawn(pool.clone(), state.clone());
+    }
     tracing::info!("listening");
     let closing = hub.clone();
+    let app = match registry {
+        Some((state, _)) => routes::app().layer(axum::Extension(state)),
+        None => routes::app(),
+    };
     axum::serve(
         listener,
-        routes::app()
-            .layer(axum::Extension(hub))
+        app.layer(axum::Extension(hub))
             .layer(axum::Extension(host_key))
             .layer(axum::Extension(pool))
             .layer(axum::Extension(identity::TrustedProxy(proxy)))

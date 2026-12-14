@@ -47,6 +47,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/-/registry/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_token"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/audit_events": {
         parameters: {
             query?: never;
@@ -95,6 +111,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/registry/gc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registry_gc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -106,6 +138,38 @@ export interface paths {
         put: operations["save_settings"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/signing_keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["instance_signing_keys"];
+        put?: never;
+        post: operations["create_instance_signing_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/signing_keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_instance_signing_key"];
         options?: never;
         head?: never;
         patch?: never;
@@ -586,6 +650,38 @@ export interface paths {
         put?: never;
         post: operations["reset_group_registration_token"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/signing_keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_signing_keys"];
+        put?: never;
+        post: operations["create_group_signing_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/signing_keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_group_signing_key"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2207,6 +2303,166 @@ export interface paths {
         patch: operations["change_protection"];
         trace?: never;
     };
+    "/api/v1/projects/{id}/registry/cleanup_policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_cleanup_policy"];
+        put: operations["update_registry_cleanup_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/cleanup_policy/dry_run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registry_cleanup_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_repositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_repository"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_registry_repository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_tag"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_registry_tag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_tag_scan"];
+        put?: never;
+        post: operations["rescan_registry_tag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_tag_signatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}/vulnerabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_tag_vulnerabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/registry/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_settings"];
+        put: operations["update_registry_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/repository/archive.tar.gz": {
         parameters: {
             query?: never;
@@ -2490,6 +2746,38 @@ export interface paths {
         put?: never;
         post: operations["reset_project_registration_token"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/signing_keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_signing_keys"];
+        put?: never;
+        post: operations["create_project_signing_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/signing_keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_project_signing_key"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3215,6 +3503,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/registry/jwks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["registry_jwks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3395,6 +3699,48 @@ export interface components {
             value?: string | null;
             variable_type?: string | null;
         };
+        CleanupPolicy: {
+            /** @description `1d`, `7d`, `14d`, `1month` or `3month` */
+            cadence: string;
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description 1, 5, 10, 25, 50 or 100
+             */
+            keep_n?: number | null;
+            last_run_at?: string | null;
+            /** Format: int32 */
+            last_run_deleted?: number | null;
+            /** @description Tags whose whole name matches are removed (RE2 syntax, at most 255 characters). */
+            name_regex?: string | null;
+            /** @description Tags whose whole name matches are kept. */
+            name_regex_keep?: string | null;
+            next_run_at?: string | null;
+            /** @description `7d`, `14d`, `30d`, `60d` or `90d` */
+            older_than?: string | null;
+        };
+        CleanupPolicyInput: {
+            cadence: string;
+            enabled: boolean;
+            /** Format: int32 */
+            keep_n?: number | null;
+            name_regex?: string | null;
+            name_regex_keep?: string | null;
+            older_than?: string | null;
+        };
+        CleanupPreview: {
+            /** @description Tags the policy would delete now (at most 1000 listed). */
+            tags: components["schemas"]["CleanupPreviewTag"][];
+            /** Format: int64 */
+            total: number;
+        };
+        CleanupPreviewTag: {
+            created_at: string;
+            name: string;
+            /** Format: int64 */
+            repository_id: number;
+            repository_path: string;
+        };
         /** @description An issue the merge request closes when merged into the default branch. */
         ClosingIssue: {
             /** Format: int64 */
@@ -3534,6 +3880,12 @@ export interface components {
         CreateRef: {
             name: string;
             ref_name: string;
+        };
+        CreateSigningKey: {
+            /** @description At most 100 characters. */
+            name: string;
+            /** @description One PEM `PUBLIC KEY` block (ECDSA P-256 or Ed25519), e.g. `cosign.pub`. */
+            public_key: string;
         };
         CreateToken: {
             expires_at: string;
@@ -3699,6 +4051,41 @@ export interface components {
         };
         HostKey: {
             fingerprint: string;
+        };
+        ImageConfig: {
+            architecture?: string | null;
+            created?: string | null;
+            labels: {
+                [key: string]: string;
+            };
+            os?: string | null;
+            variant?: string | null;
+        };
+        ImageLayer: {
+            digest: string;
+            media_type: string;
+            /** Format: int64 */
+            size: number;
+        };
+        ImageManifestEntry: {
+            config?: null | components["schemas"]["ImageConfig"];
+            digest: string;
+            media_type: string;
+            platform?: null | components["schemas"]["RegistryPlatform"];
+            scan: components["schemas"]["ScanSummary"];
+            /** Format: int64 */
+            size: number;
+        };
+        ImageSignature: {
+            checked_at: string;
+            /** Format: int64 */
+            key_id?: number | null;
+            key_name?: string | null;
+            /** @description The signed manifest (the tag's digest or one of its platforms). */
+            manifest_digest: string;
+            /** @description The cosign signature manifest. */
+            signature_digest: string;
+            verified: boolean;
         };
         Invite: {
             email: string;
@@ -4326,6 +4713,11 @@ export interface components {
             /** @description `env_var` (default) or `file` */
             variable_type?: string | null;
         };
+        PlatformScan: {
+            digest: string;
+            platform?: null | components["schemas"]["RegistryPlatform"];
+            summary: components["schemas"]["ScanSummary"];
+        };
         /** @description Text to render as it would appear in this project. */
         PreviewMarkdown: {
             text: string;
@@ -4440,6 +4832,92 @@ export interface components {
             expires_at: string;
             token: string;
         };
+        RegistryPlatform: {
+            architecture: string;
+            /** @description The platform manifest of a multi-arch index (`null` for a single image). */
+            digest?: string | null;
+            os: string;
+            variant?: string | null;
+        };
+        RegistryRepository: {
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            /** @description `<registry host>/<path>`, what `docker pull` takes. */
+            location: string;
+            /** @description The image name below the project path (`""` for the project's own repository). */
+            name: string;
+            /** @description The full repository name, `<project path>[/<name>]`. */
+            path: string;
+            /** Format: int64 */
+            project_id: number;
+            /** Format: int64 */
+            tags_count: number;
+        };
+        RegistrySettings: {
+            /** @description `<registry host>/<project path>` */
+            image_prefix: string;
+            registry_enabled: boolean;
+            /** @description The registry host (`docker login <registry_host>`). */
+            registry_host: string;
+            /** @description Pulls of manifests without a signature verified by a trusted key are denied. */
+            require_signed_images: boolean;
+            /**
+             * Format: int64
+             * @description Bytes of distinct blobs linked to the project's repositories.
+             */
+            storage_size: number;
+        };
+        RegistrySettingsInput: {
+            registry_enabled?: boolean | null;
+            require_signed_images?: boolean | null;
+        };
+        RegistryTag: {
+            artifact_type?: string | null;
+            created_at: string;
+            digest: string;
+            last_pulled_at?: string | null;
+            /** @description `<registry host>/<repository path>:<tag>` */
+            location: string;
+            media_type: string;
+            name: string;
+            /** @description `<repository path>:<tag>` */
+            path: string;
+            platforms: components["schemas"]["RegistryPlatform"][];
+            pushed_by?: null | components["schemas"]["RegistryUser"];
+            scan: components["schemas"]["ScanSummary"];
+            signature: components["schemas"]["SignatureBadge"];
+            /**
+             * Format: int64
+             * @description Config plus layers in bytes; for a multi-arch index the sum over its platforms.
+             */
+            total_size: number;
+        };
+        RegistryTagDetail: {
+            /** @description The manifest's annotations. */
+            annotations?: Record<string, never> | null;
+            config?: null | components["schemas"]["ImageConfig"];
+            /** @description Config and layer blobs of a single image. */
+            layers: components["schemas"]["ImageLayer"][];
+            /** @description Platform manifests of a multi-arch index. */
+            manifests: components["schemas"]["ImageManifestEntry"][];
+            subject_digest?: string | null;
+            tag: components["schemas"]["RegistryTag"];
+        };
+        /** @description Docker token-auth response. */
+        RegistryToken: {
+            access_token: string;
+            /** Format: int64 */
+            expires_in: number;
+            issued_at: string;
+            token: string;
+        };
+        RegistryUser: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            username: string;
+        };
         RenderedMarkdown: {
             /** @description Sanitized HTML; references resolve only to items the viewer can read. */
             html: string;
@@ -4541,6 +5019,27 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        /** @description Vulnerability scan state and counts. */
+        ScanSummary: {
+            /** Format: int32 */
+            critical: number;
+            error?: string | null;
+            /** Format: int32 */
+            high: number;
+            /** Format: int32 */
+            low: number;
+            /** Format: int32 */
+            medium: number;
+            scanned_at?: string | null;
+            scanner_version?: string | null;
+            /**
+             * @description `not_scanned`, `pending`, `scanning`, `done`, `failed` or `unsupported`. For a
+             *     multi-arch index: the least advanced platform state and the highest counts.
+             */
+            status: string;
+            /** Format: int32 */
+            unknown: number;
+        };
         ScheduleVariable: {
             key: string;
             variable_type: string;
@@ -4567,6 +5066,32 @@ export interface components {
             /** Format: int64 */
             user_id?: number | null;
         };
+        /** @description cosign signature badge. */
+        SignatureBadge: {
+            checked_at?: string | null;
+            /** Format: int64 */
+            key_id?: number | null;
+            key_name?: string | null;
+            /**
+             * @description `verified` (a trusted key verified a signature), `unknown_key` (signed, but by no
+             *     trusted key), `unsigned` or `pending` (not checked yet).
+             */
+            status: string;
+        };
+        SigningKey: {
+            /** @description `ecdsa-p256` or `ed25519` */
+            algorithm: string;
+            created_at: string;
+            /** @description SHA-256 of the DER public key, hex. */
+            fingerprint: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description PEM `PUBLIC KEY` block. */
+            public_key: string;
+            /** @description `project`, `group` or `instance` */
+            scope: string;
+        };
         SshKey: {
             expires_at?: string | null;
             fingerprint_sha256: string;
@@ -4588,6 +5113,11 @@ export interface components {
          */
         Subscription: {
             subscribed: boolean;
+        };
+        TagScan: {
+            /** @description One entry per platform of a multi-arch index (empty for a single image). */
+            platforms: components["schemas"]["PlatformScan"][];
+            summary: components["schemas"]["ScanSummary"];
         };
         /** @description A failed or errored test case. Passing and skipped cases are counted, not listed. */
         TestCase: {
@@ -4909,6 +5439,20 @@ export interface components {
             name: string;
             username: string;
         };
+        Vulnerability: {
+            fixed_version?: string | null;
+            installed_version?: string | null;
+            package_name: string;
+            /** @description `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `UNKNOWN` */
+            severity: string;
+            /** @description OS packages or the language lock file the package was found in. */
+            target?: string | null;
+            title?: string | null;
+            /** @description An `https` reference. */
+            url?: string | null;
+            /** @description CVE or advisory id. */
+            vulnerability_id: string;
+        };
         WebauthnChallenge: {
             public_key: unknown;
         };
@@ -5037,6 +5581,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Liveness"];
                 };
+            };
+        };
+    };
+    registry_token: {
+        parameters: {
+            query: {
+                /** @description The registry host */
+                service: string;
+                /** @description `repository:<name>:<actions>`; repeat or separate with spaces */
+                scope?: string;
+                account?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ES256 JWT holding the granted subset of the requested access */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryToken"];
+                };
+            };
+            /** @description Invalid service or scope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Basic credentials required: a PAT, deploy or project token, or CI_JOB_TOKEN */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5281,6 +5872,31 @@ export interface operations {
             };
         };
     };
+    registry_gc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A garbage collection run was started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator in sudo mode required */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     settings: {
         parameters: {
             query?: never;
@@ -5386,6 +6002,105 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instance_signing_keys: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"][];
+                };
+            };
+            /** @description Administrator in sudo mode required */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_instance_signing_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSigningKey"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"];
+                };
+            };
+            /** @description Invalid name or key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator in sudo mode required */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The key is already trusted here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_instance_signing_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7548,6 +8263,131 @@ export interface operations {
                 };
             };
             /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_signing_keys: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"][];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_group_signing_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSigningKey"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"];
+                };
+            };
+            /** @description Invalid name or key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The key is already trusted here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_group_signing_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                key_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14390,6 +15230,568 @@ export interface operations {
             };
         };
     };
+    registry_cleanup_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicy"];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_registry_cleanup_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupPolicyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicy"];
+                };
+            };
+            /** @description Invalid policy (see detail) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_cleanup_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description What the given policy would delete now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPreview"];
+                };
+            };
+            /** @description Invalid policy */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_repositories: {
+        parameters: {
+            query?: {
+                /** @description Repositories with a larger id (keyset) */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `Link`/`X-Next-Cursor` give the next page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryRepository"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or registry disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_repository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryRepository"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_registry_repository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_tags: {
+        parameters: {
+            query?: {
+                /** @description Tags after this name (byte order) */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `Link`/`X-Next-Cursor` give the next page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryTag"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryTagDetail"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_registry_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_tag_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagScan"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rescan_registry_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scans queued again */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagScan"];
+                };
+            };
+            /** @description Developer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_tag_signatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageSignature"][];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_tag_vulnerabilities: {
+        parameters: {
+            query?: {
+                /** @description Platform manifest of a multi-arch tag (default: the first platform) */
+                digest?: string;
+                /** @description Comma-separated severities, e.g. `CRITICAL,HIGH` */
+                severity?: string;
+                /** @description Findings after this position (keyset) */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                repository_id: number;
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Most severe first; `Link`/`X-Next-Cursor` give the next page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vulnerability"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not scanned */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrySettings"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_registry_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrySettingsInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrySettings"];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     archive_tar: {
         parameters: {
             query?: {
@@ -15623,6 +17025,131 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RegistrationToken"];
                 };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_signing_keys: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"][];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_project_signing_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSigningKey"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"];
+                };
+            };
+            /** @description Invalid name or key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The key is already trusted here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_project_signing_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                key_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Maintainer role required */
             403: {
@@ -18405,6 +19932,33 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registry_jwks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JWKS of the registry token keys (current and previous) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Registry disabled */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -114,6 +114,61 @@
         }
       }
     },
+    "/-/registry/token": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_token",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "query",
+            "description": "The registry host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "`repository:<name>:<actions>`; repeat or separate with spaces",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ES256 JWT holding the granted subset of the requested access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid service or scope"
+          },
+          "401": {
+            "description": "Basic credentials required: a PAT, deploy or project token, or CI_JOB_TOKEN"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/admin/audit_events": {
       "get": {
         "tags": [],
@@ -367,6 +422,20 @@
         }
       }
     },
+    "/api/v1/admin/registry/gc": {
+      "post": {
+        "tags": [],
+        "operationId": "registry_gc",
+        "responses": {
+          "202": {
+            "description": "A garbage collection run was started"
+          },
+          "404": {
+            "description": "Administrator in sudo mode required"
+          }
+        }
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "tags": [],
@@ -437,6 +506,110 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/signing_keys": {
+      "get": {
+        "tags": [],
+        "operationId": "instance_signing_keys",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SigningKey"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Administrator in sudo mode required"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_instance_signing_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSigningKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or key"
+          },
+          "404": {
+            "description": "Administrator in sudo mode required"
+          },
+          "409": {
+            "description": "The key is already trusted here"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/signing_keys/{key_id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "delete_instance_signing_key",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -2678,6 +2851,148 @@
           },
           "403": {
             "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/signing_keys": {
+      "get": {
+        "tags": [],
+        "operationId": "group_signing_keys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SigningKey"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_group_signing_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSigningKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or key"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The key is already trusted here"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/signing_keys/{key_id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "delete_group_signing_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Maintainer role required"
           },
           "404": {
             "description": "Not found"
@@ -10423,6 +10738,734 @@
         }
       }
     },
+    "/api/v1/projects/{id}/registry/cleanup_policy": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_cleanup_policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupPolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_registry_cleanup_policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupPolicyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupPolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy (see detail)"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/cleanup_policy/dry_run": {
+      "post": {
+        "tags": [],
+        "operationId": "registry_cleanup_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupPolicyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the given policy would delete now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/repositories": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_repositories",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Repositories with a larger id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`Link`/`X-Next-Cursor` give the next page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegistryRepository"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not found or registry disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryRepository"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_registry_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_tags",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Tags after this name (byte order)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`Link`/`X-Next-Cursor` give the next page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegistryTag"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_tag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryTagDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_registry_tag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}/scan": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_tag_scan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagScan"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "rescan_registry_tag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Scans queued again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagScan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}/signatures": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_tag_signatures",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImageSignature"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/repositories/{repository_id}/tags/{tag}/vulnerabilities": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_tag_vulnerabilities",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "query",
+            "description": "Platform manifest of a multi-arch tag (default: the first platform)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "Comma-separated severities, e.g. `CRITICAL,HIGH`",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Findings after this position (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Most severe first; `Link`/`X-Next-Cursor` give the next page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Vulnerability"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not found or not scanned"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/registry/settings": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrySettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_registry_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrySettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrySettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/repository/archive.tar.gz": {
       "get": {
         "tags": [],
@@ -11633,6 +12676,145 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/signing_keys": {
+      "get": {
+        "tags": [],
+        "operationId": "project_signing_keys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SigningKey"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_project_signing_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSigningKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or key"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The key is already trusted here"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/signing_keys/{key_id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "delete_project_signing_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "403": {
             "description": "Maintainer role required"
@@ -14139,6 +15321,27 @@
           }
         }
       }
+    },
+    "/internal/registry/jwks": {
+      "get": {
+        "tags": [],
+        "operationId": "registry_jwks",
+        "responses": {
+          "200": {
+            "description": "JWKS of the registry token keys (current and previous)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Registry disabled"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14835,6 +16038,158 @@
         },
         "additionalProperties": false
       },
+      "CleanupPolicy": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "cadence"
+        ],
+        "properties": {
+          "cadence": {
+            "type": "string",
+            "description": "`1d`, `7d`, `14d`, `1month` or `3month`"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keep_n": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1, 5, 10, 25, 50 or 100"
+          },
+          "last_run_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_run_deleted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "name_regex": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tags whose whole name matches are removed (RE2 syntax, at most 255 characters)."
+          },
+          "name_regex_keep": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tags whose whole name matches are kept."
+          },
+          "next_run_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "older_than": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`7d`, `14d`, `30d`, `60d` or `90d`"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupPolicyInput": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "cadence"
+        ],
+        "properties": {
+          "cadence": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keep_n": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "name_regex": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name_regex_keep": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "older_than": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupPreview": {
+        "type": "object",
+        "required": [
+          "tags",
+          "total"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CleanupPreviewTag"
+            },
+            "description": "Tags the policy would delete now (at most 1000 listed)."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupPreviewTag": {
+        "type": "object",
+        "required": [
+          "repository_id",
+          "repository_path",
+          "name",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repository_path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ClosingIssue": {
         "type": "object",
         "description": "An issue the merge request closes when merged into the default branch.",
@@ -15399,6 +16754,24 @@
           },
           "ref_name": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSigningKey": {
+        "type": "object",
+        "required": [
+          "name",
+          "public_key"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "At most 100 characters."
+          },
+          "public_key": {
+            "type": "string",
+            "description": "One PEM `PUBLIC KEY` block (ECDSA P-256 or Ed25519), e.g. `cosign.pub`."
           }
         },
         "additionalProperties": false
@@ -15992,6 +17365,153 @@
             "type": "string"
           }
         }
+      },
+      "ImageConfig": {
+        "type": "object",
+        "required": [
+          "labels"
+        ],
+        "properties": {
+          "architecture": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImageLayer": {
+        "type": "object",
+        "required": [
+          "digest",
+          "media_type",
+          "size"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImageManifestEntry": {
+        "type": "object",
+        "required": [
+          "digest",
+          "media_type",
+          "size",
+          "scan"
+        ],
+        "properties": {
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImageConfig"
+              }
+            ]
+          },
+          "digest": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegistryPlatform"
+              }
+            ]
+          },
+          "scan": {
+            "$ref": "#/components/schemas/ScanSummary"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImageSignature": {
+        "type": "object",
+        "required": [
+          "manifest_digest",
+          "signature_digest",
+          "verified",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "key_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manifest_digest": {
+            "type": "string",
+            "description": "The signed manifest (the tag's digest or one of its platforms)."
+          },
+          "signature_digest": {
+            "type": "string",
+            "description": "The cosign signature manifest."
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "Invite": {
         "type": "object",
@@ -18093,6 +19613,32 @@
         },
         "additionalProperties": false
       },
+      "PlatformScan": {
+        "type": "object",
+        "required": [
+          "digest",
+          "summary"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegistryPlatform"
+              }
+            ]
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ScanSummary"
+          }
+        },
+        "additionalProperties": false
+      },
       "PreviewMarkdown": {
         "type": "object",
         "description": "Text to render as it would appear in this project.",
@@ -18416,6 +19962,304 @@
             "type": "string"
           },
           "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistryPlatform": {
+        "type": "object",
+        "required": [
+          "os",
+          "architecture"
+        ],
+        "properties": {
+          "architecture": {
+            "type": "string"
+          },
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The platform manifest of a multi-arch index (`null` for a single image)."
+          },
+          "os": {
+            "type": "string"
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistryRepository": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "path",
+          "location",
+          "tags_count",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "location": {
+            "type": "string",
+            "description": "`<registry host>/<path>`, what `docker pull` takes."
+          },
+          "name": {
+            "type": "string",
+            "description": "The image name below the project path (`\"\"` for the project's own repository)."
+          },
+          "path": {
+            "type": "string",
+            "description": "The full repository name, `<project path>[/<name>]`."
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tags_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistrySettings": {
+        "type": "object",
+        "required": [
+          "registry_enabled",
+          "require_signed_images",
+          "storage_size",
+          "registry_host",
+          "image_prefix"
+        ],
+        "properties": {
+          "image_prefix": {
+            "type": "string",
+            "description": "`<registry host>/<project path>`"
+          },
+          "registry_enabled": {
+            "type": "boolean"
+          },
+          "registry_host": {
+            "type": "string",
+            "description": "The registry host (`docker login <registry_host>`)."
+          },
+          "require_signed_images": {
+            "type": "boolean",
+            "description": "Pulls of manifests without a signature verified by a trusted key are denied."
+          },
+          "storage_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of distinct blobs linked to the project's repositories."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistrySettingsInput": {
+        "type": "object",
+        "properties": {
+          "registry_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "require_signed_images": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistryTag": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "location",
+          "digest",
+          "media_type",
+          "total_size",
+          "created_at",
+          "platforms",
+          "scan",
+          "signature"
+        ],
+        "properties": {
+          "artifact_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "last_pulled_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "description": "`<registry host>/<repository path>:<tag>`"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "`<repository path>:<tag>`"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegistryPlatform"
+            }
+          },
+          "pushed_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegistryUser"
+              }
+            ]
+          },
+          "scan": {
+            "$ref": "#/components/schemas/ScanSummary"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/SignatureBadge"
+          },
+          "total_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Config plus layers in bytes; for a multi-arch index the sum over its platforms."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistryTagDetail": {
+        "type": "object",
+        "required": [
+          "tag",
+          "layers",
+          "manifests"
+        ],
+        "properties": {
+          "annotations": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The manifest's annotations."
+          },
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImageConfig",
+                "description": "Image config summary (single images only)."
+              }
+            ]
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageLayer"
+            },
+            "description": "Config and layer blobs of a single image."
+          },
+          "manifests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageManifestEntry"
+            },
+            "description": "Platform manifests of a multi-arch index."
+          },
+          "subject_digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag": {
+            "$ref": "#/components/schemas/RegistryTag"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistryToken": {
+        "type": "object",
+        "description": "Docker token-auth response.",
+        "required": [
+          "token",
+          "access_token",
+          "expires_in",
+          "issued_at"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issued_at": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistryUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
             "type": "string"
           }
         },
@@ -18833,6 +20677,63 @@
           }
         }
       },
+      "ScanSummary": {
+        "type": "object",
+        "description": "Vulnerability scan state and counts.",
+        "required": [
+          "status",
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "unknown"
+        ],
+        "properties": {
+          "critical": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "high": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "low": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "medium": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scanned_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanner_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "`not_scanned`, `pending`, `scanning`, `done`, `failed` or `unsupported`. For a\nmulti-arch index: the least advanced platform state and the highest counts."
+          },
+          "unknown": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ScheduleVariable": {
         "type": "object",
         "required": [
@@ -18933,6 +20834,80 @@
         },
         "additionalProperties": false
       },
+      "SignatureBadge": {
+        "type": "object",
+        "description": "cosign signature badge.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "key_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "`verified` (a trusted key verified a signature), `unknown_key` (signed, but by no\ntrusted key), `unsigned` or `pending` (not checked yet)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SigningKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "algorithm",
+          "fingerprint",
+          "public_key",
+          "scope",
+          "created_at"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "description": "`ecdsa-p256` or `ed25519`"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "SHA-256 of the DER public key, hex."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string",
+            "description": "PEM `PUBLIC KEY` block."
+          },
+          "scope": {
+            "type": "string",
+            "description": "`project`, `group` or `instance`"
+          }
+        },
+        "additionalProperties": false
+      },
       "SshKey": {
         "type": "object",
         "required": [
@@ -18997,6 +20972,26 @@
         "properties": {
           "subscribed": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TagScan": {
+        "type": "object",
+        "required": [
+          "summary",
+          "platforms"
+        ],
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformScan"
+            },
+            "description": "One entry per platform of a multi-arch index (empty for a single image)."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ScanSummary"
           }
         },
         "additionalProperties": false
@@ -20156,6 +22151,60 @@
           },
           "username": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Vulnerability": {
+        "type": "object",
+        "required": [
+          "vulnerability_id",
+          "package_name",
+          "severity"
+        ],
+        "properties": {
+          "fixed_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "installed_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "package_name": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "description": "`CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `UNKNOWN`"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OS packages or the language lock file the package was found in."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https` reference."
+          },
+          "vulnerability_id": {
+            "type": "string",
+            "description": "CVE or advisory id."
           }
         },
         "additionalProperties": false
