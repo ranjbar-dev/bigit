@@ -437,7 +437,7 @@ function BoardView({
     });
   };
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <Breadcrumbs
         path={owner.item.full_path}
         trail={[
@@ -507,7 +507,7 @@ function BoardView({
           <div
             role="list"
             aria-label={board.name + " lists"}
-            className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-3 sm:snap-none"
+            className="relative -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-3 sm:snap-none"
           >
             {shown.map((list, index) => (
               <Column

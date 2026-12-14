@@ -198,7 +198,12 @@ export function ImportProject({ parent }: { parent?: string }) {
                     />
                   </Field>
                 )}
-                <div className={cn("grid gap-4", !gitlab && "sm:grid-cols-2")}>
+                <div
+                  className={cn(
+                    "grid items-start gap-4",
+                    !gitlab && "sm:grid-cols-2",
+                  )}
+                >
                   {!gitlab && (
                     <Field label="Username (optional)">
                       <Input
@@ -230,7 +235,7 @@ export function ImportProject({ parent }: { parent?: string }) {
                     />
                   </Field>
                 </div>
-                <div className="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
+                <div className="grid items-start gap-4 border-t border-line pt-5 sm:grid-cols-2">
                   <Field label="Project name">
                     <Input
                       name="name"

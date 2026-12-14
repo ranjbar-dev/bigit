@@ -170,11 +170,13 @@ export function WikiPages({
     <MarkdownToolsProvider value={tools}>
       <div
         className={cn(
-          "grid min-w-0 gap-6",
+          "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6",
           sidebar && "lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start",
         )}
       >
-        <div className="grid min-w-0 gap-5">{body}</div>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+          {body}
+        </div>
         {sidebar && <Sidebar project={project} pages={pages.data} />}
       </div>
     </MarkdownToolsProvider>
@@ -831,7 +833,7 @@ function History({ project, slug }: { project: Project; slug: string }) {
         )
       ) : (
         <>
-          <Panel className="overflow-x-auto p-0 sm:p-0">
+          <Panel className="relative overflow-x-auto p-0 sm:p-0">
             <table className="w-full min-w-[36rem] text-sm">
               <caption className="sr-only">Versions of the page</caption>
               <thead className="border-b border-line text-left text-muted">

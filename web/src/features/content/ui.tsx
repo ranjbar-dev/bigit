@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, Copy, X } from "lucide-react";
 import { toast } from "sonner";
@@ -23,11 +23,15 @@ export function cloneUrls(repositoryPath: string) {
 /** A read-only value with a copy button (clone URLs, links). */
 export function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
+  const id = useId();
   return (
-    <label className="grid min-w-0 gap-1.5">
-      <span className="text-sm font-medium">{label}</span>
+    <div className="grid min-w-0 gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
       <span className="flex min-w-0 gap-2">
         <Input
+          id={id}
           readOnly
           value={value}
           className="font-mono"
@@ -59,7 +63,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
           {copied ? <Check /> : <Copy />}
         </Button>
       </span>
-    </label>
+    </div>
   );
 }
 

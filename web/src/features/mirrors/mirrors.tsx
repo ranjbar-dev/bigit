@@ -367,7 +367,9 @@ export function MirrorEditor({
   const set = (change: Partial<MirrorForm>) => {
     setForm((current) => ({ ...current, ...change }));
   };
-  const pull = form.direction === "pull";
+  // A project has at most one pull mirror: new mirrors then push.
+  const direction = !mirror && hasPull ? "push" : form.direction;
+  const pull = direction === "pull";
   return (
     <form
       method="post"
@@ -376,7 +378,7 @@ export function MirrorEditor({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
-        const result = mirrorBody(form, mirror);
+        const result = mirrorBody({ ...form, direction }, mirror);
         if ("problem" in result) {
           setError(result.problem);
           return;
@@ -444,11 +446,11 @@ export function MirrorEditor({
             in the URL.
           </span>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid items-start gap-4 sm:grid-cols-2">
           <label className="grid gap-1.5">
             <span className="font-medium">Mirror direction</span>
             <Select
-              value={form.direction}
+              value={direction}
               disabled={!!mirror}
               onChange={(event) => {
                 set({
@@ -480,7 +482,7 @@ export function MirrorEditor({
           </label>
         </div>
         {form.auth_method === "password" && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5">
               <span className="font-medium">Username</span>
               <Input
