@@ -739,6 +739,85 @@ async fn file_locks(pool: PgPool) {
     assert_eq!(missing.status, Status::NOT_FOUND);
 }
 
+/// Every lock endpoint: anonymous callers are challenged, callers without access (and
+/// Guests of a private project) are hidden, Reporters only read and Developers lock.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn lock_endpoints_authorization(pool: PgPool) {
+    let (_, owner) = setup(&pool).await;
+    let temp = tempfile::tempdir().unwrap();
+    let app = router(&pool, temp.path());
+    let id = project(&pool, "dev/team/demo").await;
+    let lock = store::create_lock(&pool, id, "held.bin", owner)
+        .await
+        .unwrap()
+        .unwrap();
+    let (_, stranger) = member(&pool, owner, id, 0).await;
+    let (_, guest) = member(&pool, owner, id, 10).await;
+    let (_, reporter) = member(&pool, owner, id, 20).await;
+    let (_, developer) = member(&pool, owner, id, 30).await;
+    let base = "/dev/team/demo.git/info/lfs/locks";
+    let unlock = format!("{base}/{}/unlock", lock.id);
+    let verify = format!("{base}/verify");
+    let cases: [(&str, &str, Value); 4] = [
+        ("GET", base, Value::Null),
+        ("POST", base, json!({"path": "new.bin"})),
+        ("POST", &verify, json!({})),
+        ("POST", &unlock, json!({})),
+    ];
+    for (method, uri, body) in &cases {
+        let send = |auth: Option<String>| {
+            let app = app.clone();
+            let body = if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            };
+            async move {
+                call(&app, method, uri, auth.as_deref(), &[], body)
+                    .await
+                    .status
+            }
+        };
+        assert_eq!(send(None).await, Status::UNAUTHORIZED, "{method} {uri}");
+        assert_eq!(
+            send(Some(stranger.clone())).await,
+            Status::NOT_FOUND,
+            "{method} {uri}"
+        );
+        assert_eq!(
+            send(Some(guest.clone())).await,
+            Status::NOT_FOUND,
+            "{method} {uri}"
+        );
+        let read = *method == "GET";
+        assert_eq!(
+            send(Some(reporter.clone())).await,
+            if read { Status::OK } else { Status::FORBIDDEN },
+            "{method} {uri}"
+        );
+        if !uri.ends_with("/unlock") {
+            let expected = if read || uri.ends_with("/verify") {
+                Status::OK
+            } else {
+                Status::CREATED
+            };
+            assert_eq!(
+                send(Some(developer.clone())).await,
+                expected,
+                "{method} {uri}"
+            );
+        }
+    }
+    // The lock is untouched by every refused call.
+    assert_eq!(
+        store::locks(&pool, id, None, None, 0, 10)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
 fn lfs_command(home: &Path, dir: &Path, args: &[&str]) -> std::process::Output {
     let mut cmd = std::process::Command::new("git");
     cmd.current_dir(dir)

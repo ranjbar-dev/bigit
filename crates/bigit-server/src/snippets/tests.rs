@@ -324,11 +324,26 @@ async fn project_snippet_matrix_and_visibility(pool: PgPool) {
             .status(),
         200
     );
+    for s in [None, Some(&w.outsider)] {
+        assert_eq!(
+            request(&pool, "GET", &raw, s, None, Value::Null)
+                .await
+                .status(),
+            404
+        );
+    }
+    // Guests cannot edit or delete someone else's snippet.
     assert_eq!(
-        request(&pool, "GET", &raw, Some(&w.outsider), None, Value::Null)
+        call(&pool, "PUT", &one, Some(&w.guest), json!({"title":"x"}))
             .await
-            .status(),
-        404
+            .0,
+        403
+    );
+    assert_eq!(
+        call(&pool, "DELETE", &one, Some(&w.guest), Value::Null)
+            .await
+            .0,
+        403
     );
     // Another Developer may not edit; the author and Maintainers may.
     assert_eq!(

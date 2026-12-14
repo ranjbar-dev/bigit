@@ -342,6 +342,10 @@ async fn attachments_are_committed_and_served_safely(pool: PgPool) {
     let (w, _tmp, _guard) = seeded(&pool, 77_303).await;
     let attach = format!("{}/wikis/attachments?filename=shot.png", w.base);
     let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89";
+    // Anonymous callers and outsiders are hidden; Guests and Reporters cannot attach.
+    assert_eq!(call(&pool, "POST", &attach, None, Value::Null).await.0, 404);
+    assert_eq!(raw_upload(&pool, &attach, &w.outsider, png).await.0, 404);
+    assert_eq!(raw_upload(&pool, &attach, &w.guest, png).await.0, 403);
     assert_eq!(raw_upload(&pool, &attach, &w.reporter, png).await.0, 403);
     let (status, uploaded) = raw_upload(&pool, &attach, &w.developer, png).await;
     assert_eq!(status, 200, "{uploaded}");

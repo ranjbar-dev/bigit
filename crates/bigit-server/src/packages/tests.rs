@@ -2365,3 +2365,42 @@ async fn ui_api_and_cleanup(pool: PgPool) {
     .await;
     assert_eq!(r.code(), 422);
 }
+
+/// npm instance registry: an anonymous publish is challenged and creates nothing (no
+/// packages project, no package), for a new name and for an existing one.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn npm_instance_publish_requires_authentication(pool: PgPool) {
+    let f = fixture(&pool).await;
+    let s = settings();
+    let name = format!("@{}/anon", f.group);
+    let ipath = format!("/api/v1/packages/npm/{}", name.replacen('/', "%2f", 1));
+    let body = npm_body(&name, "1.0.0", &npm_tarball(&name, "1.0.0", "a"), None);
+    let r = call(&pool, &s, "PUT", &ipath, &[], body.clone()).await;
+    assert_eq!(r.code(), 401);
+    let created = sqlx::query_scalar!(
+        r#"SELECT (SELECT count(*) FROM packages) + (SELECT count(*) FROM projects WHERE path='packages') AS "n!""#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(created, 0);
+    // An existing name: still challenged, and the package is unchanged.
+    let maint = pat(&pool, f.maintainer.user_id, &["write_package"]).await;
+    assert_eq!(
+        call(&pool, &s, "PUT", &ipath, &bearer(&maint), body)
+            .await
+            .code(),
+        200
+    );
+    let next = npm_body(&name, "1.1.0", &npm_tarball(&name, "1.1.0", "b"), None);
+    let r = call(&pool, &s, "PUT", &ipath, &[], next).await;
+    assert_eq!(r.code(), 401);
+    let versions = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM packages WHERE name=$1"#,
+        name
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(versions, 1);
+}
