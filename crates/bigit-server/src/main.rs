@@ -22,6 +22,7 @@ mod repository_edit;
 mod routes;
 mod search;
 mod signatures;
+mod snippets;
 mod ssh_keys;
 mod templates;
 mod tokens;
@@ -50,6 +51,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::board_api::BoardApi::openapi());
         schema.merge(bigit_server::content_api::ContentApi::openapi());
         schema.merge(bigit_server::wiki_api::WikiApi::openapi());
+        schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

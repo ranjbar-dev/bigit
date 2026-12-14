@@ -81,6 +81,7 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::board_api::BoardApi::openapi());
     schema.merge(bigit_server::content_api::ContentApi::openapi());
     schema.merge(bigit_server::wiki_api::WikiApi::openapi());
+    schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
     Json(schema)
 }
 
@@ -212,6 +213,7 @@ pub fn app() -> Router {
     let router = crate::templates::register(router);
     let router = crate::releases::register(router);
     let router = crate::wiki::register(router);
+    let router = crate::snippets::register(router);
     let router = router
         .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))

@@ -22,6 +22,7 @@ pub mod releases;
 pub mod repository_tokens;
 pub mod search;
 pub mod signatures;
+pub mod snippets;
 pub mod todos;
 pub mod tokens;
 pub mod uploads;

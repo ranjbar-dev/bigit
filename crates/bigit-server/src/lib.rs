@@ -10,4 +10,5 @@ pub mod pipelines;
 pub mod planning;
 pub mod registry_api;
 pub mod repository;
+pub mod snippet_api;
 pub mod wiki_api;
