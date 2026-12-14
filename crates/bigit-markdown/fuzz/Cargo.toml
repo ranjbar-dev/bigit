@@ -1,0 +1,42 @@
+# cargo-fuzz targets for bigit-markdown (docs/SECURITY.md §10). Not a workspace member:
+#   cargo +nightly fuzz run <target>
+# from crates/bigit-markdown (needs nightly and `cargo install cargo-fuzz`).
+[package]
+name = "bigit-markdown-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# `cargo fuzz` builds with default features (links libFuzzer). On toolchains that cannot
+# build libFuzzer (e.g. windows-gnu) `cargo check --no-default-features` still type-checks.
+default = ["libfuzzer"]
+libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+libfuzzer-sys = { version = "0.4", default-features = false }
+bigit-markdown = { path = ".." }
+
+# Keep this crate out of the main workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "markdown_render"
+path = "fuzz_targets/markdown_render.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sanitize_html"
+path = "fuzz_targets/sanitize_html.rs"
+test = false
+doc = false
+bench = false
