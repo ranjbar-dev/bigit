@@ -2290,4 +2290,5 @@ async fn editor_endpoints(pool: PgPool) {
     );
 }
 
+mod budgets;
 mod followups;

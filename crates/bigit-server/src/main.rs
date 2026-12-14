@@ -18,6 +18,8 @@ mod mirrors;
 mod namespaces;
 mod notify;
 mod packages;
+#[cfg(test)]
+mod perf_tests;
 mod refs;
 mod registry;
 mod releases;
