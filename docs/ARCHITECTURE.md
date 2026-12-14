@@ -87,7 +87,7 @@ The binaries can also ship as **one image with multiple entrypoints** (`bigit se
 | Syntax highlight | Done in the frontend with **Shiki** | The server sends raw text |
 | Search | **Tantivy** | Index lives on local disk under `/data/storage/search` (`BIGIT__SEARCH_ROOT`) |
 | Background jobs | Postgres queue table + `FOR UPDATE SKIP LOCKED` | No Redis needed |
-| Realtime | SSE from bigit-server, fed by Postgres `LISTEN/NOTIFY` | Pipeline, job log, and MR updates |
+| Realtime | SSE from bigit-server, fed by Postgres `LISTEN/NOTIFY` (table triggers) | Live updates of every page: lists, repository, pipelines, job logs, MRs (§5) |
 | API schema | **utoipa** → OpenAPI 3.1 → `openapi-typescript` for the web | Single source of truth |
 | Email | lettre | |
 | Docker (runner) | **bollard** | |
@@ -117,6 +117,12 @@ SSH: host port **22** maps to bigit-server **2222**. The host's admin sshd moves
 - The Next.js app runs on the same origin, so the browser calls `/api/v1/*` directly with the session cookie, plus the CSRF header on mutations.
 - Server Components fetch data on the server by calling `http://bigit-server:8080/api/v1` and forwarding the user's cookie. This happens only on the internal network. `INTERNAL_API_URL` is set in env.
 - The Next.js server never holds privileged credentials.
+
+**Live updates.** Every open page follows the data it shows over one Server-Sent Events stream per browser tab (`GET /-/events/stream`, API.md "Event stream"):
+- **Publishing.** Changes are published by the database itself: triggers on the written tables call `pg_notify('bigit_events', …)` inside the writing transaction, so an event exists only once the change committed, and every writer (API handlers, Git hooks over HTTP and SSH, web edits and merges, runner endpoints, `bigit-worker`, mirrors, imports, admin) is covered without code in the writer. Ref changes publish through the `events` push row that `bigit_db::git::pushed` records for every one of them; wiki pages, which live only in Git, publish from the wiki handlers and the wiki push hook (`live_publish`). The payload is ids and an area name only (`project:42:issues`, plus an item id for confidential issues, merge requests, pipelines, AI tasks and private snippets): never titles, contents, logs or secrets. Migration `20261214130000_live.sql` holds the triggers and the visibility functions.
+- **Fan-out.** Each server process holds one dedicated `LISTEN` connection feeding an in-memory hub. The hub coalesces notifications per area for 150 ms (bounded; on overflow every stream gets `resync`), asks the database once per area which subscribed users may still read it (`live_visible`, and `live_gate` per item, the same rules as the read endpoints), and pushes into bounded per-stream queues without ever blocking: a slow stream gets `resync` instead of a backlog. Subscribers who lost access to an area are unsubscribed. If the listener connection drops, it reconnects and every stream gets `resync`.
+- **Limits.** 50 topics per stream; 10 streams per user, 8 per session, 50 per client address, 5000 per process; 120 opens per user and minute; a 20 s heartbeat; streams end after 30 minutes and within 30 s of sign-out, session revocation or a blocked account; shutdown ends all streams.
+- **Browser.** `web/src/features/live` keeps one `EventSource` per tab with reference-counted topics (changing topics opens the new stream before closing the old), reconnects with capped exponential backoff and jitter, refetches the followed areas after any gap (no replay), and closes the stream after 5 minutes in a hidden tab. The shell derives the topics from the route; a topic→query-key registry invalidates only active queries, at most once per topic per 250 ms, and holds the refetch while the page has unsaved input (offering a reload instead).
 
 ## 6. Background jobs (bigit-worker)
 Queue table `jobs(id, kind, payload jsonb, run_at, attempts, max_attempts, locked_by, locked_until, last_error)`.

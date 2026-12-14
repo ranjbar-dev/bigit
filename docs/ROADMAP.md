@@ -129,4 +129,5 @@ Backend contracts, then UI:
 - [ ] S24: ADR on badges (conflicts with CSP `img-src 'self'`) and on integrations
 
 
+- [x] BE/FE: live updates on every page: area topics on the event stream published by database triggers from every writer, one shared `EventSource` per tab, route-derived subscriptions and query invalidation (API.md "Page areas", ARCHITECTURE.md §5)
 - **Gate:** every P0 and P1 requirement in PRD.md is checked off and every security checklist item in SECURITY.md is verified. Tag `v1.0.0`.

@@ -19,7 +19,7 @@ Base: `https://bigit.nshub.net/api/v1`. OpenAPI 3.1 is generated from code by ut
 - **Idempotency:** mutating CI and registry calls accept `Idempotency-Key`.
 - **Rate limits:** throttled operations include `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the window restarts). Exhausted buckets include `Retry-After` in seconds. Requests over the limit get a 429.
 - **Permissions:** return 404 (not 403) for resources the caller cannot see, so private resources do not leak.
-- **Realtime:** `GET /-/events/stream?topics=issue:123,mr:789,todos` (SSE, session auth; see "Notifications and realtime events"). `pipeline:<id>`, `job:<id>` and `project:<id>:pipelines` topics come with CI (see "CI/CD (M4)").
+- **Realtime:** `GET /-/events/stream?topics=issue:123,mr:789,todos,project:42:repository` (SSE, session auth; see "Notifications and realtime events", including page areas). `pipeline:<id>`, `job:<id>` and `project:<id>:pipelines` topics come with CI (see "CI/CD (M4)").
 
 ## Endpoint catalog
 
@@ -316,6 +316,32 @@ These routes come from the generated NotificationApi.
 - Comment lines every 20 seconds keep the connection open.
 There is no `Last-Event-ID` replay: after any reconnect, refetch what is on screen.
 
+**Page areas (live updates).** The stream also accepts area topics, which tell an open page that one of the lists or settings it shows changed. They carry no content: `update` is `{"topic":"project:42:issues","change":"updated"}` and the page refetches what it shows of that area. A burst of changes to one area within 150 ms is one event.
+
+| Topic | Who may follow it (same rule as the page) | Published when |
+|---|---|---|
+| `project:<id>` | project read (Guest, or any signed-in user on internal) | the project, its members, labels, milestones change |
+| `project:<id>:repository` | Reporter, or internal | any ref change (HTTP and SSH pushes, web edits, merges, branch and tag API, pull mirrors, imports), default branch, protected refs |
+| `project:<id>:issues` | issues enabled and readable | issues, assignees, labels on issues, boards, milestones; a confidential issue only for users who may see it |
+| `project:<id>:merge_requests` | merge requests readable (Reporter, or internal) | merge requests (also of forks targeting the project), assignees, reviewers, labels |
+| `project:<id>:pipelines` | CI readable (Reporter, or internal) | pipelines and jobs created or changing status (not AI task pipelines), commit statuses, schedules |
+| `project:<id>:releases`, `:wiki`, `:snippets` | the feature's read rule | releases, their links and milestones; wiki pages (written through the API, the web editor or a wiki push); project snippets (a private snippet only for users who may see it) |
+| `project:<id>:registry`, `:packages` | the feature's read rule | image repositories, tags, scans, signatures and their checks, cleanup policies; packages, files, tags |
+| `project:<id>:ai_tasks` | AI tasks readable (Reporter) | AI tasks created or changing status (each task only for users who may see it) |
+| `project:<id>:webhooks`, `:mirrors`, `:settings` | Maintainer | webhooks and their deliveries; mirrors and their updates; CI/CD variables, trigger tokens, deploy keys, project access tokens, protected refs |
+| `project:<id>:import` | Reporter | the import's status, stage and counts |
+| `project:<id>:runners` | Maintainer with CI enabled | project runners and group runners above it: registered, changed, contacted (at most once a minute) or removed |
+| `group:<id>` | group read (Guest) | the group, its subgroups and projects as listed, members, labels, milestones |
+| `group:<id>:issues`, `:merge_requests`, `:registry` | group read | the same changes in any project below the group, with the same per-item checks |
+| `group:<id>:settings` | Maintainer | group CI/CD variables |
+| `group:<id>:runners`, `:webhooks` | Owner | group runners; group webhooks and their deliveries |
+| `user:<id>` | that user only | their projects and groups dashboards (membership and listed project or group changes), account, emails, SSH and GPG keys, tokens, sessions, passkeys, notification settings |
+| `instance:explore` | any signed-in user | internal projects, groups and snippets |
+| `instance:admin` | administrators | users, projects, groups, settings, invitations, the audit log |
+| `instance:runners` | administrators and Maintainers of any project or group | instance runners |
+
+Area topics the caller may not follow are accepted and stay silent like other topics. Access is checked again for every event; a caller who lost access to an area stops getting its events for the rest of the stream. Besides the per-user and per-address caps, one session may hold 8 open streams and open at most 120 per minute (429 beyond). A runner going offline (no contact for 2 hours) produces no event.
+
 ## Issues and planning (M3)
 
 These routes come from the generated PlanningApi. Access works as follows:
@@ -452,7 +478,7 @@ These routes come from the generated CiApi (`crates/bigit-server/src/pipelines.r
 
 **Merge requests.** Merge request responses carry `merge_when_pipeline_succeeds` (bool), `merge_user` (who set it, or who merged; `UserRef` or null) and `head_pipeline` (`{id, iid, status, ref, sha}` of the newest pipeline of the head commit, or null). With "Pipelines must succeed" (`only_allow_merge_if_pipeline_succeeds`) the merge check `ci_must_pass` requires the newest pipeline of the head commit to have succeeded, or to have been skipped when `allow_merge_on_skipped_pipeline` is set; "merge when pipeline succeeds" merges on the same condition. `merge_when_pipeline_succeeds` (204) needs the right to merge, an open merge request whose other checks pass (422 otherwise) and an unfinished pipeline for the head (409 otherwise). When that pipeline succeeds, the merge runs as the user who set it, with every check evaluated again; if it fails the automatic merge is canceled. A push to the source branch cancels it too. Each change adds a system note and an audit event.
 
-**Events.** The event stream also accepts `pipeline:<id>` (`updated`, `jobs`), `job:<id>` (`updated`, `trace`) and `project:<id>:pipelines` (`pipelines`: a pipeline of the project was created or changed status; refetch the pipeline list), with the same per-event authorization (Reporter on the project, CI enabled; AI task pipelines are not announced). Merge request topics get `pipelines` when a pipeline of the head commit is created or changes status.
+**Events.** The event stream also accepts `pipeline:<id>` (`updated`, `jobs`), `job:<id>` (`updated`, `trace`) and `project:<id>:pipelines` (a page area, change `updated`: a pipeline or job of the project was created or changed status; refetch the pipeline list), with the same per-event authorization (Reporter on the project or any signed-in user on an internal one, CI enabled; AI task pipelines are not announced). Merge request topics get `pipelines` when a pipeline of the head commit is created or changes status.
 
 **Pipeline emails.** When a pipeline fails, the user who started it gets a plain-text email (project, ref, short SHA, commit title, pipeline link, the failed jobs with stage and link, who triggered it; no log content); when a pipeline succeeds after the previous finished pipeline of the same ref failed, a "fixed" email. Only at notification level `participating` or `watch`, for an active, verified account that can still read the project's pipelines when the email is sent.
 
