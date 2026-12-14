@@ -9,7 +9,6 @@
 //! the single top-level directory the format requires.
 use std::{
     cell::Cell,
-    collections::HashSet,
     io::{self, Read},
     rc::Rc,
 };
@@ -103,6 +102,31 @@ impl<R: Read> Read for Capped<R> {
     }
 }
 
+/// The entry paths seen so far, kept as 128-bit SHA-256 prefixes: 16 bytes per entry
+/// whatever the path length (entries may be up to 4 KiB, so full paths could take some
+/// 400 MiB at the entry cap). An accidental collision is out of reach (2^64 work) and
+/// would only refuse an archive, never accept one.
+#[derive(Default)]
+struct SeenPaths(std::collections::HashSet<[u8; 16]>);
+
+impl SeenPaths {
+    /// False when `path` was seen before.
+    fn insert(&mut self, parts: &[&str]) -> bool {
+        use sha2::Digest as _;
+        let mut hasher = sha2::Sha256::new();
+        for (i, part) in parts.iter().enumerate() {
+            if i > 0 {
+                hasher.update(b"/");
+            }
+            hasher.update(part.as_bytes());
+        }
+        let full: [u8; 32] = hasher.finalize().into();
+        let mut key = [0u8; 16];
+        key.copy_from_slice(&full[..16]);
+        self.0.insert(key)
+    }
+}
+
 /// Validate one entry path; returns its segments (a trailing `/` of a directory dropped).
 fn segments(raw: &[u8], directory: bool) -> Result<Vec<&str>, ArchiveError> {
     let text = std::str::from_utf8(raw).map_err(|_| ArchiveError::UnsafePath)?;
@@ -168,7 +192,7 @@ pub fn inspect<R: Read>(
         }
     };
     let mut found = Inspection::default();
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen = SeenPaths::default();
     let mut top: Option<String> = match layout {
         Layout::Npm => None,
         Layout::Cargo { root } => Some(root.clone()),
@@ -189,7 +213,7 @@ pub fn inspect<R: Read>(
         }
         let raw = entry.path_bytes().into_owned();
         let parts = segments(&raw, directory)?;
-        if !seen.insert(parts.join("/")) {
+        if !seen.insert(&parts) {
             return Err(ArchiveError::Duplicate);
         }
         match &top {
@@ -387,6 +411,30 @@ pub(crate) mod tests {
             (b"package/x", b"", b'0'),
         ]);
         inspect(&a[..], &Layout::Npm, limits).map(|_| Inspection::default())
+    }
+
+    #[test]
+    fn duplicate_detection_keeps_fixed_size_keys() {
+        // REG-8: the set holds 16 bytes per entry, whatever the path length.
+        let long = "a".repeat(4000);
+        let mut seen = SeenPaths::default();
+        assert!(seen.insert(&["package", &long]));
+        assert!(!seen.insert(&["package", &long]));
+        assert!(seen.insert(&["package", &long, "x"]));
+        assert!(seen.insert(&["package", "a"]));
+        assert_eq!(seen.0.len(), 3);
+        assert_eq!(std::mem::size_of::<[u8; 16]>(), 16);
+        // Duplicate paths in an archive are still refused.
+        let path = format!("package/{}", "d".repeat(90));
+        assert_eq!(
+            npm(&[
+                (b"package/package.json", b"{}", b'0'),
+                (path.as_bytes(), b"1", b'0'),
+                (path.as_bytes(), b"2", b'0'),
+            ])
+            .unwrap_err(),
+            ArchiveError::Duplicate
+        );
     }
 
     #[test]
