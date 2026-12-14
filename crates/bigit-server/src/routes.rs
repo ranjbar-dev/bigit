@@ -76,6 +76,7 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
     schema.merge(bigit_server::notifications::NotificationApi::openapi());
     schema.merge(bigit_server::registry_api::RegistryApi::openapi());
+    schema.merge(bigit_server::packages_api::PackagesApi::openapi());
     schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
     Json(schema)
 }
@@ -115,7 +116,12 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
     let mut response = next.run(request).await;
     let status = response.status();
     tracing::info!(request_id=%id,status=status.as_u16(),"request");
-    if status.is_client_error() || status.is_server_error() {
+    // Package clients (npm, cargo) read errors in their own format.
+    let native = response
+        .extensions()
+        .get::<crate::packages::NativeBody>()
+        .is_some();
+    if (status.is_client_error() || status.is_server_error()) && !native {
         let challenge = response.headers().get(header::WWW_AUTHENTICATE).cloned();
         let allow = response.headers().get(header::ALLOW).cloned();
         // Runner protocol state on 403/416 (CI_SPEC §5).
@@ -197,6 +203,7 @@ pub fn app() -> Router {
     let router = crate::registry::register(router);
     let router = crate::webhooks::register(router);
     let router = crate::search::register(router);
+    let router = crate::packages::register_api(router);
     let router = router
         .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))
@@ -210,6 +217,8 @@ pub fn app() -> Router {
         ));
     // The runner protocol streams artifacts and long-polls: outside the limits above.
     let router = crate::ci::runner::register(router);
+    // Package uploads stream up to their own caps: outside the limits above too.
+    let router = crate::packages::register(router);
     crate::transport::register(router).layer(middleware::from_fn(envelope))
 }
 

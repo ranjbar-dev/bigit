@@ -12,6 +12,7 @@ mod mentions;
 mod merge_requests;
 mod namespaces;
 mod notify;
+mod packages;
 mod refs;
 mod registry;
 mod repo_tokens;
@@ -39,6 +40,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::notifications::NotificationApi::openapi());
         schema.merge(bigit_server::pipelines::CiApi::openapi());
         schema.merge(bigit_server::registry_api::RegistryApi::openapi());
+        schema.merge(bigit_server::packages_api::PackagesApi::openapi());
         schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
@@ -84,6 +86,7 @@ async fn main() -> Result<()> {
     let hub = events::Hub::new(pool.clone(), events::Limits::default());
     hub.start(events_pool);
     ci::tasks::spawn(pool.clone());
+    packages::tasks::spawn(pool.clone());
     // The container registry: its own listener (registry host) and background tasks.
     let registry = registry::load()?;
     if let Some((state, address)) = &registry {
