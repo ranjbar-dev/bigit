@@ -11,6 +11,7 @@ import { ciRoute } from "@/features/ci/model";
 import { aiRoute } from "@/features/ai/model";
 import { registryRoute } from "@/features/registry/model";
 import { webhooksRoute } from "@/features/webhooks/model";
+import { contentRoute } from "@/features/content/routes";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookMarked,
@@ -99,6 +100,11 @@ const MergeRequestSettings = dynamic(
     import("@/features/merge_requests/settings").then(
       (module) => module.MergeRequestSettings,
     ),
+  { loading: () => <Skeleton /> },
+);
+const ContentPages = dynamic(
+  () =>
+    import("@/features/content/pages").then((module) => module.ContentPages),
   { loading: () => <Skeleton /> },
 );
 type Resource = Models["Project"] | Models["Group"];
@@ -593,6 +599,8 @@ export function Overview({
         <GroupMergeRequestList group={item} />
       </Suspense>
     );
+  if (contentRoute(route, !("visibility" in item)))
+    return <ContentPages item={item} route={route} />;
   if (ciRoute(route, !("visibility" in item)))
     return "visibility" in item ? (
       <CiPages project={item} route={route} />

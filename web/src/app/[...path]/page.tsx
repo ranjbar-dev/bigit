@@ -7,6 +7,7 @@ import { ciRoute } from "@/features/ci/model";
 import { aiRoute } from "@/features/ai/model";
 import { registryRoute } from "@/features/registry/model";
 import { webhooksRoute } from "@/features/webhooks/model";
+import { contentRoute } from "@/features/content/routes";
 export default async function Resource({
   params,
 }: {
@@ -29,6 +30,7 @@ export default async function Resource({
       aiRoute(route) ||
       registryRoute(route) ||
       webhooksRoute(route)
+      contentRoute(route)
     )
   )
     notFound();

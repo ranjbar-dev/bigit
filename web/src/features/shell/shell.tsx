@@ -1,4 +1,10 @@
 "use client";
+import {
+  CONTENT_SECTIONS,
+  contentCreateLinks,
+  contentLinks,
+  groupContentLinks,
+} from "@/features/content/routes";
 import { useState, useEffect, type ReactNode } from "react";
 import { Command } from "cmdk";
 import {
@@ -273,6 +279,7 @@ function Workspace({ children }: { children: ReactNode }) {
                 icon: Milestone,
               },
             ]),
+        ...contentLinks(project, "plan"),
         ...(canReadMrs
           ? [
               ...(mrsHidden
@@ -298,6 +305,8 @@ function Workspace({ children }: { children: ReactNode }) {
                 href: link(project, "pipelines"),
                 icon: Rocket,
               },
+              ...contentLinks(project, "code"),
+              ...contentLinks(project, "deploy"),
             ]
           : []),
         ...(project.access_level >= 20 && aiSettings.data?.enabled
@@ -346,6 +355,7 @@ function Workspace({ children }: { children: ReactNode }) {
                 href: link(project, "settings", "ai"),
                 icon: Sparkles,
               },
+              ...contentLinks(project, "settings"),
             ]
           : []),
         ...feA.projectSettingsLinks(project),
@@ -392,6 +402,7 @@ function Workspace({ children }: { children: ReactNode }) {
             href: "/" + group.full_path + "/-/milestones",
             icon: Milestone,
           },
+          ...groupContentLinks(group),
           ...(group.access_level >= 40
             ? [
                 {
@@ -481,6 +492,7 @@ function Workspace({ children }: { children: ReactNode }) {
                 },
               ]
             : []),
+          ...contentCreateLinks(project ?? undefined),
           { href: "/groups/new", label: "New group", icon: Plus },
           { href: "/projects/new", label: "New project", icon: Plus },
         ];
@@ -508,7 +520,8 @@ function Workspace({ children }: { children: ReactNode }) {
     (/\/-\/(issues|milestones|labels|merge_requests|pipelines|pipeline_schedules|container_registry|packages|settings\/webhooks)$/.test(
       href,
     ) &&
-      pathname.startsWith(href + "/"));
+      pathname.startsWith(href + "/")) ||
+    (CONTENT_SECTIONS.test(href) && pathname.startsWith(href + "/"));
   const nav = (collapsed: boolean) => (
     <nav aria-label="Main" className="grid gap-1">
       {links.map(({ href, label, icon: Icon, count }) => (

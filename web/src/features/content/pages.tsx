@@ -1,0 +1,77 @@
+"use client";
+import { Suspense } from "react";
+import dynamic from "next/dynamic";
+import { Skeleton } from "@/features/shared/form";
+import { ProjectMarkdown } from "@/features/markdown/tools";
+import type { Group, Project } from "@/features/issues/model";
+
+const BoardsPage = dynamic(
+  () => import("@/features/boards/boards").then((m) => m.BoardsPage),
+  { loading: () => <Skeleton /> },
+);
+const WikiPages = dynamic(
+  () => import("@/features/wiki/wiki").then((m) => m.WikiPages),
+  { loading: () => <Skeleton /> },
+);
+const ProjectSnippets = dynamic(
+  () => import("@/features/snippets/pages").then((m) => m.ProjectSnippets),
+  { loading: () => <Skeleton /> },
+);
+const Releases = dynamic(
+  () => import("@/features/releases/releases").then((m) => m.ReleasePages),
+  { loading: () => <Skeleton /> },
+);
+const EditorPages = dynamic(
+  () => import("@/features/editor/pages").then((m) => m.EditorPages),
+  { loading: () => <Skeleton /> },
+);
+const Mirroring = dynamic(
+  () => import("@/features/mirrors/mirrors").then((m) => m.Mirroring),
+  { loading: () => <Skeleton /> },
+);
+const ImportStatusPage = dynamic(
+  () => import("@/features/imports/status").then((m) => m.ImportStatusPage),
+  { loading: () => <Skeleton /> },
+);
+
+/** The M7 pages of a project or group (route already checked by `contentRoute`). */
+export function ContentPages({
+  item,
+  route,
+}: {
+  item: Project | Group;
+  route: string[];
+}) {
+  const [view, argument] = route;
+  let page;
+  if (!("visibility" in item))
+    page = (
+      <BoardsPage
+        owner={{ kind: "group", item }}
+        id={argument ? Number(argument) : undefined}
+      />
+    );
+  else if (view === "boards")
+    page = (
+      <BoardsPage
+        key={argument}
+        owner={{ kind: "project", item }}
+        id={argument ? Number(argument) : undefined}
+      />
+    );
+  else if (view === "wikis")
+    page = <WikiPages project={item} route={route.slice(1)} />;
+  else if (view === "snippets")
+    page = <ProjectSnippets project={item} route={route.slice(1)} />;
+  else if (view === "releases")
+    page = <Releases project={item} route={route.slice(1)} />;
+  else if (view === "settings") page = <Mirroring project={item} />;
+  else if (view === "import") page = <ImportStatusPage project={item} />;
+  else page = <EditorPages project={item} route={route} />;
+  const content = <Suspense fallback={<Skeleton />}>{page}</Suspense>;
+  return "visibility" in item ? (
+    <ProjectMarkdown project={item.id}>{content}</ProjectMarkdown>
+  ) : (
+    content
+  );
+}
