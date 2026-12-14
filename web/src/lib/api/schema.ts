@@ -63,6 +63,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_ai_settings"];
+        put: operations["update_admin_ai_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_ai_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/audit_events": {
         parameters: {
             query?: never;
@@ -1018,6 +1050,102 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revoke_access_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_ai_settings"];
+        put: operations["update_project_ai_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ai_tasks"];
+        put?: never;
+        post: operations["create_ai_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ai_task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancel_ai_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ai_task_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry_ai_task"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3823,6 +3951,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runner/jobs/{id}/ai_result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["runner_ai_result"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runner/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -4478,6 +4622,209 @@ export interface components {
             totp_enabled: boolean;
             username: string;
         };
+        /** @description Body of `PUT /api/v1/runner/jobs/{id}/ai_result` (`JOB-TOKEN`: the AI job token). */
+        AiResult: {
+            /** @description The agent's `result.json`, validated against the task kind's schema. */
+            output: Record<string, never>;
+            pushed?: null | components["schemas"]["AiResultPushed"];
+            usage?: components["schemas"]["AiResultUsage"];
+        };
+        /** @description The applied result. */
+        AiResultApplied: {
+            status: string;
+            /** Format: int64 */
+            task_id: number;
+        };
+        /** @description The commit a write task's runner pushed to the task's `ai/` branch. */
+        AiResultPushed: {
+            branch: string;
+            sha: string;
+        };
+        /** @description What an agent CLI reported about its run (all optional). */
+        AiResultUsage: {
+            /** Format: double */
+            cost_usd?: number | null;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            /** Format: int64 */
+            tokens_in?: number | null;
+            /** Format: int64 */
+            tokens_out?: number | null;
+        };
+        /** @description A runner offering the `agent` executor. */
+        AiRunner: {
+            contacted_at?: string | null;
+            description: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Contacted the server in the last two hours. */
+            online: boolean;
+            paused: boolean;
+            tags: string[];
+        };
+        /** @description Instance AI settings (Admin → AI). Changes are audited (`ai.settings`). */
+        AiSettings: {
+            /** @description Backends the agent runners offer (`claude`, `codex`). */
+            backends: string[];
+            /** @description `claude` or `codex`: the backend of projects that do not choose one. */
+            default_backend: string;
+            /** @description AI assist is available on this instance (projects must also enable it). */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Tasks on the whole instance in any 24 hours (null: unlimited).
+             */
+            instance_daily_limit?: number | null;
+            /**
+             * Format: int64
+             * @description Conversation turns the CLI may take (1 to 200).
+             */
+            max_turns: number;
+            /** @description Pauses every new AI task instance-wide (running tasks finish). */
+            paused: boolean;
+            /**
+             * Format: int64
+             * @description Queued or running tasks per project (1 to 20).
+             */
+            project_concurrency: number;
+            /**
+             * Format: int64
+             * @description Tasks per project in any 24 hours (null: unlimited).
+             */
+            project_daily_limit?: number | null;
+            /**
+             * @description Tag that agent runners carry; AI jobs only run on runners with it (empty: any agent
+             *     runner).
+             */
+            runner_tag?: string | null;
+            /**
+             * Format: int64
+             * @description Hard time limit of one task, in minutes (5 to 180).
+             */
+            timeout_minutes: number;
+            /**
+             * Format: int64
+             * @description Tasks a user may start in any 24 hours (null: unlimited).
+             */
+            user_daily_limit?: number | null;
+        };
+        /** @description An AI task. */
+        AiTask: {
+            backend: string;
+            /** @description The `ai/` branch of tasks that change code. */
+            branch?: string | null;
+            /** Format: double */
+            cost_usd?: number | null;
+            created_at: string;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            /** @description Why the task failed (fixed text, never agent output). */
+            error?: string | null;
+            finished_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** @description The requester's question or instructions. */
+            instructions?: string | null;
+            /**
+             * Format: int64
+             * @description The agent job (its log: `GET …/ai/tasks/{task_id}/log`; live updates: the
+             *     `job:<id>` event topic).
+             */
+            job_id?: number | null;
+            kind: string;
+            links: components["schemas"]["AiTaskLink"][];
+            /**
+             * Format: int64
+             * @description The draft merge request the task opened.
+             */
+            merge_request_iid?: number | null;
+            /** Format: int64 */
+            project_id: number;
+            requested_by: components["schemas"]["AiUser"];
+            /**
+             * @description The validated output (schema per kind, docs/AI_AGENTS.md §2), when the task
+             *     succeeded.
+             */
+            result?: Record<string, never> | null;
+            /** Format: int64 */
+            retried_from_id?: number | null;
+            started_at?: string | null;
+            /** @description `queued`, `running`, `succeeded`, `failed` or `canceled`. */
+            status: string;
+            /**
+             * Format: int64
+             * @description iid for issues and merge requests, id otherwise (null for `project`).
+             */
+            target_id?: number | null;
+            target_type: string;
+            /** Format: int64 */
+            tokens_in?: number | null;
+            /** Format: int64 */
+            tokens_out?: number | null;
+            /**
+             * @description `api` (a button or API call), `mention` (`@bigit-bot` in a comment) or `auto`
+             *     (automatic merge request review).
+             */
+            trigger: string;
+        };
+        /** @description Something an AI task produced. */
+        AiTaskLink: {
+            /**
+             * Format: int64
+             * @description Discussion of a note.
+             */
+            discussion_id?: number | null;
+            /**
+             * Format: int64
+             * @description Note or merge request id (null for a branch).
+             */
+            id?: number | null;
+            /**
+             * Format: int64
+             * @description Merge request iid.
+             */
+            iid?: number | null;
+            /** @description Branch name. */
+            name?: string | null;
+            /** @description `note` (a comment or diff thread), `merge_request` or `branch`. */
+            type: string;
+        };
+        /** @description Admin → AI usage and agent runner status. */
+        AiUsage: {
+            rows: components["schemas"]["AiUsageRow"][];
+            runners: components["schemas"]["AiRunner"][];
+        };
+        /** @description Tasks per day, project, user and kind. */
+        AiUsageRow: {
+            /** Format: double */
+            cost_usd?: number | null;
+            /** @description `YYYY-MM-DD` (UTC). */
+            day: string;
+            /** Format: int64 */
+            failed: number;
+            kind: string;
+            /** Format: int64 */
+            project_id: number;
+            project_path: string;
+            /** Format: int64 */
+            succeeded: number;
+            /** Format: int64 */
+            tasks: number;
+            /** Format: int64 */
+            tokens_in?: number | null;
+            /** Format: int64 */
+            tokens_out?: number | null;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
+        /** @description A user reference. */
+        AiUser: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            username: string;
+        };
         AppliedSuggestions: {
             note_ids: number[];
             /** @description The commit created on the source branch. */
@@ -4804,6 +5151,50 @@ export interface components {
              */
             merge_base_sha?: string | null;
             truncated: boolean;
+        };
+        /**
+         * @description Start an AI task (Developer+).
+         *
+         *     | `kind` | `target_type` / `target_id` | Other fields |
+         *     |---|---|---|
+         *     | `mr_review` | `merge_request` / MR iid | `instructions` |
+         *     | `mention_answer` | `issue` or `merge_request` / iid | `instructions` (the question, required) |
+         *     | `implement_issue` | `issue` / issue iid | `instructions` |
+         *     | `fix_pipeline` | `ci_job` / failed job id | `instructions` |
+         *     | `mr_description` | `merge_request` / MR iid, or `project` with `source_branch` and `target_branch` | `apply` |
+         *     | `release_notes` | `project` | `from_ref`, `to_ref` |
+         *     | `triage` | `issue` / issue iid | |
+         *     | `ci_convert` | `project` | `content`, `from` (`gitlab` or `github`) |
+         *     | `cve_fix` | `image_scan` / scan id | `vulnerability_id` |
+         */
+        CreateAiTask: {
+            /**
+             * @description `mr_description` on a merge request: replace its title and description with the
+             *     result (needs permission to edit the merge request).
+             */
+            apply?: boolean | null;
+            /** @description `claude` or `codex` (default: the project's backend). */
+            backend?: string | null;
+            /** @description `ci_convert`: the configuration to convert (at most 128 KiB). */
+            content?: string | null;
+            /** @description `ci_convert`: `gitlab` or `github`. */
+            from?: string | null;
+            from_ref?: string | null;
+            /** @description The requester's question or instructions (at most 4000 characters). */
+            instructions?: string | null;
+            kind: string;
+            source_branch?: string | null;
+            target_branch?: string | null;
+            /**
+             * Format: int64
+             * @description The iid (issues, merge requests) or id (jobs, scans); omitted for `project`.
+             */
+            target_id?: number | null;
+            /** @description `merge_request`, `issue`, `ci_job`, `project` or `image_scan`. */
+            target_type: string;
+            to_ref?: string | null;
+            /** @description `cve_fix`: the scan finding. */
+            vulnerability_id?: string | null;
         };
         CreateBoard: {
             name: string;
@@ -6270,6 +6661,36 @@ export interface components {
             squash_option: string;
             visibility: string;
         };
+        /** @description A project's AI settings (Settings → AI). */
+        ProjectAiSettings: {
+            /** @description Review merge requests automatically when they are opened or marked ready. */
+            auto_review: boolean;
+            /**
+             * @description AI tasks can be started now: the instance and the project enabled AI and the
+             *     instance is not paused.
+             */
+            available: boolean;
+            /** @description `claude`, `codex`, or null for the instance default. */
+            backend?: string | null;
+            /** @description Backends a request may choose. */
+            backends: string[];
+            /**
+             * Format: int32
+             * @description Tasks per day for this project (null: the instance limit).
+             */
+            daily_limit?: number | null;
+            /** @description The backend new tasks use when the request does not choose one. */
+            effective_backend: string;
+            /** @description The project enabled AI assist. */
+            enabled: boolean;
+            /** @description Task kinds allowed in this project. */
+            kinds: string[];
+            /**
+             * Format: int32
+             * @description Tasks per user per day in this project (null: the instance limit).
+             */
+            user_daily_limit?: number | null;
+        };
         /** @description A user who can be assigned or mentioned in a project. */
         ProjectMember: {
             /**
@@ -7165,6 +7586,24 @@ export interface components {
             squash_option?: string | null;
             visibility?: string | null;
         };
+        /** @description Change a project's AI settings (Maintainer). Omitted fields keep their value. */
+        UpdateProjectAiSettings: {
+            auto_review?: boolean | null;
+            /** @description `claude`, `codex`, or an empty string for the instance default. */
+            backend?: string | null;
+            /**
+             * Format: int32
+             * @description 0 clears the project limit.
+             */
+            daily_limit?: number | null;
+            enabled?: boolean | null;
+            kinds?: string[] | null;
+            /**
+             * Format: int32
+             * @description 0 clears the project limit.
+             */
+            user_daily_limit?: number | null;
+        };
         UpdateRelease: {
             description?: string | null;
             /** @description Replaces the milestones; `[]` removes them. */
@@ -7467,6 +7906,126 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    admin_ai_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator with recent re-authentication required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_admin_ai_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator with recent re-authentication required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    admin_ai_usage: {
+        parameters: {
+            query?: {
+                /** @description 1 to 90 (default 30) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsage"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator with recent re-authentication required */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11968,6 +12527,350 @@ export interface operations {
                 content?: never;
             };
             /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_ai_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAiSettings"];
+                };
+            };
+            /** @description Not found or no access (Reporter+) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_project_ai_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectAiSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAiSettings"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_tasks: {
+        parameters: {
+            query?: {
+                status?: string;
+                target_type?: string;
+                target_id?: number;
+                /** @description Tasks with a smaller id (keyset) */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first; `X-Next-Cursor` and `Link` when there are more */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTask"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access (Reporter+) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_ai_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAiTask"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTask"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developer required, AI disabled or paused, or kind not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or target not found or not readable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The target cannot be used (for example a job that did not fail) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quota reached or too many tasks running */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTask"];
+                };
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_ai_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTask"];
+                };
+            };
+            /** @description Developer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The task already finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_task_log: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent job's log */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    retry_ai_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTask"];
+                };
+            };
+            /** @description Developer required, or AI disabled or paused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The task has not finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quota reached or too many tasks running */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24323,6 +25226,62 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runner_ai_result: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The AI job token */
+                "JOB-TOKEN": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiResult"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiResultApplied"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not this job's live AI job token (the Job-Status header carries the job state) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The task already finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The output does not match the task kind's schema, or the pushed branch is wrong; the task fails */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

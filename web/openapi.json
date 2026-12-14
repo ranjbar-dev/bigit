@@ -169,6 +169,104 @@
         }
       }
     },
+    "/api/v1/admin/ai/settings": {
+      "get": {
+        "tags": [],
+        "operationId": "admin_ai_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator with recent re-authentication required"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_admin_ai_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator with recent re-authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai/usage": {
+      "get": {
+        "tags": [],
+        "operationId": "admin_ai_usage",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "1 to 90 (default 30)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator with recent re-authentication required"
+          }
+        }
+      }
+    },
     "/api/v1/admin/audit_events": {
       "get": {
         "tags": [],
@@ -4889,6 +4987,395 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/settings": {
+      "get": {
+        "tags": [],
+        "operationId": "project_ai_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAiSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or no access (Reporter+)"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_project_ai_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectAiSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAiSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/tasks": {
+      "get": {
+        "tags": [],
+        "operationId": "ai_tasks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Tasks with a smaller id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first; `X-Next-Cursor` and `Link` when there are more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiTask"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not found or no access (Reporter+)"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_ai_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAiTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Developer required, AI disabled or paused, or kind not allowed"
+          },
+          "404": {
+            "description": "Project or target not found or not readable"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "422": {
+            "description": "The target cannot be used (for example a job that did not fail)"
+          },
+          "429": {
+            "description": "Quota reached or too many tasks running"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/tasks/{task_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "ai_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or no access"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/cancel": {
+      "post": {
+        "tags": [],
+        "operationId": "cancel_ai_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developer required"
+          },
+          "404": {
+            "description": "Not found or no access"
+          },
+          "409": {
+            "description": "The task already finished"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/log": {
+      "get": {
+        "tags": [],
+        "operationId": "ai_task_log",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agent job's log",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or no access"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/tasks/{task_id}/retry": {
+      "post": {
+        "tags": [],
+        "operationId": "retry_ai_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developer required, or AI disabled or paused"
+          },
+          "404": {
+            "description": "Not found or no access"
+          },
+          "409": {
+            "description": "The task has not finished"
+          },
+          "429": {
+            "description": "Quota reached or too many tasks running"
           }
         }
       }
@@ -18752,6 +19239,66 @@
         }
       }
     },
+    "/api/v1/runner/jobs/{id}/ai_result": {
+      "put": {
+        "tags": [],
+        "operationId": "runner_ai_result",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "JOB-TOKEN",
+            "in": "header",
+            "description": "The AI job token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiResultApplied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Not this job's live AI job token (the Job-Status header carries the job state)"
+          },
+          "409": {
+            "description": "The task already finished"
+          },
+          "422": {
+            "description": "The output does not match the task kind's schema, or the pushed branch is wrong; the task fails"
+          }
+        }
+      }
+    },
     "/api/v1/runner/jobs/{job_id}": {
       "put": {
         "tags": [],
@@ -20947,6 +21494,541 @@
         },
         "additionalProperties": false
       },
+      "AiResult": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/runner/jobs/{id}/ai_result` (`JOB-TOKEN`: the AI job token).",
+        "required": [
+          "output"
+        ],
+        "properties": {
+          "output": {
+            "type": "object",
+            "description": "The agent's `result.json`, validated against the task kind's schema."
+          },
+          "pushed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AiResultPushed"
+              }
+            ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AiResultUsage"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiResultApplied": {
+        "type": "object",
+        "description": "The applied result.",
+        "required": [
+          "task_id",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiResultPushed": {
+        "type": "object",
+        "description": "The commit a write task's runner pushed to the task's `ai/` branch.",
+        "required": [
+          "branch",
+          "sha"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiResultUsage": {
+        "type": "object",
+        "description": "What an agent CLI reported about its run (all optional).",
+        "properties": {
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "tokens_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "tokens_out": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiRunner": {
+        "type": "object",
+        "description": "A runner offering the `agent` executor.",
+        "required": [
+          "id",
+          "description",
+          "tags",
+          "paused",
+          "online"
+        ],
+        "properties": {
+          "contacted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Contacted the server in the last two hours."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiSettings": {
+        "type": "object",
+        "description": "Instance AI settings (Admin → AI). Changes are audited (`ai.settings`).",
+        "required": [
+          "enabled",
+          "paused",
+          "default_backend",
+          "backends",
+          "project_concurrency",
+          "timeout_minutes",
+          "max_turns"
+        ],
+        "properties": {
+          "backends": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Backends the agent runners offer (`claude`, `codex`)."
+          },
+          "default_backend": {
+            "type": "string",
+            "description": "`claude` or `codex`: the backend of projects that do not choose one."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "AI assist is available on this instance (projects must also enable it)."
+          },
+          "instance_daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Tasks on the whole instance in any 24 hours (null: unlimited)."
+          },
+          "max_turns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Conversation turns the CLI may take (1 to 200)."
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Pauses every new AI task instance-wide (running tasks finish)."
+          },
+          "project_concurrency": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Queued or running tasks per project (1 to 20)."
+          },
+          "project_daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Tasks per project in any 24 hours (null: unlimited)."
+          },
+          "runner_tag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tag that agent runners carry; AI jobs only run on runners with it (empty: any agent\nrunner)."
+          },
+          "timeout_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hard time limit of one task, in minutes (5 to 180)."
+          },
+          "user_daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Tasks a user may start in any 24 hours (null: unlimited)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiTask": {
+        "type": "object",
+        "description": "An AI task.",
+        "required": [
+          "id",
+          "project_id",
+          "kind",
+          "backend",
+          "status",
+          "trigger",
+          "target_type",
+          "requested_by",
+          "links",
+          "created_at"
+        ],
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `ai/` branch of tasks that change code."
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the task failed (fixed text, never agent output)."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The requester's question or instructions."
+          },
+          "job_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The agent job (its log: `GET …/ai/tasks/{task_id}/log`; live updates: the\n`job:<id>` event topic)."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiTaskLink"
+            }
+          },
+          "merge_request_iid": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The draft merge request the task opened."
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/AiUser"
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The validated output (schema per kind, docs/AI_AGENTS.md §2), when the task\nsucceeded."
+          },
+          "retried_from_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, `running`, `succeeded`, `failed` or `canceled`."
+          },
+          "target_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "iid for issues and merge requests, id otherwise (null for `project`)."
+          },
+          "target_type": {
+            "type": "string"
+          },
+          "tokens_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "tokens_out": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "trigger": {
+            "type": "string",
+            "description": "`api` (a button or API call), `mention` (`@bigit-bot` in a comment) or `auto`\n(automatic merge request review)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiTaskLink": {
+        "type": "object",
+        "description": "Something an AI task produced.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "discussion_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Discussion of a note."
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Note or merge request id (null for a branch)."
+          },
+          "iid": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Merge request iid."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Branch name."
+          },
+          "type": {
+            "type": "string",
+            "description": "`note` (a comment or diff thread), `merge_request` or `branch`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiUsage": {
+        "type": "object",
+        "description": "Admin → AI usage and agent runner status.",
+        "required": [
+          "rows",
+          "runners"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiUsageRow"
+            }
+          },
+          "runners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiRunner"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiUsageRow": {
+        "type": "object",
+        "description": "Tasks per day, project, user and kind.",
+        "required": [
+          "day",
+          "project_id",
+          "project_path",
+          "user_id",
+          "username",
+          "kind",
+          "tasks",
+          "succeeded",
+          "failed"
+        ],
+        "properties": {
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "day": {
+            "type": "string",
+            "description": "`YYYY-MM-DD` (UTC)."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tasks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tokens_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "tokens_out": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiUser": {
+        "type": "object",
+        "description": "A user reference.",
+        "required": [
+          "id",
+          "username",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AppliedSuggestions": {
         "type": "object",
         "required": [
@@ -22120,6 +23202,98 @@
           },
           "truncated": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateAiTask": {
+        "type": "object",
+        "description": "Start an AI task (Developer+).\n\n| `kind` | `target_type` / `target_id` | Other fields |\n|---|---|---|\n| `mr_review` | `merge_request` / MR iid | `instructions` |\n| `mention_answer` | `issue` or `merge_request` / iid | `instructions` (the question, required) |\n| `implement_issue` | `issue` / issue iid | `instructions` |\n| `fix_pipeline` | `ci_job` / failed job id | `instructions` |\n| `mr_description` | `merge_request` / MR iid, or `project` with `source_branch` and `target_branch` | `apply` |\n| `release_notes` | `project` | `from_ref`, `to_ref` |\n| `triage` | `issue` / issue iid | |\n| `ci_convert` | `project` | `content`, `from` (`gitlab` or `github`) |\n| `cve_fix` | `image_scan` / scan id | `vulnerability_id` |",
+        "required": [
+          "kind",
+          "target_type"
+        ],
+        "properties": {
+          "apply": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`mr_description` on a merge request: replace its title and description with the\nresult (needs permission to edit the merge request)."
+          },
+          "backend": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` or `codex` (default: the project's backend)."
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ci_convert`: the configuration to convert (at most 128 KiB)."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ci_convert`: `gitlab` or `github`."
+          },
+          "from_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The requester's question or instructions (at most 4000 characters)."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The iid (issues, merge requests) or id (jobs, scans); omitted for `project`."
+          },
+          "target_type": {
+            "type": "string",
+            "description": "`merge_request`, `issue`, `ci_job`, `project` or `image_scan`."
+          },
+          "to_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vulnerability_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`cve_fix`: the scan finding."
           }
         },
         "additionalProperties": false
@@ -26900,6 +28074,74 @@
         },
         "additionalProperties": false
       },
+      "ProjectAiSettings": {
+        "type": "object",
+        "description": "A project's AI settings (Settings → AI).",
+        "required": [
+          "enabled",
+          "available",
+          "effective_backend",
+          "backends",
+          "auto_review",
+          "kinds"
+        ],
+        "properties": {
+          "auto_review": {
+            "type": "boolean",
+            "description": "Review merge requests automatically when they are opened or marked ready."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "AI tasks can be started now: the instance and the project enabled AI and the\ninstance is not paused."
+          },
+          "backend": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude`, `codex`, or null for the instance default."
+          },
+          "backends": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Backends a request may choose."
+          },
+          "daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tasks per day for this project (null: the instance limit)."
+          },
+          "effective_backend": {
+            "type": "string",
+            "description": "The backend new tasks use when the request does not choose one."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The project enabled AI assist."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Task kinds allowed in this project."
+          },
+          "user_daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tasks per user per day in this project (null: the instance limit)."
+          }
+        },
+        "additionalProperties": false
+      },
       "ProjectMember": {
         "type": "object",
         "description": "A user who can be assigned or mentioned in a project.",
@@ -30081,6 +31323,57 @@
               "string",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateProjectAiSettings": {
+        "type": "object",
+        "description": "Change a project's AI settings (Maintainer). Omitted fields keep their value.",
+        "properties": {
+          "auto_review": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "backend": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude`, `codex`, or an empty string for the instance default."
+          },
+          "daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "0 clears the project limit."
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kinds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "user_daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "0 clears the project limit."
           }
         },
         "additionalProperties": false
