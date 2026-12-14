@@ -8,6 +8,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { MarkdownEditor } from "@/features/markdown/editor";
+import { TemplatePicker } from "@/features/templates/picker";
 import { markdownTooLong } from "@/features/markdown/format";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
@@ -358,6 +359,12 @@ export function NewMergeRequest({ project }: { project: Project }) {
                 </span>
               </span>
             </label>
+            <TemplatePicker
+              project={project.id}
+              kind="merge_requests"
+              description={description}
+              onApply={setDescription}
+            />
             <MarkdownEditor
               label="Description"
               value={description}

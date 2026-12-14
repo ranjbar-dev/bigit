@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccount } from "@/features/auth/account";
 import { MarkdownEditor } from "@/features/markdown/editor";
+import { TemplatePicker } from "@/features/templates/picker";
 import { markdownTooLong } from "@/features/markdown/format";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { Alert, Panel, Retry } from "@/features/shared/form";
@@ -136,6 +137,12 @@ export function NewIssue({ project }: { project: Project }) {
               }}
             />
           </label>
+          <TemplatePicker
+            project={project.id}
+            kind="issues"
+            description={description}
+            onApply={setDescription}
+          />
           <MarkdownEditor
             label="Description"
             value={description}
