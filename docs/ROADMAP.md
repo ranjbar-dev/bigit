@@ -56,7 +56,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] CI: runner API (register, request, trace, state, artifacts, cache), job token
 - [x] CI: `bigit-runner` with docker executor (bollard, services, helper image) and shell executor, masking, graceful shutdown
 - [x] BE: CI variables (instance, group, project; masked, protected, file), schedules (cron), trigger tokens, commit statuses, badges, artifact expiry job
-- [ ] FE: pipeline list and graph, job log (live ANSI, sections), artifacts browser, CI variables settings, runners pages, CI editor with lint, MR pipeline widget
+- [x] FE: pipeline list and graph, job log (live ANSI, sections), artifacts browser, CI variables settings, runners pages, CI editor with lint, MR pipeline widget
 - **Gate:** e2e covers a push that runs a 3-stage pipeline with a service and artifacts on a real runner, a masked secret hidden in the log, "merge when pipeline succeeds", and a scheduled pipeline firing.
 
 ## M5 — Container registry
@@ -85,9 +85,9 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - **Gate:** e2e covers the board drag and drop, a wiki edit, an LFS push and pull, a GitLab project import with its issues, and a pull mirror syncing.
 
 ## M8 — AI assist
-- [ ] CI: `agent` executor in `bigit-runner` (sandbox image, CLI config mounts, egress allowlist, structured output validation)
-- [ ] BE: `bigit-bot` user, `ai_tasks`, quotas, AI job token restrictions, mention parsing, triggers, and the results applier (discussions, `ai/*` branch, draft MR)
-- [ ] BE: prompt templates for each kind with untrusted-content fencing, and output JSON schemas
+- [x] CI: `agent` executor in `bigit-runner` (sandbox image, CLI config mounts, egress allowlist, structured output validation)
+- [x] BE: `bigit-bot` user, `ai_tasks`, quotas, AI job token restrictions, mention parsing, triggers, and the results applier (discussions, `ai/*` branch, draft MR)
+- [x] BE: prompt templates for each kind with untrusted-content fencing, and output JSON schemas
 - [ ] FE: AI buttons (MR review, implement, fix job, generate description and release notes, CI convert, CVE fix), the AI tasks page, project and admin AI settings
 - **Gate:** with a stub "fake-agent" backend in tests, every kind produces the right output. A manual smoke test runs with the real `claude` and `codex` on the agent runner. A prompt-injection test confirms that issue text cannot make the bot push to `main` or read variables.
 

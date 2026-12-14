@@ -430,6 +430,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Fuzz targets for Git pkt-line parsing and the Markdown sanitizer, required by §10, do not exist yet (GIT and BE workstreams).
   - `GET /api/v1/user` accepts only a session, not a personal access token (GitLab accepts both). The load test leaves it out of the API mix; BE should decide whether that is intended.
   - DEPLOYMENT.md §7 referred to a nonexistent `/-/runner/install.sh`. It now points to docs/admin/RUNNER.md, which builds the runner from the checkout.
+
 ## 2026-12-14 - AI assist: bot, AI job token, agent sandbox and results (M8)
 
 - **Context:** AI-1…AI-6, `AI_AGENTS.md`, and the owner's rule that AI agents must never receive protected secrets or gain unauthorized access to production resources. Everything an agent reads (repository, issues, merge requests, comments, logs) is untrusted, so the boundary has to be what the agent process and its credential can do, not the prompt. The operator installs and logs in the `claude` and `codex` CLIs for the runner user; BiGit never handles provider credentials. GitLab CE has no comparable feature (Duo is EE), so nothing was ported.
@@ -445,3 +446,13 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - **Results:** strict per-kind schemas (`deny_unknown_fields`, sizes, safe paths, no bidi/control characters) checked by the runner and again by the server; review comments must land on lines of the merge request's diff (others are dropped and said so); bot output is never mention-scanned; changes become draft merge requests that a human must mark ready. Review comments have no `suggestion` field yet, so there is nothing to apply-check.
   - **Quotas:** counted from `ai_tasks` (no `ai_quotas` table): per project, per user in a project and per instance per day, queued-or-running per project, one active task per `ai/` branch, 60 requests per user per hour.
 - **Consequences:** the frontend builds the task list, buttons and settings from the `AiApi` contract. AI usage is reported only when the CLI reports it. Tests never contact an AI provider: a fake agent (`bigit-runner fake-agent`, `bigit_core::ai::fake`) with hostile modes stands in for the CLIs; the operator runs the manual smoke test in AI_AGENTS.md §4.1. Automatic triage of new issues, the 👍/👎 feedback control and prompt overrides per project are not built.
+
+## 2026-12-14 - CI/CD user interface
+
+- **Context:** the M4 frontend task.
+- **Decision:**
+  - The job log renders in windows of fixed 20 px rows, so multi-megabyte logs stay responsive. Log content is always rendered as text nodes. 256-colour and truecolour ANSI codes are mapped to a 16-colour palette, and the log panel is dark in both themes. Section-end marker lines are hidden, so visible line numbers can skip.
+  - The pipeline editor uses CodeMirror with live lint. It could not commit when it was built, because the commits API arrived later with M7; wiring it up is part of the next frontend pass.
+  - "Merge when pipeline succeeds" state is read from system notes until the merge request response carries it.
+  - The UI subscribes to live topics before it writes, because server-sent events are not replayed.
+- **Consequences:** still missing from the API: a username filter and `stages` on the pipeline list, project-wide jobs and artifacts lists, a live topic for a project's pipelines, variables on manual-job play, and an admin list of all runners.
