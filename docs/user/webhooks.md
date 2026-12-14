@@ -154,7 +154,7 @@ Each delivery attempt is logged for 7 days, newest first. A log entry shows:
 
 - the event, the trigger (`event`, `retry`, `redelivery` or `test`), the attempt number and the status (`pending`, `succeeded` or `failed`),
 - the response status, the duration and an error class such as `timeout`, `dns`, `tls`, `blocked` or `http_status`,
-- in the details, the request headers (signatures hidden), the exact request body, the response headers and the first 16 KiB of the response body.
+- in the details, the request headers (signatures hidden), the exact request body, the response headers and the first 16 KiB of the response body. For a receiver that BiGit reaches only through the administrator's outbound allowlist (an internal service), the response body is not stored and only the content type, length and date headers are kept: check the receiver's own logs.
 
 To send a logged delivery again, redeliver it. The redelivery has the same body and the same `X-BiGit-Delivery` UUID.
 
