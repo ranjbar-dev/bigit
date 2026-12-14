@@ -61,7 +61,11 @@ lfs_locks(id, project_id, path, user_id)
 mirrors(id, project_id, direction ('pull'|'push'), url, credentials_enc,
         only_protected bool, interval_minutes, last_run_at, last_status, last_error)
 imports(id, project_id, source ('gitlab'|'github'|'url'), source_url, status, stats jsonb, error)
-releases(id, project_id, tag, name, description_md, created_by)
+releases(id, project_id, tag, name, description_md, author_id null, commit_sha, released_at,
+         created_at, updated_at, unique(project_id, tag))   -- index (project_id, released_at desc, id desc)
+release_links(id, release_id, name, url (http(s), ≤2048), link_type ('other'|'runbook'|'image'|'package'),
+              unique(release_id, name), unique(release_id, url))
+release_milestones(release_id, milestone_id, primary key(release_id, milestone_id))
 commit_signatures(project_id, sha, status ('verified'|'unverified'|'unknown_key'|'bad'), key_id, user_id, primary key(project_id, sha))
 ```
 
@@ -103,8 +107,13 @@ notes(id, discussion_id, author_id, body_md, system bool, -- system = activity e
       suggestion_applied_at, edited_at)  -- deleted notes are removed (no deleted_at)
 reactions(id, user_id, target_type, target_id, emoji, unique(user_id,target_type,target_id,emoji))
 issue_links(source_issue_id, target_type, target_id, kind ('closes'|'relates'|'mentions'))
-boards(id, project_id null, group_id null, name)
-board_lists(id, board_id, label_id null, kind ('backlog'|'label'|'closed'), position)
+boards(id, project_id null, group_id null, name, hide_backlog_list, hide_closed_list)  -- exactly one owner
+board_lists(id, board_id, label_id null, kind ('backlog'|'label'|'closed'), position null)
+            -- backlog and closed lists exist once per board; label lists have a label and a
+            -- 0-based contiguous position
+-- issues.relative_position: sparse bigint (gap 1024) shared by every project under one
+--   top-level namespace (root_namespace_id(ns)); index (project_id, state, relative_position, id desc)
+-- SQL helpers: board_visible(viewer, board), root_namespace_id(ns), namespace_tree_project_ids(root)
 mr_file_views(mr_id, user_id, path, head_sha, blob_sha)  -- "viewed" checkboxes; reset when the file's blob changes
 mr_closing_issues(mr_id, issue_id)   -- issues closed on merge into the default branch (description + commits)
 mr_links(source_mr_id, target_type ('issue'|'mr'), target_id)  -- MR-sourced mentions (dedupes cross-reference notes)
@@ -118,10 +127,14 @@ todos(id, user_id, author_id, project_id, target_type, target_id, note_id null, 
 
 ## Wiki and snippets
 ```
--- Wiki content lives in <project>.wiki.git; there is no table besides a page-title cache
-wiki_page_meta(project_id, slug, title, updated_at, primary key(project_id, slug))
-snippets(id, project_id null, author_id, title, description, visibility, repo_storage_path)
--- snippet files live in a small bare git repo per snippet (versioned)
+-- Wiki content lives in <shard>/<project>.wiki.git; there are no wiki tables (titles come
+--   from slugs, history from Git)
+snippets(id, project_id null, author_id, title, description (≤100 KiB), visibility ('private'|'internal'),
+         file_paths text[] (≤10), head_sha null, repo_storage_path (generated: snippets/<shard>/<id>.git),
+         created_at, updated_at)
+-- snippet files live in a small bare git repo per snippet (versioned); file_paths/head_sha
+--   mirror its main branch for list pages
+-- SQL helper: snippet_visible(viewer, snippet); noteable_visible accepts 'snippet'
 ```
 
 ## CI/CD

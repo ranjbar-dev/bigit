@@ -74,7 +74,9 @@ GET  /projects/:id/repository/tree?ref=&path=&recursive=
 GET  /projects/:id/repository/files/:path?ref=        (metadata + content base64 for small files)
 GET  /projects/:id/repository/files/:path/raw?ref=
 GET  /projects/:id/repository/blame/:path?ref=
-POST|PUT|DELETE /projects/:id/repository/files/:path   (web edit → commit)
+POST|PUT|DELETE /projects/:id/repository/files/:path   (web edit → commit; see "Repository content (M7)")
+POST /projects/:id/repository/commits                  {branch, commit_message, start_branch?, actions[]}
+GET  /projects/:id/templates/:type ; /templates/:type/:name   (type: issues | merge_requests)
 GET  /projects/:id/repository/commits?ref=&path=&since=&until=
 GET  /projects/:id/repository/commits/:sha ; /commits/:sha/diff ; /commits/:sha/statuses ; /commits/:sha/signature
 POST /projects/:id/statuses/:sha                       (external commit status)
@@ -83,7 +85,8 @@ GET|POST|DELETE /projects/:id/repository/branches[/:name]
 GET|POST|DELETE /projects/:id/repository/tags[/:name]
 GET  /projects/:id/repository/archive.{zip,tar.gz}?sha=
 GET|POST|PATCH|DELETE /projects/:id/protected_refs[/:pid]
-GET|POST|PATCH|DELETE /projects/:id/releases[/:tag]
+GET|POST /projects/:id/releases ; GET|PUT|DELETE /projects/:id/releases/:tag_name ; GET /releases/permalink/latest
+GET|POST /projects/:id/releases/:tag_name/assets/links ; PUT|DELETE .../assets/links/:link_id
 ```
 
 ### Git transport (not under /api)
@@ -93,6 +96,7 @@ POST /:full_path.git/git-upload-pack | git-receive-pack
 POST /:full_path.git/info/lfs/objects/batch ; PUT|GET /:full_path.git/info/lfs/objects/:oid
 POST|GET /:full_path.git/info/lfs/locks[/verify|/:id/unlock]
 SSH: git@bigit.nshub.net:full_path.git   (also git-lfs-authenticate)
+Wikis and snippets (same endpoints and SSH form): /:full_path.wiki.git ; /snippets/:id.git ; /:full_path/snippets/:id.git
 ```
 
 ### Issues, MRs, discussions, and boards
@@ -115,14 +119,19 @@ POST|DELETE /projects/:id/{...}/:iid/reactions
 PUT  /projects/:id/{issues|merge_requests}/:iid/tasks ; PUT .../:iid/notes/:nid/tasks  {index, checked, expected}
 POST /projects/:id/preview_markdown {text} → {html} ; GET /projects/:id/members/all?search=
 POST /projects/:id/uploads?filename=  (raw body) ; GET /-/uploads/:project_id/:secret/:filename (not under /api)
-GET|POST|PATCH|DELETE /projects/:id/labels ; /milestones ; /boards ; /boards/:bid/lists
+GET|POST|PATCH|DELETE /projects/:id/labels ; /milestones
+GET|POST /{projects|groups}/:id/boards ; GET|PUT|DELETE .../boards/:board_id
+GET|POST .../boards/:board_id/lists ; PUT|DELETE .../lists/:list_id ; GET .../lists/:list_id/issues
 ```
 
 ### Wiki and snippets
 ```
-GET|POST /projects/:id/wikis ; GET|PUT|DELETE /projects/:id/wikis/:slug ; GET /projects/:id/wikis/:slug/history
-GET|POST /snippets ; /projects/:id/snippets ; GET|PATCH|DELETE .../snippets/:sid ; GET .../snippets/:sid/raw/:file
+GET|POST /projects/:id/wikis ; GET|PUT|DELETE /projects/:id/wikis/:slug ; GET /projects/:id/wikis/:slug/history|diff
+POST /projects/:id/wikis/attachments?filename= (raw body) ; GET /projects/:id/wikis/uploads/:secret/:filename
+GET|POST /snippets ; GET /snippets/all ; GET|PUT|DELETE /snippets/:id ; GET /snippets/:id/files/:ref/:file_path/raw
+GET|POST /projects/:id/snippets ; GET|PUT|DELETE .../snippets/:snippet_id ; GET .../snippets/:snippet_id/files/:ref/:file_path/raw
 ```
+See "Boards, wikis, snippets, releases and repository content (M7)" below.
 
 ### CI/CD (user-facing): see "CI/CD (M4)" below
 ```
@@ -456,3 +465,44 @@ These routes come from the generated IntegrationsApi (`crates/bigit-server/src/i
 - **Paging:** `page` (from 1) and `per_page` (default 20, at most 100); at most 1000 results deep (`page × per_page`; deeper is 400). `next_page` is set when more results may follow.
 - **Access:** private projects and their issues and merge requests need membership (direct or through an ancestor group); internal ones are readable by every signed-in user. Confidential issues need Reporter or authorship or assignment, and merge requests and code need Reporter (anyone on an internal project). Only active users are listed. The index is filtered by the caller's access, and every returned page is re-checked in Postgres, so a change of access applies at once.
 - **Code results:** `{project_id, project_path, path, filename, ref, blob_id, startline, lines: [{number, text, highlights: [[start, end]]}], web_url}`, at most 12 lines in up to 3 chunks with one line of context. Highlight offsets are UTF-16 code units, end exclusive. Files over 1 MiB, binary or non-UTF-8 files, minified files, lock files and vendored directories (`node_modules/`, `vendor/`, …) are not indexed, nor more than 50 000 files or 512 MiB per project.
+
+## Boards, wikis, snippets, releases and repository content (M7)
+All paths are under `/api/v1`. Hidden projects, groups, boards, pages and snippets are 404; a visible resource the caller may not change is 403; changes to an archived project are 409.
+
+### Issue boards (ISS-5)
+- **Boards:** a project or group has any number of boards (`{id, name, project_id|group_id, hide_backlog_list, hide_closed_list, lists}`), created with `POST .../boards {name}` (none exist until then). Anyone who can read the project's issues (Guest+ in a group) reads boards; Reporter+ creates, renames and deletes boards and lists. Group boards show issues of every project in the group and its subgroups that the caller can read.
+- **Lists:** every board has a `backlog` list (open issues without any of the board's list labels) and a `closed` list, with label lists between them: `{id, board_id, list_type: backlog|label|closed, label, position, issues_count}` (only label lists have a label and position). `POST .../lists {label_id}` appends a label list; `PUT .../lists/:list_id {position}` moves a list (others shift). A group board's labels come from the group or its ancestors.
+- **Issues in a list:** `GET .../lists/:list_id/issues` with the issue list filters (`labels`, `milestone`, `assignee_id`/`assignee_username`, `author_id`/`author_username`, `search`, `confidential`), keyset paged with `cursor` (opaque) and `per_page`; confidential issues follow the issue list rules.
+- **Ordering:** issues have a `relative_position` shared by every project under the same top-level group (a sparse `bigint`, gap 1024); lists and boards order by it ascending, unpositioned issues last, then newest first.
+- **Move:** `POST /projects/:id/issues/:iid/move {board_id, from_list_id?, to_list_id?, move_before_id?, move_after_id?}` swaps the `from` list's label for the `to` list's (moving to the closed list closes the issue, out of it reopens it; the backlog has no label) and positions the issue between the neighbours (issue ids as rendered in the target list: `move_before_id` is the issue above). Without neighbours the position is unchanged. Neighbours that are not adjacent are 409 (reload and retry). Reporter+.
+- **Reorder:** `PUT /projects/:id/issues/:iid/reorder {move_before_id?, move_after_id?}` only repositions. Positions are rebalanced automatically when a gap runs out.
+- **Realtime:** board changes publish `board:<id>:updated` on the `board` channel to readers of the board.
+
+### Wikis (WIKI-1)
+- **Storage:** each project wiki is its own Git repository (branch `main`), created on first write. Pages are `<slug>.md` files. A slug is the title with whitespace runs turned into `-`; `/` separates directories (at most 20 levels and 1024 bytes; segments may not start or end with `.`, contain spaces or any of `\ : * ? " < > | # % [ ]`, the first may not be `uploads`, and the last may not end in `.md`). The title of `guide/getting-started` is `getting started`; `home` is the start page and `_sidebar` the sidebar.
+- **Pages:** `GET /wikis` lists `{slug, title, format}`; `GET /wikis/:slug?render_html=&version=` adds `content`, `rendered_html` and `last_commit_sha` (`version` is a commit). `POST /wikis {title, content, format?, message?}` (format `markdown` only) creates the page at the slug of its title (409 if taken); `PUT /wikis/:slug {title?, content?, message?, last_commit_sha?}` edits, and a changed title renames (moves) the page; `last_commit_sha` older than the page's last change is 409. `DELETE` removes the page. URL-encode slugs with `/` as `%2F`.
+- **History and diff:** `GET /wikis/:slug/history?cursor=&per_page=` lists the page's commits; `GET /wikis/:slug/diff?from=&to=` returns `{from, to, diff}` (unified diff of the page between two commits).
+- **Links:** `[[Page]]`, `[[Text|Page]]` and relative links resolve to wiki pages; `uploads/<secret>/<name>` links resolve to attachments.
+- **Attachments:** `POST /wikis/attachments?filename=` with the raw file as body (at most 10 MiB) commits `uploads/<32 hex>/<name>` and returns `{file_name, file_path, branch, link: {url, markdown}}`; they are served by `GET /wikis/uploads/:secret/:filename` with the upload headers (images inline, everything else as an attachment, `nosniff`).
+- **Access:** readers of the project (Guest+, any signed-in user on an internal project) read an enabled wiki; Developers+ edit it. `wiki_enabled = false` hides everything (404). Writes are limited to 600 per user per hour.
+- **Git:** `/<project>.wiki.git` over HTTP and SSH with the same read and write rules (passwords and personal access tokens only). Pushes may only create or fast-forward `main`; every file must be a page or attachment (regular files, at most 10 MiB, 10 000 entries).
+
+### Snippets (SNIP-1)
+- **Shape:** `{id, title, description, description_html, visibility (private|internal), author, project_id, files: [{path, raw_url}], head_sha, repository_path, created_at, updated_at}`. One to ten files, each a single file name (no directories) of at most 1 MiB; descriptions are Markdown up to 100 KiB.
+- **Personal:** `GET /snippets` (the caller's), `GET /snippets/all` (personal snippets the caller can read), keyset paged with `cursor` (the last id) and `per_page`. `POST /snippets {title, description?, visibility?, files: [{file_path, content}]}`. Signed-in users only; private ones are visible to their author only, internal ones to every signed-in user. Only the author edits or deletes.
+- **Project:** `GET|POST /projects/:id/snippets`, `GET|PUT|DELETE /projects/:id/snippets/:snippet_id`. Readable by project members (Guest+); on an internal project, internal snippets are readable by every signed-in user. Reporter+ creates; the author or a Maintainer+ edits and deletes. `snippets_enabled = false` hides them (404).
+- **Update:** `PUT {title?, description?, visibility?, files?: [{action: create|update|delete|move, file_path, previous_path?, content?}]}`; file changes are one commit, and a result without files is 400.
+- **Raw files:** `GET .../files/:ref/:file_path/raw` (`ref` is `main` or a commit id) answers UTF-8 text as `text/plain; charset=utf-8` and anything else as `application/octet-stream` attachments, always with `X-Content-Type-Options: nosniff` and a sandboxing CSP; never as HTML.
+- **Limits:** 120 snippet creations and 600 updates per user per hour.
+- **Git:** `/snippets/<id>.git` and `/<project>/snippets/<id>.git` over HTTP and SSH (passwords and personal access tokens only); readers fetch, the author (or a project Maintainer+) pushes `main` only, fast-forward, with the same file rules. A push updates the snippet's file list.
+
+### Releases (REPO-10)
+- **Shape:** `{tag_name, name, description, description_html, created_at, released_at, upcoming_release, author, commit_id, milestones, assets: {count, sources: [{format, url}], links: [{id, name, url, link_type}]}}`, newest `released_at` first, keyset paged.
+- **Access:** reading needs repository access (Reporter+, any signed-in user on an internal project). Developers+ create, edit and delete releases; on a protected tag the caller also needs the tag's push access level.
+- **Create:** `POST /releases {tag_name, ref?, name?, description?, released_at?, milestones?: [title], assets?: {links: [...]}}`. A missing tag is created from `ref` (lightweight tag) with the same policy as pushing it; one release per tag (409). `released_at` in the future marks an upcoming release.
+- **Links:** `GET|POST /releases/:tag_name/assets/links`, `PUT|DELETE .../links/:link_id`; `{name, url, link_type: other|runbook|image|package}`, `http(s)` URLs without credentials, at most 2048 characters and 50 links per release. `GET /releases/permalink/latest` is the newest non-upcoming release.
+
+### Repository content (REPO-9) and templates (ISS-6)
+- **Commits:** `POST /repository/commits {branch, commit_message, start_branch?, actions: [{action: create|update|delete|move|chmod, file_path, previous_path?, content?, encoding?: text|base64, last_commit_id?, execute_filemode?}]}` (at most 100 actions, 10 MiB per file) commits as the caller and moves the branch with the protected-branch rules of a push (409 when the branch moved or `last_commit_id` is stale). `start_branch` creates `branch` from another branch.
+- **Files:** `POST|PUT|DELETE /repository/files/:path` with `{branch, commit_message, start_branch?, content, encoding?, last_commit_id?}` are one-action commits answering `{file_path, branch, commit_id}`. Developer+ (or the protected-branch push level).
+- **Templates:** `GET /templates/issues|merge_requests` lists `{key, name}` from `.bigit/issue_templates/*.md` and `.bigit/merge_request_templates/*.md` on the default branch (`.gitlab/…` too; `.bigit` wins); `GET /templates/:type/:name` returns `{name, content}`.

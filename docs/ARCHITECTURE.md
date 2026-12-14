@@ -128,6 +128,7 @@ Workers use exponential backoff and send jobs that keep failing to a dead-letter
 2. bigit-server authorizes the user for `write_repository`, sets env `BIGIT_PUSH_TOKEN`, `BIGIT_USER_ID`, `BIGIT_PROJECT_ID`, and spawns `git receive-pack`.
 3. The `pre-receive` hook (bigit-hooks) sends ref updates to `POST /internal/hooks/pre-receive`. The server checks protected-branch rules, force-push and delete rules, and signed-commit requirements, then answers allow or deny with a message.
 4. The `post-receive` hook calls `/internal/hooks/post-receive`, which enqueues: create pipelines, update MRs (new version, reset approvals, re-check mergeability), webhooks, search indexing, push mirrors, and the activity feed.
+5. Wiki (`<project>.wiki.git`) and snippet (`snippets/<id>.git`, `<project>/snippets/<id>.git`) repositories use the same transport and hook RPC, but accept only passwords and personal access tokens, authorize against the wiki's or snippet's own permissions, and their hooks only allow creating or fast-forwarding `main` with a valid tree (wiki pages and attachments; one to ten flat snippet files). A snippet's post-receive records its files; nothing else (pipelines, webhooks, events) runs for them.
 
 ## 8. CI flow (summary; full detail in CI_SPEC.md)
 A push or MR creates a pipeline. The planner parses `.bigit-ci.yml` at the commit, evaluates `rules`, and builds a job DAG stored in `ci_jobs` with status `created`. The scheduler marks jobs `pending` once their needs and stage dependencies are met. A runner long-polls `POST /api/v1/runner/jobs/request`. When it gets a job it streams the log with `PATCH .../trace`, uploads artifacts, and finishes with `PUT .../jobs/:id`. Each status change fires `NOTIFY`, which feeds the SSE stream.
@@ -144,7 +145,8 @@ An AI trigger (MR opened, an `@bigit-bot` mention, "Fix with AI", or a helper bu
 ## 11. Storage layout (`/data`)
 ```
 /data/repos/<shard>/<project_id>.git         # bare repos, path independent (renames are cheap)
-/data/repos/<shard>/<project_id>.wiki.git
+/data/repos/<shard>/<project_id>.wiki.git    # project wiki (branch main), created on first write
+/data/repos/snippets/<shard>/<snippet_id>.git # one small repo per snippet (branch main)
 /data/lfs/sha256/<aa>/<bb>/<oid>
 /data/artifacts/<project_id>/<job_id>/artifacts.zip | metadata.json
 /data/cache/<project_id>/<key-hash>.tar.zst
