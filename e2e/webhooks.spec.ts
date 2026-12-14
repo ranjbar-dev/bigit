@@ -14,16 +14,22 @@ type Schema = components["schemas"];
  * server container as host.docker.internal, which is local and plain http, so
  * the test first allowlists it in Admin > Settings > Outbound requests (sudo).
  * The receiver checks both signatures with the hook's secret; the UI shows the
- * delivery log, the inert response body and redelivery. The allowlist is
- * restored afterwards. One pooled account, no invitations.
+ * delivery log and redelivery. A destination reached only through the
+ * allowlist is an internal service (docs/API.md, "Webhooks"): its response
+ * body is never stored and only its content type, length and date headers
+ * are, so the hostile reply never reaches the page. The allowlist is restored
+ * afterwards. One pooled account, no invitations.
  */
 test.describe.configure({ mode: "serial" });
 
 type Received = { headers: IncomingHttpHeaders; body: string };
 const HOST = "host.docker.internal";
 const SECRET = "hook-" + randomBytes(12).toString("hex");
-// A hostile response body: the delivery page must show it as text.
+// A hostile response: the body is not stored for an internal receiver, and the
+// one hostile header that is kept (the content type) must show as text.
 const REPLY = '<img src=x onerror="window.__pwned=1"><b>received</b>';
+const CONTENT_TYPE = 'text/html; x="<img src=x onerror=window.__pwned=1>"';
+const PRIVATE_HEADER = "internal-" + randomBytes(6).toString("hex");
 const received: Received[] = [];
 let receiver: Server;
 let port: number;
@@ -42,7 +48,10 @@ test.beforeAll(async ({ browser, baseURL }) => {
         headers: req.headers,
         body: Buffer.concat(chunks).toString("utf8"),
       });
-      res.writeHead(200, { "Content-Type": "text/html" });
+      res.writeHead(200, {
+        "Content-Type": CONTENT_TYPE,
+        "X-Internal-Detail": PRIVATE_HEADER,
+      });
       res.end(REPLY);
     });
   });
@@ -189,13 +198,38 @@ test("test delivery: signed, logged, inert and redeliverable", async () => {
     .first()
     .click();
   await expect(page.getByRole("heading", { name: "Push Hook" })).toBeVisible();
-  await expect(page.getByLabel("Response body")).toHaveText(REPLY);
   const headers = page.getByLabel("Request headers");
   await expect(headers).toContainText(/x-bigit-event\s*Push Hook/i);
   // The stored signatures are redacted.
   await expect(headers).toContainText(/x-bigit-signature\s*\[REDACTED\]/i);
-  expect(await page.locator("main img[src='x']").count()).toBe(0);
+  await expect(page.getByLabel("Request body")).toContainText('"object_kind"');
+  // An internal receiver: the status is logged, its body is not stored, and
+  // of its headers only the content type, length and date are kept.
+  const main = page.getByRole("main");
+  await expect(
+    main
+      .locator("dt", { hasText: /^Response code$/ })
+      .locator("xpath=following-sibling::dd"),
+  ).toHaveText("200");
+  const response = page.getByLabel("Response headers");
+  await expect(response).toContainText(/content-type/i);
+  // The receiver's hostile content type is text, not markup.
+  await expect(response).toContainText(CONTENT_TYPE);
+  await expect(response).not.toContainText(/x-internal-detail/i);
+  await expect(main).not.toContainText(PRIVATE_HEADER);
+  await expect(page.getByLabel("Response body")).toHaveCount(0);
+  // The reply is neither text nor markup anywhere on the page.
+  await expect(main).not.toContainText("<b>received</b>");
+  await expect(main).not.toContainText('onerror="window');
+  expect(await page.content()).not.toContain("received</b>");
+  expect(await page.locator("img[src='x']").count()).toBe(0);
   expect(await page.evaluate(() => "__pwned" in window)).toBe(false);
+  // The page says why there is no body (needs the web image with ResponseBody).
+  await expect(
+    main.getByText(
+      /^Not stored\. BiGit doesn’t keep the response body of an internal destination/,
+    ),
+  ).toBeVisible();
   await shoot(page, "webhook-delivery");
   await page.getByRole("button", { name: "Redeliver" }).click();
   await expect(page.getByText("Redelivery queued.")).toBeVisible();
