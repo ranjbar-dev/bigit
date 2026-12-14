@@ -60,6 +60,13 @@ jobs:
           docker compose up -d --build
           curl -fsS --retry 60 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/-/health
           curl -fsS --retry 60 --retry-all-errors --retry-delay 2 http://127.0.0.1:3000/login -o /dev/null
+      - name: OCI distribution conformance (M5 gate)
+        run: |
+          for i in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/v2/)" = 401 ] && break
+            sleep 2
+          done
+          deploy/oci-conformance.sh
       - name: Verify SQL against migrated PostgreSQL and run Rust tests
         run: |
           password=$(docker compose exec -T postgres cat /owner-secret/password)

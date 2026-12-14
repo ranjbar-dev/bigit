@@ -66,8 +66,11 @@ services:
     environment:
       BIGIT__TRUSTED_PROXY_IP: 172.29.244.254
       BIGIT__SECRET_KEY_FILE: /run/secrets/bigit_secret_key
+      BIGIT__REGISTRY__JWT_KEY_FILE: /run/secrets/jwt_signing_key
+      BIGIT__REGISTRY_HOST: ${BIGIT__REGISTRY_HOST:-bigit-docker.nshub.net}
     secrets:
       - {source: ssh_host_key, target: /ssh/ssh_host_ed25519_key}
+      - jwt_signing_key
       - {source: app_url, target: /app-secret/url}
       - {source: secret_key, target: bigit_secret_key}
   worker:
@@ -169,6 +172,7 @@ secrets:
   owner_url: {file: ./secrets/owner_url}
   app_url: {file: ./secrets/app_url}
   secret_key: {file: ./secrets/secret_key}
+  jwt_signing_key: {file: ./secrets/jwt_signing_key.pem}
   smtp_password: {file: ./secrets/smtp_password}
   smtp_auth: {file: ./secrets/smtp_auth}
   mail_ca: {file: ./secrets/mail_ca.pem}

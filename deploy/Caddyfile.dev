@@ -13,6 +13,25 @@
 	}
 }
 
+# The registry with Caddy's local CA. Docker treats localhost registries as insecure
+# (127.0.0.0/8), so `docker login localhost:5443` works without trusting the CA; crane and
+# oras need `--insecure` or the CA (DEPLOYMENT.md "Local registry").
+https://localhost:5443 {
+	tls internal
+	handle /v2/* {
+		reverse_proxy server:5000 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
 https://localhost:8443 {
 	tls internal
 	import git_transport
@@ -27,6 +46,9 @@ https://localhost:8443 {
 		reverse_proxy server:8080
 	}
 	handle /-/health {
+		reverse_proxy server:8080
+	}
+	handle /-/registry/token {
 		reverse_proxy server:8080
 	}
 	handle /-/avatars/* {

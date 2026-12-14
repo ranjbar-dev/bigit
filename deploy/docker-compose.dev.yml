@@ -51,10 +51,15 @@ services:
       - owner:/owner-secret:ro
   server:
     extends: {file: docker-compose.common.yml, service: server}
-    environment: *dev
+    environment:
+      <<: *dev
+      BIGIT__REGISTRY__JWT_KEY_FILE: /keys/jwt_signing_key.pem
+      # docker login localhost:5443 (Caddyfile.dev; DEPLOYMENT.md "Local registry").
+      BIGIT__REGISTRY_HOST: ${BIGIT_DEV_REGISTRY_HOST:-localhost:5443}
     depends_on:
       host-key: {condition: service_completed_successfully}
-    ports: ["127.0.0.1:8080:8080", "127.0.0.1:2222:2222"]
+    # 5000: the registry listener over plain HTTP on loopback (oci-conformance.sh, crane).
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:2222:2222", "127.0.0.1:5000:5000"]
     volumes:
       - ssh:/ssh:ro
       - app:/app-secret:ro
@@ -74,7 +79,7 @@ services:
     volumes:
       - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro
     depends_on: [web, server]
-    ports: ["127.0.0.1:3000:3000", "127.0.0.1:8443:8443"]
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:8443:8443", "127.0.0.1:5443:5443"]
     networks: [internal, public]
   trivy:
     extends: {file: docker-compose.yml, service: trivy}

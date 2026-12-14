@@ -50,8 +50,12 @@ bigit-docker.nshub.net {
 	request_body {
 		max_size 0
 	}
+	# The registry listener of the server (never the API port, so /v2 is not reachable
+	# through bigit.nshub.net). Bodies stream in both directions without limits here;
+	# the registry enforces its own blob and manifest caps.
 	handle /v2/* {
-		reverse_proxy registry:5000 {
+		reverse_proxy server:5000 {
+			header_up X-BiGit-Client-IP {http.request.remote.host}
 			flush_interval -1
 			transport http {
 				read_timeout 0
