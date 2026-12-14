@@ -65,9 +65,10 @@ The script works in this order:
 
 1. It verifies `MANIFEST`, the file names, the sizes and every SHA-256 checksum before it touches anything.
 2. It refuses a non-empty target (exit 3) unless you pass `--force`. `--force` replaces the database and writes the files over the existing volumes. Use it only to retry a failed restore into the same fresh stack.
-3. It stops `server`, `worker` and `web`, then drops and recreates the `bigit` database. It restores the dump with `pg_restore --single-transaction --exit-on-error`, then extracts both volumes. Decryption runs in a throw-away container that reads the identity from stdin. The identity is never on a command line, in the environment or in a mount.
-4. It runs the migrations. A backup from an older release is upgraded; a backup from a newer release is refused (exit 5).
-5. It verifies the audit log's hash chain (exit 6 if it is broken), queues a full search reindex and starts the stack (`--no-start` leaves it stopped).
+3. It decrypts every archive once and checks it: `pg_restore --list` for the dump and a tar listing for each volume archive. A wrong identity or a damaged archive stops here (exit 4) while nothing has been stopped or changed. Decryption runs in a throw-away container that reads the identity from stdin. The identity is never on a command line, in the environment or in a mount.
+4. It stops `server`, `worker` and `web` and restores the dump with `pg_restore --single-transaction --exit-on-error` into a separate, new database `bigit_restore`. If that fails, `bigit_restore` is dropped and the existing `bigit` database is untouched (exit 4). Only after it succeeded is `bigit` renamed to `bigit_pre_restore` and `bigit_restore` renamed to `bigit`. PostgreSQL therefore needs free space for a second copy of the database during the restore. Then it extracts both volumes.
+5. It runs the migrations. A backup from an older release is upgraded; a backup from a newer release is refused (exit 5).
+6. It verifies the audit log's hash chain (exit 6 if it is broken), drops `bigit_pre_restore`, queues a full search reindex and starts the stack (`--no-start` leaves it stopped). If a step after the switch fails, `bigit_pre_restore` is kept and the error names it. A later restore refuses to start while it exists: inspect it, then drop it (`DROP DATABASE bigit_pre_restore`) or rename it back.
 
 Exit status: 0 restored, 1 failed, 2 usage, 3 target not empty, 4 backup invalid, damaged or wrong identity, 5 migrations failed, 6 audit chain broken.
 
@@ -95,7 +96,7 @@ After a restore:
 2. Back up A twice (maintenance, then `--online --keep 1`) and check pruning.
 3. Delete A with its volumes.
 4. Check that a damaged backup is refused.
-5. Restore into project B, and check that a second restore is refused without `--force`.
+5. Restore into project B, and check that a second restore is refused without `--force`. Check that a forced restore with a wrong identity or a truncated dump (both refused before anything is touched) and one whose dump is well-formed but cannot be applied (restored into `bigit_restore`, which is then dropped) all exit 4 and leave B's database unchanged.
 6. Verify every seeded object byte for byte, sign-in and search.
 
 CI runs it in the `backup-restore` job of `.github/workflows/check.yml`. To run it locally:
@@ -105,3 +106,22 @@ BIGIT_TEST_PROJECT=bigit-restore-local deploy/backup-restore-test.sh
 ```
 
 The test uses ports 23050 and 23080 by default (`BIGIT_TEST_PORT=23000`). `BIGIT_TEST_BUILD=0` reuses images it has already built. `BIGIT_TEST_KEEP=1` keeps both projects so you can inspect them.
+
+## Audit log verification, export and pruning
+
+The audit log is append-only and hash-chained (SECURITY.md §9). The worker verifies the whole chain at most once every 23 hours and records the result; `GET /api/v1/admin/health` reports it (`audit_chain.status` is `ok`, `broken` or `unknown` before the first run). To check it now, and record the result:
+
+```bash
+sudo deploy/release.sh compose exec -T server /usr/local/bin/bigit-admin audit-verify   # exit 6 when broken
+```
+
+Retention is forever by default. To keep the log short, export the old events first, keep the export with your backups, then prune them. Pruning needs the owner role, so it runs in the one-shot `migrate` container, which is the only one that receives the owner URL:
+
+```bash
+sudo deploy/release.sh compose exec -T server /usr/local/bin/bigit-admin audit-export --before 2026-01-01 \
+  > /var/backups/bigit/audit-before-2026-01-01.jsonl
+sudo deploy/release.sh compose run --rm --no-deps -T --entrypoint /usr/local/bin/bigit-admin migrate \
+  audit-prune --before 2026-01-01
+```
+
+The export has one JSON object per line with every column (hashes in hex). `audit-prune` refuses to run on a broken chain. It deletes the events that occurred before the date (00:00 UTC) and writes an `audit.pruned` event recording how many were deleted and the hash the remaining chain starts from, so verification still passes afterwards, while a deletion without such a record is reported as a break.

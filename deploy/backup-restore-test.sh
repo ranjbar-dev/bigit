@@ -12,7 +12,7 @@
 #    outside the backup) and removes project <prefix>-a with its volumes;
 # 4. checks that restore refuses a damaged backup, restores into the fresh project
 #    <prefix>-b, checks that a second restore is refused without --force, that a forced
-#    restore with a wrong identity or a dump that fails half-way leaves the restored data
+#    restore with a wrong identity, a truncated dump or a dump that fails half-way leaves the restored data
 #    in place, and verifies every seeded object, sign-in and search.
 #
 # Only the two projects named here are ever removed (`down -v` on those names).
@@ -293,31 +293,53 @@ grep -q 'nothing was changed' "$WORK/wrong.log" || fail "a wrong identity was no
 [[ $(users_in_b) == "$USERS_B" ]] || fail "a refused restore changed the database"
 [[ $(databases_in_b) == bigit ]] || fail "a refused restore left databases behind: $(databases_in_b)"
 
-log "a dump that fails half-way leaves the existing database in place"
-cp -R "$SET" "$WORK/truncated"
 age_tool() { # subcommand args... (stdin to stdout, in a throw-away container)
   docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
     --user 10001:10001 --entrypoint /usr/local/bin/bigit-admin "$IMAGE" "$@"
 }
+# A copy of the backup whose db.dump.age is replaced by the dump read from stdin.
+with_dump() { # directory
+  cp -R "$SET" "$1"
+  age_tool backup-encrypt --recipient "$(cat "$WORK/age.pub")" >"$1/db.dump.age"
+  local line
+  line="file=$(sha <"$1/db.dump.age") $(wc -c <"$1/db.dump.age" | tr -d ' ') db.dump.age"
+  sed -i "s/^file=[0-9a-f]* [0-9]* db\.dump\.age\$/$line/" "$1/MANIFEST"
+  grep -qxF "$line" "$1/MANIFEST" || fail "could not rewrite the MANIFEST of $1"
+}
+forced_restore_fails() { # directory log
+  set +e
+  COMPOSE_PROJECT_NAME=$B deploy/restore.sh --from "$1" --identity "$WORK/age.id" --force --no-start 2>"$2"
+  status=$?
+  set -e
+  [[ $status -eq 4 ]] || fail "restoring $1 gave status $status, expected 4: $(tail -n 3 "$2")"
+  [[ $(users_in_b) == "$USERS_B" ]] || fail "a failed restore of $1 changed the database"
+  [[ $(databases_in_b) == bigit ]] || fail "a failed restore of $1 left databases behind: $(databases_in_b)"
+}
+
+log "a truncated dump is refused before anything is touched"
 { cat "$WORK/age.id" && echo && cat "$SET/db.dump.age"; } | age_tool backup-decrypt >"$WORK/plain.dump"
 dump_size=$(wc -c <"$WORK/plain.dump" | tr -d ' ')
-head -c "$((dump_size * 3 / 4))" "$WORK/plain.dump" |
-  age_tool backup-encrypt --recipient "$(cat "$WORK/age.pub")" >"$WORK/truncated/db.dump.age"
+head -c "$((dump_size * 3 / 4))" "$WORK/plain.dump" | with_dump "$WORK/truncated"
 rm -f -- "$WORK/plain.dump"
-new_line="file=$(sha <"$WORK/truncated/db.dump.age") $(wc -c <"$WORK/truncated/db.dump.age" | tr -d ' ') db.dump.age"
-sed -i "s/^file=[0-9a-f]* [0-9]* db\.dump\.age\$/$new_line/" "$WORK/truncated/MANIFEST"
-grep -qxF "$new_line" "$WORK/truncated/MANIFEST" || fail "could not rewrite the MANIFEST of the truncated backup"
-set +e
-COMPOSE_PROJECT_NAME=$B deploy/restore.sh --from "$WORK/truncated" --identity "$WORK/age.id" --force --no-start 2>"$WORK/truncated.log"
-status=$?
-set -e
-[[ $status -eq 4 ]] || fail "a truncated dump gave status $status, expected 4"
-# It must have failed inside pg_restore (into bigit_restore), not in the up-front checks.
-grep -q 'restoring the database into bigit_restore' "$WORK/truncated.log" ||
-  fail "the truncated dump was not restored into bigit_restore: $(tail -n 3 "$WORK/truncated.log")"
-[[ $(users_in_b) == "$USERS_B" ]] || fail "a failed restore changed the database"
-[[ $(databases_in_b) == bigit ]] || fail "a failed restore left databases behind: $(databases_in_b)"
-rm -rf -- "$WORK/truncated" "$WORK/wrong.id" "$WORK/truncated.log" "$WORK/wrong.log"
+forced_restore_fails "$WORK/truncated" "$WORK/truncated.log"
+grep -q 'nothing was changed' "$WORK/truncated.log" ||
+  fail "the truncated dump was not refused up front: $(tail -n 3 "$WORK/truncated.log")"
+
+log "a dump that fails half-way leaves the existing database in place"
+# A well-formed dump that pg_restore cannot apply: it grants on a table to a role that
+# does not exist in the target, so the restore into bigit_restore fails after creating
+# the table, and only bigit_restore is dropped.
+pg_b() { dc "$B" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U bigit_owner "$@"; }
+pg_b -d postgres -c "CREATE DATABASE restore_probe" -c "CREATE ROLE restore_probe_reader NOLOGIN"
+pg_b -d restore_probe -c "CREATE TABLE probe (id int)" -c "GRANT SELECT ON probe TO restore_probe_reader"
+dc "$B" exec -T postgres pg_dump -U bigit_owner -d restore_probe -Fc | with_dump "$WORK/unrestorable"
+pg_b -d postgres -c "DROP DATABASE restore_probe" -c "DROP ROLE restore_probe_reader"
+forced_restore_fails "$WORK/unrestorable" "$WORK/unrestorable.log"
+grep -q 'restoring the database into bigit_restore' "$WORK/unrestorable.log" ||
+  fail "the unrestorable dump did not reach pg_restore: $(tail -n 3 "$WORK/unrestorable.log")"
+grep -q 'the existing database was not changed' "$WORK/unrestorable.log" ||
+  fail "the unrestorable dump failed elsewhere: $(tail -n 3 "$WORK/unrestorable.log")"
+rm -rf -- "$WORK/truncated" "$WORK/unrestorable" "$WORK/wrong.id" "$WORK"/*.log
 dc "$B" up -d --no-build server worker >/dev/null 2>&1
 wait_health "$B"
 
