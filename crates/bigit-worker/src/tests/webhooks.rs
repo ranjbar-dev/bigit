@@ -274,7 +274,7 @@ async fn signed_delivery_end_to_end(pool: PgPool) {
     );
     assert_eq!(rows[0].delivery_uuid, uuid);
     let logged = sqlx::query!(
-        "SELECT request_headers,request_body,response_body_excerpt FROM webhook_deliveries"
+        "SELECT request_headers,request_body,response_body_excerpt,response_headers FROM webhook_deliveries"
     )
     .fetch_one(&pool)
     .await
@@ -282,7 +282,18 @@ async fn signed_delivery_end_to_end(pool: PgPool) {
     assert_eq!(logged.request_headers["x-bigit-signature"], "[REDACTED]");
     assert_eq!(logged.request_headers["x-bigit-signature-v2"], "[REDACTED]");
     assert_eq!(logged.request_body.as_bytes(), got.body.as_slice());
-    assert_eq!(logged.response_body_excerpt.as_deref(), Some("aa"));
+    // WH-1: the receiver (127.0.0.1) is reachable only through the allowlist, so its
+    // answer is not logged: no body, and only harmless headers.
+    assert_eq!(logged.response_body_excerpt, None);
+    let headers = logged.response_headers.unwrap();
+    let names: Vec<&String> = headers.as_object().unwrap().keys().collect();
+    assert!(
+        names
+            .iter()
+            .all(|n| ["content-type", "content-length", "date"]
+                .contains(&n.to_ascii_lowercase().as_str())),
+        "{names:?}"
+    );
     for text in [logged.request_headers.to_string(), logged.request_body] {
         assert!(!text.contains(SECRET));
         assert!(!text.contains(&hex_hmac(&got.body)));
@@ -651,11 +662,9 @@ async fn delivery_log_is_capped_and_pruned(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(excerpts.len(), 2);
-    assert!(
-        excerpts
-            .iter()
-            .all(|e| e.as_ref().unwrap().len() == 16 * 1024)
-    );
+    // An allowlisted (internal) receiver's body is never logged (WH-1); the cap itself is
+    // covered by `webhooks::excerpt_is_capped`.
+    assert!(excerpts.iter().all(Option::is_none));
     sqlx::query!(
         "UPDATE webhook_deliveries SET created_at=now()-interval '8 days' WHERE id=(SELECT min(id) FROM webhook_deliveries)"
     )

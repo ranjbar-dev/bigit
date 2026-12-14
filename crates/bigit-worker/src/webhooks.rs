@@ -19,6 +19,19 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 const MAX_BODY: usize = 4 * 1024 * 1024;
 /// Response bytes kept in the log.
 const MAX_EXCERPT: usize = 16 * 1024;
+/// The only response headers logged for a destination reachable only through the
+/// allowlist (WH-1).
+const SAFE_HEADERS: [&str; 3] = ["content-type", "content-length", "date"];
+
+/// The first `MAX_EXCERPT` bytes of a response, as text.
+fn excerpt(body: &[u8]) -> String {
+    let cut = &body[..body.len().min(MAX_EXCERPT)];
+    let mut text = String::from_utf8_lossy(cut).into_owned();
+    while text.len() > MAX_EXCERPT {
+        text.pop();
+    }
+    text
+}
 /// Deliveries per hook per minute before attempts are postponed.
 const PER_HOOK_PER_MINUTE: u32 = 120;
 /// Delivery log retention.
@@ -214,21 +227,23 @@ impl Worker {
         let (success, status, response_headers, excerpt, class) = match &sent {
             Ok(r) => {
                 let ok = (200..300).contains(&r.status);
+                // A destination reachable only through the administrator's allowlist is an
+                // internal service: its answer is not logged (the hook's owners would read
+                // it), only its status and a few harmless headers.
+                let public = target::public_destination(&r.url, r.remote);
                 let headers: Map<String, Value> = r
                     .headers
                     .iter()
+                    .filter(|(k, _)| {
+                        public || SAFE_HEADERS.iter().any(|s| k.eq_ignore_ascii_case(s))
+                    })
                     .map(|(k, v)| (k.clone(), Value::String(v.clone())))
                     .collect();
-                let cut = &r.body[..r.body.len().min(MAX_EXCERPT)];
-                let mut text = String::from_utf8_lossy(cut).into_owned();
-                while text.len() > MAX_EXCERPT {
-                    text.pop();
-                }
                 (
                     ok,
                     Some(i32::from(r.status)),
                     Some(Value::Object(headers)),
-                    Some(text),
+                    public.then(|| excerpt(&r.body)),
                     (!ok).then_some("http_status"),
                 )
             }
@@ -306,5 +321,19 @@ impl Worker {
                 return Ok(total);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod unit {
+    #[test]
+    fn excerpt_is_capped() {
+        assert_eq!(super::excerpt(b"aa"), "aa");
+        let big = vec![b'x'; 40 * 1024];
+        assert_eq!(super::excerpt(&big).len(), super::MAX_EXCERPT);
+        // A multi-byte character cut by the cap does not push the text past it.
+        let mut odd = vec![b'x'; super::MAX_EXCERPT - 1];
+        odd.extend("é".as_bytes());
+        assert!(super::excerpt(&odd).len() <= super::MAX_EXCERPT);
     }
 }

@@ -480,7 +480,45 @@ fn summary(d: db::DeliverySummary) -> api::HookDelivery {
     }
 }
 
+/// Response headers shown for a destination reachable only through the allowlist.
+const SAFE_RESPONSE_HEADERS: [&str; 3] = ["content-type", "content-length", "date"];
+
+/// Whether a hook URL is reachable only because of the administrator's allowlist (a
+/// literal internal address, a local name, plain HTTP or a privileged port). The worker
+/// also decides this from the address that answered and then logs no response body; this
+/// covers older log rows and names that are themselves allowlisted (WH-1).
+fn internal_url(url: &str) -> bool {
+    target::parse(url).map_or(true, |u| {
+        u.scheme() != "https"
+            || !u
+                .port_or_known_default()
+                .is_some_and(target::default_port_allowed)
+            || target::precheck(&u, &Allowlist::default()).is_err()
+    })
+}
+
+fn safe_headers(headers: Value) -> Value {
+    match headers {
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .filter(|(k, _)| {
+                    SAFE_RESPONSE_HEADERS
+                        .iter()
+                        .any(|s| k.eq_ignore_ascii_case(s))
+                })
+                .collect(),
+        ),
+        _ => Value::Null,
+    }
+}
+
 fn detail(d: db::Delivery) -> api::HookDeliveryDetail {
+    let internal = internal_url(&d.request_url);
+    let (response_headers, response_body) = if internal {
+        (d.response_headers.map(safe_headers), None)
+    } else {
+        (d.response_headers, d.response_body_excerpt)
+    };
     api::HookDeliveryDetail {
         delivery: api::HookDelivery {
             id: d.id,
@@ -500,8 +538,8 @@ fn detail(d: db::Delivery) -> api::HookDeliveryDetail {
         },
         request_headers: d.request_headers,
         request_body: d.request_body,
-        response_headers: d.response_headers,
-        response_body: d.response_body_excerpt,
+        response_headers,
+        response_body,
     }
 }
 

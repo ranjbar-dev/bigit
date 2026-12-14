@@ -1028,3 +1028,67 @@ async fn test_deliveries_and_redelivery(pool: PgPool) {
     .await;
     assert_eq!(status, 201);
 }
+
+/// WH-1: a Maintainer's hook to a destination reachable only through the administrator's
+/// allowlist cannot read that internal service's answer through the delivery log.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn internal_destinations_do_not_leak_responses(pool: PgPool) {
+    let f = fixture(&pool, 97481, "internal").await;
+    let m = Some(&f.maintainer);
+    let admin = signed_in(&pool, true, false).await;
+    bigit_db::webhooks::set_outbound_allowlist(&pool, admin.user_id, &["10.1.2.3".into()])
+        .await
+        .unwrap();
+    issue(&pool, f.id, f.owner.user_id, "Sample", false).await;
+    let mut seen = Vec::new();
+    for url in ["http://10.1.2.3:8080/admin", "https://hooks.example.com/in"] {
+        let (status, hook) = call(
+            &pool,
+            "POST",
+            &format!("/projects/{}/hooks", f.id),
+            m,
+            hook_body(url),
+        )
+        .await;
+        assert_eq!(status, 201, "{hook}");
+        let one = format!("/projects/{}/hooks/{}", f.id, hook["id"]);
+        let (status, sent) = call(
+            &pool,
+            "POST",
+            &format!("{one}/test/issues_events"),
+            m,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, 201);
+        // What a worker before WH-1 would have logged.
+        sqlx::query!(
+            "UPDATE webhook_deliveries SET status='succeeded',response_status=200,
+            response_headers=$2,response_body_excerpt='internal secret' WHERE id=$1",
+            sent["id"].as_i64().unwrap(),
+            json!({"Content-Type": "text/plain", "X-Internal-Token": "abc"})
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (status, detail) = call(
+            &pool,
+            "GET",
+            &format!("{one}/deliveries/{}", sent["id"]),
+            m,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, 200);
+        seen.push(detail);
+    }
+    assert_eq!(seen[0]["response_status"], 200);
+    assert_eq!(seen[0]["response_body"], Value::Null);
+    assert_eq!(
+        seen[0]["response_headers"],
+        json!({"Content-Type": "text/plain"})
+    );
+    // A public destination's answer is still shown.
+    assert_eq!(seen[1]["response_body"], "internal secret");
+    assert_eq!(seen[1]["response_headers"]["X-Internal-Token"], "abc");
+}

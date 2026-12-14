@@ -3,7 +3,7 @@
 //! connected to: alternative IPv4 spellings (`127.1`, `0x7f.0.0.1`, `2130706433`),
 //! Unicode host names and userinfo are refused instead of being normalised.
 use super::{addr, allow::Allowlist};
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 pub use url::Url;
 
 /// Longest accepted URL (GitLab: 2048 for hook URLs).
@@ -152,6 +152,21 @@ pub fn precheck(url: &Url, allow: &Allowlist) -> Result<(), UrlError> {
     Ok(())
 }
 
+/// Whether `url`, answered from `remote`, is a destination `SafeClient` reaches without
+/// any allowlist exception: HTTPS on a default port, to a public address, through a host
+/// that passes the checks of an empty allowlist. Anything else was reachable only because
+/// an administrator allowlisted it, so what it answered must not be shown to the owners of
+/// a hook or integration (they could read internal services through the delivery log).
+pub fn public_destination(url: &Url, remote: SocketAddr) -> bool {
+    url.scheme() == "https"
+        && url
+            .port_or_known_default()
+            .is_some_and(default_port_allowed)
+        && default_port_allowed(remote.port())
+        && precheck(url, &Allowlist::default()).is_ok()
+        && addr::classify(addr::canonical(remote.ip())).is_none()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +264,25 @@ mod tests {
             precheck(&parse("https://0.0.0.0/").unwrap(), &any),
             Err(UrlError::Local)
         );
+    }
+
+    #[test]
+    fn public_destinations_need_no_allowlist_entry() {
+        let at = |u: &str, a: &str| public_destination(&parse(u).unwrap(), a.parse().unwrap());
+        assert!(at("https://hooks.example.com/x", "93.184.216.34:443"));
+        assert!(at("https://hooks.example.com:8443/x", "93.184.216.34:8443"));
+        // Only reachable through an allowlist entry: private or loopback answers, plain
+        // HTTP, privileged ports, local names and literal private addresses.
+        assert!(!at("https://hooks.example.com/x", "10.0.0.5:443"));
+        assert!(!at("https://hooks.example.com/x", "127.0.0.1:443"));
+        assert!(!at(
+            "https://hooks.example.com/x",
+            "[::ffff:192.168.1.1]:443"
+        ));
+        assert!(!at("https://hooks.example.com/x", "[fd00::1]:443"));
+        assert!(!at("http://hooks.example.com/x", "93.184.216.34:80"));
+        assert!(!at("https://hooks.example.com:22/x", "93.184.216.34:22"));
+        assert!(!at("https://intranet/x", "93.184.216.34:443"));
+        assert!(!at("https://10.0.0.5/x", "10.0.0.5:443"));
     }
 }
