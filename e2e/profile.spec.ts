@@ -159,6 +159,8 @@ test.afterAll(async () => {
 });
 
 test("the avatar menu opens by click and keyboard and every entry navigates", async () => {
+  // Twelve navigations plus the keyboard pass: more than the default budget on a slow runner.
+  test.slow();
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   const trigger = page.getByRole("button", {
