@@ -2,11 +2,13 @@
 pub mod config;
 pub mod issues;
 pub mod merge_requests;
+pub mod net;
 pub mod notifications;
 pub mod policy;
 pub mod profile;
 pub mod references;
 pub mod refs;
+pub mod webhooks;
 
 pub fn init_logging() {
     tracing_subscriber::fmt().json().with_target(false).init();

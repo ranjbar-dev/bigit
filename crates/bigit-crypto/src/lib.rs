@@ -38,6 +38,14 @@ pub fn matches_hash(input: &str, expected: &[u8]) -> bool {
     bool::from(digest(input).as_slice().ct_eq(expected))
 }
 
+/// HMAC-SHA256 of `data` under `key` (webhook signatures).
+pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Result<[u8; 32], Error> {
+    use hmac::{Hmac, Mac};
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).map_err(|_| Error::Crypto)?;
+    mac.update(data);
+    Ok(mac.finalize().into_bytes().into())
+}
+
 fn random<const N: usize>() -> Result<[u8; N], Error> {
     let mut buf = [0; N];
     OsRng.try_fill_bytes(&mut buf).map_err(|_| Error::Crypto)?;
@@ -379,6 +387,16 @@ pub struct Enrollment {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hmac_vector() {
+        // RFC 4231, test case 2.
+        let mac = super::hmac_sha256(b"Jefe", b"what do ya want for nothing?").unwrap();
+        let hex: String = mac.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            hex,
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+    }
     use super::*;
     #[test]
     fn prefixed_tokens_are_typed_and_checksummed() {
