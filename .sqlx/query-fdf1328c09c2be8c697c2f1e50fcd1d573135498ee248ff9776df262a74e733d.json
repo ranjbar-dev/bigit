@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT size,single_chunk_digest FROM registry_uploads WHERE id=$1 AND repository_id=$2",
+  "query": "UPDATE registry_uploads SET busy_until=now()+make_interval(secs=>$5::bigint),lease_id=$4,updated_at=now()\n WHERE id=$1 AND repository_id=$2 AND created_by=$3 AND (busy_until IS NULL OR busy_until<now())\n RETURNING size,single_chunk_digest",
   "describe": {
     "columns": [
       {
@@ -29,6 +29,9 @@
     "parameters": {
       "Left": [
         "Text",
+        "Int8",
+        "Int8",
+        "Text",
         "Int8"
       ]
     },
@@ -37,5 +40,5 @@
       true
     ]
   },
-  "hash": "293ea1c12eebf8d75d269ea6f627c3f21427c42f3c404007d96f1a79f1b67166"
+  "hash": "fdf1328c09c2be8c697c2f1e50fcd1d573135498ee248ff9776df262a74e733d"
 }

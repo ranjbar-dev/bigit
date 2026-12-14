@@ -51,21 +51,54 @@ pub fn legacy_subject(tag: &str) -> Option<(Digest, &str)> {
     format!("sha256:{hex}").parse().ok().map(|d| (d, suffix))
 }
 
-/// Whether a manifest is a cosign signature, attestation or SBOM artifact (such pulls are
-/// never blocked by the signed-image policy). Judged by content only, never by tag name,
-/// so tagging an image `sha256-<hex>.sig` does not exempt it.
-pub fn is_supply_chain_artifact(artifact_type: Option<&str>, layer_media_types: &[&str]) -> bool {
+/// Whether a layer media type carries a signature, attestation or SBOM document (cosign
+/// simple signing, a DSSE envelope, an in-toto statement, SPDX or CycloneDX as
+/// `cosign attach sbom` writes them), never a file system a runtime unpacks.
+pub fn is_signature_layer(media_type: &str) -> bool {
+    let base = media_type.split(';').next().unwrap_or_default().trim();
+    base == SIMPLE_SIGNING
+        || base.starts_with("application/vnd.dsse.envelope")
+        || base.starts_with("application/vnd.in-toto")
+        || matches!(
+            base,
+            "text/spdx"
+                | "text/spdx+json"
+                | "text/spdx+xml"
+                | "application/spdx+json"
+                | "application/vnd.cyclonedx"
+                | "application/vnd.cyclonedx+json"
+                | "application/vnd.cyclonedx+xml"
+                | "application/vnd.syft+json"
+        )
+}
+
+/// Whether a config media type may accompany signature layers: the OCI empty descriptor,
+/// the image config cosign's legacy `.sig`/`.att` images carry (with no file-system layers
+/// it describes nothing a runtime can start), or a cosign or in-toto type. Any other type
+/// (Helm, WebAssembly, …) selects a runtime of its own and disqualifies the manifest.
+fn is_signature_config(media_type: &str) -> bool {
     matches!(
-        artifact_type,
-        Some(SIGNATURE_ARTIFACT | ATTESTATION_ARTIFACT)
-    ) || artifact_type.is_some_and(|t| t.starts_with("application/vnd.dev.cosign."))
-        || artifact_type.is_some_and(|t| t.starts_with("application/vnd.in-toto"))
-        || (!layer_media_types.is_empty()
-            && layer_media_types.iter().all(|m| {
-                *m == SIMPLE_SIGNING
-                    || m.starts_with("application/vnd.dsse.envelope")
-                    || m.starts_with("application/vnd.in-toto")
-            }))
+        media_type,
+        crate::manifest::OCI_EMPTY | crate::manifest::OCI_CONFIG | crate::manifest::DOCKER_CONFIG
+    ) || media_type.starts_with("application/vnd.dev.cosign.")
+        || media_type.starts_with("application/vnd.in-toto")
+}
+
+/// Whether an image manifest is a cosign signature, attestation or SBOM artifact (such
+/// pulls are never blocked by the signed-image policy and such manifests are not scanned).
+///
+/// Judged only by content a container runtime would act on: every layer must be a
+/// signature or attestation document ([`is_signature_layer`]) and the config must not
+/// select another runtime. The manifest's `artifactType` and its tag are never trusted:
+/// anyone who can push can set them on a runnable image. Indexes are never artifacts
+/// (each child manifest is judged on its own when it is pulled).
+pub fn is_supply_chain_artifact(
+    config_media_type: Option<&str>,
+    layer_media_types: &[&str],
+) -> bool {
+    config_media_type.is_some_and(is_signature_config)
+        && !layer_media_types.is_empty()
+        && layer_media_types.iter().all(|m| is_signature_layer(m))
 }
 
 /// A trusted public key.
@@ -351,16 +384,52 @@ pub(crate) mod tests {
         assert_eq!(legacy_subject(&tag), Some((digest, "sig")));
         assert_eq!(legacy_subject("sha256-abc.sig"), None);
         assert_eq!(legacy_subject(&legacy_tag(&digest, "exe")), None);
-        assert!(is_supply_chain_artifact(Some(SIGNATURE_ARTIFACT), &[]));
-        assert!(is_supply_chain_artifact(None, &[SIMPLE_SIGNING]));
-        assert!(!is_supply_chain_artifact(None, &[]));
-        assert!(!is_supply_chain_artifact(
-            Some("application/vnd.oci.image.config.v1+json"),
-            &[
-                "application/vnd.oci.image.layer.v1.tar+gzip",
-                SIMPLE_SIGNING
-            ]
+    }
+
+    #[test]
+    fn supply_chain_is_judged_by_runnable_content_only() {
+        use crate::manifest::{DOCKER_CONFIG, OCI_CONFIG, OCI_EMPTY};
+        const TAR: &str = "application/vnd.oci.image.layer.v1.tar+gzip";
+        // cosign's legacy `.sig` image, its OCI 1.1 referrer, attestations and SBOMs.
+        assert!(is_supply_chain_artifact(
+            Some(OCI_CONFIG),
+            &[SIMPLE_SIGNING]
         ));
+        assert!(is_supply_chain_artifact(
+            Some(DOCKER_CONFIG),
+            &[SIMPLE_SIGNING]
+        ));
+        assert!(is_supply_chain_artifact(Some(OCI_EMPTY), &[SIMPLE_SIGNING]));
+        assert!(is_supply_chain_artifact(
+            Some(OCI_CONFIG),
+            &["application/vnd.dsse.envelope.v1+json"]
+        ));
+        assert!(is_supply_chain_artifact(
+            Some("application/vnd.dev.cosign.artifact.sbom.v1+json"),
+            &["text/spdx+json"]
+        ));
+        // A runnable image is not exempt whatever its artifactType claims: the type is not
+        // even an input. File-system layers, a missing config or no layers disqualify.
+        assert!(!is_supply_chain_artifact(Some(OCI_CONFIG), &[TAR]));
+        assert!(!is_supply_chain_artifact(
+            Some(OCI_CONFIG),
+            &[TAR, SIMPLE_SIGNING]
+        ));
+        assert!(!is_supply_chain_artifact(Some(OCI_CONFIG), &[]));
+        assert!(!is_supply_chain_artifact(None, &[SIMPLE_SIGNING]));
+        // A config that selects another runtime (WebAssembly, Helm) disqualifies too.
+        assert!(!is_supply_chain_artifact(
+            Some("application/vnd.wasm.config.v0+json"),
+            &[SIMPLE_SIGNING]
+        ));
+        assert!(!is_supply_chain_artifact(
+            Some("application/vnd.cncf.helm.config.v1+json"),
+            &[SIMPLE_SIGNING]
+        ));
+        assert!(!is_signature_layer(
+            "application/vnd.oci.image.layer.v1.tar"
+        ));
+        assert!(!is_signature_layer("application/wasm"));
     }
 
     use p256::pkcs8::EncodePrivateKey as _;

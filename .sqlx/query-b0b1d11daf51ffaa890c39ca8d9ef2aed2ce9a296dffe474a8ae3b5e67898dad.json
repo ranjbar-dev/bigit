@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_uploads SET busy_until=now()+make_interval(secs=>$3::bigint),updated_at=now()\n WHERE id=$1 AND lease_id=$2 AND busy_until>now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0b1d11daf51ffaa890c39ca8d9ef2aed2ce9a296dffe474a8ae3b5e67898dad"
+}

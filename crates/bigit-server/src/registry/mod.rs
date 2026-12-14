@@ -23,6 +23,8 @@ pub(crate) mod token;
 
 /// Default cap of one blob (10 GiB).
 const DEFAULT_MAX_BLOB: u64 = 10 * 1024 * 1024 * 1024;
+/// Default registry storage quota of one project (50 GiB, like packages).
+const DEFAULT_PROJECT_QUOTA: i64 = 50 * 1024 * 1024 * 1024;
 
 /// A vulnerability scanner (the Trivy client in production).
 pub(crate) trait Scanner: Send + Sync {
@@ -46,6 +48,9 @@ pub(crate) struct State {
     /// The token endpoint URL.
     pub(crate) realm: String,
     pub(crate) max_blob: u64,
+    /// Bytes of distinct blobs one project may link (0 = unlimited), checked when an
+    /// upload is finished or a blob is mounted.
+    pub(crate) project_quota: i64,
     pub(crate) scanner: Option<Arc<dyn Scanner>>,
     /// How the scanner reaches the registry listener (`host:port`).
     pub(crate) scan_address: String,
@@ -95,6 +100,7 @@ impl State {
             issuer_name,
             service,
             max_blob: DEFAULT_MAX_BLOB,
+            project_quota: DEFAULT_PROJECT_QUOTA,
             scanner: None,
             scan_address: "localhost:5000".into(),
             gc_now: tokio::sync::Notify::new(),
@@ -131,6 +137,13 @@ pub(crate) fn load() -> anyhow::Result<Option<(Registry, SocketAddr)>> {
         state.max_blob = max
             .parse()
             .context("invalid BIGIT__REGISTRY__MAX_BLOB_BYTES")?;
+    }
+    if let Ok(quota) = std::env::var("BIGIT__REGISTRY__PROJECT_QUOTA_BYTES") {
+        state.project_quota = quota
+            .parse::<i64>()
+            .ok()
+            .filter(|q| *q >= 0)
+            .context("invalid BIGIT__REGISTRY__PROJECT_QUOTA_BYTES")?;
     }
     state.scan_address = std::env::var("BIGIT__REGISTRY__SCAN_ADDRESS")
         .unwrap_or_else(|_| format!("localhost:{}", listen.port()));

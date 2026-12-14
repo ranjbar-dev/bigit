@@ -221,7 +221,7 @@ registry_manifest_references(repository_id, manifest_digest, position, kind ('co
 registry_tags(id, repository_id, name (collate "C", tag grammar), manifest_digest → registry_manifests (cascade),
        pushed_by, pushed_at, last_pulled_at, unique(repository_id,name))
 registry_uploads(id (32 hex) primary key, repository_id, size, single_chunk_digest null, busy_until null,
-       created_by, created_at, updated_at)   -- resumable upload sessions; file storage/registry/uploads/<id>
+       lease_id (32 hex) null, created_by, created_at, updated_at)   -- resumable upload sessions; file storage/registry/uploads/<id>
 registry_cleanup_policies(project_id primary key, enabled, cadence ('1d'|'7d'|'14d'|'1month'|'3month'),
        keep_n (1|5|10|25|50|100) null, older_than_days (7|14|30|60|90) null, name_regex_delete null,
        name_regex_keep null, next_run_at, last_run_at, last_run_deleted, updated_by, updated_at)

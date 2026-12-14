@@ -171,6 +171,26 @@ pub struct Appended {
     pub chunk_sha256: Sha256Digest,
 }
 
+/// An object taken away from its key by [`LocalDisk::seal`]: only its holder can read or
+/// publish it. Dropping it removes the file.
+pub struct Sealed {
+    temp: TempFile,
+    size: u64,
+}
+
+impl Sealed {
+    /// The size when it was sealed.
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+}
+
+impl std::fmt::Debug for Sealed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sealed").field("size", &self.size).finish()
+    }
+}
+
 /// Resumable objects: registry blob uploads (`StorageKey::registry_upload`). These
 /// operations are specific to the local disk; an object-store backend would use multipart
 /// uploads instead.
@@ -288,6 +308,86 @@ impl LocalDisk {
                 Ok(())
             }
             Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Take a finished object away from its key: it is renamed to a private temporary
+    /// path, so a later request that opens the key (an append to the same upload) fails
+    /// instead of changing the bytes about to be verified and published. `None` if the
+    /// object does not exist. The caller must make sure no handle to the object is still
+    /// writing (the registry's upload lease does); a rename does not stop an open handle.
+    /// The sealed file is removed when the [`Sealed`] is dropped without being promoted
+    /// (or by [`LocalDisk::sweep_temp`] after a crash).
+    pub async fn seal(&self, key: &StorageKey) -> Result<Option<Sealed>, StorageError> {
+        let source = self.path(key);
+        let dest = self
+            .root
+            .join(TMP_DIR)
+            .join(format!("{}{TMP_SUFFIX}", uuid::Uuid::new_v4().simple()));
+        // Armed first so a cancelled rename is cleaned up as well.
+        let temp = TempFile {
+            path: Some(dest.clone()),
+        };
+        match fs::rename(&source, &dest).await {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                temp.disarm();
+                return Ok(None);
+            }
+            Err(e) => {
+                temp.disarm();
+                return Err(e.into());
+            }
+        }
+        let size = fs::metadata(&dest).await?.len();
+        Ok(Some(Sealed { temp, size }))
+    }
+
+    /// SHA-256 of a sealed object (read in full).
+    pub async fn sealed_digest(&self, sealed: &Sealed) -> Result<StoredObject, StorageError> {
+        let path = sealed
+            .temp
+            .path
+            .as_deref()
+            .ok_or(StorageError::Io(std::io::Error::new(
+                ErrorKind::NotFound,
+                "sealed object is gone",
+            )))?;
+        let mut file = File::open(path).await?;
+        let mut hasher = Sha256::new();
+        let mut size = 0u64;
+        let mut buf = vec![0u8; CHUNK];
+        loop {
+            let n = file.read(&mut buf).await?;
+            if n == 0 {
+                break;
+            }
+            size += n as u64;
+            hasher.update(&buf[..n]);
+        }
+        Ok(StoredObject {
+            size,
+            sha256: Sha256Digest(hasher.finalize().into()),
+        })
+    }
+
+    /// Move a sealed object to its content address `to`. If `to` already exists (same
+    /// content) the sealed file is removed and the existing object kept.
+    pub async fn promote_sealed(
+        &self,
+        sealed: Sealed,
+        to: &StorageKey,
+    ) -> Result<(), StorageError> {
+        let dest = self.path(to);
+        if fs::try_exists(&dest).await? {
+            sealed.temp.remove().await;
+            return Ok(());
+        }
+        match self.publish(sealed.temp, &dest).await {
+            Ok(()) => Ok(()),
+            // A concurrent writer of the same content won the race.
+            Err(StorageError::Io(_)) if fs::try_exists(&dest).await.unwrap_or(false) => Ok(()),
+            Err(e) => Err(e),
         }
     }
 

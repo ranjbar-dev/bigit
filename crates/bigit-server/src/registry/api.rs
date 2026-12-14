@@ -864,24 +864,34 @@ async fn dry_run(
 // ---------------------------------------------------------------------------------------
 // Settings.
 
-fn settings_json(p: &Project, s: db::Settings) -> RegistrySettings {
+fn settings_json(
+    p: &Project,
+    s: db::Settings,
+    registry: Option<Extension<Registry>>,
+) -> RegistrySettings {
     RegistrySettings {
         registry_enabled: s.registry_enabled,
         require_signed_images: s.require_signed_images,
         storage_size: s.storage_size,
+        quota_bytes: registry.map_or(0, |Extension(r)| r.project_quota),
         registry_host: host(),
         image_prefix: format!("{}/{}", host(), p.full_path),
     }
 }
 
-async fn settings(a: Authorized, Path(id): Path<String>) -> Result<Json<RegistrySettings>> {
+async fn settings(
+    a: Authorized,
+    registry: Option<Extension<Registry>>,
+    Path(id): Path<String>,
+) -> Result<Json<RegistrySettings>> {
     let p = project(&a, &id, REPORTER).await?;
     let s = db::settings(&a.pool, p.id).await.map_err(|_| DB)?;
-    Ok(Json(settings_json(&p, s)))
+    Ok(Json(settings_json(&p, s, registry)))
 }
 
 async fn save_settings(
     a: Authorized,
+    registry: Option<Extension<Registry>>,
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Json(input): Json<RegistrySettingsInput>,
@@ -898,7 +908,7 @@ async fn save_settings(
     )
     .await
     .map_err(|_| DB)?;
-    Ok(Json(settings_json(&p, s)))
+    Ok(Json(settings_json(&p, s, registry)))
 }
 
 // ---------------------------------------------------------------------------------------

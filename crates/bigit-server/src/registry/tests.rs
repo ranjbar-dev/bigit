@@ -2750,3 +2750,765 @@ fn job_and_deploy_permissions() {
         BTreeSet::from([Action::Pull, Action::Push])
     );
 }
+
+// ---------------------------------------------------------------------------------------
+// Security review fixes (DECISIONS.md, "Security review fixes: registry, import,
+// operations").
+
+/// A runnable image dressed up as a cosign signature (`artifactType` set to the cosign
+/// signature type): pushed, tagged, then pulled while the project requires signatures.
+fn spoofed_signature(arch: &str) -> Image {
+    let mut img = image(arch);
+    let manifest = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "mediaType": manifest::OCI_MANIFEST,
+        "artifactType": cosign::SIGNATURE_ARTIFACT,
+        "config": descriptor(manifest::OCI_CONFIG, &img.config),
+        "layers": [descriptor("application/vnd.oci.image.layer.v1.tar+gzip", &img.layer)]
+    }))
+    .unwrap();
+    img.digest = Digest::of(&manifest);
+    img.manifest = manifest;
+    img
+}
+
+/// REG-1 and REG-3: only content a runtime cannot run is exempt from the signed-image
+/// policy; the spoofed image is refused (by tag, by digest and through the blob
+/// endpoint), audited and scanned, while real cosign signatures stay pullable.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn spoofed_signature_artifacts_are_not_exempt(pool: PgPool) {
+    let reg = registry();
+    let f = fixture(&pool).await;
+    let name = format!("{}/web", f.path);
+    let push = direct(
+        &reg,
+        &name,
+        f.project,
+        &[Action::Pull, Action::Push],
+        user(f.developer.user_id),
+    );
+    let pull = direct(
+        &reg,
+        &name,
+        f.project,
+        &[Action::Pull],
+        user(f.reporter.user_id),
+    );
+    let signer = Signer::ecdsa();
+    let r = http(
+        &pool,
+        Some(&reg),
+        "POST",
+        &format!("/api/v1/projects/{}/signing_keys", f.project),
+        Some(&f.maintainer),
+        &[],
+        json!({"name": "release", "public_key": signer.public_pem()}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let signed = image("amd64");
+    push_image(&pool, &reg, &push, &name, "signed", &signed).await;
+    let legacy_sig = push_signature(&pool, &reg, &push, &name, &signed, &signer, false).await;
+    let referrer_sig = push_signature(&pool, &reg, &push, &name, &signed, &signer, true).await;
+    let spoof = spoofed_signature("arm64");
+    for blob in [&spoof.config, &spoof.layer] {
+        assert_eq!(
+            push_blob(&pool, &reg, &push, &name, blob).await.status,
+            StatusCode::CREATED
+        );
+    }
+    let r = put_manifest(
+        &pool,
+        &reg,
+        &push,
+        &name,
+        "spoof",
+        manifest::OCI_MANIFEST,
+        &spoof.manifest,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let repo = bigit_db::registry::repository_id(&pool, f.project, "web")
+        .await
+        .unwrap()
+        .unwrap();
+    // Classified by content: not a supply-chain artifact, and queued for a scan.
+    let row = sqlx::query!(
+        "SELECT m.supply_chain,(SELECT s.status FROM image_scans s WHERE s.repository_id=m.repository_id AND s.manifest_digest=m.digest) AS status
+ FROM registry_manifests m WHERE m.repository_id=$1 AND m.digest=$2",
+        repo,
+        spoof.digest.to_string()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!row.supply_chain);
+    assert_eq!(row.status.as_deref(), Some("pending"));
+    for sig in [&legacy_sig, &referrer_sig] {
+        let supply = sqlx::query_scalar!(
+            "SELECT supply_chain FROM registry_manifests WHERE repository_id=$1 AND digest=$2",
+            repo,
+            sig.to_string()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(supply, "a real cosign signature is a supply-chain artifact");
+    }
+    let r = http(
+        &pool,
+        Some(&reg),
+        "PUT",
+        &format!("/api/v1/projects/{}/registry/settings", f.project),
+        Some(&f.maintainer),
+        &[],
+        json!({"require_signed_images": true}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let denied = || async {
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM audit_events WHERE action='registry.pull_denied'"#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let get = |path: String| {
+        let (pool, reg, pull) = (pool.clone(), reg.clone(), pull.clone());
+        async move { oci(&pool, &reg, "GET", &path, Some(&pull), &[], vec![]).await }
+    };
+    // The spoofed image: refused by tag, by digest and as a blob, each audited.
+    for path in [
+        format!("/v2/{name}/manifests/spoof"),
+        format!("/v2/{name}/manifests/{}", spoof.digest),
+        format!("/v2/{name}/blobs/{}", spoof.digest),
+    ] {
+        let before = denied().await;
+        let r = get(path.clone()).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(r.code(), "DENIED", "{path}");
+        assert_eq!(denied().await, before + 1, "{path} is audited");
+    }
+    // A blob that is not a manifest is still served (layers are reached via a manifest).
+    let r = get(format!("/v2/{name}/blobs/{}", Digest::of(&spoof.layer))).await;
+    assert_eq!(r.status, StatusCode::OK);
+    // The signed image and its signatures stay pullable, also through the blob endpoint.
+    for path in [
+        format!("/v2/{name}/manifests/signed"),
+        format!("/v2/{name}/blobs/{}", signed.digest),
+        format!(
+            "/v2/{name}/manifests/{}",
+            cosign::legacy_tag(&signed.digest, "sig")
+        ),
+        format!("/v2/{name}/manifests/{referrer_sig}"),
+        format!("/v2/{name}/blobs/{legacy_sig}"),
+    ] {
+        let r = get(path.clone()).await;
+        assert_eq!(r.status, StatusCode::OK, "{path}");
+    }
+    // A real signature artifact tagged like an image is still not runnable: allowed.
+    let r = oci(
+        &pool,
+        &reg,
+        "GET",
+        &format!("/v2/{name}/referrers/{}", signed.digest),
+        Some(&pull),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["manifests"].as_array().unwrap().len(), 1);
+    // The migration re-judges manifests stored under the old rule: the spoofed image
+    // (recorded as exempt, unscanned and "checked") loses the exemption, gets checked
+    // again and is queued for a scan; real signatures keep theirs.
+    sqlx::query!(
+        "UPDATE registry_manifests SET supply_chain=true,signatures_checked_at=now() WHERE repository_id=$1 AND digest=$2",
+        repo,
+        spoof.digest.to_string()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!("DELETE FROM image_scans WHERE repository_id=$1", repo)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let migration =
+        include_str!("../../../bigit-db/migrations/20261214110000_security_registry.sql");
+    let reclassify = &migration[migration.find("WITH demoted").unwrap()..];
+    sqlx::raw_sql(reclassify).execute(&pool).await.unwrap();
+    let rows = sqlx::query!(
+        r#"SELECT m.digest,m.supply_chain,(m.signatures_checked_at IS NULL) AS "unchecked!",
+ (SELECT s.status FROM image_scans s WHERE s.repository_id=m.repository_id AND s.manifest_digest=m.digest) AS status
+ FROM registry_manifests m WHERE m.repository_id=$1"#,
+        repo
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let find = |d: &Digest| rows.iter().find(|r| r.digest == d.to_string()).unwrap();
+    let spoofed = find(&spoof.digest);
+    assert!(!spoofed.supply_chain && spoofed.unchecked);
+    assert_eq!(spoofed.status.as_deref(), Some("pending"));
+    for sig in [&legacy_sig, &referrer_sig] {
+        let row = find(sig);
+        assert!(row.supply_chain && row.status.is_none());
+    }
+}
+
+/// REG-4: descriptor sizes must match the stored content.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn manifest_descriptor_sizes_must_match(pool: PgPool) {
+    let reg = registry();
+    let f = fixture(&pool).await;
+    let name = format!("{}/web", f.path);
+    let push = direct(
+        &reg,
+        &name,
+        f.project,
+        &[Action::Pull, Action::Push],
+        user(f.developer.user_id),
+    );
+    let img = image("amd64");
+    push_image(&pool, &reg, &push, &name, "v1", &img).await;
+    let mut layer = descriptor("application/vnd.oci.image.layer.v1.tar+gzip", &img.layer);
+    layer["size"] = json!(img.layer.len() + 1000);
+    let lying = serde_json::to_vec(&json!({
+        "schemaVersion": 2, "mediaType": manifest::OCI_MANIFEST,
+        "config": descriptor(manifest::OCI_CONFIG, &img.config),
+        "layers": [layer]
+    }))
+    .unwrap();
+    let r = put_manifest(
+        &pool,
+        &reg,
+        &push,
+        &name,
+        "lying",
+        manifest::OCI_MANIFEST,
+        &lying,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.code(), "MANIFEST_INVALID");
+    // One digest listed with two sizes.
+    let twice = serde_json::to_vec(&json!({
+        "schemaVersion": 2, "mediaType": manifest::OCI_MANIFEST,
+        "config": descriptor(manifest::OCI_CONFIG, &img.config),
+        "layers": [descriptor("application/vnd.oci.image.layer.v1.tar+gzip", &img.layer), layer]
+    }))
+    .unwrap();
+    let r = put_manifest(
+        &pool,
+        &reg,
+        &push,
+        &name,
+        "twice",
+        manifest::OCI_MANIFEST,
+        &twice,
+    )
+    .await;
+    assert_eq!(r.code(), "MANIFEST_INVALID");
+    // An index whose child descriptor lies about the child's size.
+    let mut child = descriptor(manifest::OCI_MANIFEST, &img.manifest);
+    child["size"] = json!(img.manifest.len() - 1);
+    let index = serde_json::to_vec(&json!({
+        "schemaVersion": 2, "mediaType": manifest::OCI_INDEX, "manifests": [child]
+    }))
+    .unwrap();
+    let r = put_manifest(
+        &pool,
+        &reg,
+        &push,
+        &name,
+        "index",
+        manifest::OCI_INDEX,
+        &index,
+    )
+    .await;
+    assert_eq!(r.code(), "MANIFEST_INVALID");
+    for tag in ["lying", "twice", "index"] {
+        let r = oci(
+            &pool,
+            &reg,
+            "GET",
+            &format!("/v2/{name}/manifests/{tag}"),
+            Some(&push),
+            &[],
+            vec![],
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{tag}");
+    }
+    // Truthful descriptors still work.
+    let index = serde_json::to_vec(&json!({
+        "schemaVersion": 2, "mediaType": manifest::OCI_INDEX,
+        "manifests": [descriptor(manifest::OCI_MANIFEST, &img.manifest)]
+    }))
+    .unwrap();
+    let r = put_manifest(
+        &pool,
+        &reg,
+        &push,
+        &name,
+        "index",
+        manifest::OCI_INDEX,
+        &index,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+}
+
+/// REG-5: an upload session belongs to the user who started it.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn upload_sessions_are_bound_to_their_creator(pool: PgPool) {
+    let reg = registry();
+    let f = fixture(&pool).await;
+    let name = format!("{}/web", f.path);
+    let token = |who: i64| {
+        direct(
+            &reg,
+            &name,
+            f.project,
+            &[Action::Pull, Action::Push],
+            user(who),
+        )
+    };
+    let (mine, theirs) = (token(f.developer.user_id), token(f.maintainer.user_id));
+    let r = oci(
+        &pool,
+        &reg,
+        "POST",
+        &format!("/v2/{name}/blobs/uploads/"),
+        Some(&mine),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    let location = r.header("location").unwrap().to_owned();
+    let data = format!("chunk-{}", uuid::Uuid::new_v4()).into_bytes();
+    let digest = Digest::of(&data);
+    // Another user allowed to push to the repository cannot see, write, finish or cancel.
+    for (method, path, body) in [
+        ("GET", location.clone(), vec![]),
+        ("PATCH", location.clone(), data.clone()),
+        ("PUT", format!("{location}?digest={digest}"), data.clone()),
+        ("DELETE", location.clone(), vec![]),
+    ] {
+        let r = oci(&pool, &reg, method, &path, Some(&theirs), &[], body).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{method}");
+        assert_eq!(r.code(), "BLOB_UPLOAD_UNKNOWN", "{method}");
+    }
+    // Anonymous requests are challenged.
+    for (method, path) in [
+        ("GET", location.clone()),
+        ("PATCH", location.clone()),
+        ("PUT", format!("{location}?digest={digest}")),
+    ] {
+        let r = oci(&pool, &reg, method, &path, None, &[], data.clone()).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{method}");
+        assert!(r.header("www-authenticate").is_some());
+    }
+    // The creator carries on undisturbed.
+    let r = oci(
+        &pool,
+        &reg,
+        "PATCH",
+        &location,
+        Some(&mine),
+        &[],
+        data.clone(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    let r = oci(
+        &pool,
+        &reg,
+        "PUT",
+        &format!("{location}?digest={digest}"),
+        Some(&mine),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+}
+
+/// REG-2: a lease is fenced: a holder whose lease ran out can neither record a size nor
+/// finish the upload once another request took it over.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn upload_leases_are_fenced(pool: PgPool) {
+    use bigit_db::registry as db;
+    let f = fixture(&pool).await;
+    let repository = db::ensure_repository(&pool, f.project, "web")
+        .await
+        .unwrap();
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let user = f.developer.user_id;
+    db::create_upload(&pool, &id, repository, Some(user))
+        .await
+        .unwrap();
+    let (first, second) = (
+        uuid::Uuid::new_v4().simple().to_string(),
+        uuid::Uuid::new_v4().simple().to_string(),
+    );
+    assert!(
+        db::lease_upload(&pool, &id, repository, user, &first)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    // Held: nobody else gets it, not even the creator's next request.
+    assert!(
+        db::lease_upload(&pool, &id, repository, user, &second)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(db::extend_lease(&pool, &id, &first).await.unwrap());
+    // The first lease runs out and the second request takes over.
+    sqlx::query!(
+        "UPDATE registry_uploads SET busy_until=now()-interval '1 second' WHERE id=$1",
+        id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!db::extend_lease(&pool, &id, &first).await.unwrap());
+    assert!(
+        db::lease_upload(&pool, &id, repository, user, &second)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    // The stale holder changes nothing.
+    assert!(
+        !db::release_upload(&pool, &id, &first, 999, None)
+            .await
+            .unwrap()
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(!db::finish_upload(&mut conn, &id, &first).await.unwrap());
+    assert!(
+        db::release_upload(&pool, &id, &second, 5, None)
+            .await
+            .unwrap()
+    );
+    let upload = db::upload(&pool, &id, repository, user)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(upload.size, 5);
+    // Another user never sees the session.
+    assert!(
+        db::upload(&pool, &id, repository, f.maintainer.user_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// REG-2: finishing an upload while another request appends to it never stores bytes
+/// other than the ones verified against the digest (the content-addressed blob is shared
+/// across projects, so a poisoned one would serve every image that uses it).
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn finishing_races_with_appends(pool: PgPool) {
+    let reg = registry();
+    let f = fixture(&pool).await;
+    let name = format!("{}/web", f.path);
+    let push = direct(
+        &reg,
+        &name,
+        f.project,
+        &[Action::Pull, Action::Push],
+        user(f.developer.user_id),
+    );
+    for round in 0..12 {
+        let r = oci(
+            &pool,
+            &reg,
+            "POST",
+            &format!("/v2/{name}/blobs/uploads/"),
+            Some(&push),
+            &[],
+            vec![],
+        )
+        .await;
+        let location = r.header("location").unwrap().to_owned();
+        let good = format!("good-{round}-{}", uuid::Uuid::new_v4()).into_bytes();
+        let r = oci(
+            &pool,
+            &reg,
+            "PATCH",
+            &location,
+            Some(&push),
+            &[],
+            good.clone(),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::ACCEPTED);
+        let digest = Digest::of(&good);
+        let evil = vec![b'X'; 256 * 1024];
+        let finish = format!("{location}?digest={digest}");
+        let put = oci(&pool, &reg, "PUT", &finish, Some(&push), &[], vec![]);
+        let patch = oci(&pool, &reg, "PATCH", &location, Some(&push), &[], evil);
+        let (put, patch) = tokio::join!(put, patch);
+        if put.status == StatusCode::CREATED {
+            // Whatever the PATCH did, the blob under the digest is exactly what was hashed.
+            let stored = super::oci::read_blob(&digest, 1 << 20)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(stored, good, "round {round}: the stored blob was changed");
+            assert_ne!(patch.status, StatusCode::ACCEPTED, "round {round}");
+        } else {
+            // The PATCH went first (the PUT found the upload busy, or no longer matching
+            // the digest): nothing was stored for it.
+            assert!(
+                put.code() == "DIGEST_INVALID" || put.code() == "BLOB_UPLOAD_INVALID",
+                "round {round}: {}",
+                String::from_utf8_lossy(&put.body)
+            );
+        }
+        let r = oci(
+            &pool,
+            &reg,
+            "GET",
+            &format!("/v2/{name}/blobs/{digest}"),
+            Some(&push),
+            &[],
+            vec![],
+        )
+        .await;
+        if r.status == StatusCode::OK {
+            assert_eq!(r.body, good);
+        }
+    }
+}
+
+/// REG-6: a project's registry storage is capped at upload finalisation and on mounts;
+/// blobs it already links cost nothing.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn registry_storage_quota(pool: PgPool) {
+    let mut state =
+        State::new(&signing_key(), None, SERVICE.into(), &bigit_mail::origin()).unwrap();
+    state.project_quota = 100;
+    let reg: Registry = Arc::new(state);
+    let f = fixture(&pool).await;
+    let other = fixture(&pool).await;
+    let name = format!("{}/web", f.path);
+    let source = format!("{}/lib", other.path);
+    let push = direct(
+        &reg,
+        &name,
+        f.project,
+        &[Action::Pull, Action::Push],
+        user(f.developer.user_id),
+    );
+    let blob = |n: u8| {
+        let mut b = format!("{}-", uuid::Uuid::new_v4().simple()).into_bytes();
+        b.resize(60, n);
+        b
+    };
+    let (first, second) = (blob(b'a'), blob(b'b'));
+    assert_eq!(
+        push_blob(&pool, &reg, &push, &name, &first).await.status,
+        StatusCode::CREATED
+    );
+    // 60 + 60 > 100: refused, and the session is gone.
+    let r = push_blob(&pool, &reg, &push, &name, &second).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.code(), "DENIED");
+    // A chunked upload is refused at the final PUT the same way.
+    let r = oci(
+        &pool,
+        &reg,
+        "POST",
+        &format!("/v2/{name}/blobs/uploads/"),
+        Some(&push),
+        &[],
+        vec![],
+    )
+    .await;
+    let location = r.header("location").unwrap().to_owned();
+    oci(
+        &pool,
+        &reg,
+        "PATCH",
+        &location,
+        Some(&push),
+        &[],
+        second.clone(),
+    )
+    .await;
+    let r = oci(
+        &pool,
+        &reg,
+        "PUT",
+        &format!("{location}?digest={}", Digest::of(&second)),
+        Some(&push),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(r.code(), "DENIED");
+    let r = oci(&pool, &reg, "GET", &location, Some(&push), &[], vec![]).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // The same blob again, or in another repository of the project, costs nothing.
+    assert_eq!(
+        push_blob(&pool, &reg, &push, &name, &first).await.status,
+        StatusCode::CREATED
+    );
+    let api_name = format!("{}/api", f.path);
+    let api = direct(
+        &reg,
+        &api_name,
+        f.project,
+        &[Action::Pull, Action::Push],
+        user(f.developer.user_id),
+    );
+    assert_eq!(
+        push_blob(&pool, &reg, &api, &api_name, &first).await.status,
+        StatusCode::CREATED
+    );
+    // A mount from another project counts like an upload.
+    let other_push = direct(
+        &reg,
+        &source,
+        other.project,
+        &[Action::Pull, Action::Push],
+        user(other.developer.user_id),
+    );
+    assert_eq!(
+        push_blob(&pool, &reg, &other_push, &source, &second)
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+    let set = BTreeSet::from([Action::Pull, Action::Push]);
+    let both = super::token::sign(
+        &reg,
+        "test",
+        vec![
+            jwt::Access::repository(&name, f.project, &set),
+            jwt::Access::repository(&source, other.project, &BTreeSet::from([Action::Pull])),
+        ],
+        Principal {
+            user_id: Some(f.developer.user_id),
+            job_id: None,
+            scanner: false,
+        },
+        300,
+    )
+    .unwrap()
+    .0;
+    let r = oci(
+        &pool,
+        &reg,
+        "POST",
+        &format!(
+            "/v2/{name}/blobs/uploads/?mount={}&from={source}",
+            Digest::of(&second)
+        ),
+        Some(&both),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.code(), "DENIED");
+    // The settings report the quota.
+    let r = http(
+        &pool,
+        Some(&reg),
+        "GET",
+        &format!("/api/v1/projects/{}/registry/settings", f.project),
+        Some(&f.reporter),
+        &[],
+        Value::Null,
+    )
+    .await;
+    assert_eq!(r.json()["quota_bytes"], 100);
+    assert_eq!(r.json()["storage_size"], 60);
+}
+
+/// Authorization cases the review found missing: anonymous registry reads and writes,
+/// and the registry settings for anonymous users and outsiders.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn anonymous_and_outsider_registry_access(pool: PgPool) {
+    let reg = registry();
+    let f = fixture(&pool).await;
+    let name = format!("{}/web", f.path);
+    let push = direct(
+        &reg,
+        &name,
+        f.project,
+        &[Action::Pull, Action::Push],
+        user(f.developer.user_id),
+    );
+    let img = image("amd64");
+    push_image(&pool, &reg, &push, &name, "v1", &img).await;
+    let layer = Digest::of(&img.layer);
+    for (method, path) in [
+        ("GET", format!("/v2/{name}/blobs/{layer}")),
+        ("HEAD", format!("/v2/{name}/blobs/{layer}")),
+        ("GET", format!("/v2/{name}/manifests/v1")),
+        ("GET", format!("/v2/{name}/manifests/{}", img.digest)),
+        ("POST", format!("/v2/{name}/blobs/uploads/")),
+    ] {
+        let r = oci(&pool, &reg, method, &path, None, &[], vec![]).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        assert!(
+            r.header("www-authenticate")
+                .is_some_and(|c| c.contains(&format!("repository:{name}:"))),
+            "{method} {path}"
+        );
+    }
+    // An outsider's token for the name grants nothing (it names another project).
+    let outsider = direct(
+        &reg,
+        &name,
+        f.project + 1_000_000,
+        &[Action::Pull],
+        user(f.outsider.user_id),
+    );
+    let r = oci(
+        &pool,
+        &reg,
+        "GET",
+        &format!("/v2/{name}/blobs/{layer}"),
+        Some(&outsider),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let settings = format!("/api/v1/projects/{}/registry/settings", f.project);
+    for who in [None, Some(&f.outsider), Some(&f.guest)] {
+        let r = http(
+            &pool,
+            Some(&reg),
+            "PUT",
+            &settings,
+            who,
+            &[],
+            json!({"require_signed_images": true}),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+    }
+    let r = http(
+        &pool,
+        Some(&reg),
+        "GET",
+        &settings,
+        Some(&f.maintainer),
+        &[],
+        Value::Null,
+    )
+    .await;
+    assert_eq!(r.json()["require_signed_images"], false);
+}

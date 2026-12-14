@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_uploads SET size=$3,single_chunk_digest=$4,busy_until=NULL,lease_id=NULL,updated_at=now()\n WHERE id=$1 AND lease_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f7926df1c9f8f47615e607fadaa3d8f5f9cc72d898b922970153c4b55fd859d9"
+}

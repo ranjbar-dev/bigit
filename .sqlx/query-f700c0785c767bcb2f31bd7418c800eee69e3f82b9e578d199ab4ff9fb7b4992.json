@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE registry_manifests SET supply_chain=true,signatures_checked_at=now() WHERE repository_id=$1 AND digest=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f700c0785c767bcb2f31bd7418c800eee69e3f82b9e578d199ab4ff9fb7b4992"
+}

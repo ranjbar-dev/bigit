@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM registry_uploads WHERE id=$1 AND repository_id=$2 AND created_by=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "777104414861bc7503422a0d9015e81f71422aa433495ba7005d0f91c1af9cd6"
+}

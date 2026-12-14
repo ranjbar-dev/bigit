@@ -190,9 +190,26 @@ pub async fn store_blob(
     Ok(())
 }
 
-/// Link a blob of `source` into `target` (cross-repository mount). False when the
-/// source repository has no such blob.
-pub async fn mount(pool: &PgPool, source: i64, target: i64, digest: &str) -> Result<Option<i64>> {
+/// The outcome of a cross-repository mount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mount {
+    /// The source repository has no such blob.
+    Missing,
+    /// Linking the blob would exceed the target project's registry quota.
+    OverQuota,
+    Mounted,
+}
+
+/// Link a blob of `source` into `target`, a repository of `project` whose registry quota
+/// is `quota` bytes (0 = unlimited).
+pub async fn mount(
+    pool: &PgPool,
+    source: i64,
+    target: i64,
+    project: i64,
+    digest: &str,
+    quota: i64,
+) -> Result<Mount> {
     let mut tx = pool.begin().await?;
     let Some(size) = sqlx::query!(
         "UPDATE registry_blobs b SET last_referenced_at=now() FROM registry_blob_links l
@@ -203,8 +220,11 @@ pub async fn mount(pool: &PgPool, source: i64, target: i64, digest: &str) -> Res
     .fetch_optional(&mut *tx)
     .await?
     .map(|r| r.size) else {
-        return Ok(None);
+        return Ok(Mount::Missing);
     };
+    if !within_quota(&mut tx, project, digest, size, quota).await? {
+        return Ok(Mount::OverQuota);
+    }
     sqlx::query!(
         "INSERT INTO registry_blob_links(repository_id,digest) VALUES($1,$2)
  ON CONFLICT (repository_id,digest) DO UPDATE SET referenced_at=now()",
@@ -214,7 +234,7 @@ pub async fn mount(pool: &PgPool, source: i64, target: i64, digest: &str) -> Res
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Some(size))
+    Ok(Mount::Mounted)
 }
 
 /// The outcome of a blob delete.
@@ -276,54 +296,56 @@ pub struct Upload {
     pub single_chunk_digest: Option<String>,
 }
 
-pub async fn upload(pool: &PgPool, id: &str, repository: i64) -> Result<Option<Upload>> {
+/// An upload session of `repository` started by `user` (sessions are bound to their
+/// creator: another user, even one allowed to push to the repository, never sees it).
+pub async fn upload(pool: &PgPool, id: &str, repository: i64, user: i64) -> Result<Option<Upload>> {
     sqlx::query_as!(
         Upload,
-        "SELECT size,single_chunk_digest FROM registry_uploads WHERE id=$1 AND repository_id=$2",
+        "SELECT size,single_chunk_digest FROM registry_uploads WHERE id=$1 AND repository_id=$2 AND created_by=$3",
         id,
-        repository
+        repository,
+        user
     )
     .fetch_optional(pool)
     .await
 }
 
-/// Take the upload for one appending request. `None`: unknown or another request holds it.
-pub async fn lease_upload(pool: &PgPool, id: &str, repository: i64) -> Result<Option<Upload>> {
-    sqlx::query_as!(
-        Upload,
-        "UPDATE registry_uploads SET busy_until=now()+interval '1 hour',updated_at=now()
- WHERE id=$1 AND repository_id=$2 AND (busy_until IS NULL OR busy_until<now())
- RETURNING size,single_chunk_digest",
-        id,
-        repository
-    )
-    .fetch_optional(pool)
-    .await
-}
+/// How long a lease lasts without a heartbeat (seconds). A holder extends it while it
+/// works and stops writing well before it would run out.
+pub const UPLOAD_LEASE_SECS: i64 = 600;
 
-/// Record the new size and release the lease.
-pub async fn release_upload(
+/// Take the upload for one request, identified by `lease` (only that holder can extend,
+/// release or finish it). `None`: unknown, not `user`'s, or another request holds it.
+pub async fn lease_upload(
     pool: &PgPool,
     id: &str,
-    size: i64,
-    single_chunk_digest: Option<&str>,
-) -> Result<()> {
-    sqlx::query!(
-        "UPDATE registry_uploads SET size=$2,single_chunk_digest=$3,busy_until=NULL,updated_at=now() WHERE id=$1",
+    repository: i64,
+    user: i64,
+    lease: &str,
+) -> Result<Option<Upload>> {
+    sqlx::query_as!(
+        Upload,
+        "UPDATE registry_uploads SET busy_until=now()+make_interval(secs=>$5::bigint),lease_id=$4,updated_at=now()
+ WHERE id=$1 AND repository_id=$2 AND created_by=$3 AND (busy_until IS NULL OR busy_until<now())
+ RETURNING size,single_chunk_digest",
         id,
-        size,
-        single_chunk_digest
+        repository,
+        user,
+        lease,
+        UPLOAD_LEASE_SECS
     )
-    .execute(pool)
-    .await?;
-    Ok(())
+    .fetch_optional(pool)
+    .await
 }
 
-pub async fn delete_upload(pool: &PgPool, id: &str, repository: i64) -> Result<bool> {
+/// Extend a lease that is still held. False when it ran out or was taken over.
+pub async fn extend_lease(pool: &PgPool, id: &str, lease: &str) -> Result<bool> {
     Ok(sqlx::query!(
-        "DELETE FROM registry_uploads WHERE id=$1 AND repository_id=$2",
+        "UPDATE registry_uploads SET busy_until=now()+make_interval(secs=>$3::bigint),updated_at=now()
+ WHERE id=$1 AND lease_id=$2 AND busy_until>now()",
         id,
-        repository
+        lease,
+        UPLOAD_LEASE_SECS
     )
     .execute(pool)
     .await?
@@ -331,12 +353,90 @@ pub async fn delete_upload(pool: &PgPool, id: &str, repository: i64) -> Result<b
         == 1)
 }
 
-/// Finish an upload inside the transaction that stores the blob.
-pub async fn finish_upload(conn: &mut PgConnection, id: &str) -> Result<()> {
-    sqlx::query!("DELETE FROM registry_uploads WHERE id=$1", id)
-        .execute(conn)
-        .await?;
-    Ok(())
+/// Record the new size and release the lease. False (nothing recorded) when the lease is
+/// no longer this holder's.
+pub async fn release_upload(
+    pool: &PgPool,
+    id: &str,
+    lease: &str,
+    size: i64,
+    single_chunk_digest: Option<&str>,
+) -> Result<bool> {
+    Ok(sqlx::query!(
+        "UPDATE registry_uploads SET size=$3,single_chunk_digest=$4,busy_until=NULL,lease_id=NULL,updated_at=now()
+ WHERE id=$1 AND lease_id=$2",
+        id,
+        lease,
+        size,
+        single_chunk_digest
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+pub async fn delete_upload(pool: &PgPool, id: &str, repository: i64, user: i64) -> Result<bool> {
+    Ok(sqlx::query!(
+        "DELETE FROM registry_uploads WHERE id=$1 AND repository_id=$2 AND created_by=$3",
+        id,
+        repository,
+        user
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Finish an upload inside the transaction that stores the blob. False when the lease is
+/// no longer this holder's (nothing may be stored then).
+pub async fn finish_upload(conn: &mut PgConnection, id: &str, lease: &str) -> Result<bool> {
+    Ok(sqlx::query!(
+        "DELETE FROM registry_uploads WHERE id=$1 AND lease_id=$2",
+        id,
+        lease
+    )
+    .execute(conn)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Serialize quota checks of one project (until the transaction ends) and tell whether
+/// linking `digest` (`size` bytes) to a repository of the project stays within `quota`
+/// bytes (0 = unlimited). Usage is what the registry settings report: the distinct blobs
+/// linked to the project's repositories. A blob the project already links costs nothing.
+pub async fn within_quota(
+    conn: &mut PgConnection,
+    project: i64,
+    digest: &str,
+    size: i64,
+    quota: i64,
+) -> Result<bool> {
+    if quota <= 0 {
+        return Ok(true);
+    }
+    // Locked in its own statement: the usage below is read with a snapshot taken after
+    // every earlier holder committed (READ COMMITTED takes one per statement).
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('registry-quota:' || $1::bigint::text, 0))",
+        project
+    )
+    .execute(&mut *conn)
+    .await?;
+    let row = sqlx::query!(
+        r#"SELECT EXISTS(SELECT 1 FROM registry_blob_links l JOIN registry_repositories r ON r.id=l.repository_id
+   WHERE r.project_id=$1 AND l.digest=$2) AS "linked!",
+ (SELECT coalesce(sum(b.size),0)::bigint FROM registry_blobs b WHERE b.digest IN
+   (SELECT l.digest FROM registry_blob_links l JOIN registry_repositories r ON r.id=l.repository_id
+    WHERE r.project_id=$1)) AS "used!""#,
+        project,
+        digest
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(row.linked || row.used.saturating_add(size) <= quota)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -385,7 +485,23 @@ pub enum PushError {
     MissingBlob,
     /// An index lists a manifest that is not in the repository.
     MissingManifest,
+    /// A descriptor's size differs from the stored content it names (or one digest is
+    /// listed with two sizes). Clients trust descriptor sizes when they pull.
+    SizeMismatch,
     Db(sqlx::Error),
+}
+
+/// The declared size of each distinct digest, refusing one digest with two sizes.
+fn declared_sizes<'a>(
+    refs: impl Iterator<Item = &'a Reference>,
+) -> std::result::Result<std::collections::BTreeMap<String, i64>, PushError> {
+    let mut out = std::collections::BTreeMap::new();
+    for r in refs {
+        if *out.entry(r.digest.clone()).or_insert(r.size) != r.size {
+            return Err(PushError::SizeMismatch);
+        }
+    }
+    Ok(out)
 }
 
 impl From<sqlx::Error> for PushError {
@@ -401,46 +517,48 @@ pub async fn record_manifest(
     conn: &mut PgConnection,
     m: &NewManifest,
 ) -> std::result::Result<bool, PushError> {
-    let mut blobs: Vec<String> = m
-        .references
-        .iter()
-        .filter(|r| r.kind != "manifest")
-        .map(|r| r.digest.clone())
-        .collect();
-    blobs.sort();
-    blobs.dedup();
+    let blobs = declared_sizes(m.references.iter().filter(|r| r.kind != "manifest"))?;
     if !blobs.is_empty() {
+        let digests: Vec<String> = blobs.keys().cloned().collect();
         let touched = sqlx::query!(
             "WITH l AS (UPDATE registry_blob_links SET referenced_at=now()
    WHERE repository_id=$1 AND digest=ANY($2) RETURNING digest)
- UPDATE registry_blobs b SET last_referenced_at=now() FROM l WHERE b.digest=l.digest RETURNING b.digest",
+ UPDATE registry_blobs b SET last_referenced_at=now() FROM l WHERE b.digest=l.digest
+ RETURNING b.digest,b.size",
             m.repository_id,
-            &blobs
+            &digests
         )
         .fetch_all(&mut *conn)
         .await?;
         if touched.len() != blobs.len() {
             return Err(PushError::MissingBlob);
         }
+        if touched
+            .iter()
+            .any(|t| blobs.get(&t.digest) != Some(&t.size))
+        {
+            return Err(PushError::SizeMismatch);
+        }
     }
-    let mut children: Vec<String> = m
-        .references
-        .iter()
-        .filter(|r| r.kind == "manifest")
-        .map(|r| r.digest.clone())
-        .collect();
-    children.sort();
-    children.dedup();
+    let children = declared_sizes(m.references.iter().filter(|r| r.kind == "manifest"))?;
     if !children.is_empty() {
+        let digests: Vec<String> = children.keys().cloned().collect();
         let touched = sqlx::query!(
-            "UPDATE registry_manifests SET referenced_at=now() WHERE repository_id=$1 AND digest=ANY($2) RETURNING digest",
+            "UPDATE registry_manifests SET referenced_at=now() WHERE repository_id=$1 AND digest=ANY($2)
+ RETURNING digest,size",
             m.repository_id,
-            &children
+            &digests
         )
         .fetch_all(&mut *conn)
         .await?;
         if touched.len() != children.len() {
             return Err(PushError::MissingManifest);
+        }
+        if touched
+            .iter()
+            .any(|t| children.get(&t.digest) != Some(&t.size))
+        {
+            return Err(PushError::SizeMismatch);
         }
     }
     let inserted = sqlx::query!(

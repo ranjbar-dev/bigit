@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH l AS (UPDATE registry_blob_links SET referenced_at=now()\n   WHERE repository_id=$1 AND digest=ANY($2) RETURNING digest)\n UPDATE registry_blobs b SET last_referenced_at=now() FROM l WHERE b.digest=l.digest\n RETURNING b.digest,b.size",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "registry_blobs",
+            "name": "digest"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "registry_blobs",
+            "name": "size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "65621bd4df8673c803ee5067fb23ff909e38396b4e416d1c26e07415bae0ecba"
+}

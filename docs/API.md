@@ -181,7 +181,7 @@ GET|POST /projects/:id/registry/repositories/:rid/tags/:tag/scan      (POST: Dev
 GET  /projects/:id/registry/repositories/:rid/tags/:tag/vulnerabilities?digest=&severity=CRITICAL,HIGH&cursor=&per_page=
 GET  /projects/:id/registry/repositories/:rid/tags/:tag/signatures
 GET|PUT /projects/:id/registry/cleanup_policy ; POST /projects/:id/registry/cleanup_policy/dry_run   (Maintainer)
-GET|PUT /projects/:id/registry/settings     {registry_enabled, require_signed_images} (GET Reporter+, PUT Maintainer, audited)
+GET|PUT /projects/:id/registry/settings     {registry_enabled, require_signed_images} (GET Reporter+, PUT Maintainer, audited); answers also storage_size and quota_bytes (read-only, 0 = unlimited)
 GET|POST /projects/:id/signing_keys ; DELETE /projects/:id/signing_keys/:key_id    (Maintainer, audited)
 GET|POST /groups/:id/signing_keys ; DELETE /groups/:id/signing_keys/:key_id        (group Maintainer, audited)
 GET|POST /admin/signing_keys ; DELETE /admin/signing_keys/:key_id                  (administrator in sudo mode)

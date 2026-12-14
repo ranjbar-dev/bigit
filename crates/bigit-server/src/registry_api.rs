@@ -243,6 +243,9 @@ pub struct RegistrySettings {
     pub require_signed_images: bool,
     /// Bytes of distinct blobs linked to the project's repositories.
     pub storage_size: i64,
+    /// The most `storage_size` may reach (0: unlimited): uploads and mounts that would
+    /// exceed it are refused with `DENIED`.
+    pub quota_bytes: i64,
     /// The registry host (`docker login <registry_host>`).
     pub registry_host: String,
     /// `<registry host>/<project path>`

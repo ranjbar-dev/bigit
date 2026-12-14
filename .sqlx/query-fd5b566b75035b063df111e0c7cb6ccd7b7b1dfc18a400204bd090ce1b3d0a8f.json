@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE registry_uploads SET busy_until=now()+interval '1 hour',updated_at=now()\n WHERE id=$1 AND repository_id=$2 AND (busy_until IS NULL OR busy_until<now())\n RETURNING size,single_chunk_digest",
+  "query": "SELECT size,single_chunk_digest FROM registry_uploads WHERE id=$1 AND repository_id=$2 AND created_by=$3",
   "describe": {
     "columns": [
       {
@@ -29,6 +29,7 @@
     "parameters": {
       "Left": [
         "Text",
+        "Int8",
         "Int8"
       ]
     },
@@ -37,5 +38,5 @@
       true
     ]
   },
-  "hash": "f296fa471218a989930542ef4779ffdf659e22b7b5170b1c435c3eef28ccee85"
+  "hash": "fd5b566b75035b063df111e0c7cb6ccd7b7b1dfc18a400204bd090ce1b3d0a8f"
 }

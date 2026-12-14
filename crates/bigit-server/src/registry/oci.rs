@@ -473,6 +473,15 @@ async fn blob(pool: &PgPool, repo: &Repo, digest: &str, parts: &Parts) -> Result
     {
         return Err(Code::BlobUnknown.into());
     }
+    // Manifests are stored as blobs: fetching one through this endpoint is a pull of the
+    // manifest and must pass the same signed-image policy, audit included (REG-3).
+    if repo.project.require_signed_images
+        && let Some(m) = db::manifest_by_digest(pool, id, &digest.to_string())
+            .await
+            .map_err(internal)?
+    {
+        enforce_signed_pull(pool, repo, id, &m, parts).await?;
+    }
     let disk = disk().await?;
     let Some(object) = disk
         .open(&StorageKey::registry_blob(&digest.sha256()))
@@ -608,6 +617,18 @@ fn too_large() -> Fail {
         .into()
 }
 
+fn over_quota() -> Fail {
+    OciError::new(Code::Denied)
+        .with_message("the project's registry storage quota is used up")
+        .into()
+}
+
+/// The user an upload session belongs to. Every push token names one (only the scanner's
+/// pull-only tokens do not).
+fn uploader(repo: &Repo) -> Result<i64> {
+    actor(&repo.claims).ok_or(Fail::Oci(OciError::new(Code::Denied)))
+}
+
 async fn start_upload(
     registry: &Registry,
     pool: &PgPool,
@@ -615,6 +636,7 @@ async fn start_upload(
     parts: &Parts,
     body: Body,
 ) -> Result<Response> {
+    let user = uploader(repo)?;
     let repository = db::ensure_repository(pool, repo.project.id, &repo.image)
         .await
         .map_err(internal)?;
@@ -647,12 +669,22 @@ async fn start_upload(
                 if let Some(source_repo) = db::repository_id(pool, source.id, image)
                     .await
                     .map_err(internal)?
-                    && db::mount(pool, source_repo, repository, &digest.to_string())
-                        .await
-                        .map_err(internal)?
-                        .is_some()
                 {
-                    return Ok(blob_created(repo, &digest));
+                    match db::mount(
+                        pool,
+                        source_repo,
+                        repository,
+                        repo.project.id,
+                        &digest.to_string(),
+                        registry.project_quota,
+                    )
+                    .await
+                    .map_err(internal)?
+                    {
+                        db::Mount::Mounted => return Ok(blob_created(repo, &digest)),
+                        db::Mount::OverQuota => return Err(over_quota()),
+                        db::Mount::Missing => {}
+                    }
                 }
             }
         }
@@ -663,24 +695,28 @@ async fn start_upload(
     disk.create_empty(&StorageKey::registry_upload(&id))
         .await
         .map_err(internal)?;
-    db::create_upload(pool, &id.to_string(), repository, actor(&repo.claims))
+    db::create_upload(pool, &id.to_string(), repository, Some(user))
         .await
         .map_err(internal)?;
     if let Some(expected) = query(parts, "digest") {
         // Monolithic upload in the POST body.
         let expected = digest_of(&expected)?;
-        let size = append(registry, pool, repository, &id, parts, body).await?;
-        finish(pool, repository, &id, size, expected).await?;
+        let written = append(registry, pool, repository, user, &id, parts, body).await?;
+        finish(
+            registry, pool, repo, repository, user, &id, written, expected,
+        )
+        .await?;
         return Ok(blob_created(repo, &expected));
     }
     Ok(upload_response(StatusCode::ACCEPTED, repo, &id, 0))
 }
 
 async fn upload_status(pool: &PgPool, repo: &Repo, id: &RegistryUploadId) -> Result<Response> {
+    let user = uploader(repo)?;
     let repository = repository_id(pool, repo)
         .await?
         .ok_or(Code::BlobUploadUnknown)?;
-    let upload = db::upload(pool, &id.to_string(), repository)
+    let upload = db::upload(pool, &id.to_string(), repository, user)
         .await
         .map_err(internal)?
         .ok_or(Code::BlobUploadUnknown)?;
@@ -718,21 +754,140 @@ fn range_error() -> Fail {
         .into()
 }
 
-/// Append the request body to the upload (taking its lease), returning the new size.
+/// How often a lease holder extends its lease.
+const LEASE_HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(120);
+/// How long after its last confirmed extension a holder may still write: two minutes
+/// short of the lease, so a holder that lost its lease (the database was unreachable, the
+/// process stalled) has stopped writing before anyone else can take the upload.
+const LEASE_WRITE_WINDOW: std::time::Duration =
+    std::time::Duration::from_secs(db::UPLOAD_LEASE_SECS as u64 - 120);
+
+/// A held upload lease (`registry_uploads.lease_id`), extended by a heartbeat while the
+/// request works on the upload. Only its holder can record a size or finish the upload,
+/// and it writes only while [`Lease::deadline`] has not passed.
+struct Lease {
+    id: String,
+    deadline: tokio::sync::watch::Receiver<std::time::Instant>,
+    heartbeat: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.heartbeat.abort();
+    }
+}
+
+impl Lease {
+    /// Take the upload's lease. `None`: unknown, someone else's, or held by another request.
+    async fn take(
+        pool: &PgPool,
+        key: &str,
+        repository: i64,
+        user: i64,
+    ) -> Result<Option<(Self, db::Upload)>> {
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let sent = std::time::Instant::now();
+        let Some(upload) = db::lease_upload(pool, key, repository, user, &id)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(None);
+        };
+        let (tx, deadline) = tokio::sync::watch::channel(sent + LEASE_WRITE_WINDOW);
+        let heartbeat = tokio::spawn({
+            let (pool, key, id) = (pool.clone(), key.to_owned(), id.clone());
+            async move {
+                loop {
+                    tokio::time::sleep(LEASE_HEARTBEAT).await;
+                    let sent = std::time::Instant::now();
+                    match db::extend_lease(&pool, &key, &id).await {
+                        Ok(true) => {
+                            let _ = tx.send(sent + LEASE_WRITE_WINDOW);
+                        }
+                        // Lost or unreachable: the deadline stays and writing stops.
+                        _ => break,
+                    }
+                }
+            }
+        });
+        Ok(Some((
+            Self {
+                id,
+                deadline,
+                heartbeat,
+            },
+            upload,
+        )))
+    }
+
+    fn expired(&self) -> bool {
+        std::time::Instant::now() >= *self.deadline.borrow()
+    }
+}
+
+/// The request body, cut off with an error once the lease's write window has passed.
+struct Leased<R> {
+    inner: R,
+    deadline: tokio::sync::watch::Receiver<std::time::Instant>,
+}
+
+impl<R: tokio::io::AsyncRead + Unpin> tokio::io::AsyncRead for Leased<R> {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        if std::time::Instant::now() >= *self.deadline.borrow() {
+            return std::task::Poll::Ready(Err(std::io::Error::other("upload lease expired")));
+        }
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+/// An append that holds the upload's lease: [`release`] it, or [`finish`] the upload.
+struct Written {
+    size: i64,
+    /// The digest of the whole upload when it arrived in one piece.
+    single: Option<String>,
+    lease: Lease,
+}
+
+fn lease_lost() -> Fail {
+    OciError::new(Code::BlobUploadInvalid)
+        .with_message("the upload was interrupted")
+        .into()
+}
+
+/// Record the size and release the lease.
+async fn release(pool: &PgPool, id: &RegistryUploadId, w: Written) -> Result<i64> {
+    if !db::release_upload(
+        pool,
+        &id.to_string(),
+        &w.lease.id,
+        w.size,
+        w.single.as_deref(),
+    )
+    .await
+    .map_err(internal)?
+    {
+        return Err(lease_lost());
+    }
+    Ok(w.size)
+}
+
+/// Append the request body to the upload, holding its lease (taken here).
 async fn append(
     registry: &Registry,
     pool: &PgPool,
     repository: i64,
+    user: i64,
     id: &RegistryUploadId,
     parts: &Parts,
     body: Body,
-) -> Result<i64> {
+) -> Result<Written> {
     let key = id.to_string();
-    let lease = db::lease_upload(pool, &key, repository)
-        .await
-        .map_err(internal)?;
-    let Some(upload) = lease else {
-        let exists = db::upload(pool, &key, repository)
+    let Some((lease, upload)) = Lease::take(pool, &key, repository, user).await? else {
+        let exists = db::upload(pool, &key, repository, user)
             .await
             .map_err(internal)?
             .is_some();
@@ -745,6 +900,11 @@ async fn append(
             Code::BlobUploadUnknown.into()
         });
     };
+    let unchanged = |lease: Lease| Written {
+        size: upload.size,
+        single: upload.single_chunk_digest.clone(),
+        lease,
+    };
     let offset = upload.size as u64;
     let range = content_range(&parts.headers);
     let declared_len = parts
@@ -752,27 +912,22 @@ async fn append(
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok());
-    let release = |size: i64, single: Option<String>| async move {
-        db::release_upload(pool, &key, size, single.as_deref())
-            .await
-            .map_err(internal)
-    };
     match range {
         Err(()) => {
-            release(upload.size, upload.single_chunk_digest.clone()).await?;
+            release(pool, id, unchanged(lease)).await?;
             return Err(range_error());
         }
         Ok(Some((start, end))) => {
             let len = end - start + 1;
             if start != offset || declared_len.is_some_and(|n| n != len) {
-                release(upload.size, upload.single_chunk_digest.clone()).await?;
+                release(pool, id, unchanged(lease)).await?;
                 return Err(range_error());
             }
         }
         Ok(None) => {}
     }
     if declared_len.is_some_and(|n| offset.saturating_add(n) > registry.max_blob) {
-        release(upload.size, upload.single_chunk_digest.clone()).await?;
+        release(pool, id, unchanged(lease)).await?;
         return Err(too_large());
     }
     let disk = disk().await?;
@@ -780,14 +935,21 @@ async fn append(
         .append(
             &StorageKey::registry_upload(id),
             offset,
-            reader(body),
+            Leased {
+                inner: reader(body),
+                deadline: lease.deadline.clone(),
+            },
             registry.max_blob,
         )
         .await;
     let appended = match appended {
-        Ok(a) => a,
+        Ok(a) if !lease.expired() => a,
+        Ok(_) => return Err(lease_lost()),
         Err(e) => {
-            release(upload.size, upload.single_chunk_digest.clone()).await?;
+            // A holder past its window must not touch the session any more.
+            if !lease.expired() {
+                release(pool, id, unchanged(lease)).await?;
+            }
             return Err(match e {
                 bigit_storage::StorageError::TooLarge { .. } => too_large(),
                 _ => OciError::new(Code::BlobUploadInvalid)
@@ -800,7 +962,7 @@ async fn append(
     if let Ok(Some((_, end))) = range
         && appended.size != end + 1
     {
-        release(upload.size, upload.single_chunk_digest.clone()).await?;
+        release(pool, id, unchanged(lease)).await?;
         return Err(OciError::new(Code::SizeInvalid)
             .with_message("chunk length does not match Content-Range")
             .into());
@@ -813,8 +975,11 @@ async fn append(
     } else {
         None
     };
-    release(size, single).await?;
-    Ok(size)
+    Ok(Written {
+        size,
+        single,
+        lease,
+    })
 }
 
 async fn patch_upload(
@@ -825,10 +990,12 @@ async fn patch_upload(
     parts: &Parts,
     body: Body,
 ) -> Result<Response> {
+    let user = uploader(repo)?;
     let repository = repository_id(pool, repo)
         .await?
         .ok_or(Code::BlobUploadUnknown)?;
-    let size = append(registry, pool, repository, id, parts, body).await?;
+    let written = append(registry, pool, repository, user, id, parts, body).await?;
+    let size = release(pool, id, written).await?;
     Ok(upload_response(StatusCode::ACCEPTED, repo, id, size))
 }
 
@@ -840,66 +1007,99 @@ async fn put_upload(
     parts: &Parts,
     body: Body,
 ) -> Result<Response> {
+    let user = uploader(repo)?;
     let expected = digest_of(&query(parts, "digest").ok_or(Code::DigestInvalid)?)?;
     let repository = repository_id(pool, repo)
         .await?
         .ok_or(Code::BlobUploadUnknown)?;
-    let size = append(registry, pool, repository, id, parts, body).await?;
-    finish(pool, repository, id, size, expected).await?;
+    let written = append(registry, pool, repository, user, id, parts, body).await?;
+    finish(
+        registry, pool, repo, repository, user, id, written, expected,
+    )
+    .await?;
     Ok(blob_created(repo, &expected))
 }
 
 /// Verify the finished upload against `expected` and move it to its content address.
+///
+/// The lease taken by the final append is held throughout, and the upload is first sealed
+/// (moved away from its key), so no other request can append between the hash and the
+/// promotion: the bytes verified are exactly the bytes stored under the digest (REG-2).
+#[allow(clippy::too_many_arguments)]
 async fn finish(
+    registry: &Registry,
     pool: &PgPool,
+    repo: &Repo,
     repository: i64,
+    user: i64,
     id: &RegistryUploadId,
-    size: i64,
+    written: Written,
     expected: Digest,
 ) -> Result<()> {
     let key = id.to_string();
-    let upload = db::upload(pool, &key, repository)
+    let disk = disk().await?;
+    let abandon = || async {
+        let _ = db::delete_upload(pool, &key, repository, user).await;
+    };
+    let Some(sealed) = disk
+        .seal(&StorageKey::registry_upload(id))
         .await
         .map_err(internal)?
-        .ok_or(Code::BlobUploadUnknown)?;
-    let disk = disk().await?;
-    let file = StorageKey::registry_upload(id);
-    let actual = match upload.single_chunk_digest.as_deref() {
-        Some(d) if upload.size == size => d.parse::<Digest>().map_err(|_| Fail::Internal)?,
-        _ => Digest::from_sha256(
-            disk.digest(&file)
-                .await
-                .map_err(internal)?
-                .ok_or(Code::BlobUploadUnknown)?
-                .sha256,
-        ),
+    else {
+        abandon().await;
+        return Err(Code::BlobUploadUnknown.into());
+    };
+    if sealed.size() != written.size as u64 {
+        abandon().await;
+        return Err(lease_lost());
+    }
+    let actual = match written.single.as_deref() {
+        Some(d) => d.parse::<Digest>().map_err(|_| Fail::Internal)?,
+        None => Digest::from_sha256(disk.sealed_digest(&sealed).await.map_err(internal)?.sha256),
     };
     if actual != expected {
-        db::delete_upload(pool, &key, repository)
-            .await
-            .map_err(internal)?;
-        let _ = disk.delete(&file).await;
+        abandon().await;
         return Err(Code::DigestInvalid.into());
     }
     let digest = expected.to_string();
     let mut tx = pool.begin().await.map_err(internal)?;
     db::lock_digest(&mut tx, &digest).await.map_err(internal)?;
-    disk.promote(&file, &StorageKey::registry_blob(&expected.sha256()))
+    if !db::within_quota(
+        &mut tx,
+        repo.project.id,
+        &digest,
+        written.size,
+        registry.project_quota,
+    )
+    .await
+    .map_err(internal)?
+    {
+        drop(tx);
+        abandon().await;
+        return Err(over_quota());
+    }
+    if !db::finish_upload(&mut tx, &key, &written.lease.id)
+        .await
+        .map_err(internal)?
+    {
+        return Err(lease_lost());
+    }
+    disk.promote_sealed(sealed, &StorageKey::registry_blob(&expected.sha256()))
         .await
         .map_err(internal)?;
-    db::store_blob(&mut tx, repository, &digest, size)
+    db::store_blob(&mut tx, repository, &digest, written.size)
         .await
         .map_err(internal)?;
-    db::finish_upload(&mut tx, &key).await.map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     Ok(())
 }
 
 async fn cancel_upload(pool: &PgPool, repo: &Repo, id: &RegistryUploadId) -> Result<Response> {
+    let user = uploader(repo)?;
     let repository = repository_id(pool, repo)
         .await?
         .ok_or(Code::BlobUploadUnknown)?;
-    if !db::delete_upload(pool, &id.to_string(), repository)
+    if !db::delete_upload(pool, &id.to_string(), repository, user)
         .await
         .map_err(internal)?
     {
@@ -1049,8 +1249,12 @@ async fn put_manifest(
         .iter()
         .map(|l| l.media_type.as_str())
         .collect();
-    let supply_chain =
-        cosign::is_supply_chain_artifact(parsed.artifact_type.as_deref(), &layer_types);
+    // Content only: `artifactType` and the tag are chosen by the pusher (REG-1).
+    let supply_chain = parsed.kind == Kind::Image
+        && cosign::is_supply_chain_artifact(
+            parsed.config.as_ref().map(|c| c.media_type.as_str()),
+            &layer_types,
+        );
     let tag = match &reference {
         Reference::Tag(t) => Some(t.clone()),
         Reference::Digest(_) => None,
@@ -1138,6 +1342,11 @@ async fn put_manifest(
                 .with_message("the index lists a manifest that is not in this repository")
                 .into());
         }
+        Err(db::PushError::SizeMismatch) => {
+            return Err(OciError::new(Code::ManifestInvalid)
+                .with_message("a descriptor size does not match the stored content")
+                .into());
+        }
         Err(db::PushError::Db(e)) => return Err(internal(e)),
     }
     tx.commit().await.map_err(internal)?;
@@ -1186,6 +1395,34 @@ async fn signed_pull_allowed(
     Ok(state.verified || state.parent_verified)
 }
 
+/// Refuse (and audit) a pull the signed-image policy does not allow. Applies to every
+/// route that hands out manifest bytes: the manifest endpoint and the blob endpoint,
+/// which serves a manifest by its digest too (REG-3).
+async fn enforce_signed_pull(
+    pool: &PgPool,
+    repo: &Repo,
+    repository: i64,
+    m: &db::Manifest,
+    parts: &Parts,
+) -> Result<()> {
+    if signed_pull_allowed(pool, repo, repository, m).await? {
+        return Ok(());
+    }
+    let ip = crate::identity::client_ip(parts).to_string();
+    let _ = db::audit(
+        pool,
+        actor(&repo.claims),
+        Some(&ip),
+        "registry.pull_denied",
+        repo.project.id,
+        json!({"repository": repo.name, "digest": m.digest, "reason": "unsigned"}),
+    )
+    .await;
+    Err(OciError::new(Code::Denied)
+        .with_message("image is not signed by a trusted key")
+        .into())
+}
+
 async fn get_manifest(
     pool: &PgPool,
     repo: &Repo,
@@ -1204,21 +1441,7 @@ async fn get_manifest(
     let Some(m) = found else {
         return Err(Code::ManifestUnknown.into());
     };
-    if !signed_pull_allowed(pool, repo, repository, &m).await? {
-        let ip = crate::identity::client_ip(parts).to_string();
-        let _ = db::audit(
-            pool,
-            actor(&repo.claims),
-            Some(&ip),
-            "registry.pull_denied",
-            repo.project.id,
-            json!({"repository": repo.name, "digest": m.digest, "reason": "unsigned"}),
-        )
-        .await;
-        return Err(OciError::new(Code::Denied)
-            .with_message("image is not signed by a trusted key")
-            .into());
-    }
+    enforce_signed_pull(pool, repo, repository, &m, parts).await?;
     let digest: Digest = m.digest.parse().map_err(|_| Fail::Internal)?;
     let bytes = read_blob(&digest, manifest::MAX_MANIFEST_BYTES as u64)
         .await

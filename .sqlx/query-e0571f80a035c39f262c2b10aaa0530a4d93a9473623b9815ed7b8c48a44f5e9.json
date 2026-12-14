@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM registry_blob_links l JOIN registry_repositories r ON r.id=l.repository_id\n   WHERE r.project_id=$1 AND l.digest=$2) AS \"linked!\",\n (SELECT coalesce(sum(b.size),0)::bigint FROM registry_blobs b WHERE b.digest IN\n   (SELECT l.digest FROM registry_blob_links l JOIN registry_repositories r ON r.id=l.repository_id\n    WHERE r.project_id=$1)) AS \"used!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "linked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "used!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e0571f80a035c39f262c2b10aaa0530a4d93a9473623b9815ed7b8c48a44f5e9"
+}

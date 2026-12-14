@@ -381,3 +381,54 @@ async fn resumable_registry_uploads() {
     );
     drop(dir);
 }
+
+/// REG-2: once an upload is sealed for verification, no request can append to it, so the
+/// bytes that are hashed are exactly the bytes that are published.
+#[tokio::test]
+async fn sealed_uploads_cannot_change() {
+    use bigit_storage::RegistryUploadId;
+    let (dir, disk) = disk().await;
+    let key = StorageKey::registry_upload(&RegistryUploadId::generate());
+    disk.create_empty(&key).await.unwrap();
+    disk.append(&key, 0, &b"abc"[..], 10).await.unwrap();
+    let sealed = disk.seal(&key).await.unwrap().unwrap();
+    assert_eq!(sealed.size(), 3);
+    // The upload is gone from its key: a late append (or a second seal) finds nothing.
+    assert!(disk.append(&key, 3, &b"evil"[..], 10).await.is_err());
+    assert!(!disk.exists(&key).await.unwrap());
+    assert!(disk.seal(&key).await.unwrap().is_none());
+    let whole = disk.sealed_digest(&sealed).await.unwrap();
+    assert_eq!(
+        (whole.size, whole.sha256.to_hex().as_str()),
+        (3, ABC_SHA256)
+    );
+    let blob = StorageKey::registry_blob(&whole.sha256);
+    disk.promote_sealed(sealed, &blob).await.unwrap();
+    assert_eq!(read_all(&disk, &blob).await.unwrap(), b"abc");
+    assert_eq!(temp_files(dir.path()), 0);
+    // A sealed upload that is not promoted (digest mismatch) is removed when dropped.
+    let other = StorageKey::registry_upload(&RegistryUploadId::generate());
+    disk.create_empty(&other).await.unwrap();
+    disk.append(&other, 0, &b"xyz"[..], 10).await.unwrap();
+    let sealed = disk.seal(&other).await.unwrap().unwrap();
+    assert_eq!(temp_files(dir.path()), 1);
+    drop(sealed);
+    tokio::task::yield_now().await;
+    for _ in 0..100 {
+        if temp_files(dir.path()) == 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(temp_files(dir.path()), 0);
+    // Promoting a duplicate keeps the stored object and drops the sealed copy.
+    let dup = StorageKey::registry_upload(&RegistryUploadId::generate());
+    disk.create_empty(&dup).await.unwrap();
+    disk.append(&dup, 0, &b"abc"[..], 10).await.unwrap();
+    let sealed = disk.seal(&dup).await.unwrap().unwrap();
+    disk.promote_sealed(sealed, &blob).await.unwrap();
+    assert_eq!(read_all(&disk, &blob).await.unwrap(), b"abc");
+    assert_eq!(temp_files(dir.path()), 0);
+    drop(dir);
+}

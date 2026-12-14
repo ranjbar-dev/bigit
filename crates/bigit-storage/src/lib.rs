@@ -31,7 +31,7 @@ use tokio::io::AsyncRead;
 pub use key::{
     ArtifactFile, PackageStore, RegistryUploadId, Sha256Digest, StorageKey, UploadSecret,
 };
-pub use local::{Appended, LocalDisk};
+pub use local::{Appended, LocalDisk, Sealed};
 
 /// Why a storage operation failed.
 #[derive(Debug, thiserror::Error)]
