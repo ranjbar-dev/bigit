@@ -297,10 +297,11 @@ pub async fn run(cfg: Config, shutdown: Shutdown, tuning: Tuning) -> anyhow::Res
                 let exec = Arc::new(crate::executor::shell::ShellExecutor::new(r)?);
                 pollers.spawn(poll_loop(exec, settings, token, executors, pool.clone()));
             }
-            other => anyhow::bail!(
+            #[cfg(not(unix))]
+            ExecutorKind::Shell => anyhow::bail!(
                 "runner `{}`: executor `{}` is not supported on this platform",
                 r.name,
-                other.as_str()
+                r.executor.as_str()
             ),
         }
         tracing::info!(runner = %r.name, executor = r.executor.as_str(), "runner started");
