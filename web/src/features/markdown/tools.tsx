@@ -15,6 +15,9 @@ export type MarkdownTools = {
 
 const Tools = createContext<MarkdownTools | null>(null);
 
+/** Custom editor services (the wiki uploads attachments into its own repository). */
+export const MarkdownToolsProvider = Tools.Provider;
+
 export function useMarkdownTools() {
   return useContext(Tools);
 }
