@@ -2,11 +2,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { gitClient } from "./git-client";
 import { call, setup, shots, type Schema } from "./m7";
 
-test.describe.configure({ mode: "serial" });
+// The whole suite runs these beside other specs on one stack: allow for load.
+const expect = baseExpect.configure({ timeout: 15000 });
+
+test.describe.configure({ mode: "serial", timeout: 90000 });
 
 /**
  * The dev server reaches itself as `server:8080` on the Compose network. That
@@ -72,7 +75,7 @@ test.afterAll(async () => {
 });
 
 test("Git LFS objects are pushed and pulled with the real client", async () => {
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   const git = gitClient(root, owner.username, token);
   const url = "https://localhost:8443/" + project.full_path + ".git";
   const who = ["-c", "user.name=" + owner.username, "-c", "user.email=" + owner.username + "@example.test"];

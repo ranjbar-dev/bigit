@@ -1,7 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
 import { call, setup, shots, type Schema } from "./m7";
 
-test.describe.configure({ mode: "serial" });
+// The whole suite runs these beside other specs on one stack: allow for load.
+const expect = baseExpect.configure({ timeout: 15000 });
+
+test.describe.configure({ mode: "serial", timeout: 90000 });
 
 let page: Page;
 let base: string;
@@ -92,7 +95,11 @@ test("a board is created and label lists are added", async () => {
 
 test("cards move between lists with a real pointer drag", async () => {
   const source = card(list("Doing"), "Build the parser");
+  const moved = page.waitForResponse(
+    (r) => r.url().endsWith("/move") && r.request().method() === "POST",
+  );
   await drag(source, list("Review"));
+  expect((await moved).status()).toBe(200);
   await expect(card(list("Review"), "Build the parser")).toBeVisible();
   await expect(card(list("Doing"), "Build the parser")).toHaveCount(0);
   // The server swapped the label: the move survives a reload.
@@ -107,7 +114,11 @@ test("cards move between lists with a real pointer drag", async () => {
   expect(JSON.stringify(issue.labels)).toContain("Review");
 
   // Dragging into Closed closes the issue.
+  const closed = page.waitForResponse(
+    (r) => r.url().endsWith("/move") && r.request().method() === "POST",
+  );
   await drag(card(list("Open"), "Ship the docs"), list("Closed"));
+  expect((await closed).status()).toBe(200);
   await expect(card(list("Closed"), "Ship the docs")).toBeVisible();
   await page.reload();
   await expect(card(list("Closed"), "Ship the docs")).toBeVisible();

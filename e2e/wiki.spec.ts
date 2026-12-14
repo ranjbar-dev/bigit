@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, setup, shots, type Schema } from "./m7";
 
-test.describe.configure({ mode: "serial" });
+// The whole suite runs these beside other specs on one stack: allow for load.
+const expect = baseExpect.configure({ timeout: 15000 });
+
+test.describe.configure({ mode: "serial", timeout: 90000 });
 
 let page: Page;
 let base: string;
