@@ -1,0 +1,270 @@
+"use client";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { Folder, FolderPlus, Lock, Plus, SearchX } from "lucide-react";
+import { api, type Models } from "@/lib/api/client";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
+import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { usePages, LoadMore } from "@/features/shared/pages";
+
+type Group = Models["Group"];
+type Project = Models["Project"];
+
+/** The project orderings `GET /groups/:id/projects` pages by keyset. */
+export const SORTS = {
+  name_asc: { label: "Name, A to Z", order_by: "name", sort: "asc" },
+  name_desc: { label: "Name, Z to A", order_by: "name", sort: "desc" },
+  created_desc: {
+    label: "Created date, newest first",
+    order_by: "created_at",
+    sort: "desc",
+  },
+  created_asc: {
+    label: "Created date, oldest first",
+    order_by: "created_at",
+    sort: "asc",
+  },
+} as const;
+type SortKey = keyof typeof SORTS;
+
+function useDebounced<T>(value: T, ms = 300) {
+  const [current, setCurrent] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setCurrent(value);
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [value, ms]);
+  return current;
+}
+
+export const childKeys = {
+  subgroups: (group: number, search: string) =>
+    ["group", group, "subgroups", search] as const,
+  projects: (group: number, search: string, sort: SortKey) =>
+    ["group", group, "projects", search, sort] as const,
+};
+
+function Visibility({ value }: { value: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-muted capitalize">
+      {value === "private" && <Lock aria-hidden size={12} />}
+      {value}
+    </span>
+  );
+}
+
+function Row({
+  href,
+  name,
+  description,
+  tile,
+  badges,
+}: {
+  href: string;
+  name: string;
+  description?: string;
+  tile: ReactNode;
+  badges?: ReactNode;
+}) {
+  return (
+    <li className="flex items-start gap-3 p-4">
+      <span
+        aria-hidden
+        className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-sm font-semibold text-accent uppercase dark:bg-indigo-400/10"
+      >
+        {tile}
+      </span>
+      <div className="grid min-w-0 flex-1 gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={href}
+            className="inline-flex min-h-6 items-center font-semibold wrap-anywhere hover:underline"
+          >
+            {name}
+          </Link>
+          {badges}
+        </div>
+        {description && (
+          <p className="line-clamp-2 text-sm text-muted wrap-anywhere">
+            {description}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * GitLab's "Subgroups and projects" on the group overview: direct subgroups
+ * (by name) first, then the group's own projects, with search, sort and
+ * keyset "Load more".
+ */
+export function GroupChildren({ group }: { group: Group }) {
+  const searchId = useId();
+  const sortId = useId();
+  const [text, setText] = useState("");
+  const [sort, setSort] = useState<SortKey>("name_asc");
+  const search = useDebounced(text.trim(), 300);
+  const id = String(group.id);
+  const subgroups = usePages<Group>(
+    childKeys.subgroups(group.id, search),
+    (query) =>
+      api.GET("/api/v1/groups/{id}/subgroups", {
+        params: {
+          path: { id },
+          query: { ...query, search: search || undefined },
+        },
+      }),
+  );
+  const projects = usePages<Project>(
+    childKeys.projects(group.id, search, sort),
+    (query) =>
+      api.GET("/api/v1/groups/{id}/projects", {
+        params: {
+          path: { id },
+          query: {
+            ...query,
+            search: search || undefined,
+            order_by: SORTS[sort].order_by,
+            sort: SORTS[sort].sort,
+          },
+        },
+      }),
+  );
+  const failed = subgroups.isError
+    ? subgroups
+    : projects.isError
+      ? projects
+      : undefined;
+  // Projects follow the subgroups, so they appear once every subgroup is loaded.
+  const showProjects = !subgroups.hasNextPage;
+  const empty =
+    !subgroups.items.length && (!showProjects || !projects.items.length);
+  const canCreate = group.access_level >= 40;
+  return (
+    <section aria-labelledby={searchId + "-heading"} className="grid gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 id={searchId + "-heading"} className="text-lg font-semibold">
+          Subgroups and projects
+        </h2>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <label htmlFor={searchId} className="sr-only">
+            Search by name
+          </label>
+          <Input
+            id={searchId}
+            type="search"
+            value={text}
+            maxLength={255}
+            placeholder="Search by name"
+            autoComplete="off"
+            className="sm:w-64"
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
+          />
+          <label htmlFor={sortId} className="sr-only">
+            Sort projects by
+          </label>
+          <Select
+            id={sortId}
+            value={sort}
+            className="sm:w-56"
+            onChange={(event) => {
+              setSort(event.target.value as SortKey);
+            }}
+          >
+            {Object.entries(SORTS).map(([value, option]) => (
+              <option key={value} value={value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      {failed ? (
+        <Retry error={failed.error} refetch={failed.refetch} />
+      ) : subgroups.isPending || (showProjects && projects.isPending) ? (
+        <Skeleton />
+      ) : empty ? (
+        <Panel className="grid justify-items-center gap-3 py-12 text-center">
+          {search ? (
+            <>
+              <SearchX aria-hidden className="text-muted" size={32} />
+              <p className="text-lg font-semibold">No results found</p>
+              <p className="text-muted">Edit your search and try again.</p>
+            </>
+          ) : (
+            <>
+              <FolderPlus aria-hidden className="text-accent" size={32} />
+              <p className="text-lg font-semibold">
+                This group has no projects yet
+              </p>
+              {canCreate && (
+                <Button asChild>
+                  <Link
+                    href={
+                      "/projects/new?namespace=" + String(group.namespace_id)
+                    }
+                  >
+                    <Plus aria-hidden />
+                    New project
+                  </Link>
+                </Button>
+              )}
+            </>
+          )}
+        </Panel>
+      ) : (
+        <>
+          <Panel className="p-0 sm:p-0">
+            <ul
+              className="divide-y divide-line"
+              aria-label="Subgroups and projects"
+            >
+              {subgroups.items.map((child) => (
+                <Row
+                  key={"g" + String(child.id)}
+                  href={"/" + child.full_path}
+                  name={child.name}
+                  description={child.description}
+                  tile={<Folder size={16} />}
+                  badges={
+                    <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">
+                      Subgroup
+                    </span>
+                  }
+                />
+              ))}
+              {showProjects &&
+                projects.items.map((project) => (
+                  <Row
+                    key={"p" + String(project.id)}
+                    href={"/" + project.full_path}
+                    name={project.name}
+                    description={project.description}
+                    tile={Array.from(project.name).at(0) ?? "?"}
+                    badges={
+                      <>
+                        <Visibility value={project.visibility} />
+                        {project.archived && (
+                          <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">
+                            Archived
+                          </span>
+                        )}
+                      </>
+                    }
+                  />
+                ))}
+            </ul>
+          </Panel>
+          <LoadMore list={showProjects ? projects : subgroups} />
+        </>
+      )}
+    </section>
+  );
+}

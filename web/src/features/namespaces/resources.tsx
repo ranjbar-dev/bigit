@@ -5,6 +5,7 @@ import { GroupSecurity } from "@/features/admin/group-security";
 import { useState, useEffect, Suspense } from "react";
 import { useAccount } from "@/features/auth/account";
 import { Settings } from "./settings";
+import { GroupChildren } from "./group_children";
 import { projectSchema, id } from "./validation";
 import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
@@ -749,34 +750,37 @@ export function Overview({
             )}
           </>
         ) : (
-          <Panel className="grid gap-4">
-            <h2 className="font-semibold">Group overview</h2>
-            <p className="text-muted">
-              Your access level · {roles.get(item.access_level)}
-            </p>
-            {item.access_level === 50 && <GroupSecurity group={item} />}
-            {item.access_level >= 40 && (
-              <div className="flex flex-wrap gap-2">
-                <Button asChild>
-                  <Link
-                    href={
-                      "/projects/new?namespace=" + String(item.namespace_id)
-                    }
-                  >
-                    <Plus />
-                    New project
-                  </Link>
-                </Button>
-                {item.full_path.split("/").length < 10 && (
-                  <Button asChild variant="outline">
-                    <Link href={"/groups/new?parent=" + String(item.id)}>
-                      New subgroup
+          <>
+            <Panel className="grid gap-4">
+              <h2 className="font-semibold">Group overview</h2>
+              <p className="text-muted">
+                Your access level · {roles.get(item.access_level)}
+              </p>
+              {item.access_level === 50 && <GroupSecurity group={item} />}
+              {item.access_level >= 40 && (
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild>
+                    <Link
+                      href={
+                        "/projects/new?namespace=" + String(item.namespace_id)
+                      }
+                    >
+                      <Plus />
+                      New project
                     </Link>
                   </Button>
-                )}
-              </div>
-            )}
-          </Panel>
+                  {item.full_path.split("/").length < 10 && (
+                    <Button asChild variant="outline">
+                      <Link href={"/groups/new?parent=" + String(item.id)}>
+                        New subgroup
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Panel>
+            <GroupChildren group={item} />
+          </>
         )}
       </Section>
     </div>

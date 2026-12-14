@@ -16,6 +16,18 @@ To create a subgroup:
 
 The **Groups** link in the sidebar lists the groups you can see. A group page shows your access level and, for Maintainers and Owners, the **New project** and **New subgroup** buttons.
 
+### Subgroups and projects
+
+Below that, the group's overview lists what is inside the group under **Subgroups and projects**: first its direct subgroups, by name, then its projects. Each project shows its visibility, its description and, if it is archived, **Archived**.
+
+- To find a subgroup or project, type part of its name or path in **Search by name**. The list updates as you type.
+- To change the order of the projects, choose **Name, A to Z**, **Name, Z to A**, **Created date, newest first** or **Created date, oldest first**. Subgroups are always listed by name.
+- Long lists show the first 50 entries. Select **Load more** to see the next ones.
+
+The list only shows what you can see. Projects of subgroups appear on each subgroup's own page. If the group has nothing in it yet, Maintainers and Owners see a **New project** button.
+
+Scripts can read the same lists with `GET /api/v1/groups/:id/projects` and `GET /api/v1/groups/:id/subgroups` (a personal access token with the `read_api` scope is enough).
+
 Groups also have group-wide pages in the sidebar: **Issues** and **Merge requests** (lists across every project in the group and its subgroups), **Labels** and **Milestones**. See [Issues](issues.md) and [Merge requests](merge-requests.md).
 
 ## Projects
