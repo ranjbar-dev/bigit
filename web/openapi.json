@@ -510,6 +510,59 @@
         }
       }
     },
+    "/api/v1/admin/settings/outbound_requests": {
+      "get": {
+        "tags": [],
+        "operationId": "outbound_requests",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboundRequests"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator in sudo mode required"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_outbound_requests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutboundRequests"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboundRequests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid entry"
+          },
+          "403": {
+            "description": "Administrator in sudo mode required"
+          }
+        }
+      }
+    },
     "/api/v1/admin/signing_keys": {
       "get": {
         "tags": [],
@@ -1461,6 +1514,480 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/hooks": {
+      "get": {
+        "tags": [],
+        "operationId": "group_hooks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Hooks with a larger id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Hook"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_group_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or the URL is not allowed"
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project, or 100 hooks already"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/hooks/{hook_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "group_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hook"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_group_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_group_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or the URL is not allowed"
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/hooks/{hook_id}/deliveries": {
+      "get": {
+        "tags": [],
+        "operationId": "group_hook_deliveries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Deliveries with a smaller id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HookDelivery"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/hooks/{hook_id}/deliveries/{delivery_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "group_hook_delivery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "delivery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookDeliveryDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver": {
+      "post": {
+        "tags": [],
+        "operationId": "redeliver_group_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "delivery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Queued with the same body and delivery id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookDelivery"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The delivery is still pending"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/hooks/{hook_id}/test/{trigger}": {
+      "post": {
+        "tags": [],
+        "operationId": "test_group_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "trigger",
+            "in": "path",
+            "description": "An event field, e.g. `push_events`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Queued; poll the delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookDelivery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown event, or nothing to send for it"
+          },
+          "403": {
+            "description": "Owner role required"
           },
           "404": {
             "description": "Not found"
@@ -4000,6 +4527,480 @@
           },
           "403": {
             "description": "Insufficient role"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/hooks": {
+      "get": {
+        "tags": [],
+        "operationId": "project_hooks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Hooks with a larger id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Hook"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_project_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or the URL is not allowed"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project, or 100 hooks already"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/hooks/{hook_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "project_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hook"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_project_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_project_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or the URL is not allowed"
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/hooks/{hook_id}/deliveries": {
+      "get": {
+        "tags": [],
+        "operationId": "project_hook_deliveries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Deliveries with a smaller id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HookDelivery"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/hooks/{hook_id}/deliveries/{delivery_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "project_hook_delivery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "delivery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookDeliveryDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver": {
+      "post": {
+        "tags": [],
+        "operationId": "redeliver_project_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "delivery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Queued with the same body and delivery id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookDelivery"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The delivery is still pending"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/hooks/{hook_id}/test/{trigger}": {
+      "post": {
+        "tags": [],
+        "operationId": "test_project_hook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "trigger",
+            "in": "path",
+            "description": "An event field, e.g. `push_events`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Queued; poll the delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookDelivery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown event, or nothing to send for it"
+          },
+          "403": {
+            "description": "Maintainer role required"
           },
           "404": {
             "description": "Not found"
@@ -14086,6 +15087,94 @@
         }
       }
     },
+    "/api/v1/search": {
+      "get": {
+        "tags": [],
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "`projects`, `issues`, `merge_requests`, `users` or `blobs` (`code` is an alias)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Words and `\"phrases\"`; for code also `filename:`, `path:`, `extension:`, `lang:` (prefix `-` to exclude). At most 256 characters and 32 terms; no wildcards.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "Search one project (id or full path)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "description": "Search a group and its subgroups (id or full path)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based; at most 1000 results deep",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Default 20, at most 100",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope or search"
+          },
+          "404": {
+            "description": "Not signed in, or the project or group is not visible"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Search is not available"
+          }
+        }
+      }
+    },
     "/api/v1/ssh_host_key": {
       "get": {
         "tags": [],
@@ -16450,6 +17539,109 @@
         },
         "additionalProperties": false
       },
+      "CreateHook": {
+        "type": "object",
+        "description": "Create a hook. Events default to GitLab's defaults (push only).",
+        "required": [
+          "url",
+          "token"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "branch_filter_strategy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidential_issues_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "confidential_note_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issues_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "job_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "merge_requests_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pipeline_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "push_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "push_events_branch_filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag_push_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "description": "Signing secret, 8 to 256 characters. Write-only."
+          },
+          "url": {
+            "type": "string",
+            "description": "`https://` URL (plain `http://` only for allowlisted destinations)."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateIssue": {
         "type": "object",
         "required": [
@@ -17354,6 +18546,246 @@
           }
         },
         "additionalProperties": false
+      },
+      "Hook": {
+        "type": "object",
+        "description": "A project or group webhook. The secret token is write-only and never returned.",
+        "required": [
+          "id",
+          "url",
+          "name",
+          "description",
+          "push_events",
+          "tag_push_events",
+          "issues_events",
+          "confidential_issues_events",
+          "merge_requests_events",
+          "note_events",
+          "confidential_note_events",
+          "pipeline_events",
+          "job_events",
+          "push_events_branch_filter",
+          "branch_filter_strategy",
+          "active",
+          "alert_status",
+          "recent_failures",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Disabled hooks receive nothing (tests still run)."
+          },
+          "alert_status": {
+            "type": "string",
+            "description": "`executable`, `temporarily_disabled` (paused after 4 consecutive failures) or\n`disabled` (after 40; saving or a successful test re-enables it)"
+          },
+          "branch_filter_strategy": {
+            "type": "string",
+            "description": "`wildcard`, `regex` or `all_branches`"
+          },
+          "confidential_issues_events": {
+            "type": "boolean"
+          },
+          "confidential_note_events": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "disabled_until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Set for group hooks."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issues_events": {
+            "type": "boolean"
+          },
+          "job_events": {
+            "type": "boolean"
+          },
+          "merge_requests_events": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note_events": {
+            "type": "boolean"
+          },
+          "pipeline_events": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Set for project hooks."
+          },
+          "push_events": {
+            "type": "boolean"
+          },
+          "push_events_branch_filter": {
+            "type": "string",
+            "description": "Branch filter for push events (empty: all branches)."
+          },
+          "recent_failures": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Consecutive failed deliveries."
+          },
+          "tag_push_events": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HookDelivery": {
+        "type": "object",
+        "description": "One delivery attempt in a hook's log.",
+        "required": [
+          "id",
+          "hook_id",
+          "delivery_uuid",
+          "event",
+          "event_name",
+          "trigger",
+          "attempt",
+          "status",
+          "url",
+          "created_at"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery_uuid": {
+            "type": "string",
+            "description": "`X-BiGit-Delivery`: the same for every attempt and redelivery of one event."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "error_class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the attempt failed without a usable response: `blocked`, `invalid_url`, `dns`,\n`connect`, `tls`, `timeout`, `protocol`, `redirects`, `http_status`,\n`rate_limited`, `hook_disabled` or `hook_paused`."
+          },
+          "event": {
+            "type": "string",
+            "description": "The event field, e.g. `push_events`."
+          },
+          "event_name": {
+            "type": "string",
+            "description": "`X-BiGit-Event`, e.g. `Push Hook`."
+          },
+          "hook_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "response_status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`, `succeeded` or `failed`"
+          },
+          "trigger": {
+            "type": "string",
+            "description": "`event`, `retry`, `redelivery` or `test`"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HookDeliveryDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HookDelivery"
+          },
+          {
+            "type": "object",
+            "required": [
+              "request_headers",
+              "request_body"
+            ],
+            "properties": {
+              "request_body": {
+                "type": "string",
+                "description": "The exact body that was sent."
+              },
+              "request_headers": {
+                "type": "object",
+                "description": "Request headers; signature values are redacted."
+              },
+              "response_body": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The first 16 KiB of the response body."
+              },
+              "response_headers": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A delivery with the request and (truncated) response."
       },
       "HostKey": {
         "type": "object",
@@ -19283,6 +20715,23 @@
         },
         "additionalProperties": false
       },
+      "OutboundRequests": {
+        "type": "object",
+        "description": "Admin > Settings > Network > Outbound requests.",
+        "required": [
+          "outbound_local_requests_allowlist"
+        ],
+        "properties": {
+          "outbound_local_requests_allowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hosts (`name`, `*.name`), addresses and CIDR ranges, optionally with `:port`, that\nwebhooks may reach although they are local or private. At most 1000 entries."
+          }
+        },
+        "additionalProperties": false
+      },
       "Passkey": {
         "type": "object",
         "required": [
@@ -20750,6 +22199,372 @@
         },
         "additionalProperties": false
       },
+      "SearchAuthor": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchBlob": {
+        "type": "object",
+        "description": "A file of a project's default branch.",
+        "required": [
+          "project_id",
+          "project_path",
+          "path",
+          "filename",
+          "ref",
+          "blob_id",
+          "startline",
+          "lines",
+          "web_url"
+        ],
+        "properties": {
+          "blob_id": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchLine"
+            }
+          },
+          "path": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "startline": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The first line number of the snippet.",
+            "minimum": 0
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchIssue": {
+        "type": "object",
+        "required": [
+          "id",
+          "iid",
+          "project_id",
+          "project_path",
+          "title",
+          "state",
+          "confidential",
+          "author",
+          "created_at",
+          "updated_at",
+          "web_url"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/SearchAuthor"
+          },
+          "confidential": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchLine": {
+        "type": "object",
+        "required": [
+          "number",
+          "text",
+          "highlights"
+        ],
+        "properties": {
+          "highlights": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            },
+            "description": "Matches as `[start, end)` UTF-16 offsets into `text`."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based line number.",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchMergeRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "iid",
+          "project_id",
+          "project_path",
+          "title",
+          "state",
+          "draft",
+          "source_branch",
+          "target_branch",
+          "author",
+          "created_at",
+          "updated_at",
+          "web_url"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/SearchAuthor"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "path_with_namespace",
+          "description",
+          "visibility",
+          "default_branch",
+          "archived",
+          "web_url"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "default_branch": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "path_with_namespace": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchResults": {
+        "type": "object",
+        "description": "One page of results; only the list of the requested scope is filled.",
+        "required": [
+          "scope",
+          "projects",
+          "issues",
+          "merge_requests",
+          "users",
+          "blobs",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "blobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchBlob"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchIssue"
+            }
+          },
+          "merge_requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchMergeRequest"
+            }
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Set when more results may follow."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchProject"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "description": "`projects`, `issues`, `merge_requests`, `users` or `blobs`"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchUser"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "name",
+          "web_url"
+        ],
+        "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Session": {
         "type": "object",
         "required": [
@@ -21599,6 +23414,110 @@
             "format": "int32"
           },
           "ci_config_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateHook": {
+        "type": "object",
+        "description": "Change a hook; omitted fields keep their value. Saving re-enables a hook that was\ndisabled for failures.",
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "branch_filter_strategy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidential_issues_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "confidential_note_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issues_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "job_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "merge_requests_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pipeline_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "push_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "push_events_branch_filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag_push_events": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new signing secret."
+          },
+          "url": {
             "type": [
               "string",
               "null"

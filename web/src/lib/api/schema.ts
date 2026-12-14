@@ -143,6 +143,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/outbound_requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["outbound_requests"];
+        put: operations["update_outbound_requests"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/signing_keys": {
         parameters: {
             query?: never;
@@ -461,6 +477,102 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["group_security"];
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_hooks"];
+        put?: never;
+        post: operations["create_group_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/hooks/{hook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_hook"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_group_hook"];
+        options?: never;
+        head?: never;
+        patch: operations["update_group_hook"];
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/hooks/{hook_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_hook_deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/hooks/{hook_id}/deliveries/{delivery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_hook_delivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["redeliver_group_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/hooks/{hook_id}/test/{trigger}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_group_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/groups/{id}/issues": {
@@ -906,6 +1018,102 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revoke_deploy_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_hooks"];
+        put?: never;
+        post: operations["create_project_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/hooks/{hook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_hook"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_project_hook"];
+        options?: never;
+        head?: never;
+        patch: operations["update_project_hook"];
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/hooks/{hook_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_hook_deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/hooks/{hook_id}/deliveries/{delivery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_hook_delivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["redeliver_project_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/hooks/{hook_id}/test/{trigger}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_project_hook"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3103,6 +3311,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ssh_host_key": {
         parameters: {
             query?: never;
@@ -3811,6 +4035,27 @@ export interface components {
             parent_id?: number | null;
             path: string;
         };
+        /** @description Create a hook. Events default to GitLab's defaults (push only). */
+        CreateHook: {
+            active?: boolean | null;
+            branch_filter_strategy?: string | null;
+            confidential_issues_events?: boolean | null;
+            confidential_note_events?: boolean | null;
+            description?: string | null;
+            issues_events?: boolean | null;
+            job_events?: boolean | null;
+            merge_requests_events?: boolean | null;
+            name?: string | null;
+            note_events?: boolean | null;
+            pipeline_events?: boolean | null;
+            push_events?: boolean | null;
+            push_events_branch_filter?: string | null;
+            tag_push_events?: boolean | null;
+            /** @description Signing secret, 8 to 256 characters. Write-only. */
+            token: string;
+            /** @description `https://` URL (plain `http://` only for allowlisted destinations). */
+            url: string;
+        };
         CreateIssue: {
             /** @description Reporter+. */
             assignee_ids?: number[] | null;
@@ -4048,6 +4293,94 @@ export interface components {
             /** Format: int32 */
             grace_days: number;
             require_2fa: boolean;
+        };
+        /** @description A project or group webhook. The secret token is write-only and never returned. */
+        Hook: {
+            /** @description Disabled hooks receive nothing (tests still run). */
+            active: boolean;
+            /**
+             * @description `executable`, `temporarily_disabled` (paused after 4 consecutive failures) or
+             *     `disabled` (after 40; saving or a successful test re-enables it)
+             */
+            alert_status: string;
+            /** @description `wildcard`, `regex` or `all_branches` */
+            branch_filter_strategy: string;
+            confidential_issues_events: boolean;
+            confidential_note_events: boolean;
+            created_at: string;
+            description: string;
+            disabled_until?: string | null;
+            /**
+             * Format: int64
+             * @description Set for group hooks.
+             */
+            group_id?: number | null;
+            /** Format: int64 */
+            id: number;
+            issues_events: boolean;
+            job_events: boolean;
+            merge_requests_events: boolean;
+            name: string;
+            note_events: boolean;
+            pipeline_events: boolean;
+            /**
+             * Format: int64
+             * @description Set for project hooks.
+             */
+            project_id?: number | null;
+            push_events: boolean;
+            /** @description Branch filter for push events (empty: all branches). */
+            push_events_branch_filter: string;
+            /**
+             * Format: int32
+             * @description Consecutive failed deliveries.
+             */
+            recent_failures: number;
+            tag_push_events: boolean;
+            updated_at: string;
+            url: string;
+        };
+        /** @description One delivery attempt in a hook's log. */
+        HookDelivery: {
+            /** Format: int32 */
+            attempt: number;
+            created_at: string;
+            delivered_at?: string | null;
+            /** @description `X-BiGit-Delivery`: the same for every attempt and redelivery of one event. */
+            delivery_uuid: string;
+            /** Format: int32 */
+            duration_ms?: number | null;
+            /**
+             * @description Why the attempt failed without a usable response: `blocked`, `invalid_url`, `dns`,
+             *     `connect`, `tls`, `timeout`, `protocol`, `redirects`, `http_status`,
+             *     `rate_limited`, `hook_disabled` or `hook_paused`.
+             */
+            error_class?: string | null;
+            /** @description The event field, e.g. `push_events`. */
+            event: string;
+            /** @description `X-BiGit-Event`, e.g. `Push Hook`. */
+            event_name: string;
+            /** Format: int64 */
+            hook_id: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            response_status?: number | null;
+            /** @description `pending`, `succeeded` or `failed` */
+            status: string;
+            /** @description `event`, `retry`, `redelivery` or `test` */
+            trigger: string;
+            url: string;
+        };
+        /** @description A delivery with the request and (truncated) response. */
+        HookDeliveryDetail: components["schemas"]["HookDelivery"] & {
+            /** @description The exact body that was sent. */
+            request_body: string;
+            /** @description Request headers; signature values are redacted. */
+            request_headers: Record<string, never>;
+            /** @description The first 16 KiB of the response body. */
+            response_body?: string | null;
+            response_headers?: Record<string, never> | null;
         };
         HostKey: {
             fingerprint: string;
@@ -4619,6 +4952,14 @@ export interface components {
             source_id?: number | null;
             source_type?: string | null;
         };
+        /** @description Admin > Settings > Network > Outbound requests. */
+        OutboundRequests: {
+            /**
+             * @description Hosts (`name`, `*.name`), addresses and CIDR ranges, optionally with `:port`, that
+             *     webhooks may reach although they are local or private. At most 1000 entries.
+             */
+            outbound_local_requests_allowlist: string[];
+        };
         Passkey: {
             created_at: string;
             /** Format: int64 */
@@ -5044,6 +5385,112 @@ export interface components {
             key: string;
             variable_type: string;
         };
+        SearchAuthor: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            username: string;
+        };
+        /** @description A file of a project's default branch. */
+        SearchBlob: {
+            blob_id: string;
+            filename: string;
+            lines: components["schemas"]["SearchLine"][];
+            path: string;
+            /** Format: int64 */
+            project_id: number;
+            project_path: string;
+            ref: string;
+            /**
+             * Format: int32
+             * @description The first line number of the snippet.
+             */
+            startline: number;
+            web_url: string;
+        };
+        SearchIssue: {
+            author: components["schemas"]["SearchAuthor"];
+            confidential: boolean;
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            iid: number;
+            /** Format: int64 */
+            project_id: number;
+            project_path: string;
+            state: string;
+            title: string;
+            updated_at: string;
+            web_url: string;
+        };
+        SearchLine: {
+            /** @description Matches as `[start, end)` UTF-16 offsets into `text`. */
+            highlights: number[][];
+            /**
+             * Format: int32
+             * @description 1-based line number.
+             */
+            number: number;
+            text: string;
+        };
+        SearchMergeRequest: {
+            author: components["schemas"]["SearchAuthor"];
+            created_at: string;
+            draft: boolean;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            iid: number;
+            /** Format: int64 */
+            project_id: number;
+            project_path: string;
+            source_branch: string;
+            state: string;
+            target_branch: string;
+            title: string;
+            updated_at: string;
+            web_url: string;
+        };
+        SearchProject: {
+            archived: boolean;
+            default_branch: string;
+            description: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            path: string;
+            path_with_namespace: string;
+            visibility: string;
+            web_url: string;
+        };
+        /** @description One page of results; only the list of the requested scope is filled. */
+        SearchResults: {
+            blobs: components["schemas"]["SearchBlob"][];
+            issues: components["schemas"]["SearchIssue"][];
+            merge_requests: components["schemas"]["SearchMergeRequest"][];
+            /**
+             * Format: int64
+             * @description Set when more results may follow.
+             */
+            next_page?: number | null;
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            per_page: number;
+            projects: components["schemas"]["SearchProject"][];
+            /** @description `projects`, `issues`, `merge_requests`, `users` or `blobs` */
+            scope: string;
+            users: components["schemas"]["SearchUser"][];
+        };
+        SearchUser: {
+            avatar_path?: string | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            username: string;
+            web_url: string;
+        };
         Session: {
             current: boolean;
             expires_at: string;
@@ -5305,6 +5752,29 @@ export interface components {
             /** Format: int32 */
             build_timeout?: number | null;
             ci_config_path?: string | null;
+        };
+        /**
+         * @description Change a hook; omitted fields keep their value. Saving re-enables a hook that was
+         *     disabled for failures.
+         */
+        UpdateHook: {
+            active?: boolean | null;
+            branch_filter_strategy?: string | null;
+            confidential_issues_events?: boolean | null;
+            confidential_note_events?: boolean | null;
+            description?: string | null;
+            issues_events?: boolean | null;
+            job_events?: boolean | null;
+            merge_requests_events?: boolean | null;
+            name?: string | null;
+            note_events?: boolean | null;
+            pipeline_events?: boolean | null;
+            push_events?: boolean | null;
+            push_events_branch_filter?: string | null;
+            tag_push_events?: boolean | null;
+            /** @description A new signing secret. */
+            token?: string | null;
+            url?: string | null;
         };
         UpdateIssue: {
             add_labels?: string[] | null;
@@ -6002,6 +6472,69 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    outbound_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundRequests"];
+                };
+            };
+            /** @description Administrator in sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_outbound_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutboundRequests"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundRequests"];
+                };
+            };
+            /** @description Invalid entry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator in sudo mode required */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7248,6 +7781,411 @@ export interface operations {
                 content?: never;
             };
             /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_hooks: {
+        parameters: {
+            query?: {
+                /** @description Hooks with a larger id (keyset) */
+                after?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"][];
+                };
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_group_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHook"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Invalid input, or the URL is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project, or 100 hooks already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_group_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_group_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHook"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Invalid input, or the URL is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_hook_deliveries: {
+        parameters: {
+            query?: {
+                /** @description Deliveries with a smaller id (keyset) */
+                before?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDelivery"][];
+                };
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_hook_delivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+                delivery_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDeliveryDetail"];
+                };
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redeliver_group_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+                delivery_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued with the same body and delivery id */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDelivery"];
+                };
+            };
+            /** @description Owner role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The delivery is still pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_group_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+                /** @description An event field, e.g. `push_events` */
+                trigger: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued; poll the delivery */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDelivery"];
+                };
+            };
+            /** @description Unknown event, or nothing to send for it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner role required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9474,6 +10412,411 @@ export interface operations {
                 content?: never;
             };
             /** @description Insufficient role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_hooks: {
+        parameters: {
+            query?: {
+                /** @description Hooks with a larger id (keyset) */
+                after?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"][];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_project_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHook"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Invalid input, or the URL is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project, or 100 hooks already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_project_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_project_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHook"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Invalid input, or the URL is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_hook_deliveries: {
+        parameters: {
+            query?: {
+                /** @description Deliveries with a smaller id (keyset) */
+                before?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDelivery"][];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_hook_delivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+                delivery_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDeliveryDetail"];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redeliver_project_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+                delivery_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued with the same body and delivery id */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDelivery"];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The delivery is still pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_project_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                hook_id: number;
+                /** @description An event field, e.g. `push_events` */
+                trigger: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued; poll the delivery */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookDelivery"];
+                };
+            };
+            /** @description Unknown event, or nothing to send for it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18346,6 +19689,66 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query: {
+                /** @description `projects`, `issues`, `merge_requests`, `users` or `blobs` (`code` is an alias) */
+                scope: string;
+                /** @description Words and `"phrases"`; for code also `filename:`, `path:`, `extension:`, `lang:` (prefix `-` to exclude). At most 256 characters and 32 terms; no wildcards. */
+                search: string;
+                /** @description Search one project (id or full path) */
+                project_id?: string;
+                /** @description Search a group and its subgroups (id or full path) */
+                group_id?: string;
+                /** @description 1-based; at most 1000 results deep */
+                page?: number;
+                /** @description Default 20, at most 100 */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            /** @description Invalid scope or search */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or the project or group is not visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Search is not available */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
