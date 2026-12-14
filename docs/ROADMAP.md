@@ -63,16 +63,16 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] REG: OCI distribution server (all endpoints, chunked upload, mount, referrers), with storage and blob links
 - [x] BE: the token endpoint (JWT ES256, JWKS), registry events (in-process, see DECISIONS.md), the registry API for the UI, and cleanup policies + GC jobs
 - [x] REG: Trivy scan job and reports, plus cosign verification (RustCrypto, see DECISIONS.md), trusted keys, and `require_signed_images` enforcement
-- [ ] FE: registry pages, scan and signature badges, CVE drawer, cleanup policy settings, signing keys settings
+- [x] FE: registry pages, scan and signature badges, CVE drawer, cleanup policy settings, signing keys settings
 - [x] OPS: run the OCI conformance suite in CI
 - **Gate:** the conformance suite passes. `docker login/push/pull` with a PAT and with `CI_JOB_TOKEN` (Kaniko in a pipeline) work. A scan appears, and an unsigned pull is blocked when the policy is on.
 
 ## M6 — Packages, webhooks, search
 - [x] REG: npm, cargo (sparse index), and generic package registries (backend, UI API and real-client tests)
-- [ ] FE: packages UI (list, package page with files, README, install snippets, delete, settings)
+- [x] FE: packages UI (list, package page with files, README, install snippets, delete, settings)
 - [x] BE: webhooks (events, HMAC, retries, delivery log, redeliver) with SafeClient SSRF protection
 - [x] BE: Tantivy search (projects, issues, MRs, users, code on the default branch), index jobs
-- [ ] FE: webhook settings and delivery log, global search page and palette integration, code search results with highlights
+- [x] FE: webhook settings and delivery log, global search page and palette integration, code search results with highlights
 - **Gate:** `npm publish/install` and `cargo publish` plus a dependency fetch work against BiGit, a webhook delivery is verified with its HMAC, and code search finds symbols.
 
 ## M7 — Boards, wiki, snippets, mirroring, LFS, import
@@ -88,7 +88,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] CI: `agent` executor in `bigit-runner` (sandbox image, CLI config mounts, egress allowlist, structured output validation)
 - [x] BE: `bigit-bot` user, `ai_tasks`, quotas, AI job token restrictions, mention parsing, triggers, and the results applier (discussions, `ai/*` branch, draft MR)
 - [x] BE: prompt templates for each kind with untrusted-content fencing, and output JSON schemas
-- [ ] FE: AI buttons (MR review, implement, fix job, generate description and release notes, CI convert, CVE fix), the AI tasks page, project and admin AI settings
+- [x] FE: AI buttons (MR review, implement, fix job, generate description and release notes, CI convert, CVE fix), the AI tasks page, project and admin AI settings
 - **Gate:** with a stub "fake-agent" backend in tests, every kind produces the right output. A manual smoke test runs with the real `claude` and `codex` on the agent runner. A prompt-injection test confirms that issue text cannot make the bot push to `main` or read variables.
 
 ## M9 — Hardening & 1.0 release
@@ -96,5 +96,5 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] OPS: backup and restore commands plus a restore test in CI, `bigit admin rotate-key`, the monitoring profile (restore test passed locally; the hosted CI job has not run yet)
 - [ ] BE: performance pass (query plans, indexes, N+1 checks), load test with k6 (50 users, 10 concurrent jobs)
 - [ ] FE: accessibility audit (axe in Playwright), responsive pass, empty and error states, keyboard shortcuts help (`?`)
-- [ ] Docs: user guide (`/-/help` rendered from `docs/user/*.md`), admin guide, migration-from-GitLab guide
+- [x] Docs: user guide (`/-/help` rendered from `docs/user/*.md`), admin guide, migration-from-GitLab guide
 - **Gate:** every P0 and P1 requirement in PRD.md is checked off and every security checklist item in SECURITY.md is verified. Tag `v1.0.0`.

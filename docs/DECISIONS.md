@@ -456,3 +456,40 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - "Merge when pipeline succeeds" state is read from system notes until the merge request response carries it.
   - The UI subscribes to live topics before it writes, because server-sent events are not replayed.
 - **Consequences:** still missing from the API: a username filter and `stages` on the pipeline list, project-wide jobs and artifacts lists, a live topic for a project's pipelines, variables on manual-job play, and an admin list of all runners.
+
+## 2026-12-14 - Registry, packages, webhooks and search user interface (M5, M6)
+
+- **Context:** the M5 and M6 frontend tasks.
+- **Decision:**
+  - Scan status and pending webhook deliveries are polled (5 s and 3 s), because the server has no live topics for them.
+  - "Scan again" is offered to Developers and above, as the API allows.
+  - The webhook form repeats only the server's URL syntax rules. Whether a destination is allowed stays a server decision.
+  - Search result links are built from paths, not from the API's `web_url`. Inside a project, search opens on the Code scope.
+  - The image tag page lists the config blob together with the layers, as the API returns them.
+- **Consequences:** the registry list shows no size or last push time, search tabs show no counts, and user results are not links (there is no profile page). Each needs an API addition first.
+
+## 2026-12-14 - Boards, wiki, snippets, releases, web editor, mirroring and import user interface (M7)
+
+- **Context:** the M7 frontend tasks.
+- **Decision:**
+  - Web editor URLs follow GitLab (`-/edit`, `-/new`, `-/upload`, `-/new_dir`). A new directory is created by committing a `.gitkeep` file.
+  - Cards move by pointer drag and, for keyboard users, through a Move menu on each card.
+  - Git LFS settings sit on the repository settings page (Maintainer). Mirroring has its own settings page. A new mirror defaults to push.
+  - Import is offered as tabs on `/projects/new` and at `/projects/import`.
+  - Deleting a wiki page returns to the wiki's page list. A tag row links to its release, or offers "Create release" to Developers and above.
+- **Consequences:** the editor checks that a branch exists by paging the branch list and reads a file's last commit from the commit list, until the API has a single-branch endpoint and `last_commit_id`. The group board's project picker filters the project list by path. Navigation cannot hide the wiki, snippets or LFS when they are off, because the project response does not carry those flags yet.
+
+## 2026-12-14 - AI assist user interface, keyboard shortcuts and help pages (M8, M9)
+
+- **Context:** the M8 frontend task and the M9 documentation task.
+- **Decision:**
+  - The help pages at `/-/help` are compiled from `docs/user/*.md` into a module that is committed, so the web image needs no access to `docs/` at run time. The admin guide (`docs/admin/`) is linked, not rendered in the product.
+  - Keyboard shortcuts are always on; there is no per-user switch yet. `/` opens the command palette, which holds search.
+  - The UI recognises the bot by its username until user references carry `is_bot`.
+- **Consequences:** the AI buttons for release notes and CVE fixes are wired into the release form and the registry findings in the accessibility pass that follows.
+
+## 2026-12-14 - Browser tests share the pooled accounts' sessions
+
+- **Context:** with every milestone's specs in one run, the suite made more than ten password sign-ins for the same account from one address, and the sign-in limit (ten per 15 minutes, SECURITY.md §2) correctly refused the rest.
+- **Decision:** global setup signs each pooled account in once and passes the session to the workers in memory. Specs reuse it. A spec that enters sudo mode asks for a session of its own, because sudo belongs to the session. No limit was changed.
+- **Consequences:** a spec that signs out, or changes the pooled account's password or sessions, must use its own session.
