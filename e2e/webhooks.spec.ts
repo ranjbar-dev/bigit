@@ -3,7 +3,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
-import { confidential } from "./account";
+import { confidential, reauthenticate } from "./account";
 import { mutate } from "./git-client";
 import { shoot, until, workspace, type Workspace } from "./m5-m6";
 
@@ -74,7 +74,8 @@ test.afterAll(async () => {
 function verify(delivery: Received) {
   const v1 = String(delivery.headers["x-bigit-signature"]);
   const expected1 =
-    "sha256=" + createHmac("sha256", SECRET).update(delivery.body).digest("hex");
+    "sha256=" +
+    createHmac("sha256", SECRET).update(delivery.body).digest("hex");
   expect(
     v1.length === expected1.length &&
       timingSafeEqual(Buffer.from(v1), Buffer.from(expected1)),
@@ -99,16 +100,13 @@ test("allowlist the receiver in Admin > Outbound requests", async () => {
   await expect(
     page.getByRole("heading", { name: "Outbound requests" }),
   ).toBeVisible();
-  await confidential("Sudo", () =>
-    page.getByLabel("Current password").fill(owner.password),
-  );
-  await page.getByRole("button", { name: "Continue" }).click();
+  await reauthenticate(page, "Sudo", owner.password, "Continue");
   const list = page.getByRole("textbox", { name: /^Allowlist/ });
   await expect(list).toBeVisible();
   previous = (
-    await (
+    (await (
       await page.request.get("/api/v1/admin/settings/outbound_requests")
-    ).json() as Schema["OutboundRequests"]
+    ).json()) as Schema["OutboundRequests"]
   ).outbound_local_requests_allowlist;
   // Client-side validation runs before anything is sent.
   await list.fill([...previous, "http://bad"].join("\n"));
@@ -146,14 +144,18 @@ test("create a webhook with a write-only secret", async () => {
   await form.getByRole("button", { name: "Add webhook" }).click();
   await expect(page.getByText("Webhook created.")).toBeVisible();
   const hooks = page.getByRole("list", { name: "Webhooks" });
-  await expect(hooks.getByRole("link", { name: hookUrl, exact: true })).toBeVisible();
+  await expect(
+    hooks.getByRole("link", { name: hookUrl, exact: true }),
+  ).toBeVisible();
   await expect(hooks.getByText("Executable")).toBeVisible();
   await expect(hooks.getByRole("list", { name: "Events" })).toContainText(
     "Issue events",
   );
   await shoot(page, "webhooks-list");
   await page.getByRole("link", { name: "Edit webhook " + hookUrl }).click();
-  await expect(page.getByRole("heading", { name: "Edit webhook" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Edit webhook" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Secret token hidden")).toHaveText("•••••");
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Replace secret token" }).click();
@@ -165,7 +167,9 @@ test("test delivery: signed, logged, inert and redeliverable", async () => {
   test.setTimeout(150000);
   const { page } = w;
   await page.getByRole("button", { name: "Test webhook " + hookUrl }).click();
-  await page.getByRole("menuitem", { name: "Push events", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Push events", exact: true })
+    .click();
   await expect(page.getByText(/Test delivery queued: Push Hook/)).toBeVisible();
   const log = page.getByRole("table", { name: "Recent deliveries" });
   await expect(log.getByText("Push Hook")).toBeVisible();
@@ -180,7 +184,10 @@ test("test delivery: signed, logged, inert and redeliverable", async () => {
   verify(first);
   await expect(log.getByText("Succeeded").first()).toBeVisible();
   await shoot(page, "webhook-edit");
-  await log.getByRole("link", { name: /View details/ }).first().click();
+  await log
+    .getByRole("link", { name: /View details/ })
+    .first()
+    .click();
   await expect(page.getByRole("heading", { name: "Push Hook" })).toBeVisible();
   await expect(page.getByLabel("Response body")).toHaveText(REPLY);
   const headers = page.getByLabel("Request headers");

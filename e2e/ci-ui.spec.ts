@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
-import { confidential, type Account } from "./account";
+import { confidential, reauthenticate, type Account } from "./account";
 import {
   FakeRunner,
   eventually,
@@ -663,19 +663,23 @@ test("merge when pipeline succeeds from the merge request widget", async () => {
 
 test("admin CI/CD pages list instance runners and variables", async () => {
   await page.goto("/-/admin/runners");
-  await confidential("Admin reauthentication", () =>
-    page.getByLabel("Current password").fill(owner.password),
+  await reauthenticate(
+    page,
+    "Admin reauthentication",
+    owner.password,
+    "Continue",
   );
-  await page.getByRole("button", { name: "Continue" }).click();
   await expect(
     page.getByRole("heading", { name: "Register a shared runner" }),
   ).toBeVisible();
   await shoot("admin-runners");
   await page.goto("/-/admin/ci_cd");
-  await confidential("Admin reauthentication", () =>
-    page.getByLabel("Current password").fill(owner.password),
+  await reauthenticate(
+    page,
+    "Admin reauthentication",
+    owner.password,
+    "Continue",
   );
-  await page.getByRole("button", { name: "Continue" }).click();
   await expect(
     page.getByRole("button", { name: "Add variable" }),
   ).toBeVisible();

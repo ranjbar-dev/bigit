@@ -510,7 +510,7 @@ async fn project_pipeline_topic(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let hub = started(&pool, limits()).await;
+    let (hub, listener) = started(&pool, limits()).await;
     let topic = format!("project:{project}:pipelines");
     let (mut owner, ready) = stream(&pool, &hub, &w.owner, &topic).await;
     assert_eq!(ready, json!({"topics":[topic]}));
@@ -548,4 +548,5 @@ async fn project_pipeline_topic(pool: PgPool) {
     assert_eq!(next(&mut owner, WAIT).await, expected);
     assert!(next(&mut member, QUIET).await.is_none());
     assert!(next(&mut outsider, QUIET).await.is_none());
+    stop(&hub, listener).await;
 }

@@ -12,6 +12,7 @@ import {
   account,
   type Account,
   confidential,
+  reauthenticate,
   field,
   openUserMenu,
   provisionAdmin,
@@ -257,13 +258,17 @@ test("an avatar is previewed, saved, served, shown in the top bar and removed", 
     mimeType: "image/png",
     buffer: png(96, 64, [220, 38, 38]),
   });
-  await expect(page.getByRole("img", { name: "New avatar preview" })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "New avatar preview" }),
+  ).toBeVisible();
   await expect(page.getByText("Preview at 64 × 64 pixels")).toBeVisible();
   await submit(page, "Save avatar");
   await expect(page.getByText("Avatar updated")).toBeVisible();
   const user = await me(page);
   const path = user?.avatar_path ?? "";
-  expect(path).toMatch(new RegExp("^/-/avatars/" + String(user?.id) + "\\?v=[0-9a-f]{16}$"));
+  expect(path).toMatch(
+    new RegExp("^/-/avatars/" + String(user?.id) + "\\?v=[0-9a-f]{16}$"),
+  );
   const served = await page.evaluate(async (src) => {
     const response = await fetch(src);
     const bytes = new Uint8Array(await response.arrayBuffer());
@@ -282,12 +287,18 @@ test("an avatar is previewed, saved, served, shown in the top bar and removed", 
   });
   // The top bar shows the uploaded image, loaded and decoded by the browser.
   const avatar = trigger.locator("img");
-  await expect(avatar).toHaveAttribute("src", new RegExp("^(http://localhost:3000)?" + escape(path) + "$"));
+  await expect(avatar).toHaveAttribute(
+    "src",
+    new RegExp("^(http://localhost:3000)?" + escape(path) + "$"),
+  );
   await expect
     .poll(() => avatar.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBe(64);
   await page.reload();
-  await expect(avatar).toHaveAttribute("src", new RegExp("^(http://localhost:3000)?" + escape(path) + "$"));
+  await expect(avatar).toHaveAttribute(
+    "src",
+    new RegExp("^(http://localhost:3000)?" + escape(path) + "$"),
+  );
   // Anonymous requests cannot read it.
   expect((await request.get(path)).status()).toBe(401);
   await submit(page, "Remove avatar");
@@ -301,7 +312,9 @@ test("an avatar is previewed, saved, served, shown in the top bar and removed", 
     ),
   ).toBe(404);
   await expect(avatar).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Remove avatar" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Remove avatar" })).toHaveCount(
+    0,
+  );
 });
 
 test("the notification level persists after a reload", async () => {
@@ -352,8 +365,7 @@ test("a dark theme is stored and painted first on a new device", async ({
   await fresh.waitForURL("/");
   await expect(fresh.locator("html")).toHaveClass(/dark/);
   const painted = await fresh.evaluate(() => ({
-    classes: (window as unknown as { __themeClasses: string[] })
-      .__themeClasses,
+    classes: (window as unknown as { __themeClasses: string[] }).__themeClasses,
     stored: localStorage.getItem("theme"),
   }));
   // The very first class applied to this document is the stored dark theme.
@@ -378,7 +390,9 @@ test("the locale preference changes how dates are rendered", async () => {
   await expect(page.getByText("Preferences saved")).toBeVisible();
   expect((await me(page))?.locale).toBe("de-DE");
   await page.goto("/-/profile/sessions");
-  await expect(lastActive).toHaveText(/^Last active \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}$/);
+  await expect(lastActive).toHaveText(
+    /^Last active \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}$/,
+  );
   expect(await lastActive.textContent()).not.toBe(before);
 });
 
@@ -412,16 +426,15 @@ test("a confirmed email change signs out other sessions and notifies the old add
   await expect(page.getByRole("definition")).toHaveText(previous);
   await field(page, "New email").fill(next);
   // The request is a sudo action: it re-authenticates with the current password.
-  await confidential("Email change reauthentication", () =>
-    field(page, "Current password").fill(owner.password),
-  );
+  await reauthenticate(page, "Email change reauthentication", owner.password);
   await submit(page, "Send confirmation link");
   await expect(page.getByText("Check your new inbox")).toBeVisible();
   const text = await mail(request, next, "Confirm your BiGit email address");
   const link = await confidential("Confirmation link", async () => {
-    const match = /http:\/\/localhost:3000\/-\/profile\/account#confirm_email=[A-Za-z0-9_-]{43}/.exec(
-      text,
-    );
+    const match =
+      /http:\/\/localhost:3000\/-\/profile\/account#confirm_email=[A-Za-z0-9_-]{43}/.exec(
+        text,
+      );
     if (!match) throw new Error("No confirmation link");
     return match[0];
   });
@@ -457,7 +470,9 @@ test("a password change replaces the old password and signs out other sessions",
   const second = await device(browser, String(baseURL), owner);
   extra.push(second.context);
   await page.goto("/-/profile/account");
-  await page.getByRole("link", { name: "Change password", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Change password", exact: true })
+    .click();
   await page.waitForURL("/-/profile/password");
   await heading(page, "Password");
   const replacement = account("replacement").password;
@@ -488,9 +503,15 @@ test("a password change replaces the old password and signs out other sessions",
   ]);
   expect(response.status()).toBe(204);
   await expect(
-    page.getByText("Your password was updated. Other sessions were signed out."),
+    page.getByText(
+      "Your password was updated. Other sessions were signed out.",
+    ),
   ).toBeVisible();
-  for (const label of ["Current password", "New password", "Password confirmation"])
+  for (const label of [
+    "Current password",
+    "New password",
+    "Password confirmation",
+  ])
     await expect(field(page, label)).toHaveValue("");
   // This session was rotated and keeps working; the other device is signed out.
   expect(await status(page, "/api/v1/user")).toBe(200);

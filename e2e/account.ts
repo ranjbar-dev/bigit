@@ -127,9 +127,7 @@ export async function status(
 
 // Opens the avatar ("User menu for @…") dropdown in the top bar.
 export async function openUserMenu(page: Page) {
-  await page
-    .getByRole("button", { name: /^User menu for @/ })
-    .click();
+  await page.getByRole("button", { name: /^User menu for @/ }).click();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   return menu;
@@ -154,6 +152,40 @@ export async function beginSecondFactor(page: Page, person: Account) {
   return expectSession(page);
 }
 
+/**
+ * True while the session is re-authenticated (sudo). The app hides its "Current password"
+ * fields and opens administrator pages without a prompt during that time. Close to the
+ * end of the window this waits it out, so the caller sees one definite state.
+ */
+export async function elevated(page: Page): Promise<boolean> {
+  const left = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/user", { credentials: "include" });
+    if (!response.ok) return 0;
+    const account = (await response.json()) as { sudo_expires_at?: string };
+    return account.sudo_expires_at
+      ? Date.parse(account.sudo_expires_at) - Date.now()
+      : 0;
+  });
+  if (left > 60_000) return true;
+  if (left > 0) await page.waitForTimeout(left + 1000);
+  return false;
+}
+
+/** Types the password into a form's sudo field, unless the session is already elevated. */
+export async function reauthenticate(
+  page: Page,
+  name: string,
+  password: string,
+  proceed?: string,
+) {
+  if (await elevated(page)) return;
+  await confidential(name, () =>
+    page.getByLabel("Current password", { exact: true }).fill(password),
+  );
+  if (proceed)
+    await page.getByRole("button", { name: proceed, exact: true }).click();
+}
+
 export async function authorizeForm(
   page: Page,
   action: string,
@@ -162,6 +194,7 @@ export async function authorizeForm(
   const form = page
     .locator("form")
     .filter({ has: page.getByRole("button", { name: action, exact: true }) });
+  if (await elevated(page)) return;
   await confidential("Reauthentication", () =>
     form.getByLabel("Current password", { exact: true }).fill(password),
   );

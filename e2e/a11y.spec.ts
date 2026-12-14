@@ -386,9 +386,7 @@ async function createSeed(
   await call(page, "POST", api + "/boards/" + String(board.id) + "/lists", {
     label_id: label.id,
   } satisfies Schema["CreateBoardList"]);
-  const token = await personalToken(page, "A11y " + s.suffix, [
-    "write_package",
-  ]);
+  const token = personalToken(["write_package"]);
   const uploaded = await confidential("Generic upload", () =>
     fetch(
       "http://127.0.0.1:8080/api/v1/projects/" +
@@ -727,7 +725,15 @@ test("empty states, with the primary action only for those who may", async () =>
 test("admin pages (sudo)", async ({ browser, baseURL }) => {
   const [owner] = pool();
   const admin = await signedIn(browser, String(baseURL), owner, "light", true);
-  // Without sudo, an admin page asks for the password again.
+  // Without sudo, an admin page asks for the password again. A fresh sign-in is still
+  // inside its sudo window, so the page is shown an account whose window has ended.
+  const account = "**/api/v1/user";
+  await admin.route(account, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    delete body.sudo_expires_at;
+    await route.fulfill({ response, json: body });
+  });
   await admin.goto("/-/admin/users");
   await expect(
     admin
@@ -736,6 +742,7 @@ test("admin pages (sudo)", async ({ browser, baseURL }) => {
       .first(),
   ).toBeVisible();
   await audit(admin, "admin sudo prompt");
+  await admin.unroute(account);
   await confidential("Sudo", () =>
     call(admin, "POST", "/auth/sudo", { password: owner.password }, 204),
   );

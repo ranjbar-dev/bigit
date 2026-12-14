@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
-import { confidential, type Account } from "./account";
+import { confidential, reauthenticate, type Account } from "./account";
 import { FakeAgentRunner, type AgentJob } from "./fake-agent-runner";
 import { eventually } from "./fake-runner";
 import { gitClient, mutate, origin } from "./git-client";
@@ -208,10 +208,7 @@ test("Admin and project settings turn AI assist on", async () => {
   ).toHaveCount(0);
 
   await page.goto("/-/admin/ai");
-  await confidential("Admin sudo", () =>
-    page.getByLabel("Current password").fill(owner.password),
-  );
-  await page.getByRole("button", { name: "Continue" }).click();
+  await reauthenticate(page, "Admin sudo", owner.password, "Continue");
   const form = page.getByRole("form", { name: "Instance AI settings" });
   await expect(form).toBeVisible();
   await form.getByLabel("Enable AI assist on this instance").check();

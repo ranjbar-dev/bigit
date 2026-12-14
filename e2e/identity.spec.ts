@@ -13,6 +13,7 @@ import {
   setupLink,
   provisionAdmin,
   confidential,
+  reauthenticate,
   field,
   submit,
   expectSession,
@@ -76,9 +77,7 @@ async function invite(page: Page, admin: Account, person: Account) {
   await field(page, "Username").fill(person.username);
   await field(page, "Name").fill(person.username);
   await field(page, "Email").fill(person.email);
-  await confidential("Admin reauthentication", () =>
-    field(page, "Current password").fill(admin.password),
-  );
+  await reauthenticate(page, "Admin reauthentication", admin.password);
   const [result] = await Promise.all([
     page.waitForResponse(
       (r) =>
