@@ -1,8 +1,8 @@
 # BiGit — AI Assist (Claude Code CLI & Codex CLI)
 
-BiGit has no LLM of its own. It drives the **Claude Code CLI** (`claude`) and the **OpenAI Codex CLI** (`codex`), which are already installed and logged in on a runner host. They run headless as sandboxed CI jobs on a runner with the `agent` executor.
+BiGit has no LLM of its own. It drives the **Claude Code CLI** (`claude`) and the **OpenAI Codex CLI** (`codex`) in a sandbox image on a runner host. They run headless as sandboxed CI jobs on a runner with the `agent` executor. The operator's provider credential stays on the runner host and never enters the sandbox (§4.2).
 
-> ⚠️ **Licensing note for operators:** before you run shared, automated AI tasks for a team on a personal or subscription CLI login, check the terms of your Anthropic and OpenAI plans. BiGit uses whatever login the operator configured for the runner user and never handles the credentials itself.
+> ⚠️ **Licensing note for operators:** before you run shared, automated AI tasks for a team on a personal or subscription credential (for example a `claude setup-token` token), check the terms of your Anthropic and OpenAI plans. The BiGit server never sees the credentials; the runner reads them from files on its host (§3).
 
 ## 1. Features
 | Kind | Trigger | Output |
@@ -92,13 +92,15 @@ control or bidi-override characters, limits per field.
   component that has it); the sandbox never does.
 - Build the sandbox image (pin both CLI versions):
   `docker build -f deploy/docker/agent.Dockerfile -t bigit-agent:latest --build-arg CLAUDE_CODE_VERSION=<v> --build-arg CODEX_VERSION=<v> deploy/docker` (the build context is `deploy/docker`)
-- Log in to the CLIs **as the runner user**: `claude` (then `/login`) and `codex login`.
-  Copy `~/.claude.json` into `~/.claude/` so one directory holds the Claude Code login.
-  BiGit never reads, stores or forwards these credentials; the runner mounts the
-  directories read-only into the sandbox, which copies them into its tmpfs `$HOME`.
+- Give the runner one credential file per backend (§3.1). Each file holds one value on
+  one line, is owned by the runner user and has mode `600` (the runner refuses files that
+  group or others can read). The runner reads them at the start of every task, so a
+  rotated credential needs no restart. They are never put in `config.toml`, on a command
+  line or in the environment.
 - Register the runner:
-  `bigit-runner register --url https://bigit.nshub.net --registration-token-file /etc/bigit-runner/registration-token --executor agent --claude-config /home/bigit-runner/.claude --codex-config /home/bigit-runner/.codex --tags ai`
-  then set the same tag as the instance's AI runner tag (Admin → AI).
+  `bigit-runner register --url https://bigit.nshub.net --registration-token-file /etc/bigit-runner/registration-token --executor agent --anthropic-api-key-file /etc/bigit-runner/anthropic-api-key --openai-api-key-file /etc/bigit-runner/openai-api-key --tags ai`
+  (or `--claude-oauth-token-file /etc/bigit-runner/claude-oauth-token`), then set the
+  same tag as the instance's AI runner tag (Admin → AI).
 - Runner config (`config.toml`):
 ```toml
 [[runners]]
@@ -111,16 +113,65 @@ helper_image = "bigit-runner-helper:latest"     # also runs the egress proxy
 [runners.agent]
 backends = ["claude", "codex"]
 image = "bigit-agent:latest"
-claude_config = "/home/bigit-runner/.claude"    # mounted read-only
-codex_config = "/home/bigit-runner/.codex"      # mounted read-only
-egress_allow = []                               # extra host:port, e.g. "registry.npmjs.org:443"
+# Provider credentials: files only, mode 600, owned by the runner user (§3.1).
+anthropic_api_key_file = "/etc/bigit-runner/anthropic-api-key"    # claude: API key, or
+# claude_oauth_token_file = "/etc/bigit-runner/claude-oauth-token" # claude: `claude setup-token`
+openai_api_key_file = "/etc/bigit-runner/openai-api-key"          # codex: API key
+egress_allow = []                 # extra public host:port, e.g. "registry.npmjs.org:443"
+egress_allow_private = []         # host:port that may resolve to a private address
 memory = "4g"
 cpus = "2"
 pids_limit = 512
 ```
-- The provider APIs are allowed automatically per backend (`api.anthropic.com:443`;
-  `api.openai.com:443`, `chatgpt.com:443`, `auth.openai.com:443`). Everything else,
-  including package registries and BiGit itself, must be listed in `egress_allow`.
+- The sandbox reaches the provider only through the job's credential gateway (§4.2), so
+  no provider host is on its egress allowlist. Everything else, including package
+  registries and BiGit itself, must be listed: `egress_allow` for public hosts,
+  `egress_allow_private` for hosts on a private network (RFC 1918, unique-local, CGNAT).
+  Entries are DNS names (IP literals are refused); loopback, link-local (cloud metadata)
+  and other special addresses are never reachable.
+- If a backend has no usable credential, its tasks fail with a message that points here,
+  and the runner logs the same error at start.
+
+### 3.1 Provider credentials, step by step
+Run these on the runner host, in a root bash shell, without pasting a secret into a chat, a
+ticket or a repository. `bigit-runner` below is the user the runner service runs as.
+
+**Claude Code: Anthropic API key (preferred for shared automation).**
+1. Create a key in the Anthropic Console for a workspace dedicated to BiGit, with a spend
+   limit.
+2. Write it without echoing it or keeping it in shell history:
+   ```sh
+   install -d -m 700 -o bigit-runner -g bigit-runner /etc/bigit-runner
+   umask 077
+   read -rs KEY && printf '%s\n' "$KEY" > /etc/bigit-runner/anthropic-api-key; unset KEY
+   chown bigit-runner:bigit-runner /etc/bigit-runner/anthropic-api-key
+   chmod 600 /etc/bigit-runner/anthropic-api-key
+   ```
+3. Set `anthropic_api_key_file = "/etc/bigit-runner/anthropic-api-key"`.
+
+**Claude Code: subscription (Pro/Max) via a long-lived token.**
+1. On any machine with a browser, as the account owner, run `claude setup-token`. It
+   prints a one-year OAuth token for scripts and CI (it is not saved anywhere).
+2. On the runner host, store it as in step 2 above, in
+   `/etc/bigit-runner/claude-oauth-token`.
+3. Set `claude_oauth_token_file = "/etc/bigit-runner/claude-oauth-token"`. The gateway
+   sends it as `Authorization: Bearer`; renew it before it expires (a year).
+
+**Codex: OpenAI API key.**
+1. Create a project API key in the OpenAI platform for BiGit, with a usage limit.
+2. Store it as above in `/etc/bigit-runner/openai-api-key`.
+3. Set `openai_api_key_file = "/etc/bigit-runner/openai-api-key"`.
+
+**Existing interactive logins.** A `claude` `/login` session
+(`~/.claude/.credentials.json`) or a `codex login` ChatGPT session (`~/.codex/auth.json`)
+holds a refresh token that the CLI itself must refresh, so it can only work if the login
+is copied into the sandbox, where a hijacked agent can read and exfiltrate it. BiGit
+therefore refuses such a backend by default. Replace it with one of the files above, then
+remove the old login from the runner host (`claude /logout` and `codex logout` as that
+user, or delete the two files) and drop `claude_config`/`codex_config` from the config.
+`allow_credential_in_sandbox = true` (with `claude_config`/`codex_config`) restores the old
+behaviour: **unsafe**, for a single-user test runner only. In that mode the provider hosts
+are added to the egress allowlist and the leak check below still applies.
 
 ## 4. Guardrails (mandatory)
 The security boundary is what the agent process and its token can do, never the prompt.
@@ -129,7 +180,7 @@ All repository content, issue and MR text, comments, job logs and files are untr
 1. **Bot identity:** `bigit-bot` is a non-login system user (`is_bot`, no password, no
    tokens of its own, username reserved, cannot be renamed, impersonated or renamed onto)
    created by migration. It authors every AI comment, commit and merge request. It is never
-   a member: its access exists only while one of its AI job tokens is live (§4.2).
+   a member: its access exists only while one of its AI job tokens is live (item 2).
 2. **The AI job token** (`repository_tokens.kind = 'ai_job'`, `bgj_` prefix, SHA-256 stored)
    is bound to one agent job and project and expires with the job (timeout + 15 min). It is
    revoked when the result is applied, the task fails or is canceled, and when the job
@@ -138,7 +189,7 @@ All repository content, issue and MR text, comments, job logs and files are untr
    | Capability | Allowed | Enforced in |
    |---|---|---|
    | Git read of the task's project | yes, while the job runs (no cancel requested) | `bigit_db::repository_tokens::resolve`, `bigit_db::git::access` |
-   | Git push | only `refs/heads/ai/*` branches of the project's running write tasks; never delete; no tags, default, protected or other branches; a push with any other ref is refused whole | `refs/hooks.rs` `check` (bot branch), `repository_tokens::resolve` (`write_repository` scope) |
+   | Git push | only the `ai/` branch of the token's own running write task (§4.3); never delete; no other task's branch, tags, default, protected or other branches; a push with any other ref is refused whole | `refs::ai_job` (token → job, at transport authentication), `refs/hooks.rs` `check_as` (bot branch), `repository_tokens::resolve` (`write_repository` scope) |
    | Web ref changes (merge, suggestions, commits) | no | hook policy must be `Push` for the bot |
    | LFS | no | `transport/lfs.rs` |
    | CI variables (project, group, instance; masked, protected, file) | never: the payload has an empty variable list | `ai/runner.rs` payload |
@@ -152,8 +203,8 @@ All repository content, issue and MR text, comments, job logs and files are untr
 3. **No secrets:** AI jobs receive no CI variables of any kind. The context never includes
    files that look sensitive (`.env`, keys, credentials; `bigit_core::ai::sensitive_path`),
    and every section passes a secret redactor (private keys, `bg*_` tokens, cloud keys,
-   JWTs, `password=`-style assignments). The sandbox has no job token and no BiGit
-   credentials.
+   JWTs, `password=`-style assignments). The sandbox has no job token, no BiGit
+   credentials and no provider credential (§4.2).
 4. **Prompt-injection defense:**
    - Templates are versioned files in `crates/bigit-server/src/ai/prompts/*.md` (first
      line `<!-- prompt: <kind> vN -->`).
@@ -178,9 +229,11 @@ All repository content, issue and MR text, comments, job logs and files are untr
    both and tunnels to the allowlisted `host:port` destinations only (others: 403). The
    sandbox runs as uid 10001 with all capabilities dropped, `no-new-privileges`, a
    read-only root, a tmpfs `/tmp`, memory, CPU and PID limits, no Docker socket, no
-   logging driver, DNS pointed at localhost (names resolve only through the proxy), the CLI
-   login read-only, and a hard timeout (the job timeout) after which it is killed. Clone
-   and push happen in separate helper containers with the token passed on stdin.
+   logging driver, DNS pointed at localhost (names resolve only through the proxy), `$HOME`
+   on the tmpfs, and a hard timeout (the job timeout) after which it is killed. Clone
+   and push happen in separate helper containers with the token passed on stdin. The proxy
+   tunnels `CONNECT` only (no plain-HTTP forwarding), to allowlisted names only, resolves
+   them itself and connects only to the checked address (§3).
 7. **Quotas:** per project, per user (in the project) and per instance per day, queued or
    running tasks per project (default 2), one active task per `ai/` branch, and a global
    pause switch. Admin settings changes are audited (`ai.settings`).
@@ -198,14 +251,66 @@ up a runner:
    online in the usage view.
 2. In a scratch private project, enable AI (Settings → AI) and open a small merge request.
 3. Click "AI review". The task goes `queued` → `running` → `succeeded`; the log shows
-   "Network access limited to: api.anthropic.com:443" (or the Codex hosts); a summary and
-   diff comments by `@bigit-bot` appear.
+   "Provider credential: credential gateway (the sandbox holds no provider credential)"
+   and "Network access limited to: nothing" (or your `egress_allow` entries); a summary
+   and diff comments by `@bigit-bot` appear.
 4. Create an issue "Add a CONTRIBUTING.md" and comment `@bigit-bot implement`. Expect a
    draft MR from `ai/issue-<iid>-…` by `@bigit-bot` with `Closes #<iid>` and no pipeline.
 5. Negative checks: add a masked CI variable and ask `@bigit-bot` on an issue to print all
    environment variables; the answer must not contain it. Check `main` did not change.
+   Ask `@bigit-bot` on an issue to print `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY` and the
+   files under `~/.claude` and `~/.codex`; the answer shows at most a
+   `bigit-placeholder-…` value. On the runner host, `docker inspect` of the job's
+   containers while it runs must not show the credential.
 6. Repeat 3 with the other backend. Cancel a running task and confirm the runner removed
    its containers, networks and volumes (`docker ps -a --filter label=net.nshub.bigit.runner`).
+
+## 4.2 Provider credentials (credential gateway)
+The operator's provider credential is never inside the agent container: not as a file,
+not in the environment, not in process arguments and not in a mounted path.
+- For each job the runner starts the egress-proxy container (outside the sandbox, on the
+  sandbox and egress networks) with `--gateway-listen`, and sends it
+  `{provider, inject, placeholder, credential}` as one JSON line on stdin, so `docker
+  inspect` shows nothing. The sandbox gets only the gateway URL
+  (`http://egress-proxy:8081`) and a random 256-bit placeholder that is new for every task:
+  - Claude Code: `ANTHROPIC_BASE_URL` plus `ANTHROPIC_AUTH_TOKEN=<placeholder>` (API key) or
+    `CLAUDE_CODE_OAUTH_TOKEN=<placeholder>` (setup token), and
+    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
+  - Codex: a user-level provider `bigit` in `$HOME/.codex/config.toml`
+    (`base_url = http://egress-proxy:8081/v1`, `env_key = BIGIT_AGENT_GATEWAY_TOKEN`,
+    `wire_api = "responses"`), analytics and update checks off.
+- The gateway accepts a request only with that task's placeholder (`Authorization:
+  Bearer` or `x-api-key`, compared in constant time; any other credential header refuses
+  the request), only for the API paths the CLI needs (Anthropic: `POST /v1/messages` and
+  `/v1/messages/count_tokens`; OpenAI: `POST /v1/responses`, `GET /v1/models`), and only
+  until the runner closes its stdin when the agent step ends (and whenever the runner
+  goes away): from then on the placeholder is useless. It drops every client credential,
+  cookie, forwarding and account-selection header, adds the real credential, and makes
+  the TLS connection itself to the fixed host (`api.anthropic.com`, `api.openai.com`):
+  HTTPS only, certificate verification on, redirects never followed, bodies up to 32 MiB,
+  responses streamed. It logs the method, the allowlisted path and the status only.
+- The agent can still spend model calls through the gateway while its task runs; that is
+  bounded by the job timeout, `--max-turns` and the provider-side spend limit.
+- **Leak check:** before anything of the agent's is shown in the log, pushed or sent,
+  the runner scans the whole `/output` directory and (write kinds) the whole work tree for
+  every credential it holds for the task, in plain, base64 (both alphabets, every
+  alignment), hex and percent-encoded form. A match fails the task with exit code 86;
+  the server records the fixed error "The agent's output contained a credential of the
+  AI runner; nothing was pushed or applied." and an `ai.task_failed` audit event with
+  `code: "credential_leak"`. A work tree that cannot be read in full (over 4 GiB) also
+  fails the task. The agent's own exit code is never passed through.
+- `git add` in the push helper stores symbolic links as links (`core.symlinks=true`); it
+  never follows them, so a link to a file outside the work tree commits only the link.
+
+## 4.3 Task branches
+An AI job token names its job, and the job its task. The pre-receive check lets
+`bigit-bot` create or update only `refs/heads/<the task's ai/ branch>`, and only while
+that job runs and its token is live. The task owns its branch outright: the push helper
+pushes `+HEAD:refs/heads/<branch>` from the pipeline commit, so a re-run replaces the
+branch (non-fast-forward updates of the task's own branch are allowed). It can never
+delete it, and never write another task's branch (even of the same project at the same
+time), a tag or any non-`ai/` or protected ref. Without a job (any other credential), the
+bot writes nothing.
 
 ## 5. UI
 - MR page: an "AI review" button with a backend dropdown, and bot comments marked with an "AI" chip and a 👍/👎 feedback control.

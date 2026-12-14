@@ -197,8 +197,8 @@ volumes = []                    # never /var/run/docker.sock
 [runners.agent]                 # see AI_AGENTS.md §3
 backends = ["claude", "codex"]
 image = "bigit-agent:latest"
-claude_config = "/home/bigit-runner/.claude"
-codex_config = "/home/bigit-runner/.codex"
+anthropic_api_key_file = "/etc/bigit-runner/anthropic-api-key"   # mode 600; never the value
+openai_api_key_file = "/etc/bigit-runner/openai-api-key"
 egress_allow = []
 ```
 - `register` also writes the Docker settings an isolated daemon needs: `--docker-host` (`[runners.docker] host`, e.g. a rootless daemon's socket), `--helper-server-url` (the URL the helper container uses for git and the runner API when it differs from `--url`; the clone URL's scheme, host and port are replaced by it, the path is kept), `--extra-hosts name:ip,...` (`/etc/hosts` entries of every job container) and, for a new configuration file, `--concurrent`. Plain `http://` is accepted only for loopback and Docker host-gateway names; anything else must be `https://` (with `--tls-ca-file` for a private CA). The development stack uses exactly these (DEPLOYMENT.md, "Local CI runner").
@@ -208,7 +208,7 @@ egress_allow = []
   3. Run the build container from the job image, with the volume mounted at `CI_PROJECT_DIR`. It runs `sh -c` or `bash` on the generated script and executes the `after_script` step.
   4. The helper uploads artifacts and saves the cache.
   5. Remove every container, the network, and the volume.
-- **Agent executor** (`executor = "agent"`, AI_AGENTS.md §4.6): per job an `internal` sandbox network and an egress network, an egress proxy container (`bigit-runner egress-proxy`, CONNECT to the allowlist only), a helper container (`bigit-runner agent-helper`) that clones into a work volume and writes the prompt into a context volume, then the sandbox container (uid 10001, read-only root, no capabilities, resource limits, the CLI login mounted read-only, hard timeout). Its `/output` is read back and validated; for write kinds a second helper commits the work tree and pushes the task's `ai/` branch; then the result is submitted. All containers, networks and volumes are removed by label. `fake_agent = true` (tests and development) runs `bigit-runner fake-agent` from the helper image instead of a CLI.
+- **Agent executor** (`executor = "agent"`, AI_AGENTS.md §4): per job an `internal` sandbox network and an egress network, an egress proxy container (`bigit-runner egress-proxy`, CONNECT to the allowlist only, plus the job's credential gateway configured on stdin, AI_AGENTS.md §4.2), a helper container (`bigit-runner agent-helper`) that clones into a work volume and writes the prompt into a context volume, then the sandbox container (uid 10001, read-only root, no capabilities, resource limits, no provider credential, only the gateway URL and a per-task placeholder, hard timeout). The gateway is closed when the sandbox ends. Its `/output` (and for write kinds the work tree) is scanned for the runner's credentials, which fails the task with exit code 86, then read back and validated; for write kinds a second helper commits the work tree and pushes the task's `ai/` branch; then the result is submitted. All containers, networks and volumes are removed by label. `fake_agent = true` (tests and development) runs `bigit-runner fake-agent` from the helper image instead of a CLI.
 - **Shell executor:** the same phases run as a dedicated unprivileged user in `builds_dir/<runner>/<project>/<concurrent-id>`, with bash or sh, and with the env cleared except for job variables.
 - **Masking:** a streaming redactor using the Aho-Corasick algorithm over masked values and their base64 and URL-encoded variants, which correctly handles values split across chunk boundaries.
 - **Graceful shutdown:** `SIGTERM` stops taking new jobs and waits for the running ones (configurable timeout). `SIGQUIT` cancels them.
