@@ -79,8 +79,8 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [ ] BE + FE: Kanban boards (project and group, label lists, drag and drop, reorder)
 - [ ] GIT + FE: wiki (git-backed, pages, sidebar, history, clone)
 - [ ] BE + FE: snippets (multi-file, versioned)
-- [ ] GIT: Git LFS (batch, transfer, locks, SSH `git-lfs-authenticate`)
-- [ ] GIT + BE: pull and push mirroring, plus import from a GitLab or GitHub URL (repo) and the GitLab API (issues, MRs, labels, milestones)
+- [x] GIT: Git LFS (batch, transfer, locks, SSH `git-lfs-authenticate`)
+- [x] GIT + BE: pull and push mirroring, plus import from a GitLab or GitHub URL (repo) and the GitLab API (issues, MRs, labels, milestones) (API and background runs; settings and import pages are FE work)
 - [ ] BE + FE: releases (P2) and web file edit (P2), if time allows
 - **Gate:** e2e covers the board drag and drop, a wiki edit, an LFS push and pull, a GitLab project import with its issues, and a pull mirror syncing.
 

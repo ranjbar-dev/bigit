@@ -123,12 +123,16 @@ Queue table `jobs(id, kind, payload jsonb, run_at, attempts, max_attempts, locke
 Job kinds: `send_email`, `deliver_webhook`, `index_repo`, `index_issue`, `mirror_pull`, `mirror_push`, `scan_image`, `registry_gc`, `cleanup_policy`, `artifact_expiry`, `lfs_gc`, `pipeline_schedule_tick`, `import_project`, `backup`, `audit_chain_verify`.
 Workers use exponential backoff and send jobs that keep failing to a dead-letter state, which shows on the admin health page.
 
+Mirrors and imports (M7) are not worker jobs: they read and write repositories, which only the server mounts (as for CI and the registry). The server runs them as tasks that claim rows of `mirrors` and `imports` with a lease (`FOR UPDATE SKIP LOCKED`, a per-project advisory lock, and a `run` counter that fences a lost lease), at most four mirror runs and two imports at a time per process, one run per project. Remote Git goes through `bigit_git::remote`: the URL is vetted with `SafeClient::vet` (same rules as every outbound request), Git is pinned to the vetted addresses with `http.curloptResolve`, never follows redirects, only speaks HTTPS (HTTP for allowlisted destinations), runs without system or global configuration, credential helpers, proxies or submodules, gets credentials in a header through the environment, and is killed on a deadline or when the received pack exceeds the size limit. A pull mirror's ref changes, and an import's default branch, then go through the same post-receive bookkeeping as a push (pipelines only when the mirror asks for them).
+
 ## 7. Git push flow
 1. The client pushes over HTTPS (PAT, job token, or deploy token) or SSH (key).
 2. bigit-server authorizes the user for `write_repository`, sets env `BIGIT_PUSH_TOKEN`, `BIGIT_USER_ID`, `BIGIT_PROJECT_ID`, and spawns `git receive-pack`.
 3. The `pre-receive` hook (bigit-hooks) sends ref updates to `POST /internal/hooks/pre-receive`. The server checks protected-branch rules, force-push and delete rules, and signed-commit requirements, then answers allow or deny with a message.
 4. The `post-receive` hook calls `/internal/hooks/post-receive`, which enqueues: create pipelines, update MRs (new version, reset approvals, re-check mergeability), webhooks, search indexing, push mirrors, and the activity feed.
 5. Wiki (`<project>.wiki.git`) and snippet (`snippets/<id>.git`, `<project>/snippets/<id>.git`) repositories use the same transport and hook RPC, but accept only passwords and personal access tokens, authorize against the wiki's or snippet's own permissions, and their hooks only allow creating or fast-forwarding `main` with a valid tree (wiki pages and attachments; one to ten flat snippet files). A snippet's post-receive records its files; nothing else (pipelines, webhooks, events) runs for them.
+
+Git LFS (M7) is served beside smart HTTP under `/<full_path>.git/info/lfs/` (batch, `basic` transfer, verify, locks), outside the API body limit. Objects are stored content addressed (`lfs/sha256/<aa>/<bb>/<oid>` in the storage volume) and linked per project; transfer actions carry a 30-minute `RemoteAuth` token sealed with the instance key for one project, user and operation. Over SSH, `git-lfs-authenticate` returns the same token.
 
 ## 8. CI flow (summary; full detail in CI_SPEC.md)
 A push or MR creates a pipeline. The planner parses `.bigit-ci.yml` at the commit, evaluates `rules`, and builds a job DAG stored in `ci_jobs` with status `created`. The scheduler marks jobs `pending` once their needs and stage dependencies are met. A runner long-polls `POST /api/v1/runner/jobs/request`. When it gets a job it streams the log with `PATCH .../trace`, uploads artifacts, and finishes with `PUT .../jobs/:id`. Each status change fires `NOTIFY`, which feeds the SSE stream.
@@ -148,6 +152,8 @@ An AI trigger (MR opened, an `@bigit-bot` mention, "Fix with AI", or a helper bu
 /data/repos/<shard>/<project_id>.wiki.git    # project wiki (branch main), created on first write
 /data/repos/snippets/<shard>/<snippet_id>.git # one small repo per snippet (branch main)
 /data/lfs/sha256/<aa>/<bb>/<oid>
+/data/repos/<shard>/<project_id>.wiki.git
+/data/storage/lfs/sha256/<aa>/<bb>/<oid>       # Git LFS objects, linked per project
 /data/artifacts/<project_id>/<job_id>/artifacts.zip | metadata.json
 /data/cache/<project_id>/<key-hash>.tar.zst
 /data/registry/blobs/sha256/<aa>/<digest>

@@ -64,8 +64,10 @@ POST|PATCH|DELETE /groups/:id/members[/:user_id]
 GET|POST /projects ; GET|PATCH|DELETE /projects/:id ; POST /projects/:id/restore|archive|unarchive|transfer|fork
 GET|POST|PATCH|DELETE /projects/:id/members[/:user_id]
 GET|POST|DELETE /projects/:id/deploy_keys ; /deploy_tokens ; /access_tokens
-POST   /projects/import                  {source, url, credentials?, target_namespace}
+POST   /projects/import                  (see "Import, mirroring and LFS (M7)")
+GET    /projects/:id/import
 GET|POST|PATCH|DELETE /projects/:id/mirrors[/:mid] ; POST /projects/:id/mirrors/:mid/sync
+GET|PUT /projects/:id/lfs
 ```
 
 ### Repository
@@ -93,8 +95,9 @@ GET|POST /projects/:id/releases/:tag_name/assets/links ; PUT|DELETE .../assets/l
 ```
 GET  /:full_path.git/info/refs?service=git-upload-pack|git-receive-pack
 POST /:full_path.git/git-upload-pack | git-receive-pack
-POST /:full_path.git/info/lfs/objects/batch ; PUT|GET /:full_path.git/info/lfs/objects/:oid
-POST|GET /:full_path.git/info/lfs/locks[/verify|/:id/unlock]
+POST /:full_path.git/info/lfs/objects/batch ; GET /:full_path.git/info/lfs/objects/:oid
+PUT  /:full_path.git/info/lfs/objects/:oid/:size ; POST /:full_path.git/info/lfs/objects/verify
+GET|POST /:full_path.git/info/lfs/locks ; POST /:full_path.git/info/lfs/locks/verify|/:id/unlock
 SSH: git@bigit.nshub.net:full_path.git   (also git-lfs-authenticate)
 Wikis and snippets (same endpoints and SSH form): /:full_path.wiki.git ; /snippets/:id.git ; /:full_path/snippets/:id.git
 ```
@@ -506,3 +509,45 @@ All paths are under `/api/v1`. Hidden projects, groups, boards, pages and snippe
 - **Commits:** `POST /repository/commits {branch, commit_message, start_branch?, actions: [{action: create|update|delete|move|chmod, file_path, previous_path?, content?, encoding?: text|base64, last_commit_id?, execute_filemode?}]}` (at most 100 actions, 10 MiB per file) commits as the caller and moves the branch with the protected-branch rules of a push (409 when the branch moved or `last_commit_id` is stale). `start_branch` creates `branch` from another branch.
 - **Files:** `POST|PUT|DELETE /repository/files/:path` with `{branch, commit_message, start_branch?, content, encoding?, last_commit_id?}` are one-action commits answering `{file_path, branch, commit_id}`. Developer+ (or the protected-branch push level).
 - **Templates:** `GET /templates/issues|merge_requests` lists `{key, name}` from `.bigit/issue_templates/*.md` and `.bigit/merge_request_templates/*.md` on the default branch (`.gitlab/…` too; `.bigit` wins); `GET /templates/:type/:name` returns `{name, content}`.
+## Import, mirroring and LFS (M7)
+These routes come from the generated RemotesApi (`crates/bigit-server/src/remotes.rs`). The Git LFS protocol is served next to Git smart HTTP and follows the Git LFS API specification instead.
+
+**Who may do what** (hidden projects answer 404; writes on an archived project answer 409):
+
+| Action | Minimum |
+|---|---|
+| `POST /projects/import`, `POST /projects` with `import_url` | may create projects in the namespace (group Maintainer); 30 imports per user per hour, at most 3 waiting or running per user (429) |
+| `GET /projects/:id/import` | project Reporter (or any signed-in user on an internal project) |
+| Mirrors: list, read, create, edit, delete, sync | project Maintainer (anonymous and no access: 404; lower roles: 403) |
+| `GET /projects/:id/lfs` / `PUT` | Reporter / Maintainer (audited `project.lfs_settings`) |
+| LFS batch `download`, object `GET`, lock list | read access to the repository over Git |
+| LFS batch `upload`, object `PUT`, `verify`, lock create, lock verify, unlock | write access (Developer) |
+| Force unlock of another user's lock | Maintainer |
+
+### Import (REPO-7)
+- `POST /projects/import` takes `{source, url, source_project?, username?, password?, name, path, namespace_id, visibility}` and answers `{project, import}`. `source` is `url` (any Git repository over HTTPS), `github` (a GitHub repository by URL; the same as `url`) or `gitlab`. For `gitlab`, `url` is the instance (for example `https://gitlab.example.com`), `source_project` is the project's full path or numeric ID, and `password` a personal access token with `read_api` and `read_repository` (sent as `Authorization: Bearer`). `username` defaults to `oauth2` for the repository clone. Credentials are write-only: sealed per import, used only by the importer, and deleted when the import ends.
+- `POST /projects` also accepts `import_url` (a public repository; no credentials, not combinable with the README, `.gitignore` or license options).
+- The project is created at once with an empty repository. `GET /projects/:id/import` answers `{project_id, import_source, import_url, source_project, import_status (scheduled|started|finished|failed), import_stage (repository|labels|milestones|issues|merge_requests|done), import_error, stats, created_at, started_at, finished_at}`, or 404 for a project that was not imported. `import_error` is a fixed message; nothing the source says is shown. `stats` counts `branches`, `labels`, `milestones`, `issues`, `merge_requests`, `notes` and `skipped_*`.
+- URLs: `https` (plain `http` only for allowlisted destinations), no credentials, query or fragment, no private or local destination unless on the outbound allowlist (as for webhooks; 400 otherwise). The clone is checked again when it runs (see Mirroring).
+- The repository stage fetches branches and tags (for GitLab also `refs/merge-requests/*/head`) and sets the default branch from the source's `HEAD`. A repository larger than `BIGIT__MIRROR__MAX_BYTES` (default 2 GiB) fails. GitLab: the API's `http_url_to_repo` must be on the instance's host.
+- GitLab stages: labels (commas in names become spaces; colors must be `#rrggbb`, else a default), milestones (number, state, dates), issues (number, title, description, state, `closed_at`, confidential, due date, milestone, labels, assignees, timestamps, and comments in their threads; system notes are skipped), merge requests of the project itself (number, branches, state `opened`/`closed`/`merged`, draft, head, base and start commits, merge commit, timestamps, labels, assignees, comments). Merge requests from forks or whose commits are missing are skipped and counted. Users are matched to active BiGit users by public email, then by username; anything by an unmatched user is attributed to the importing user with `*Originally created by `name` on GitLab*` before the text. Imported Markdown is rendered by the sanitizing renderer like any other content. Limits per import: 1000 labels, 1000 milestones, 10 000 issues, 10 000 merge requests, 2000 comments per issue or merge request, 100 KiB per text (longer text is cut).
+- Retries: a `429` from the source waits for `Retry-After` (at most 60 s), `5xx` and connection errors back off; a run that still fails is retried later (up to 5 attempts, from 2 minutes doubling). An import resumes at its stage and never creates an entity twice. 401/403/404 from the source fail at once.
+
+### Mirroring (REPO-8)
+- Mirror fields: `{id, project_id, direction (pull|push), url, auth_method (none|password), credentials_set, enabled, only_protected_branches, keep_divergent_refs, mirror_overwrites_diverged_branches, mirror_trigger_builds, interval_minutes (5–1440, default 30), update_status (none|scheduled|started|finished|failed), last_error, last_update_started_at, last_update_at, last_successful_update_at, next_run_at, created_at}`. Create with `{direction, url, auth_method?, username?, password?, ...flags}`; `username` and `password` are write-only (never returned or logged; the audit log records only the URL and method). Changing the URL or method needs the credentials again (400).
+- At most one pull mirror (409) and ten push mirrors (422) per project. URLs as for imports; SSH remotes are not supported.
+- `POST .../mirrors/:mid/sync` answers 202, 409 when the mirror is disabled, and 429 with `Retry-After` within 60 seconds of the previous request (also 60 syncs per user per hour).
+- Runs: on the interval, after every push (push mirrors), and on sync. One run per project at a time; no mirror runs while the project is being imported. A failed run is retried after the interval doubled per consecutive failure (at most 1 day).
+- Pull mirrors fetch into a private namespace and then update the project's branches and tags in one atomic step: new refs are created, branches fast-forwarded; a branch or tag that diverged is left alone and reported in `last_error`, unless `mirror_overwrites_diverged_branches`, which also deletes refs that are gone upstream (never the default branch). Protected branch rules are not applied to mirror updates. The update is recorded as a push by the mirror's creator (who must still have write access): activity, merge request refresh, webhooks, search, push mirrors, and pipelines only with `mirror_trigger_builds`.
+- Push mirrors push `refs/heads/*` and `refs/tags/*`, forced and pruned unless `keep_divergent_refs` (then rejected refs are reported). `only_protected_branches` limits both directions to refs matching protected branch and tag rules.
+- `last_error` is one of a fixed set of messages (`the remote URL is not allowed`, `authentication failed`, `repository not found`, `the remote answered with a redirect, which is not followed`, `could not connect to the remote`, `TLS verification failed`, `the operation timed out`, `the remote repository exceeds the size limit`, `the Git operation failed`, `N ref(s) diverged and were not updated: ...`, `the mirror's creator can no longer write to the project`).
+
+### Git LFS (REPO-6)
+- `GET /projects/:id/lfs` answers `{lfs_enabled, objects_count, storage_size, max_object_size, storage_limit}`; `PUT` takes `{lfs_enabled}`. With LFS off, the LFS API answers 404 `Git LFS is not enabled on this project`.
+- **Credentials:** those of Git over HTTP (Basic with a password when the user has no 2FA, a personal access token with `api`, `read_repository` or `write_repository`, a deploy or project token, or a CI job token as `gitlab-ci-token`, which is read-only), or `Authorization: RemoteAuth <token>` from the batch response or SSH. Without credentials the answer is 401 with `LFS-Authenticate: Basic realm="BiGit"`. Responses are `application/vnd.git-lfs+json`; errors are `{message}`.
+- **Batch:** `POST .git/info/lfs/objects/batch` with `{operation: download|upload, transfers?, objects: [{oid, size}], hash_algo?}`. Only the `basic` adapter (422 otherwise) and `sha256` (409 otherwise); at most 1000 objects (413). Per object: `error {code: 404}` for a download of an object the project does not have, `422` for an invalid oid or size or a size above `BIGIT__LFS__MAX_OBJECT_SIZE` (default 5 GiB). An upload that would exceed the project's `BIGIT__LFS__PROJECT_LIMIT` (default 10 GiB) answers 507. Objects the project already has need no upload action. Actions carry `header.Authorization: RemoteAuth <token>` and `expires_in`: the token is sealed with the instance key, names the project, the user and the operation, and lasts 30 minutes.
+- **Transfer:** `PUT .../objects/:oid/:size` streams the body (a `Content-Length` other than the size is 400); the SHA-256 is checked while streaming (422 on mismatch) and the size must match (400). `GET .../objects/:oid` supports a single `Range`. `POST .../objects/verify` with `{oid, size}` answers 200 when the project has the object, 404 otherwise.
+- Objects are stored once (content addressed) and linked to each project that uploaded them; a project can only download objects linked to it, and linking needs the full upload, so knowing an oid gives nothing. Usage (`objects_count`, `storage_size`) counts linked objects.
+- **Locks:** `POST .../locks` `{path}` → 201 `{lock: {id, path, locked_at, owner: {name}}}`, 409 `{lock, message}` when the path is locked. `GET .../locks?path=&id=&cursor=&limit=` (limit 1–100, default 100) → `{locks, next_cursor?}`. `POST .../locks/verify` `{cursor?, limit?}` → `{ours, theirs, next_cursor?}`. `POST .../locks/:id/unlock` `{force?}`: the owner, or a Maintainer with `force`.
+- **SSH:** `git-lfs-authenticate <path> download|upload` answers `{href, header: {Authorization: "RemoteAuth <token>"}, expires_in}` for a key whose user can read (download) or write (upload) the project. `git-lfs-transfer` is not supported (clients fall back to HTTPS).
+

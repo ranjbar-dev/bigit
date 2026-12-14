@@ -66,6 +66,24 @@ releases(id, project_id, tag, name, description_md, author_id null, commit_sha, 
 release_links(id, release_id, name, url (http(s), ≤2048), link_type ('other'|'runbook'|'image'|'package'),
               unique(release_id, name), unique(release_id, url))
 release_milestones(release_id, milestone_id, primary key(release_id, milestone_id))
+lfs_objects(id, oid text unique (64 lowercase hex), size bigint)      # stored once, content addressed
+lfs_objects_projects(project_id, lfs_object_id, created_at, primary key(project_id, lfs_object_id))
+lfs_project_usage(project_id pk, objects, size)       # kept by a trigger on lfs_objects_projects
+lfs_locks(id, project_id, path (1..4096 bytes), user_id, created_at, unique(project_id, path))
+mirrors(id, project_id, direction ('pull'|'push'), url, auth_method ('none'|'password'),
+        credentials_enc (sealed {username,password}, AD mirrors:credentials_enc:<id>), enabled,
+        only_protected_branches, keep_divergent_refs, overwrite_diverged_branches, trigger_builds,
+        interval_minutes (5..1440), update_status ('none'|'scheduled'|'started'|'finished'|'failed'),
+        last_error (fixed messages), last_update_started_at, last_update_at, last_successful_update_at,
+        failures, next_run_at ('infinity' while running), locked_until, run (claim counter),
+        last_manual_at, created_by, created_at, updated_at)   # one pull mirror per project (partial unique index)
+imports(id, project_id unique, source ('url'|'github'|'gitlab'), source_url, source_project,
+        credentials_enc (sealed, cleared when the import ends), status ('scheduled'|'started'|'finished'|'failed'),
+        stage ('repository'|'labels'|'milestones'|'issues'|'merge_requests'|'done'), stats jsonb, error,
+        attempts, run_at, locked_until, run, created_by, started_at, finished_at, created_at, updated_at)
+import_entities(import_id, kind ('label'|'milestone'|'issue'|'merge_request'), source_id, target_id,
+                primary key(import_id, kind, source_id))     # written with the entity: resumable, no duplicates
+releases(id, project_id, tag, name, description_md, created_by)
 commit_signatures(project_id, sha, status ('verified'|'unverified'|'unknown_key'|'bad'), key_id, user_id, primary key(project_id, sha))
 ```
 
