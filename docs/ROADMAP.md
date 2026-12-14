@@ -60,11 +60,11 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - **Gate:** e2e covers a push that runs a 3-stage pipeline with a service and artifacts on a real runner, a masked secret hidden in the log, "merge when pipeline succeeds", and a scheduled pipeline firing.
 
 ## M5 — Container registry
-- [ ] REG: OCI distribution server (all endpoints, chunked upload, mount, referrers), with storage and blob links
-- [ ] BE: the token endpoint (JWT ES256, JWKS), registry events ingest, the registry API for the UI, and cleanup policies + GC jobs
-- [ ] REG: Trivy scan job and reports, plus cosign verification (sigstore-rs), trusted keys, and `require_signed_images` enforcement
+- [x] REG: OCI distribution server (all endpoints, chunked upload, mount, referrers), with storage and blob links
+- [x] BE: the token endpoint (JWT ES256, JWKS), registry events (in-process, see DECISIONS.md), the registry API for the UI, and cleanup policies + GC jobs
+- [x] REG: Trivy scan job and reports, plus cosign verification (RustCrypto, see DECISIONS.md), trusted keys, and `require_signed_images` enforcement
 - [ ] FE: registry pages, scan and signature badges, CVE drawer, cleanup policy settings, signing keys settings
-- [ ] OPS: run the OCI conformance suite in CI
+- [x] OPS: run the OCI conformance suite in CI
 - **Gate:** the conformance suite passes. `docker login/push/pull` with a PAT and with `CI_JOB_TOKEN` (Kaniko in a pipeline) work. A scan appears, and an unsigned pull is blocked when the policy is on.
 
 ## M6 — Packages, webhooks, search

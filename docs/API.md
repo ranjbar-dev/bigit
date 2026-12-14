@@ -157,11 +157,25 @@ GET|PUT /runner/cache/:project_id/:key (JOB-TOKEN)
 
 ### Registry and packages
 ```
-GET  /-/registry/token?service=bigit-docker.nshub.net&scope=repository:g/p:pull,push   (Docker token auth)
-GET  /projects/:id/registry/repositories ; /registry/repositories/:rid/tags ; DELETE .../tags/:tag
-GET  /projects/:id/registry/repositories/:rid/tags/:tag/scan ; /signatures
-GET|PUT /projects/:id/registry/cleanup_policy
-GET|POST|DELETE /projects/:id/signing_keys ; /groups/:id/signing_keys
+GET  /-/registry/token?service=bigit-docker.nshub.net&scope=repository:g/p:pull,push   (Docker token auth, Basic credentials)
+     → {token, access_token, expires_in, issued_at} ; 401 + WWW-Authenticate: Basic without credentials (no anonymous pulls)
+GET  /internal/registry/jwks                       (public keys of the registry tokens; never routed by Caddy)
+GET  /projects/:id/registry/repositories?cursor=&per_page=           (Reporter+; 404 when the registry is off)
+GET|DELETE /projects/:id/registry/repositories/:rid                   (DELETE: Maintainer, audited)
+GET  /projects/:id/registry/repositories/:rid/tags?cursor=<name>&per_page=   (badges: platforms, scan, signature)
+GET|DELETE /projects/:id/registry/repositories/:rid/tags/:tag         (detail: config, layers, platform manifests; DELETE: Maintainer, audited)
+GET|POST /projects/:id/registry/repositories/:rid/tags/:tag/scan      (POST: Developer, queues a rescan → 202)
+GET  /projects/:id/registry/repositories/:rid/tags/:tag/vulnerabilities?digest=&severity=CRITICAL,HIGH&cursor=&per_page=
+GET  /projects/:id/registry/repositories/:rid/tags/:tag/signatures
+GET|PUT /projects/:id/registry/cleanup_policy ; POST /projects/:id/registry/cleanup_policy/dry_run   (Maintainer)
+GET|PUT /projects/:id/registry/settings     {registry_enabled, require_signed_images} (GET Reporter+, PUT Maintainer, audited)
+GET|POST /projects/:id/signing_keys ; DELETE /projects/:id/signing_keys/:key_id    (Maintainer, audited)
+GET|POST /groups/:id/signing_keys ; DELETE /groups/:id/signing_keys/:key_id        (group Maintainer, audited)
+GET|POST /admin/signing_keys ; DELETE /admin/signing_keys/:key_id                  (administrator in sudo mode)
+-- OCI distribution API (registry host only, OCI error JSON, Bearer registry JWT):
+GET /v2/ ; GET /v2/<name>/tags/list?n=&last= ; GET|HEAD|PUT|DELETE /v2/<name>/manifests/<tag|digest>
+GET|HEAD|DELETE /v2/<name>/blobs/<digest> (Range) ; POST /v2/<name>/blobs/uploads/[?digest=|?mount=&from=]
+GET|PATCH|PUT|DELETE /v2/<name>/blobs/uploads/<id> ; GET /v2/<name>/referrers/<digest>?artifactType= ; /v2/_catalog → 404
 GET  /projects/:id/packages ; GET|DELETE /projects/:id/packages/:pkg_id
 -- protocol endpoints:
 /api/v1/packages/npm/{scope-or-project}/...        (npm registry API)
@@ -193,7 +207,7 @@ GET|PUT /admin/ai/settings ; POST /admin/ai/pause|resume
 ### Internal (Unix socket / internal network only, never routed by Caddy)
 ```
 POST /internal/hooks/pre-receive | post-receive
-POST /internal/registry/events    (push/delete notifications from bigit-registry)
+GET  /internal/registry/jwks       (registry token keys; the registry runs in the server process, so there is no events endpoint)
 POST /internal/ssh/authorize      (if SSH ever moves out of process)
 ```
 

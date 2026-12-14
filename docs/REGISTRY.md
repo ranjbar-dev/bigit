@@ -1,9 +1,12 @@
 # BiGit — Container & Package Registry
 
-## 1. Container registry (`bigit-registry`, served at `https://bigit-docker.nshub.net`)
+## 1. Container registry (served at `https://bigit-docker.nshub.net`)
+
+The registry runs inside `bigit-server` on its own listener (`BIGIT__REGISTRY__LISTEN`, port 5000), with its own router: OCI error JSON, streaming bodies, no API timeout or body limit. Caddy routes only `bigit-docker.nshub.net/v2/*` to it; `/v2` on the web host never reaches the registry (the API port answers 404). `crates/bigit-registry` is the protocol library (digests, names, manifests, tokens, cosign, Trivy reports, cleanup rules). See DECISIONS.md "Registry in the server process".
 
 ### Conformance
 - Implements the **OCI Distribution Spec v1.1** and must pass the official `opencontainers/distribution-spec` conformance suite (pull, push, content discovery, content management), which runs in CI.
+- `deploy/oci-conformance.sh` runs it (pinned at v1.1.1) against a running stack: it provisions a throw-away user, group, project and `write_registry` token, enables the four workflows and exits non-zero on any failure. Locally: `COMPOSE_FILE=deploy/docker-compose.dev.yml deploy/oci-conformance.sh` (the dev stack publishes the registry listener on `127.0.0.1:5000`).
 - Also supports the Docker Registry HTTP API v2 media types: Docker manifest v2 schema 2 and the manifest list. Schema 1 is rejected.
 - Endpoints:
   ```
@@ -24,39 +27,41 @@
 ### Authentication (Docker token flow)
 1. The client calls `GET /v2/`. The registry answers `401` with `WWW-Authenticate: Bearer realm="https://bigit.nshub.net/-/registry/token",service="bigit-docker.nshub.net",scope="repository:team/api:pull,push"`.
 2. The client calls the realm with Basic auth. The username can be anything, or `gitlab-ci-token` for a job token. The password is a PAT (`read_registry`/`write_registry`), a deploy token, or `CI_JOB_TOKEN`.
-   Passwords are **not** accepted when the user has 2FA turned on. In practice that is everyone, so users must use a PAT.
-3. bigit-server checks the policy (Reporter+ = pull, Developer+ = push, Maintainer+ = delete). It grants the intersection of the requested and allowed actions and returns `{token, access_token, expires_in: 300, issued_at}`.
-   - The token is a JWT, ES256, with `kid` in the header.
-   - Claims: `iss: bigit.nshub.net`, `aud: bigit-docker.nshub.net`, `sub`, `exp`, `nbf`, `jti`, and `access: [{type, name, actions}]`.
-4. The registry verifies the JWT with public keys it fetches from `http://bigit-server:8080/internal/registry/jwks` (cached, refreshed on unknown `kid`) and checks scope per request.
+   Passwords are **not** accepted when the user has 2FA (TOTP or a passkey) turned on. In practice that is everyone, so users must use a PAT.
+   - PATs need `read_registry` (pull), `write_registry` or `api` (push, and delete with the role). Deploy tokens act by their scopes alone, on their own project. Project tokens use their bot's role and scopes. `CI_JOB_TOKEN` (`read_registry`, `write_registry`) pulls (with read access) and pushes (Developer+ job user) only in its own project; it never deletes.
+   - Failed attempts count against the strict per-IP bucket (10 / 15 min); issued tokens are limited to 1200 per principal and 15 minutes.
+3. bigit-server checks the policy (Reporter+ = pull, or any signed-in user on an internal project; Developer+ = push; Maintainer+ = delete; no writes to archived projects or with the registry switched off). It grants the intersection of the requested and allowed actions and returns `{token, access_token, expires_in: 300, issued_at}`. Scopes it cannot grant are silently dropped, as Docker expects.
+   - The token is a JWT, ES256, with `kid` = the RFC 7638 thumbprint of the key.
+   - Claims: `iss` (web host), `aud` (registry host), `sub` (username), `iat`, `exp`, `nbf`, `jti`, `access: [{type, name, actions, bigit_project_id}]` and `bigit: {user_id, job_id?, scanner?}`. `bigit_project_id` pins each grant to the project the name resolved to at issue time.
+4. The registry verifies the JWT in-process with the current key and, during rotation, the previous one (`BIGIT__REGISTRY__JWT_PREVIOUS_KEY_FILE`): `alg` must be `ES256`, `crit` is refused, `iss`/`aud` must match, the lifetime is at most one hour and at most 16 grants are read. `GET /internal/registry/jwks` publishes the keys for other consumers. Every request is checked against the grants; a repository the token does not grant answers `401` with the challenge for the needed scope, whether it exists or not.
 
 ### Storage
-- Blobs are content-addressed at `/data/registry/blobs/sha256/<aa>/<digest>`. Uploads go first to `/data/registry/uploads/<uuid>` and are hashed as they stream. On `PUT ?digest=` the registry checks the hash, then performs an atomic rename.
+- Blobs are content-addressed at `/data/storage/registry/blobs/sha256/<aa>/<digest>` (the existing storage volume). Uploads go first to `/data/storage/registry/uploads/<32 hex>` and are appended chunk by chunk at the offset recorded in `registry_uploads`, so sessions survive restarts and resume; a lease (`busy_until`) keeps two requests from writing one session. Single-chunk uploads are hashed while streaming; chunked uploads are hashed once at `PUT ?digest=`. A mismatch deletes the session (`DIGEST_INVALID`). The verified file is renamed to its digest under the per-digest advisory lock, in the transaction that records the blob and its link.
+- Limits: sha256 digests only; blobs up to `BIGIT__REGISTRY__MAX_BLOB_BYTES` (default 10 GiB, `413 SIZE_INVALID`); manifests up to 4 MiB with at most 1000 descriptors and 16 KiB of annotations; configs are summarized up to 1 MiB. Nothing larger than a manifest is held in memory.
 - Manifests are stored as blobs too. Their metadata (tags, manifests, subject, and artifactType for referrers) is kept in Postgres. See DATA_MODEL.md.
 - **Access isolation:** `registry_blob_links` is updated whenever a blob is uploaded or mounted into a repository. A blob GET on a repository without a link returns 404 even if the blob exists.
-- **Garbage collection** (worker job `registry_gc`):
-  1. Mark: blobs referenced by any manifest that is reachable from a tag, or referenced as a subject by a referrer of a reachable manifest.
-  2. Sweep: unreferenced blobs older than 24 h (a grace period for in-flight uploads).
-  3. The registry stays online during GC. New pushes during GC are protected by `last_referenced_at`.
+- **Garbage collection** (a server task: daily and on `POST /admin/registry/gc`; one process at a time through an advisory lock):
+  1. Manifests: delete those not reachable from a tag (through index children and the referrers of reachable manifests) and not referenced in the last 24 h.
+  2. Links: delete repository links no remaining manifest uses, untouched for 24 h.
+  3. Blobs: delete unlinked, unreferenced blobs untouched for 24 h, each under its digest lock, together with the file.
+  4. Upload sessions idle for 24 h and upload files no session owns.
+  The registry stays online. Pushes touch `referenced_at` / `last_referenced_at` of everything they use in the transaction that records the manifest, and every GC delete re-checks those timestamps in its own `WHERE`, so a concurrent push wins (tested).
 
 ### Events
-After each manifest PUT or DELETE, the registry sends a POST to `/internal/registry/events` with `{action, repository, tag, digest, media_type, size, actor}`. bigit-server then:
-- upserts `registry_tags` and writes an audit entry for deletes,
-- enqueues `scan_image` and `verify_signatures`,
-- fires the `registry` webhook event and updates the related MR widget if the push came from a CI job.
+The registry is part of the server, so a manifest PUT records the manifest, its references and the tag, queues the scan and the signature check and writes a `pushed` activity event in one transaction. Deletes (tag, manifest, repository) write an audit entry and a `deleted` event. Denied pulls (`require_signed_images`) are audited as `registry.pull_denied`. Webhooks for registry events come with the webhooks milestone (M6).
 
 ### Vulnerability scanning (Trivy)
 - A `trivy` container runs in **server mode** (`trivy server --listen 0.0.0.0:4954`) and keeps its DB in a volume, updated daily.
-- The worker runs `trivy image --server http://trivy:4954 --format json` against `bigit-docker.nshub.net/<name>@<digest>`. It authenticates with a short-lived, pull-only registry token minted for the scanner, then stores the summary counts and the JSON report path.
-- Scans run on push for manifests and for each platform of an index. All tags pushed or pulled in the last 30 days are rescanned nightly.
+- The server runs the Trivy client (`trivy image --server $BIGIT__TRIVY__SERVER --format json --scanners vuln --offline-scan`, from the same pinned image) as a subprocess against `localhost:5000/<name>@<digest>` (its own registry listener). It authenticates with a pull-only registry token for that one repository (`bigit.scanner = true`, passed in `TRIVY_REGISTRY_TOKEN`, never on the command line). The report is parsed with caps (64 MiB, 10 000 findings kept, fields clipped, only `https` links) and stored as counts plus rows in `image_vulnerabilities`.
+- Statuses: `pending`, `scanning`, `done`, `failed` (after three attempts with back-off), `unsupported` (artifacts that are not images). Scans run on push for image manifests (each platform of an index separately). All tags pushed or pulled in the last 30 days are rescanned nightly; Developers can rescan a tag.
 - The UI shows per-tag severity badges and a findings table (CVE, package, installed and fixed version, severity, link). The findings can be filtered, and a "Fix with AI" (CVE-fix MR) button is offered when AI is enabled.
 - Optional project policy: "block pull when critical CVEs exist" (P2).
 
 ### Signing (cosign)
 - Signatures are stored the OCI 1.1 way, as referrer artifacts (`artifactType: application/vnd.dev.cosign.artifact.sig.v1+json`), and BiGit also accepts the legacy tag scheme `sha256-<digest>.sig`. Attestations (`.att`) are stored but only listed.
-- The `verify_signatures` job uses **sigstore-rs** to check each signature against `trusted_signing_keys` (project keys plus the keys of every ancestor group). It records `verified`, and `key_id` when one matches.
+- A server task (and the pull path, for a manifest not checked since its last signature push) verifies each signature against `trusted_signing_keys`: project keys, the keys of every ancestor group and instance keys. Keys are ECDSA P-256 or Ed25519 public keys (`cosign.pub`); verification uses the RustCrypto `p256`/`ed25519-dalek` crates (sigstore-rs is not used, see DECISIONS.md). A signature counts when its simple-signing payload names the manifest's digest and a trusted key verifies the `dev.cosignproject.cosign/signature` annotation. It records `verified`, and `key_id` when one matches. Adding a key re-checks unverified manifests; removing one revokes its verifications at once.
 - The UI shows a badge for each tag: **Verified** (green, with the key name), **Signed – unknown key** (yellow), or **Unsigned** (gray).
-- If a project sets `require_signed_images = true`, a manifest GET by tag or digest returns `403 DENIED` with the message "image is not signed by a trusted key" when no verified signature exists. Pulls by signature and attestation artifacts are always allowed, and so are pulls by the CI job token while the pipeline is still in progress, so a pipeline can push an image and sign it before anything pulls it.
+- If a project sets `require_signed_images = true`, a manifest GET by tag or digest returns `403 DENIED` with the message "image is not signed by a trusted key" when no verified signature exists. Pulls of signature and attestation artifacts (recognized by their content: cosign artifact types, simple-signing or DSSE layers, never by tag name) are always allowed, so are the scanner's pulls, and so are pulls by the CI job token while its job is still running, so a pipeline can push an image and sign it before anything pulls it.
 - Keyless (Fulcio/Rekor) verification is out of scope for v1. Only public keys are supported.
 
 ### UI

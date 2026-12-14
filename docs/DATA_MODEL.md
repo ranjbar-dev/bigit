@@ -174,18 +174,37 @@ SQL function `ci_project_visible(viewer, project)`: active user, project not del
 
 ## Registry and packages
 ```
-registry_repositories(id, project_id, name ('' or sub-name), full_name unique, created_at)
-registry_tags(id, repository_id, name, manifest_digest, media_type, size, pushed_by, pushed_at,
-       unique(repository_id,name))
-registry_manifests(repository_id, digest, media_type, size, config_digest, subject_digest null,
-       artifact_type null, payload_path, primary key(repository_id,digest))
-registry_blobs(digest primary key, size, path, last_referenced_at)
-registry_blob_links(repository_id, digest)  -- per-repo access control for blob GETs/mounts
-registry_cleanup_policies(project_id primary key, enabled, keep_n, older_than_days, name_regex_delete, name_regex_keep, cadence)
-image_scans(id, repository_id, manifest_digest, status, scanner_version, scanned_at,
-       critical int, high int, medium int, low int, unknown int, report_path)
-image_signatures(repository_id, manifest_digest, sig_digest, verified bool, key_id null, checked_at)
-trusted_signing_keys(id, project_id null, group_id null, name, public_key_pem, created_by)
+registry_repositories(id, project_id, name ('' or the image part, OCI grammar), created_at, unique(project_id,name))
+registry_blobs(digest primary key ('sha256:<64 hex>'), size, created_at, last_referenced_at)
+       -- file: storage/registry/blobs/sha256/<aa>/<hex>; last_referenced_at fences GC against pushes
+registry_blob_links(repository_id, digest → registry_blobs, referenced_at, primary key(repository_id,digest))
+       -- per-repo access control for blob GETs and mounts; index (digest)
+registry_manifests(repository_id, digest, media_type, size (≤ 4 MiB), content_size, config_digest null,
+       config_media_type null, subject_digest null, artifact_type null, annotations jsonb null,
+       config jsonb null (image config summary), supply_chain bool (cosign/in-toto artifact),
+       signatures_checked_at null, pushed_by, created_at, referenced_at, primary key(repository_id,digest))
+       -- partial index (repository_id, subject_digest) for referrers; partial index on signatures_checked_at IS NULL
+registry_manifest_references(repository_id, manifest_digest, position, kind ('config'|'layer'|'manifest'),
+       digest, media_type, size, platform jsonb null, primary key(repository_id,manifest_digest,position))
+       -- cascade with the manifest; indexes (repository_id,digest) and (digest) for GC and index lookups
+registry_tags(id, repository_id, name (collate "C", tag grammar), manifest_digest → registry_manifests (cascade),
+       pushed_by, pushed_at, last_pulled_at, unique(repository_id,name))
+registry_uploads(id (32 hex) primary key, repository_id, size, single_chunk_digest null, busy_until null,
+       created_by, created_at, updated_at)   -- resumable upload sessions; file storage/registry/uploads/<id>
+registry_cleanup_policies(project_id primary key, enabled, cadence ('1d'|'7d'|'14d'|'1month'|'3month'),
+       keep_n (1|5|10|25|50|100) null, older_than_days (7|14|30|60|90) null, name_regex_delete null,
+       name_regex_keep null, next_run_at, last_run_at, last_run_deleted, updated_by, updated_at)
+image_scans(id, repository_id, manifest_digest, status ('pending'|'scanning'|'done'|'failed'|'unsupported'),
+       scanner_version, error, attempts, requested_at, locked_until, scanned_at,
+       critical int, high int, medium int, low int, unknown int, unique(repository_id,manifest_digest))
+image_vulnerabilities(scan_id → image_scans (cascade), position (severity order), severity, severity_rank,
+       vulnerability_id, package_name, installed_version, fixed_version, title, primary_url (https only), target,
+       primary key(scan_id,position))
+trusted_signing_keys(id, project_id null, group_id null (both null = instance), name, algorithm ('ecdsa-p256'|'ed25519'),
+       public_key_pem, fingerprint (sha256 of SPKI), created_by, created_at, unique per scope and fingerprint)
+image_signatures(repository_id, manifest_digest, sig_digest, verified bool, key_id → trusted_signing_keys (cascade),
+       checked_at, primary key(repository_id,manifest_digest,sig_digest))
+SQL function registry_time(timestamptz) → RFC 3339 UTC text
 packages(id, project_id, package_type ('npm'|'cargo'|'generic'), name, version,
        status ('default'|'hidden'|'yanked'), metadata jsonb, unique(project_id,package_type,name,version))
 package_files(id, package_id, file_name, size, sha256, sha512 null, file_path)
