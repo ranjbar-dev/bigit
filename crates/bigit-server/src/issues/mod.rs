@@ -24,9 +24,9 @@ pub(crate) mod milestones;
 pub(crate) mod notes;
 pub(crate) mod service;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod todos;
-mod views;
+pub(crate) mod views;
 
 pub fn register(mut app: axum::Router) -> axum::Router {
     app = views::register(app);
@@ -43,7 +43,7 @@ const HIDDEN: Status = Status::NOT_FOUND;
 const DENIED: Status = Status::FORBIDDEN;
 const ERROR: Status = Status::INTERNAL_SERVER_ERROR;
 
-fn internal<E>(_: E) -> Status {
+pub(crate) fn internal<E>(_: E) -> Status {
     ERROR
 }
 fn conflict_or_error(e: bigit_db::Error) -> Status {

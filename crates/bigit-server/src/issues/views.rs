@@ -18,34 +18,34 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct Params {
-    state: Option<String>,
-    labels: Option<String>,
-    milestone: Option<String>,
-    assignee_id: Option<String>,
-    assignee_username: Option<String>,
-    author_id: Option<i64>,
-    author_username: Option<String>,
-    search: Option<String>,
-    confidential: Option<bool>,
-    order_by: Option<String>,
-    sort: Option<String>,
-    cursor: Option<String>,
-    per_page: Option<i64>,
+pub(crate) struct Params {
+    pub(crate) state: Option<String>,
+    pub(crate) labels: Option<String>,
+    pub(crate) milestone: Option<String>,
+    pub(crate) assignee_id: Option<String>,
+    pub(crate) assignee_username: Option<String>,
+    pub(crate) author_id: Option<i64>,
+    pub(crate) author_username: Option<String>,
+    pub(crate) search: Option<String>,
+    pub(crate) confidential: Option<bool>,
+    pub(crate) order_by: Option<String>,
+    pub(crate) sort: Option<String>,
+    pub(crate) cursor: Option<String>,
+    pub(crate) per_page: Option<i64>,
 }
 
 /// Owned filter values; `None` from `build` means a username matched nobody.
-struct Filters {
+pub(crate) struct Filters {
     state: Option<String>,
-    confidential: Option<bool>,
-    author_id: Option<i64>,
-    assignee: db::Presence,
-    assignee_id: Option<i64>,
-    labels: Vec<String>,
-    label_presence: db::Presence,
-    milestone: db::Presence,
-    milestone_title: Option<String>,
-    search: Option<String>,
+    pub(crate) confidential: Option<bool>,
+    pub(crate) author_id: Option<i64>,
+    pub(crate) assignee: db::Presence,
+    pub(crate) assignee_id: Option<i64>,
+    pub(crate) labels: Vec<String>,
+    pub(crate) label_presence: db::Presence,
+    pub(crate) milestone: db::Presence,
+    pub(crate) milestone_title: Option<String>,
+    pub(crate) search: Option<String>,
 }
 
 fn presence(value: &str) -> Option<db::Presence> {
@@ -58,7 +58,7 @@ fn presence(value: &str) -> Option<db::Presence> {
     }
 }
 
-async fn build(pool: &PgPool, p: &Params) -> Result<Option<Filters>> {
+pub(crate) async fn build(pool: &PgPool, p: &Params) -> Result<Option<Filters>> {
     let state = match p.state.as_deref() {
         None | Some("all") => None,
         Some(s @ ("opened" | "closed")) => Some(s.to_owned()),

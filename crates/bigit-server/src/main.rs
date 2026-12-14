@@ -2,6 +2,7 @@
 mod admin;
 #[cfg(test)]
 mod authorization_tests;
+mod boards;
 mod browse;
 mod ci;
 mod events;
@@ -42,6 +43,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::registry_api::RegistryApi::openapi());
         schema.merge(bigit_server::packages_api::PackagesApi::openapi());
         schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
+        schema.merge(bigit_server::board_api::BoardApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

@@ -231,6 +231,8 @@ pub enum Topic {
     Todos,
     Pipeline(i64),
     Job(i64),
+    /// An issue board (its lists and the issues on them).
+    Board(i64),
 }
 
 impl Topic {
@@ -248,6 +250,7 @@ impl Topic {
             "mr" => Some(Self::MergeRequest(id)),
             "pipeline" => Some(Self::Pipeline(id)),
             "job" => Some(Self::Job(id)),
+            "board" => Some(Self::Board(id)),
             _ => None,
         }
     }
@@ -259,6 +262,7 @@ impl Topic {
             Self::Todos => "todos".into(),
             Self::Pipeline(id) => format!("pipeline:{id}"),
             Self::Job(id) => format!("job:{id}"),
+            Self::Board(id) => format!("board:{id}"),
         }
     }
 }
@@ -323,6 +327,7 @@ pub enum Channel {
     Todos(i64),
     Pipeline(i64),
     Job(i64),
+    Board(i64),
 }
 
 impl Channel {
@@ -334,6 +339,7 @@ impl Channel {
             Topic::Todos => Self::Todos(user),
             Topic::Pipeline(id) => Self::Pipeline(id),
             Topic::Job(id) => Self::Job(id),
+            Topic::Board(id) => Self::Board(id),
         }
     }
     pub fn topic(self) -> Topic {
@@ -343,6 +349,7 @@ impl Channel {
             Self::Todos(_) => Topic::Todos,
             Self::Pipeline(id) => Topic::Pipeline(id),
             Self::Job(id) => Topic::Job(id),
+            Self::Board(id) => Topic::Board(id),
         }
     }
 }
@@ -373,6 +380,7 @@ pub fn change(payload: &str) -> Option<(Channel, Change)> {
         ("pipeline", Change::Updated | Change::Jobs) => Channel::Pipeline(id),
         ("job", Change::Updated | Change::Trace) => Channel::Job(id),
         ("todos", Change::Count) => Channel::Todos(id),
+        ("board", Change::Updated) => Channel::Board(id),
         _ => return None,
     };
     Some((channel, change))
@@ -565,6 +573,13 @@ mod tests {
             Some(vec![Topic::Pipeline(4), Topic::Job(9)])
         );
         assert_eq!(Topic::Job(9).name(), "job:9");
+        assert_eq!(Topic::parse("board:4"), Some(Topic::Board(4)));
+        assert_eq!(Topic::Board(4).name(), "board:4");
+        assert_eq!(
+            change("board:4:updated"),
+            Some((Channel::Board(4), Change::Updated))
+        );
+        assert_eq!(change("board:4:notes"), None);
     }
 
     #[test]

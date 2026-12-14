@@ -26,7 +26,7 @@ pub(crate) fn notice<'a>(action: &'a str, actor: i64, project_id: i64, id: i64) 
 
 /// A validated change set. `None` leaves a field untouched.
 #[derive(Default)]
-pub(super) struct Patch {
+pub(crate) struct Patch {
     pub title: Option<String>,
     pub description: Option<String>,
     pub confidential: Option<bool>,
@@ -268,7 +268,7 @@ pub(super) async fn create(pool: &PgPool, scope: &Scope, actor: i64, new: NewIss
 
 /// Apply a patch to one issue inside `tx`. `Ok(None)` when the issue does not exist.
 /// Visibility and role checks run against the locked row.
-pub(super) async fn apply(
+pub(crate) async fn apply(
     tx: &mut PgConnection,
     scope: &Scope,
     actor: i64,

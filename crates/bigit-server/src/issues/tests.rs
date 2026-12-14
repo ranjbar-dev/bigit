@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 mod behaviour;
 
-pub(super) async fn body(response: Response) -> (StatusCode, Value) {
+pub(crate) async fn body(response: Response) -> (StatusCode, Value) {
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1 << 22).await.unwrap();
     (
@@ -19,7 +19,7 @@ pub(super) async fn body(response: Response) -> (StatusCode, Value) {
     )
 }
 
-pub(super) async fn call(
+pub(crate) async fn call(
     pool: &PgPool,
     method: &str,
     path: &str,
@@ -30,7 +30,7 @@ pub(super) async fn call(
 }
 
 /// Expect 2xx and return the JSON body.
-pub(super) async fn ok(
+pub(crate) async fn ok(
     pool: &PgPool,
     method: &str,
     path: &str,
@@ -42,7 +42,7 @@ pub(super) async fn ok(
     value
 }
 
-pub(super) struct World {
+pub(crate) struct World {
     pub owner: TestSession,
     pub guest: TestSession,
     pub reporter: TestSession,
@@ -55,7 +55,7 @@ pub(super) struct World {
     pub base: String,
 }
 
-pub(super) async fn world(pool: &PgPool) -> World {
+pub(crate) async fn world(pool: &PgPool) -> World {
     let owner = signed_in(pool, false, false).await;
     let guest = signed_in(pool, false, false).await;
     let reporter = signed_in(pool, false, false).await;
@@ -100,7 +100,7 @@ pub(super) async fn world(pool: &PgPool) -> World {
     }
 }
 
-pub(super) async fn new_issue(pool: &PgPool, w: &World, s: &TestSession, input: Value) -> Value {
+pub(crate) async fn new_issue(pool: &PgPool, w: &World, s: &TestSession, input: Value) -> Value {
     ok(pool, "POST", &format!("{}/issues", w.base), s, input).await
 }
 
