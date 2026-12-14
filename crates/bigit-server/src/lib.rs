@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod board_api;
 pub mod code_review;
+pub mod content_api;
 pub mod contract;
 pub mod integrations;
 pub mod notifications;

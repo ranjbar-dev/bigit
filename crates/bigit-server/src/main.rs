@@ -17,6 +17,7 @@ mod packages;
 mod refs;
 mod registry;
 mod repo_tokens;
+mod repository_edit;
 mod routes;
 mod search;
 mod signatures;
@@ -44,6 +45,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::packages_api::PackagesApi::openapi());
         schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
         schema.merge(bigit_server::board_api::BoardApi::openapi());
+        schema.merge(bigit_server::content_api::ContentApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

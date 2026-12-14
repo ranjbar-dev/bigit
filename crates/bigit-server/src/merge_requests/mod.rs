@@ -73,7 +73,7 @@ fn git_error(e: bigit_git::Error) -> Status {
     use bigit_git::Error as E;
     match e {
         E::NotFound => HIDDEN,
-        E::Invalid => BAD,
+        E::Invalid | E::Exists | E::Unchanged => BAD,
         E::Limit | E::AlreadyMerged | E::NotFastForward | E::Unrelated => UNPROCESSABLE,
         E::Stale | E::Outdated | E::Conflict { .. } => CONFLICT,
         E::Timeout => Status::SERVICE_UNAVAILABLE,

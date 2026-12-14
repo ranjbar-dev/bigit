@@ -164,7 +164,32 @@ fn seed(path: &Path, options: &Seed) -> io::Result<()> {
     }
     Ok(())
 }
+/// What a bare repository stores. The location depends only on the kind and the owning
+/// row's ID: `<shard>/<id>.git` (project), `<shard>/<id>.wiki.git` (project wiki) and
+/// `snippets/<shard>/<id>.git` (snippet), with `shard = id % 256` as three digits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Project,
+    Wiki,
+    Snippet,
+}
+
+/// The bare repository of `kind` for `id` under `root`, created (empty, default branch
+/// `main`) when it does not exist yet.
+pub fn ensure_kind_at(root: &Path, kind: Kind, id: i64) -> io::Result<PathBuf> {
+    create(root, kind, id, None)
+}
+
+/// Like [`ensure_kind_at`] under the configured repository root.
+pub fn ensure_kind(kind: Kind, id: i64) -> io::Result<PathBuf> {
+    ensure_kind_at(&root(), kind, id)
+}
+
 pub fn initialize(root: &Path, project_id: i64, options: Option<&Seed>) -> io::Result<PathBuf> {
+    create(root, Kind::Project, project_id, options)
+}
+
+fn create(root: &Path, kind: Kind, project_id: i64, options: Option<&Seed>) -> io::Result<PathBuf> {
     if project_id < 1 || !root.is_absolute() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -173,10 +198,21 @@ pub fn initialize(root: &Path, project_id: i64, options: Option<&Seed>) -> io::R
     }
     fs::create_dir_all(root)?;
     directory(root)?;
-    let shard = root.join(format!("{:03}", project_id % 256));
+    let base = if kind == Kind::Snippet {
+        let base = root.join("snippets");
+        fs::create_dir_all(&base)?;
+        directory(&base)?;
+        base
+    } else {
+        root.to_path_buf()
+    };
+    let shard = base.join(format!("{:03}", project_id % 256));
     fs::create_dir_all(&shard)?;
     directory(&shard)?;
-    let dest = shard.join(format!("{project_id}.git"));
+    let dest = shard.join(match kind {
+        Kind::Wiki => format!("{project_id}.wiki.git"),
+        Kind::Project | Kind::Snippet => format!("{project_id}.git"),
+    });
     match fs::symlink_metadata(&dest) {
         Ok(_) => {
             if options.is_some() {
@@ -252,6 +288,14 @@ mod tests {
                 )
             }
         });
+        let wiki = ensure_kind_at(root.path(), Kind::Wiki, 258)?;
+        assert_eq!(wiki, root.path().join("002/258.wiki.git"));
+        let snippet = ensure_kind_at(root.path(), Kind::Snippet, 258)?;
+        assert_eq!(snippet, root.path().join("snippets/002/258.git"));
+        assert_eq!(
+            fs::read_to_string(snippet.join("HEAD"))?.trim(),
+            "ref: refs/heads/main"
+        );
         let path = ensure_at(root.path(), 258)?;
         assert_eq!(
             fs::read_to_string(path.join("HEAD"))?.trim(),

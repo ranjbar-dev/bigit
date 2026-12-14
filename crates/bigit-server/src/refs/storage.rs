@@ -35,6 +35,19 @@ pub(crate) fn root(id: i64) -> Result<PathBuf> {
     repo::ensure(id).map_err(|_| ERROR)
 }
 
+/// The wiki repository of project `id` or the repository of snippet `id`, created on
+/// first use. Tests map wikis like their project and snippets under `-id`.
+pub(crate) fn kind_root(kind: repo::Kind, id: i64) -> Result<PathBuf> {
+    #[cfg(test)]
+    {
+        let key = if kind == repo::Kind::Snippet { -id } else { id };
+        if let Some(path) = TEST_ROOTS.lock().map_err(|_| ERROR)?.get(&key) {
+            return repo::ensure_kind_at(path, kind, id).map_err(|_| ERROR);
+        }
+    }
+    repo::ensure_kind(kind, id).map_err(|_| ERROR)
+}
+
 pub(crate) async fn run<T: Send + 'static>(
     f: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {

@@ -38,6 +38,13 @@ pub enum Error {
     /// The two commits share no history (422).
     #[error("unrelated histories")]
     Unrelated,
+    /// A path or branch that must not exist already exists (400 in the commits
+    /// API, 409 for wiki pages).
+    #[error("already exists")]
+    Exists,
+    /// The actions leave the tree unchanged, so there is nothing to commit (400).
+    #[error("no changes")]
+    Unchanged,
     /// A Git process exceeded its deadline and was killed (503).
     #[error("operation timed out")]
     Timeout,

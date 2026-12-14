@@ -144,7 +144,9 @@ fn inspect_update(
     if ai && (!branch || !name.starts_with("ai/")) {
         return Err(DENIED);
     }
-    if !matches!(policy, Policy::Push) && (deleting || !branch || u.old_sha == ZERO) {
+    // Server commits may start a new branch (web editor); merges never do.
+    let creates = u.old_sha == ZERO && !matches!(policy, Policy::ServerCommit);
+    if !matches!(policy, Policy::Push) && (deleting || !branch || creates) {
         return Err(BAD);
     }
     let mut require_signed = false;

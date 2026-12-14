@@ -60,6 +60,10 @@ pub(crate) enum Bucket {
     Search,
     /// Webhook test and redeliver requests.
     WebhookTest,
+    /// Commits written through the API: web editor, wiki pages, snippets, releases.
+    Commit,
+    /// Snippet creation.
+    Snippet,
 }
 
 impl Bucket {
@@ -73,6 +77,8 @@ impl Bucket {
             Self::Edit => 1200,
             Self::Search => 1800,
             Self::WebhookTest => 60,
+            Self::Commit => 600,
+            Self::Snippet => 120,
         };
         bigit_db::identity::Limit {
             max,
@@ -89,6 +95,8 @@ impl Bucket {
             Self::Edit => "markdown-edit",
             Self::Search => "search",
             Self::WebhookTest => "webhook-test",
+            Self::Commit => "api-commit",
+            Self::Snippet => "snippet-create",
         }
     }
 }
