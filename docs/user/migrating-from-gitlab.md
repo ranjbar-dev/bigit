@@ -37,7 +37,7 @@ From a GitLab instance (through its API v4), BiGit imports:
 
 Issue and merge request numbers stay the same, so `#12` and `!7` keep pointing to the same items.
 
-People are matched to BiGit users by their public email address, then by user name. Anything written by someone without a match is attributed to you, with a line such as *Originally created by `name` on GitLab* in front of the text.
+When an administrator runs the import, people are matched to BiGit users by their public email address on GitLab, which must be the verified primary email of the BiGit user. User names are never matched. When anyone else runs it, nobody is matched. Anything written by someone without a match is attributed to you, with a line such as *Created by: `name` (imported from GitLab)* at the end of the text. Assignees are kept only when they are matched and have at least the Reporter role in the new project.
 
 ### What the importer does not bring over
 

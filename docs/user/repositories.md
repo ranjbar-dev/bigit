@@ -150,6 +150,6 @@ You can create a project by importing an existing repository. You need permissio
 - **From any Git URL or a GitHub URL:** BiGit copies the branches and tags over HTTPS. You can give a username and password or token for a private repository.
 - **From a GitLab instance:** give the instance URL, the project's path or ID, and a personal access token with the `read_api` and `read_repository` scopes. Besides the repository, BiGit imports labels, milestones, issues and merge requests, with their comments. Original issue and merge request numbers are kept.
 
-Imported authors are matched to BiGit users by public email, then by username. Anything by an unmatched user is attributed to you, with a note naming the original author. Merge requests from forks are skipped. Imports run in the background, and credentials are deleted when the import ends. GitHub issues and pull requests are not imported.
+When an administrator imports, authors are matched to BiGit users by their public email on GitLab against the verified primary email in BiGit (never by username); otherwise nobody is matched. Anything by an unmatched user is attributed to you, with a note at the end naming the original author. Merge requests from forks are skipped. Imports run in the background, and credentials are deleted when the import ends. GitHub issues and pull requests are not imported.
 
 For a step-by-step migration, see [Migrating from GitLab](migrating-from-gitlab.md).
