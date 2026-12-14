@@ -126,14 +126,13 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
         .extensions()
         .get::<crate::packages::NativeBody>()
         .is_some();
-    if (status.is_client_error() || status.is_server_error()) && !native {
     // Git LFS clients read the protocol's own error documents (lock conflicts carry the
     // existing lock).
     let lfs = response
         .headers()
         .get(header::CONTENT_TYPE)
         .is_some_and(|v| v == "application/vnd.git-lfs+json");
-    if !lfs && (status.is_client_error() || status.is_server_error()) {
+    if !lfs && !native && (status.is_client_error() || status.is_server_error()) {
         let challenge = response.headers().get(header::WWW_AUTHENTICATE).cloned();
         let allow = response.headers().get(header::ALLOW).cloned();
         // Runner protocol state on 403/416 (CI_SPEC §5).

@@ -12,9 +12,9 @@ pub mod remote;
 pub mod repo;
 pub mod signature;
 pub mod suggest;
-pub mod write;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod write;
 pub use error::Error;
 pub use exec::path_valid as tree_path_valid;
 pub use openpgp::{GpgKey, parse_gpg};

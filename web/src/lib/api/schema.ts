@@ -959,6 +959,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["import_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}": {
         parameters: {
             query?: never;
@@ -1273,6 +1289,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["test_project_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["import_status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1800,6 +1832,22 @@ export interface paths {
         };
         get: operations["languages"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/lfs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lfs_settings"];
+        put: operations["update_lfs_settings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2429,6 +2477,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_project_milestone"];
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/mirrors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mirrors"];
+        put?: never;
+        post: operations["create_mirror"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/mirrors/{mirror_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mirror"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_mirror"];
+        options?: never;
+        head?: never;
+        patch: operations["update_mirror"];
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/mirrors/{mirror_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sync_mirror"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{id}/packages": {
@@ -4824,12 +4920,34 @@ export interface components {
             start_date?: string | null;
             title: string;
         };
+        /** @description Create a mirror (Maintainer). `password` with `auth_method: password`. */
+        CreateMirror: {
+            auth_method?: string | null;
+            direction: string;
+            enabled?: boolean | null;
+            /** Format: int32 */
+            interval_minutes?: number | null;
+            keep_divergent_refs?: boolean | null;
+            mirror_overwrites_diverged_branches?: boolean | null;
+            mirror_trigger_builds?: boolean | null;
+            only_protected_branches?: boolean | null;
+            password?: string | null;
+            url: string;
+            username?: string | null;
+        };
         CreatePipeline: {
             ref: string;
             variables?: components["schemas"]["PipelineVariableInput"][];
         };
         CreateProject: {
             gitignore?: string | null;
+            /**
+             * @description Import the repository from this public `https://` URL (no credentials; use
+             *     `POST /api/v1/projects/import` for authenticated sources). Not combinable with the
+             *     README, `.gitignore` or license options. The import runs in the background; see
+             *     `GET /api/v1/projects/{id}/import`.
+             */
+            import_url?: string | null;
             initialize_with_readme?: boolean | null;
             license?: string | null;
             name: string;
@@ -5199,6 +5317,64 @@ export interface components {
             signature_digest: string;
             verified: boolean;
         };
+        /**
+         * @description Create a project from another repository. `url` sources clone the repository only;
+         *     `gitlab` also imports labels, milestones, issues and merge requests through the
+         *     GitLab REST API (v4). Users who may create projects in the namespace can import.
+         */
+        ImportProject: {
+            name: string;
+            /** Format: int64 */
+            namespace_id: number;
+            /**
+             * @description Password or access token. For `gitlab` a personal access token with `read_api`
+             *     and `read_repository`. Sealed, used only by the importer and deleted when the
+             *     import ends.
+             */
+            password?: string | null;
+            path: string;
+            /** @description `url`, `github` (repository by URL) or `gitlab`. */
+            source: string;
+            /** @description `gitlab`: the source project's full path (`group/project`) or numeric ID. */
+            source_project?: string | null;
+            /**
+             * @description The repository URL (`url`, `github`), or the GitLab instance URL (`gitlab`, for
+             *     example `https://gitlab.example.com`).
+             */
+            url: string;
+            /** @description HTTP username for the repository (default `oauth2` with a token). */
+            username?: string | null;
+            visibility: string;
+        };
+        /** @description The import state of a project (GitLab `import_status`). */
+        ImportStatus: {
+            created_at: string;
+            finished_at?: string | null;
+            /** @description A fixed message (never remote output). */
+            import_error?: string | null;
+            /** @description `url`, `github` or `gitlab`. */
+            import_source: string;
+            /** @description `repository`, `labels`, `milestones`, `issues`, `merge_requests` or `done`. */
+            import_stage: string;
+            /** @description `scheduled`, `started`, `finished` or `failed`. */
+            import_status: string;
+            /** @description The source URL, without credentials. */
+            import_url: string;
+            /** Format: int64 */
+            project_id: number;
+            source_project?: string | null;
+            started_at?: string | null;
+            /**
+             * @description Counts per entity kind (`issues`, `merge_requests`, `notes`, ...), including
+             *     `skipped_*` counts.
+             */
+            stats: Record<string, never>;
+        };
+        /** @description The created project and its import. */
+        ImportedProject: {
+            import: components["schemas"]["ImportStatus"];
+            project: components["schemas"]["Project"];
+        };
         Invite: {
             email: string;
             name: string;
@@ -5403,6 +5579,30 @@ export interface components {
             project_id?: number | null;
             /** @description Readable text color for `color`. */
             text_color: string;
+        };
+        /** @description LFS settings and usage of a project. */
+        LfsSettings: {
+            lfs_enabled: boolean;
+            /**
+             * Format: int64
+             * @description Largest accepted object, in bytes.
+             */
+            max_object_size: number;
+            /**
+             * Format: int64
+             * @description LFS objects linked to the project.
+             */
+            objects_count: number;
+            /**
+             * Format: int64
+             * @description Largest total of the project's objects, in bytes.
+             */
+            storage_limit: number;
+            /**
+             * Format: int64
+             * @description Bytes of those objects.
+             */
+            storage_size: number;
         };
         LintInclude: {
             included_from?: string | null;
@@ -5686,6 +5886,54 @@ export interface components {
             project_id?: number | null;
             state: string;
             title: string;
+        };
+        /**
+         * @description A pull or push mirror. Credentials are write-only: neither the password nor the
+         *     username is ever returned, and `url` never contains credentials.
+         */
+        Mirror: {
+            /** @description `none` or `password` (HTTP Basic: username and password or token). */
+            auth_method: string;
+            created_at: string;
+            /** @description Credentials are stored (sealed). */
+            credentials_set: boolean;
+            /** @description `pull` (this project fetches from the remote) or `push` (it pushes to the remote). */
+            direction: string;
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int32
+             * @description Minutes between scheduled runs (5 to 1440). Push mirrors also run after every push.
+             */
+            interval_minutes: number;
+            /**
+             * @description Push mirrors: refs that diverged on the remote are left alone (no force push, no
+             *     deletion).
+             */
+            keep_divergent_refs: boolean;
+            /** @description The last failure, as a fixed message (never remote output). */
+            last_error?: string | null;
+            last_successful_update_at?: string | null;
+            last_update_at?: string | null;
+            last_update_started_at?: string | null;
+            /**
+             * @description Pull mirrors: local branches and tags that diverged are overwritten, and refs
+             *     deleted upstream are deleted (the default branch never is).
+             */
+            mirror_overwrites_diverged_branches: boolean;
+            /** @description Pull mirrors: mirrored updates run pipelines. */
+            mirror_trigger_builds: boolean;
+            /** @description When the next run is due (null while running or disabled). */
+            next_run_at?: string | null;
+            /** @description Only protected branches are mirrored. */
+            only_protected_branches: boolean;
+            /** Format: int64 */
+            project_id: number;
+            /** @description `none`, `scheduled`, `started`, `finished` or `failed`. */
+            update_status: string;
+            /** @description `https://` URL (plain `http://` only for allowlisted destinations), no credentials. */
+            url: string;
         };
         /**
          * @description Move an issue on a board (drag and drop). Moving between label lists swaps the two
@@ -6838,6 +7086,9 @@ export interface components {
             description?: string | null;
             name?: string | null;
         };
+        UpdateLfsSettings: {
+            lfs_enabled: boolean;
+        };
         UpdateMember: {
             /** Format: int32 */
             access_level: number;
@@ -6874,6 +7125,23 @@ export interface components {
             /** @description `close` or `activate` */
             state_event?: string | null;
             title?: string | null;
+        };
+        /**
+         * @description Change a mirror; omitted fields keep their value. A new `url` or `auth_method` needs
+         *     the credentials again (they are bound to the destination).
+         */
+        UpdateMirror: {
+            auth_method?: string | null;
+            enabled?: boolean | null;
+            /** Format: int32 */
+            interval_minutes?: number | null;
+            keep_divergent_refs?: boolean | null;
+            mirror_overwrites_diverged_branches?: boolean | null;
+            mirror_trigger_builds?: boolean | null;
+            only_protected_branches?: boolean | null;
+            password?: string | null;
+            url?: string | null;
+            username?: string | null;
         };
         UpdateProfile: {
             avatar_png?: string | null;
@@ -11304,6 +11572,64 @@ export interface operations {
             };
         };
     };
+    import_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportProject"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportedProject"];
+                };
+            };
+            /** @description Invalid input, or a URL that is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot create projects in the namespace */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Namespace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Path taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many imports */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     project: {
         parameters: {
             query?: never;
@@ -13000,6 +13326,34 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            /** @description Not found, no access, or not imported */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15152,6 +15506,87 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lfs_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LfsSettings"];
+                };
+            };
+            /** @description Not found or no access (Reporter+) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_lfs_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLfsSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LfsSettings"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17830,6 +18265,283 @@ export interface operations {
             };
             /** @description Title taken or archived project */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mirrors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every mirror of the project (at most one pull and ten push mirrors) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mirror"][];
+                };
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_mirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMirror"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mirror"];
+                };
+            };
+            /** @description Invalid input, or a URL that is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project, or a pull mirror already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many mirrors */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mirror_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mirror"];
+                };
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_mirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mirror_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_mirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mirror_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMirror"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mirror"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sync_mirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mirror_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mirror disabled or project archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Synced too recently (Retry-After) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

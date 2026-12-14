@@ -370,6 +370,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Webhooks: HOOK-1 lists no package events, so none are sent.
   - The real-client tests are `#[ignore]`d `#[sqlx::test]`s that start the API in process (or use a running stack through `BIGIT_CLIENT_TEST_*`) and fail when `npm` or `cargo` cannot be started.
 - **Consequences:** a project's package objects are shared across its versions only (not across projects). Group-level package lists, Maven/PyPI/NuGet and npm audit/search endpoints are not built. The UI (FE) is still to do.
+
 ## 2026-12-14 - Boards, wikis, snippets, releases, web editing and templates (M7)
 
 - **Context:** ISS-5, ISS-6, WIKI-1, SNIP-1, REPO-9 and REPO-10. GitLab CE was the reference for the API shapes (`/boards`, `/wikis`, `/snippets`, `/releases`, `/repository/commits`, `/templates`), the board move service and the relative-position algorithm. Group wikis and multiple group boards are EE features in GitLab; group wikis are not built, group boards are (the PRD asks for them), from the public docs only.
@@ -382,6 +383,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - **Web editing** (`/repository/commits`, `/repository/files`) commits without a working tree and moves the branch with the same protected-branch policy as a push (new branches included), then runs the post-receive bookkeeping. A stale `last_commit_id` is 409.
   - **Templates** are read from `.bigit/issue_templates` and `.bigit/merge_request_templates` and also from GitLab's `.gitlab/…` directories, so imported projects keep their templates; on a name clash `.bigit` wins.
 - **Consequences:** the frontend builds board drag-and-drop on `move`/`reorder` with optimistic updates and must reload a list on 409. Wiki and release webhooks, wiki search, snippet comments, group wikis and AsciiDoc pages are left for later milestones.
+
 ## 2026-12-14 - Git LFS, mirroring and import (M7)
 
 - **Context:** REPO-6, REPO-7 and REPO-8. GitLab CE (`LfsApiController`, `LfsLocksApiController`, `Gitlab::ImportExport`, the GitLab REST API docs) was the reference for behavior and field names. Pull mirroring is an EE feature in GitLab; BiGit builds it from the PRD and the public docs only. Git's own HTTP client cannot use `SafeClient`, and the worker has no access to repositories.

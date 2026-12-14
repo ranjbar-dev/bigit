@@ -4557,6 +4557,49 @@
         }
       }
     },
+    "/api/v1/projects/import": {
+      "post": {
+        "tags": [],
+        "operationId": "import_project",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedProject"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or a URL that is not allowed"
+          },
+          "403": {
+            "description": "Cannot create projects in the namespace"
+          },
+          "404": {
+            "description": "Namespace not found"
+          },
+          "409": {
+            "description": "Path taken"
+          },
+          "429": {
+            "description": "Too many imports"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}": {
       "get": {
         "tags": [],
@@ -6396,6 +6439,37 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/import": {
+      "get": {
+        "tags": [],
+        "operationId": "import_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, no access, or not imported"
           }
         }
       }
@@ -8939,6 +9013,85 @@
           },
           "404": {
             "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/lfs": {
+      "get": {
+        "tags": [],
+        "operationId": "lfs_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LfsSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or no access (Reporter+)"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_lfs_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLfsSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LfsSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
           }
         }
       }
@@ -12115,6 +12268,273 @@
           },
           "409": {
             "description": "Title taken or archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/mirrors": {
+      "get": {
+        "tags": [],
+        "operationId": "mirrors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every mirror of the project (at most one pull and ten push mirrors)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Mirror"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_mirror",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMirror"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mirror"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or a URL that is not allowed"
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project, or a pull mirror already exists"
+          },
+          "422": {
+            "description": "Too many mirrors"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/mirrors/{mirror_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "mirror",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mirror_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mirror"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_mirror",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mirror_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_mirror",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mirror_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMirror"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mirror"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/mirrors/{mirror_id}/sync": {
+      "post": {
+        "tags": [],
+        "operationId": "sync_mirror",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mirror_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Scheduled"
+          },
+          "403": {
+            "description": "Maintainer required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Mirror disabled or project archived"
+          },
+          "429": {
+            "description": "Synced too recently (Retry-After)"
           }
         }
       }
@@ -22185,6 +22605,78 @@
         },
         "additionalProperties": false
       },
+      "CreateMirror": {
+        "type": "object",
+        "description": "Create a mirror (Maintainer). `password` with `auth_method: password`.",
+        "required": [
+          "direction",
+          "url"
+        ],
+        "properties": {
+          "auth_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direction": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "interval_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "keep_divergent_refs": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mirror_overwrites_diverged_branches": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mirror_trigger_builds": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "only_protected_branches": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CreatePipeline": {
         "type": "object",
         "required": [
@@ -22217,6 +22709,13 @@
               "string",
               "null"
             ]
+          },
+          "import_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Import the repository from this public `https://` URL (no credentials; use\n`POST /api/v1/projects/import` for authenticated sources). Not combinable with the\nREADME, `.gitignore` or license options. The import runs in the background; see\n`GET /api/v1/projects/{id}/import`."
           },
           "initialize_with_readme": {
             "type": [
@@ -23480,6 +23979,148 @@
         },
         "additionalProperties": false
       },
+      "ImportProject": {
+        "type": "object",
+        "description": "Create a project from another repository. `url` sources clone the repository only;\n`gitlab` also imports labels, milestones, issues and merge requests through the\nGitLab REST API (v4). Users who may create projects in the namespace can import.",
+        "required": [
+          "source",
+          "url",
+          "name",
+          "path",
+          "namespace_id",
+          "visibility"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Password or access token. For `gitlab` a personal access token with `read_api`\nand `read_repository`. Sealed, used only by the importer and deleted when the\nimport ends."
+          },
+          "path": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "`url`, `github` (repository by URL) or `gitlab`."
+          },
+          "source_project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`gitlab`: the source project's full path (`group/project`) or numeric ID."
+          },
+          "url": {
+            "type": "string",
+            "description": "The repository URL (`url`, `github`), or the GitLab instance URL (`gitlab`, for\nexample `https://gitlab.example.com`)."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HTTP username for the repository (default `oauth2` with a token)."
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImportStatus": {
+        "type": "object",
+        "description": "The import state of a project (GitLab `import_status`).",
+        "required": [
+          "project_id",
+          "import_source",
+          "import_url",
+          "import_status",
+          "import_stage",
+          "stats",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "import_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A fixed message (never remote output)."
+          },
+          "import_source": {
+            "type": "string",
+            "description": "`url`, `github` or `gitlab`."
+          },
+          "import_stage": {
+            "type": "string",
+            "description": "`repository`, `labels`, `milestones`, `issues`, `merge_requests` or `done`."
+          },
+          "import_status": {
+            "type": "string",
+            "description": "`scheduled`, `started`, `finished` or `failed`."
+          },
+          "import_url": {
+            "type": "string",
+            "description": "The source URL, without credentials."
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source_project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "description": "Counts per entity kind (`issues`, `merge_requests`, `notes`, ...), including\n`skipped_*` counts."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImportedProject": {
+        "type": "object",
+        "description": "The created project and its import.",
+        "required": [
+          "project",
+          "import"
+        ],
+        "properties": {
+          "import": {
+            "$ref": "#/components/schemas/ImportStatus"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "additionalProperties": false
+      },
       "Invite": {
         "type": "object",
         "required": [
@@ -24156,6 +24797,43 @@
           "text_color": {
             "type": "string",
             "description": "Readable text color for `color`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LfsSettings": {
+        "type": "object",
+        "description": "LFS settings and usage of a project.",
+        "required": [
+          "lfs_enabled",
+          "objects_count",
+          "storage_size",
+          "max_object_size",
+          "storage_limit"
+        ],
+        "properties": {
+          "lfs_enabled": {
+            "type": "boolean"
+          },
+          "max_object_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Largest accepted object, in bytes."
+          },
+          "objects_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "LFS objects linked to the project."
+          },
+          "storage_limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Largest total of the project's objects, in bytes."
+          },
+          "storage_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of those objects."
           }
         },
         "additionalProperties": false
@@ -25095,6 +25773,116 @@
           },
           "title": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Mirror": {
+        "type": "object",
+        "description": "A pull or push mirror. Credentials are write-only: neither the password nor the\nusername is ever returned, and `url` never contains credentials.",
+        "required": [
+          "id",
+          "project_id",
+          "direction",
+          "url",
+          "auth_method",
+          "credentials_set",
+          "enabled",
+          "only_protected_branches",
+          "keep_divergent_refs",
+          "mirror_overwrites_diverged_branches",
+          "mirror_trigger_builds",
+          "interval_minutes",
+          "update_status",
+          "created_at"
+        ],
+        "properties": {
+          "auth_method": {
+            "type": "string",
+            "description": "`none` or `password` (HTTP Basic: username and password or token)."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "credentials_set": {
+            "type": "boolean",
+            "description": "Credentials are stored (sealed)."
+          },
+          "direction": {
+            "type": "string",
+            "description": "`pull` (this project fetches from the remote) or `push` (it pushes to the remote)."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "interval_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes between scheduled runs (5 to 1440). Push mirrors also run after every push."
+          },
+          "keep_divergent_refs": {
+            "type": "boolean",
+            "description": "Push mirrors: refs that diverged on the remote are left alone (no force push, no\ndeletion)."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last failure, as a fixed message (never remote output)."
+          },
+          "last_successful_update_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_update_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_update_started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mirror_overwrites_diverged_branches": {
+            "type": "boolean",
+            "description": "Pull mirrors: local branches and tags that diverged are overwritten, and refs\ndeleted upstream are deleted (the default branch never is)."
+          },
+          "mirror_trigger_builds": {
+            "type": "boolean",
+            "description": "Pull mirrors: mirrored updates run pipelines."
+          },
+          "next_run_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the next run is due (null while running or disabled)."
+          },
+          "only_protected_branches": {
+            "type": "boolean",
+            "description": "Only protected branches are mirrored."
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "update_status": {
+            "type": "string",
+            "description": "`none`, `scheduled`, `started`, `finished` or `failed`."
+          },
+          "url": {
+            "type": "string",
+            "description": "`https://` URL (plain `http://` only for allowlisted destinations), no credentials."
           }
         },
         "additionalProperties": false
@@ -28953,6 +29741,18 @@
         },
         "additionalProperties": false
       },
+      "UpdateLfsSettings": {
+        "type": "object",
+        "required": [
+          "lfs_enabled"
+        ],
+        "properties": {
+          "lfs_enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateMember": {
         "type": "object",
         "required": [
@@ -29104,6 +29904,74 @@
             "description": "`close` or `activate`"
           },
           "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateMirror": {
+        "type": "object",
+        "description": "Change a mirror; omitted fields keep their value. A new `url` or `auth_method` needs\nthe credentials again (they are bound to the destination).",
+        "properties": {
+          "auth_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "interval_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "keep_divergent_refs": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mirror_overwrites_diverged_branches": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mirror_trigger_builds": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "only_protected_branches": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
             "type": [
               "string",
               "null"
