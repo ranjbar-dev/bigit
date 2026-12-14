@@ -16,11 +16,11 @@ use serde::{Deserialize, Serialize};
 
 mod hooks;
 pub(crate) mod storage;
-pub(crate) use hooks::{Policy, mirrored, post_receive};
 #[cfg(test)]
 pub(crate) use hooks::pre_receive;
 #[cfg(any(unix, test))]
 pub(crate) use hooks::pre_receive_as;
+pub(crate) use hooks::{Policy, mirrored, post_receive};
 #[cfg(test)]
 mod tests;
 
