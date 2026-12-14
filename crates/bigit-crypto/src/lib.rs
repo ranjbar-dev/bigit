@@ -170,7 +170,15 @@ pub async fn verify_password(
     .await
 }
 
-pub struct MasterKey(SecretBox<[u8; 32]>);
+/// The instance master key (SECURITY.md §5). During a key rotation it may also hold the
+/// previous key: values are always sealed with the current key, and opened with the
+/// current key first and then with the previous one, so rows not yet re-sealed by
+/// `bigit-admin rotate-key` and sealed links already sent stay readable. Tokens derived
+/// with HMAC always use the current key.
+pub struct MasterKey {
+    current: SecretBox<[u8; 32]>,
+    previous: Option<SecretBox<[u8; 32]>>,
+}
 
 const UNSUBSCRIBE: &str = "bigit:v1:unsubscribe";
 
@@ -184,7 +192,45 @@ pub struct Unsubscribe {
 
 impl MasterKey {
     pub fn generate() -> Result<Self, Error> {
-        Ok(Self(SecretBox::new(Box::new(random()?))))
+        Ok(Self::from_bytes(random()?))
+    }
+    fn from_bytes(key: [u8; 32]) -> Self {
+        Self {
+            current: SecretBox::new(Box::new(key)),
+            previous: None,
+        }
+    }
+    /// Reads a 32-byte key file (blocking).
+    pub fn read_file(path: &std::path::Path) -> Result<Self, Error> {
+        let raw = std::fs::read(path).map_err(|_| Error::Crypto)?;
+        let key: [u8; 32] = raw.try_into().map_err(|_| Error::Crypto)?;
+        Ok(Self::from_bytes(key))
+    }
+    /// Writes a new random 32-byte key to `path`, which must not exist (mode 0600 on Unix).
+    pub fn create_file(path: &std::path::Path) -> Result<(), Error> {
+        use std::io::Write;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let key = SecretBox::new(Box::new(random::<32>()?));
+        let mut file = options.open(path).map_err(|_| Error::Crypto)?;
+        file.write_all(key.expose_secret())
+            .and_then(|()| file.sync_all())
+            .map_err(|_| Error::Crypto)
+    }
+    /// Adds `previous` as the fallback key for opening values (a key ring for rotation).
+    pub fn with_previous(mut self, previous: MasterKey) -> Self {
+        self.previous = Some(previous.current);
+        self
+    }
+    /// Whether both keys hold the same bytes (refused by a rotation).
+    pub fn same_key(&self, other: &MasterKey) -> bool {
+        bool::from(
+            self.current
+                .expose_secret()
+                .ct_eq(other.current.expose_secret()),
+        )
     }
     pub fn invite_token(&self, nonce: &str) -> Result<SecretString, Error> {
         self.derive_token(b"bigit:v1:invite:", nonce)
@@ -275,29 +321,39 @@ impl MasterKey {
     }
     fn derive_token(&self, domain: &[u8], nonce: &str) -> Result<SecretString, Error> {
         use hmac::{Hmac, Mac};
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.0.expose_secret())
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.current.expose_secret())
             .map_err(|_| Error::Crypto)?;
         mac.update(domain);
         mac.update(nonce.as_bytes());
         Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()).into())
     }
+    /// Loads `BIGIT__SECRET_KEY_FILE`, plus `BIGIT__SECRET_KEY_PREVIOUS_FILE` as the
+    /// fallback key while a rotation is in progress (docs/admin/KEY_ROTATION.md).
     pub async fn load() -> Result<Self, Error> {
         let path = std::env::var_os("BIGIT__SECRET_KEY_FILE").ok_or(Error::Crypto)?;
-        let raw = tokio::task::spawn_blocking(move || std::fs::read(path))
-            .await
-            .map_err(|_| Error::Crypto)?
-            .map_err(|_| Error::Crypto)?;
-        Ok(Self(SecretBox::new(Box::new(
-            raw.try_into().map_err(|_| Error::Crypto)?,
-        ))))
+        let previous = std::env::var_os("BIGIT__SECRET_KEY_PREVIOUS_FILE");
+        tokio::task::spawn_blocking(move || {
+            let key = Self::read_file(path.as_ref())?;
+            match previous {
+                Some(p) => {
+                    let previous = Self::read_file(p.as_ref())?;
+                    if key.same_key(&previous) {
+                        return Err(Error::Crypto);
+                    }
+                    Ok(key.with_previous(previous))
+                }
+                None => Ok(key),
+            }
+        })
+        .await
+        .map_err(|_| Error::Crypto)?
     }
-    fn cipher(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new(self.0.expose_secret().into())
+    fn cipher(key: &SecretBox<[u8; 32]>) -> XChaCha20Poly1305 {
+        XChaCha20Poly1305::new(key.expose_secret().into())
     }
     fn encrypt(&self, associated: &str, plain: &[u8]) -> Result<Vec<u8>, Error> {
         let nonce = random::<24>()?;
-        let data = self
-            .cipher()
+        let data = Self::cipher(&self.current)
             .encrypt(
                 XNonce::from_slice(&nonce),
                 Payload {
@@ -316,14 +372,19 @@ impl MasterKey {
         if bytes.len() < 41 || bytes[0] != 1 {
             return Err(Error::Crypto);
         }
-        self.cipher()
-            .decrypt(
+        let open = |key: &SecretBox<[u8; 32]>| {
+            Self::cipher(key).decrypt(
                 XNonce::from_slice(&bytes[1..25]),
                 Payload {
                     msg: &bytes[25..],
                     aad: associated.as_bytes(),
                 },
             )
+        };
+        // AEAD authentication identifies the key: a value sealed with the other key never
+        // opens (probability 2^-128), so trying the previous key second is safe.
+        open(&self.current)
+            .or_else(|e| self.previous.as_ref().map_or(Err(e), open))
             .map_err(|_| Error::Crypto)
     }
     pub async fn enroll(&self, id: i64, username: String) -> Result<Enrollment, Error> {
@@ -451,7 +512,7 @@ mod tests {
     }
     #[test]
     fn encrypted_seeds_are_bound_to_owner_and_version() {
-        let key = MasterKey(SecretBox::new(Box::new(random().unwrap())));
+        let key = MasterKey::generate().unwrap();
         let seed = random::<20>().unwrap();
         let mut enc = key.encrypt("users:totp_secret_enc:1", &seed).unwrap();
         assert_eq!(key.decrypt("users:totp_secret_enc:1", &enc).unwrap(), seed);
@@ -461,7 +522,7 @@ mod tests {
     }
     #[test]
     fn sealed_addresses_are_bound_to_their_job() {
-        let key = MasterKey(SecretBox::new(Box::new(random().unwrap())));
+        let key = MasterKey::generate().unwrap();
         let sealed = key.seal_previous_address(7, "old@example.test").unwrap();
         assert!(!sealed.contains("example"));
         assert_eq!(
@@ -518,6 +579,69 @@ mod tests {
         let again = key.seal_unsubscribe(7, "issue", 42, 1000).unwrap();
         assert_ne!(again.expose_secret(), text);
         assert!(key.open_unsubscribe(again.expose_secret(), 0).is_some());
+    }
+    #[test]
+    fn key_ring_opens_old_values_and_seals_with_the_current_key() {
+        let old = MasterKey::generate().unwrap();
+        let sealed = old
+            .seal_column("webhooks", "secret_enc", 3, b"hook")
+            .unwrap();
+        let address = old.seal_previous_address(9, "a@example.test").unwrap();
+        let link = old.seal_unsubscribe(1, "mr", 2, 100).unwrap();
+        let derived = old.invite_token("n").unwrap();
+        let new = MasterKey::generate().unwrap();
+        assert!(
+            new.open_column("webhooks", "secret_enc", 3, &sealed)
+                .is_err()
+        );
+        let copy = MasterKey::from_bytes(*old.current.expose_secret());
+        assert!(copy.same_key(&old) && !new.same_key(&old));
+        let ring = new.with_previous(copy);
+        assert_eq!(
+            ring.open_column("webhooks", "secret_enc", 3, &sealed)
+                .unwrap(),
+            b"hook"
+        );
+        // Associated data still binds the value to its row under the previous key.
+        assert!(
+            ring.open_column("webhooks", "secret_enc", 4, &sealed)
+                .is_err()
+        );
+        assert_eq!(
+            ring.previous_address(9, &address).unwrap().expose_secret(),
+            "a@example.test"
+        );
+        assert!(ring.open_unsubscribe(link.expose_secret(), 0).is_some());
+        // New values and derived tokens use the current key only.
+        let resealed = ring
+            .seal_column("webhooks", "secret_enc", 3, b"hook")
+            .unwrap();
+        assert!(
+            old.open_column("webhooks", "secret_enc", 3, &resealed)
+                .is_err()
+        );
+        assert_ne!(
+            ring.invite_token("n").unwrap().expose_secret(),
+            derived.expose_secret()
+        );
+    }
+    #[test]
+    fn key_files_are_created_once_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("key");
+        MasterKey::create_file(&path).unwrap();
+        assert!(MasterKey::create_file(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap().len(), 32);
+        let a = MasterKey::read_file(&path).unwrap();
+        assert!(a.same_key(&MasterKey::read_file(&path).unwrap()));
+        std::fs::write(dir.path().join("short"), [0u8; 31]).unwrap();
+        assert!(MasterKey::read_file(&dir.path().join("short")).is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
     }
     #[test]
     fn accepts_one_step_of_drift() {

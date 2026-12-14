@@ -21,3 +21,6 @@ secrecy.workspace = true
 thiserror = "2"
 tokio = { workspace = true, features = ["sync"] }
 hmac = "0.12"
+
+[dev-dependencies]
+tempfile = "3"
