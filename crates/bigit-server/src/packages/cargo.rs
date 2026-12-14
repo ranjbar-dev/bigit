@@ -562,11 +562,25 @@ async fn publish(ctx: &Ctx, headers: &HeaderMap, body: Body) -> Result<Response,
             .await
             .map_err(|_| Fail::Internal)?
         {
-            Some(project) => ctx
-                .principal
-                .target(&ctx.pool, project)
-                .await?
-                .ok_or(Fail::NotFound),
+            Some(project) => match ctx.principal.target(&ctx.pool, project).await? {
+                Some(t)
+                    if !matches!(
+                        ctx.principal.decide(&t, Need::Read),
+                        bigit_registry::packages::policy::Decision::Hidden
+                    ) =>
+                {
+                    Ok(t)
+                }
+                // Held by a project the caller cannot see: answer exactly what an unclaimed
+                // name would, and where that would publish, that the name is taken (as for
+                // any other project of the namespace). Private crate names stay private
+                // (REG-7).
+                _ => {
+                    let t = destination(ctx, manifest.project.as_deref()).await?;
+                    super::allow(ctx.principal.decide(&t, Need::Write))?;
+                    Err(super::CommitError::NameTaken.into())
+                }
+            },
             None => destination(ctx, manifest.project.as_deref()).await,
         }
     }

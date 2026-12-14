@@ -1099,6 +1099,71 @@ async fn npm_instance_publish_and_name_ownership(pool: PgPool) {
     assert_eq!(r.code(), 404);
 }
 
+/// REG-7: publishing a name held by a project the caller cannot see answers exactly like
+/// publishing an unclaimed name, so private package names cannot be enumerated.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn private_package_names_do_not_leak(pool: PgPool) {
+    let f = fixture(&pool).await;
+    let s = settings();
+    // Every signed-in user sees an internal group, not its private projects.
+    sqlx::query!(
+        "UPDATE groups g SET visibility='internal' FROM namespaces n WHERE g.namespace_id=n.id AND n.full_path=$1::text::citext",
+        f.group
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let dev = pat(&pool, f.developer.user_id, &["write_package"]).await;
+    let outsider = pat(&pool, f.outsider.user_id, &["write_package"]).await;
+    // npm: the private project holds @group/secret.
+    let secret = format!("@{}/secret", f.group);
+    let fresh = format!("@{}/fresh", f.group);
+    assert_eq!(
+        npm_publish(&pool, f.project, &dev, &secret, "1.0.0")
+            .await
+            .code(),
+        200
+    );
+    let publish = |name: String| {
+        let (pool, s, outsider) = (pool.clone(), s.clone(), outsider.clone());
+        async move {
+            let tarball = npm_tarball(&name, "9.9.9", "x");
+            let mut h = bearer(&outsider);
+            h.push(("content-type", "application/json".into()));
+            call(
+                &pool,
+                &s,
+                "PUT",
+                &format!("/api/v1/packages/npm/{}", name.replacen('/', "%2f", 1)),
+                &h,
+                npm_body(&name, "9.9.9", &tarball, None),
+            )
+            .await
+        }
+    };
+    let (held, unclaimed) = (publish(secret.clone()).await, publish(fresh).await);
+    assert_eq!(held.code(), unclaimed.code());
+    assert_eq!(held.json(), unclaimed.json());
+    assert_eq!(held.code(), 400, "{:?}", held.json());
+    // cargo: the private project holds `secretcrate`.
+    let r = cargo_publish(&pool, &f.group, &dev, "secretcrate", "1.0.0").await;
+    assert_eq!(r.code(), 200, "{:?}", r.json());
+    let held = cargo_publish(&pool, &f.group, &outsider, "secretcrate", "2.0.0").await;
+    let unclaimed = cargo_publish(&pool, &f.group, &outsider, "freshcrate", "2.0.0").await;
+    assert_eq!(held.code(), unclaimed.code());
+    assert_eq!(held.json(), unclaimed.json());
+    assert_ne!(held.code(), 200);
+    // Nothing was published by the outsider.
+    let count = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM package_files WHERE creator_id=$1"#,
+        f.outsider.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+}
+
 // ---------------------------------------------------------------------------------------
 // cargo
 

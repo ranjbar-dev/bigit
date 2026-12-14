@@ -279,13 +279,17 @@ enum Found {
     Project(Target),
     /// No project of the namespace holds the name yet (instance registry).
     Unclaimed(db::Namespace),
+    /// A project the caller cannot see holds the name (instance registry, publishing).
+    /// Answered exactly like [`Found::Unclaimed`] up to the point of writing, so the
+    /// answers do not reveal private package names (REG-7).
+    Hidden(db::Namespace),
 }
 
 /// The project holding the package, checked for `need`.
 async fn locate(ctx: &Ctx, name: &NpmName, need: Need) -> Result<Target, Fail> {
     match resolve(ctx, name, need, false).await? {
         Found::Project(t) => Ok(t),
-        Found::Unclaimed(_) => Err(Fail::NotFound),
+        Found::Unclaimed(_) | Found::Hidden(_) => Err(Fail::NotFound),
     }
 }
 
@@ -325,17 +329,25 @@ async fn resolve(ctx: &Ctx, name: &NpmName, need: Need, publishing: bool) -> Res
                 .await
                 .map_err(|_| Fail::Internal)?
             {
-                Some(project) => ctx
-                    .principal
-                    .target(&ctx.pool, project)
-                    .await?
-                    .ok_or(Fail::NotFound)?,
+                Some(project) => match ctx.principal.target(&ctx.pool, project).await? {
+                    Some(t) if !(publishing && hidden(ctx, &t)) => t,
+                    _ if publishing => return Ok(Found::Hidden(ns)),
+                    _ => return Err(Fail::NotFound),
+                },
                 None => return Ok(Found::Unclaimed(ns)),
             }
         }
     };
     super::allow(ctx.principal.decide(&target, need))?;
     Ok(Found::Project(target))
+}
+
+/// Whether the caller cannot see `target` at all.
+fn hidden(ctx: &Ctx, target: &Target) -> bool {
+    matches!(
+        ctx.principal.decide(target, Need::Read),
+        bigit_registry::packages::policy::Decision::Hidden
+    )
 }
 
 /// The URL prefix of the registry the client uses (tarball URLs stay under it so the
@@ -773,7 +785,19 @@ async fn publish(
                 }
             }
         }
-        (Found::Unclaimed(_), Publish::Update(_)) => {
+        (Found::Hidden(ns), Publish::New(_)) => {
+            // What an unclaimed name would answer; where that would publish, the name is
+            // taken, as for any other project of the namespace.
+            let refused = async {
+                let t = super::default_project(&ctx.pool, &ctx.principal, &ns).await?;
+                super::allow(ctx.principal.decide(&t, Need::Write))?;
+                Ok::<Fail, Fail>(super::CommitError::NameTaken.into())
+            }
+            .await;
+            staged.discard().await;
+            return Err(refused.unwrap_or_else(|f| f));
+        }
+        (Found::Unclaimed(_) | Found::Hidden(_), Publish::Update(_)) => {
             staged.discard().await;
             return Err(Fail::NotFound);
         }
