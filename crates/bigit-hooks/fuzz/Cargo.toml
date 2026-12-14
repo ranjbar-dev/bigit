@@ -1,0 +1,37 @@
+# cargo-fuzz targets for the receive-pack hook (docs/SECURITY.md §10). Not a workspace
+# member:
+#   cargo +nightly fuzz run <target>
+# from crates/bigit-hooks (needs nightly and `cargo install cargo-fuzz`).
+[package]
+name = "bigit-hooks-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# `cargo fuzz` builds with default features (links libFuzzer). On toolchains that cannot
+# build libFuzzer (e.g. windows-gnu) `cargo check --no-default-features` still type-checks.
+default = ["libfuzzer"]
+libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
+
+[dependencies]
+libfuzzer-sys = { version = "0.4", default-features = false }
+# The hook binary's own dependencies: its source is included as a module.
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+secrecy = "0.10"
+
+# Keep this crate out of the main workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "receive_commands"
+path = "fuzz_targets/receive_commands.rs"
+test = false
+doc = false
+bench = false

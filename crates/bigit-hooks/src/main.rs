@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
+// `pub(crate)` so the fuzz crate (fuzz/fuzz_targets/receive_commands.rs), which includes
+// this file as a module, can reach the parser; nothing changes for the binary.
 #[cfg(any(test, unix))]
-mod hook {
+pub(crate) mod hook {
     use anyhow::{Context, Result, ensure};
     use secrecy::{ExposeSecret, SecretString};
     use serde::{Deserialize, Serialize};
