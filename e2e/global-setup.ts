@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import type { FullConfig } from "@playwright/test";
+import { localStack } from "./account";
 import { createPool } from "./pool";
 
 // The dev stack sees every browser as one client address, so the fixed 15-minute
@@ -8,7 +9,7 @@ import { createPool } from "./pool";
 // local Compose stack with empty windows; limits stay enforced during the run.
 export default async function setup(config: FullConfig) {
   const origin = config.projects[0]?.use.baseURL;
-  if (origin !== "http://localhost:3000") return;
+  if (!localStack(origin)) return;
   const result = spawnSync(
     "docker",
     [

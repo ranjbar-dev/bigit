@@ -21,8 +21,22 @@ export function setupLink(body: string, origin: string) {
   return match[0];
 }
 
+const STACK = "http://localhost:3000";
+
+/**
+ * Whether `origin` is the local Compose stack, or (with `BIGIT_E2E_PROXY=1`)
+ * a localhost proxy in front of it that serves a local web build.
+ */
+export function localStack(origin: string | undefined): origin is string {
+  return (
+    origin === STACK ||
+    (process.env.BIGIT_E2E_PROXY === "1" &&
+      /^http:\/\/localhost:\d+$/.test(origin ?? ""))
+  );
+}
+
 export function provisionAdmin(admin: Account, origin: string | undefined) {
-  if (origin !== "http://localhost:3000")
+  if (!localStack(origin))
     throw new Error("Provision accounts only on the local Compose stack");
   const result = spawnSync(
     "docker",
@@ -44,7 +58,8 @@ export function provisionAdmin(admin: Account, origin: string | undefined) {
   );
   if (result.status !== 0)
     throw new Error("Unable to provision a local BiGit administrator");
-  return setupLink(result.stdout, origin);
+  // The stack's invitation links name its public origin; a proxy serves the same paths.
+  return origin + setupLink(result.stdout, STACK).slice(STACK.length);
 }
 
 export const field = (page: Page, name: string) =>
