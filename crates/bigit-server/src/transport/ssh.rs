@@ -193,6 +193,26 @@ impl server::Handler for Connection {
         let Some(channel) = self.channel.take().filter(|c| c.id() == id) else {
             return session.channel_failure(id);
         };
+        if let Some((path, write)) = lfs::parse_authenticate(data) {
+            let user = match self.fingerprint.as_ref() {
+                Some(fingerprint) => db::ssh_user(&self.pool, fingerprint).await.ok().flatten(),
+                None => None,
+            };
+            let reply = match user {
+                Some(user) => lfs::authenticate(&self.pool, user, path, write).await,
+                None => None,
+            };
+            let Some(reply) = reply else {
+                session.channel_failure(id)?;
+                return session.close(id);
+            };
+            session.channel_success(id)?;
+            session.data(id, reply)?;
+            session.exit_status_request(id, 0)?;
+            session.eof(id)?;
+            drop(channel);
+            return session.close(id);
+        }
         let Some(Authorized(access)) = self.authorize(data).await else {
             session.channel_failure(id)?;
             return session.close(id);
@@ -258,6 +278,43 @@ mod tests {
             "git-receive-pack 'org/repo.git'\n",
         ] {
             assert!(parse(data.as_bytes()).is_none());
+        }
+    }
+
+    #[test]
+    fn lfs_authenticate_accepts_only_a_project_path_and_operation() {
+        for (command, expected) in [
+            (
+                "git-lfs-authenticate org/repo.git download",
+                Some(("org/repo", false)),
+            ),
+            (
+                "git-lfs-authenticate '/org/sub/repo.git' upload",
+                Some(("org/sub/repo", true)),
+            ),
+            (
+                "git-lfs-authenticate org/repo download",
+                Some(("org/repo", false)),
+            ),
+        ] {
+            assert_eq!(
+                lfs::parse_authenticate(command.as_bytes()),
+                expected,
+                "{command}"
+            );
+        }
+        for command in [
+            "git-lfs-authenticate org/repo.git delete",
+            "git-lfs-authenticate org/../repo.git download",
+            "git-lfs-authenticate org/repo.git download extra",
+            "git-lfs-authenticate org/repo.git download; id",
+            "git-lfs-transfer org/repo.git download",
+            "git-lfs-authenticate  org/repo.git download",
+        ] {
+            assert!(
+                lfs::parse_authenticate(command.as_bytes()).is_none(),
+                "{command}"
+            );
         }
     }
 }

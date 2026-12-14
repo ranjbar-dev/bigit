@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO merge_requests(project_id,iid,title,description_md,author_id,source_project_id,\n            source_branch,target_branch,state,draft,head_sha,base_sha,merge_commit_sha,milestone_id,\n            merged_at,closed_at,created_at,updated_at)\n        VALUES($1,$2,$3,$4,$5,$1,$6,$7,$8,$9,$10,$11,$12,$13,\n            CASE WHEN $8='merged' THEN coalesce($14::text::timestamptz,$17::text::timestamptz) END,\n            CASE WHEN $8='closed' THEN coalesce($15::text::timestamptz,$17::text::timestamptz) END,\n            $16::text::timestamptz,$17::text::timestamptz)\n        ON CONFLICT DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ce6555e19b7eab4853a31fa74d76227326ba5d2810cda4391bcde493514957df"
+}

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pg_try_advisory_xact_lock($3,($1::bigint % 2147483647)::int)\n            AND NOT EXISTS (SELECT 1 FROM mirrors WHERE project_id=$1::bigint AND id<>$2 AND locked_until>now())\n            AND NOT EXISTS (SELECT 1 FROM imports WHERE project_id=$1 AND status IN ('scheduled','started'))\n            AS \"free!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "free!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f97d613f4bc3206cfd92f8050ea92d2f82b2e12293c15dd8d46c2fbe3b405105"
+}

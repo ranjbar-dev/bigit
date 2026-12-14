@@ -64,6 +64,10 @@ pub(crate) enum Bucket {
     Commit,
     /// Snippet creation.
     Snippet,
+    /// Project imports (REPO-7).
+    Import,
+    /// Manual mirror syncs (REPO-8).
+    MirrorSync,
 }
 
 impl Bucket {
@@ -79,6 +83,8 @@ impl Bucket {
             Self::WebhookTest => 60,
             Self::Commit => 600,
             Self::Snippet => 120,
+            Self::Import => 30,
+            Self::MirrorSync => 60,
         };
         bigit_db::identity::Limit {
             max,
@@ -97,6 +103,8 @@ impl Bucket {
             Self::WebhookTest => "webhook-test",
             Self::Commit => "api-commit",
             Self::Snippet => "snippet-create",
+            Self::Import => "project-import",
+            Self::MirrorSync => "mirror-sync",
         }
     }
 }
@@ -351,6 +359,52 @@ async fn create_group(a: Authorized, Json(input): Json<CreateGroup>) -> Result<J
         })
 }
 async fn create_project(a: Authorized, Json(input): Json<CreateProject>) -> Result<Json<Project>> {
+    let import = match input.import_url.as_deref() {
+        Some(url) => {
+            if input.initialize_with_readme == Some(true)
+                || input.gitignore.is_some()
+                || input.license.is_some()
+            {
+                return Err(BAD);
+            }
+            Some(crate::imports::request(&a, "url", url, None, None).await?)
+        }
+        None => None,
+    };
+    let (project, _) = new_project(
+        &a,
+        NewProject {
+            name: input.name,
+            path: input.path,
+            namespace_id: input.namespace_id,
+            visibility: input.visibility,
+            readme: input.initialize_with_readme.unwrap_or(false),
+            gitignore: input.gitignore,
+            license: input.license,
+        },
+        import,
+    )
+    .await?;
+    Ok(Json(project))
+}
+
+pub(crate) struct NewProject {
+    pub(crate) name: String,
+    pub(crate) path: String,
+    pub(crate) namespace_id: i64,
+    pub(crate) visibility: String,
+    pub(crate) readme: bool,
+    pub(crate) gitignore: Option<String>,
+    pub(crate) license: Option<String>,
+}
+
+/// Creates a project (and its repository) where the viewer may create projects; with an
+/// import, the import is queued in the same transaction.
+pub(crate) async fn new_project(
+    a: &Authorized,
+    input: NewProject,
+    import: Option<crate::imports::Request>,
+) -> Result<(Project, Option<i64>)> {
     validate(&input.name, &input.path)?;
     if !matches!(input.visibility.as_str(), "private" | "internal") {
         return Err(BAD);
@@ -368,15 +422,16 @@ async fn create_project(a: Authorized, Json(input): Json<CreateProject>) -> Resu
     let account = bigit_db::identity::account(&a.pool, a.viewer)
         .await
         .map_err(|_| DB)?;
-    let seed = bigit_git::repo::Seed {
+    // An imported repository starts empty.
+    let seed = import.is_none().then(|| bigit_git::repo::Seed {
         name: input.name.clone(),
-        readme: input.initialize_with_readme.unwrap_or(false),
+        readme: input.readme,
         license: input.license,
         gitignore: input.gitignore,
         username: account.username,
         email: account.email,
-    };
-    let (project, tx) = db::begin_project(
+    });
+    let (project, mut tx) = db::begin_project(
         &a.pool,
         a.viewer,
         parent,
@@ -400,12 +455,16 @@ async fn create_project(a: Authorized, Json(input): Json<CreateProject>) -> Resu
         let root = isolated.path().to_path_buf();
         #[cfg(not(test))]
         let root = bigit_git::repo::root();
-        bigit_git::repo::initialize(&root, id, Some(&seed)).map_err(|_| DB)?;
+        bigit_git::repo::initialize(&root, id, seed.as_ref()).map_err(|_| DB)?;
         Ok(())
     })
     .await?;
+    let import = match import {
+        Some(request) => Some(crate::imports::queue(&mut tx, a.viewer, id, request).await?),
+        None => None,
+    };
     tx.commit().await.map_err(|_| DB)?;
-    Ok(Json(project_json(project)))
+    Ok((project_json(project), import))
 }
 async fn group(a: Authorized, Path(id): Path<String>) -> Result<Json<Group>> {
     Ok(Json(group_json(a.group(lookup(&id)?, Action::Read).await?)))

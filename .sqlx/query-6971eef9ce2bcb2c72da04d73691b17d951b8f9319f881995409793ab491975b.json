@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH new AS (INSERT INTO lfs_objects(oid,size) VALUES($1,$2) ON CONFLICT (oid) DO NOTHING\n            RETURNING id,size)\n        SELECT id AS \"id!\",size AS \"size!\" FROM new\n        UNION ALL SELECT id,size FROM lfs_objects WHERE oid=$1 LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6971eef9ce2bcb2c72da04d73691b17d951b8f9319f881995409793ab491975b"
+}

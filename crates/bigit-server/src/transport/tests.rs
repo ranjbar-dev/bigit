@@ -121,7 +121,7 @@ async fn authenticate_every_discovery_and_rpc(pool: PgPool) {
     }
 }
 
-async fn generate(dir: &Path, name: &str) -> russh::keys::PrivateKey {
+pub(super) async fn generate(dir: &Path, name: &str) -> russh::keys::PrivateKey {
     let path = dir.join(name);
     assert!(
         Command::new("ssh-keygen")

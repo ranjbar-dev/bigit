@@ -1,0 +1,216 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,project_id,direction,url,auth_method,(credentials_enc IS NOT NULL) AS \"credentials_set!\",\n        enabled,only_protected_branches,keep_divergent_refs,overwrite_diverged_branches,trigger_builds,\n        interval_minutes,update_status,last_error,registry_time(last_update_started_at) AS last_update_started_at,\n        registry_time(last_update_at) AS last_update_at,\n        registry_time(last_successful_update_at) AS last_successful_update_at,\n        CASE WHEN enabled AND next_run_at<'infinity' THEN registry_time(next_run_at) END AS next_run_at,\n        registry_time(created_at) AS \"created_at!\"\n        FROM mirrors WHERE project_id=$1 AND id>$2 ORDER BY id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "direction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "direction"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "auth_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "auth_method"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "credentials_set!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "only_protected_branches",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "only_protected_branches"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "keep_divergent_refs",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "keep_divergent_refs"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "overwrite_diverged_branches",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "overwrite_diverged_branches"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "trigger_builds",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "trigger_builds"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "interval_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "interval_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "update_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "update_status"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "last_update_started_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "last_update_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "last_successful_update_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "next_run_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e735b3d9c5fe6a69abcae13d588a440ebb672775e198ed677ee67274098024ae"
+}

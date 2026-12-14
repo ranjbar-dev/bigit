@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO discussions(project_id,noteable_type,noteable_id,individual_note,created_at,updated_at)\n        VALUES($1,$2,$3,$4,$5::text::timestamptz,$5::text::timestamptz) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discussions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b42391d6a95e72267524bfe89f69b4127301336b1461f275b2b3a9b2fa91527b"
+}

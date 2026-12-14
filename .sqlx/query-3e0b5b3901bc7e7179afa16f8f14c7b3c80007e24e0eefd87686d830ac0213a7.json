@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET lfs_enabled=$2,updated_at=now()\n        WHERE id=$1 AND deleted_at IS NULL AND archived_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e0b5b3901bc7e7179afa16f8f14c7b3c80007e24e0eefd87686d830ac0213a7"
+}

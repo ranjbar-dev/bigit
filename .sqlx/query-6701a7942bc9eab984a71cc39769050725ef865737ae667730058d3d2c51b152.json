@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT credentials_enc FROM mirrors WHERE id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "credentials_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "credentials_enc"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "6701a7942bc9eab984a71cc39769050725ef865737ae667730058d3d2c51b152"
+}

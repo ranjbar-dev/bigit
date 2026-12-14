@@ -18,7 +18,7 @@ mod hooks;
 pub(crate) mod storage;
 #[cfg(any(unix, test))]
 pub(crate) use hooks::pre_receive;
-pub(crate) use hooks::{Policy, post_receive};
+pub(crate) use hooks::{Policy, mirrored, post_receive};
 #[cfg(test)]
 mod tests;
 

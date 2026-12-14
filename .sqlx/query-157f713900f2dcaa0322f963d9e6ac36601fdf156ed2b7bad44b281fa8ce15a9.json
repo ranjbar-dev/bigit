@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)\n        VALUES($1,1,'main',repeat('a',40),'push','running','{}',$2) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "157f713900f2dcaa0322f963d9e6ac36601fdf156ed2b7bad44b281fa8ce15a9"
+}

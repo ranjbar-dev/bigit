@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET run_at=now(),status='started',locked_until=now()-interval '1 minute' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e08e0efacb7cc70a348808efa263ccc7cb8762f2a4af530440db299b117f6a1"
+}

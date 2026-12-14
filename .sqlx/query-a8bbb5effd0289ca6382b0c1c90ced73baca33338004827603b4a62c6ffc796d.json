@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.oid,o.size FROM lfs_objects o\n        JOIN lfs_objects_projects l ON l.lfs_object_id=o.id AND l.project_id=$1\n        WHERE o.oid=ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lfs_objects",
+            "name": "oid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "lfs_objects",
+            "name": "size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a8bbb5effd0289ca6382b0c1c90ced73baca33338004827603b4a62c6ffc796d"
+}

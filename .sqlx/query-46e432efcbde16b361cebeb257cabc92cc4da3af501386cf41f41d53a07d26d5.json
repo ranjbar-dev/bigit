@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO imports(project_id,source,source_url,created_by) VALUES($1,'url','https://example.com/x.git',$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "46e432efcbde16b361cebeb257cabc92cc4da3af501386cf41f41d53a07d26d5"
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mirrors SET next_run_at=now(),last_manual_at=now(),\n        update_status=CASE WHEN locked_until>now() THEN update_status ELSE 'scheduled' END,\n        updated_at=now()\n        WHERE project_id=$1 AND id=$2 AND enabled\n          AND (last_manual_at IS NULL OR last_manual_at<=now()-make_interval(secs=>$3))\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9b4ecc0dfc7101d175ad64289a1733fc487539f0c8d9e68480add8254c6ae9be"
+}

@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO issues(project_id,iid,title,description_md,author_id,state,confidential,milestone_id,\n            due_date,closed_at,created_at,updated_at)\n        VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN 'closed' ELSE 'opened' END,$7,$8,$9::text::date,\n            CASE WHEN $6 THEN coalesce($10::text::timestamptz,$12::text::timestamptz) END,\n            $11::text::timestamptz,$12::text::timestamptz)\n        ON CONFLICT (project_id,iid) DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Bool",
+        "Bool",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d30f6795d61d49ffb0b9639bba196aa01087981b746772a0731873014630313c"
+}

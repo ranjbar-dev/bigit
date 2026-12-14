@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mirrors SET url=coalesce($3,url),auth_method=coalesce($4,auth_method),\n        enabled=coalesce($5,enabled),only_protected_branches=coalesce($6,only_protected_branches),\n        keep_divergent_refs=coalesce($7,keep_divergent_refs),\n        overwrite_diverged_branches=coalesce($8,overwrite_diverged_branches),\n        trigger_builds=coalesce($9,trigger_builds),interval_minutes=coalesce($10,interval_minutes),\n        failures=0,next_run_at=CASE WHEN next_run_at<'infinity' THEN now() ELSE next_run_at END,\n        update_status=CASE WHEN locked_until>now() THEN update_status\n            WHEN coalesce($5,enabled) THEN 'scheduled' ELSE update_status END,\n        updated_at=now()\n        WHERE project_id=$1 AND id=$2 RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "74bb9448204f7ee285bcdf46ade9df592d6460258b37d10936ed3188612003e9"
+}

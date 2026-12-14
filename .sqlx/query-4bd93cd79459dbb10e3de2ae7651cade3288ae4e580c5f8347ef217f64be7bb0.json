@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO repository_tokens(project_id,user_id,kind,name,token_hash,token_prefix,scopes,job_id,expires_at)\n        VALUES($1,$2,'job','build',$3,$4,ARRAY['read_repository'],$5,now()+interval '1 hour')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bytea",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4bd93cd79459dbb10e3de2ae7651cade3288ae4e580c5f8347ef217f64be7bb0"
+}

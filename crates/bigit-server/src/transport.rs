@@ -22,6 +22,7 @@ type Repo = bigit_git::repo::Kind;
 mod content;
 #[cfg(any(unix, test))]
 mod hooks;
+pub(crate) mod lfs;
 mod ssh;
 #[cfg(test)]
 mod tests;
@@ -40,9 +41,22 @@ pub fn register(router: Router) -> Router {
 struct Storage(std::path::PathBuf);
 fn register_at(router: Router, storage: Storage) -> Router {
     router.fallback(axum::handler::Handler::layer(
-        http,
+        dispatch,
         axum::Extension(storage),
     ))
+}
+
+/// Git LFS under `<project>.git/info/lfs/`, Git smart HTTP otherwise. Both stream their
+/// bodies, so they sit outside the API body limit and timeout.
+async fn dispatch(request: axum::extract::Request) -> Response {
+    if lfs::matches(request.uri().path()) {
+        return lfs::serve(request).await;
+    }
+    let (mut parts, body) = request.into_parts();
+    match Authorized::<Http>::from_request_parts(&mut parts, &()).await {
+        Ok(authorized) => http(authorized, body).await.into_response(),
+        Err(response) => response,
+    }
 }
 
 pub async fn start(pool: PgPool) -> anyhow::Result<crate::routes::HostKey> {

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET stage=$3,stats=$4,locked_until=now()+make_interval(secs=>$5),updated_at=now()\n        WHERE id=$1 AND run=$2 AND status='started'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Jsonb",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4022b7d5290c409c03beddf88be178bf37bea2acb9bec68742e513a0cf9da379"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO internal_ids AS n(usage,project_id,group_id,last_value) VALUES('merge_requests',$1,NULL,$2)\n        ON CONFLICT (usage,project_id,group_id) DO UPDATE SET last_value=greatest(n.last_value,excluded.last_value)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "030976b9a7b4175d0ce9645b4f4b2fc26f9cbcfc627b257977c773115360641e"
+}

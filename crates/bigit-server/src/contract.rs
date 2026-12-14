@@ -108,6 +108,12 @@ pub struct CreateProject {
     pub path: String,
     pub namespace_id: i64,
     pub visibility: String,
+    /// Import the repository from this public `https://` URL (no credentials; use
+    /// `POST /api/v1/projects/import` for authenticated sources). Not combinable with the
+    /// README, `.gitignore` or license options. The import runs in the background; see
+    /// `GET /api/v1/projects/{id}/import`.
+    #[serde(default)]
+    pub import_url: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

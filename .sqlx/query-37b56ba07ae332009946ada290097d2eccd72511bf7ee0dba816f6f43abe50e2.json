@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO lfs_objects_projects(project_id,lfs_object_id) VALUES($1,$2)\n        ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "37b56ba07ae332009946ada290097d2eccd72511bf7ee0dba816f6f43abe50e2"
+}

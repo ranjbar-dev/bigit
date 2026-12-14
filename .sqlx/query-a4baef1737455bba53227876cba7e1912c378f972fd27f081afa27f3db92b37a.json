@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)\n            VALUES($1,'project.lfs_settings','project',$2,jsonb_build_object('lfs_enabled',$3::boolean))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4baef1737455bba53227876cba7e1912c378f972fd27f081afa27f3db92b37a"
+}

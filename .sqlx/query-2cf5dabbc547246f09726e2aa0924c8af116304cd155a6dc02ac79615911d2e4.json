@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id,m.project_id FROM mirrors m\n        WHERE m.enabled AND (m.next_run_at<=now() OR m.locked_until<now())\n          AND (m.locked_until IS NULL OR m.locked_until<now())\n          AND EXISTS (SELECT 1 FROM projects p WHERE p.id=m.project_id\n                      AND p.deleted_at IS NULL AND p.archived_at IS NULL)\n        ORDER BY m.next_run_at,m.id LIMIT 10 FOR UPDATE OF m SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "2cf5dabbc547246f09726e2aa0924c8af116304cd155a6dc02ac79615911d2e4"
+}

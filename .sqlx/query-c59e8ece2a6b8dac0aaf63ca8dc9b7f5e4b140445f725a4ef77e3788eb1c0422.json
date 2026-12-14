@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notes(discussion_id,author_id,body_md,created_at,updated_at)\n        SELECT $1,a,b,c::timestamptz,u::timestamptz\n        FROM unnest($2::bigint[],$3::text[],$4::text[],$5::text[]) WITH ORDINALITY AS t(a,b,c,u,n)\n        ORDER BY n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "TextArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c59e8ece2a6b8dac0aaf63ca8dc9b7f5e4b140445f725a4ef77e3788eb1c0422"
+}

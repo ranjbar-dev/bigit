@@ -310,6 +310,7 @@ pub(crate) async fn post_receive(pool: &PgPool, input: &HookInput) -> HookResult
         // Push webhooks and code search indexing.
         crate::webhooks::pushed(pool, input).await;
         crate::search::pushed(pool, input).await;
+        crate::mirrors::pushed(pool, input.project_id).await;
     }
     HookResult {
         allowed,
@@ -320,4 +321,26 @@ pub(crate) async fn post_receive(pool: &PgPool, input: &HookInput) -> HookResult
         }
         .into(),
     }
+}
+
+/// Refs the server moved itself (pull mirrors, imports): the bookkeeping of a push as
+/// `user`, with pipelines only when `pipelines` (the mirror's "trigger builds").
+pub(crate) async fn mirrored(pool: &PgPool, input: &HookInput, pipelines: bool) -> bool {
+    let recorded = input_valid(input)
+        && match serde_json::to_value(&input.updates) {
+            Ok(data) => db::pushed(pool, input.project_id, input.user_id, data)
+                .await
+                .is_ok(),
+            Err(_) => false,
+        };
+    if recorded {
+        crate::merge_requests::refresh::pushed(pool, input).await;
+        if pipelines {
+            crate::ci::create::pushed(pool, input).await;
+        }
+        crate::webhooks::pushed(pool, input).await;
+        crate::search::pushed(pool, input).await;
+        crate::mirrors::pushed(pool, input.project_id).await;
+    }
+    recorded
 }

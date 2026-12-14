@@ -82,6 +82,7 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::content_api::ContentApi::openapi());
     schema.merge(bigit_server::wiki_api::WikiApi::openapi());
     schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
+    schema.merge(bigit_server::remotes::RemotesApi::openapi());
     Json(schema)
 }
 
@@ -126,13 +127,25 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
         .get::<crate::packages::NativeBody>()
         .is_some();
     if (status.is_client_error() || status.is_server_error()) && !native {
+    // Git LFS clients read the protocol's own error documents (lock conflicts carry the
+    // existing lock).
+    let lfs = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|v| v == "application/vnd.git-lfs+json");
+    if !lfs && (status.is_client_error() || status.is_server_error()) {
         let challenge = response.headers().get(header::WWW_AUTHENTICATE).cloned();
         let allow = response.headers().get(header::ALLOW).cloned();
         // Runner protocol state on 403/416 (CI_SPEC §5).
-        let kept: Vec<_> = ["job-status", "range", "x-bigit-trace-update-interval"]
-            .into_iter()
-            .filter_map(|k| response.headers().get(k).cloned().map(|v| (k, v)))
-            .collect();
+        let kept: Vec<_> = [
+            "job-status",
+            "range",
+            "x-bigit-trace-update-interval",
+            "retry-after",
+        ]
+        .into_iter()
+        .filter_map(|k| response.headers().get(k).cloned().map(|v| (k, v)))
+        .collect();
         response = AppError(status).into_response();
         for (k, v) in kept {
             response.headers_mut().insert(k, v);
@@ -214,6 +227,9 @@ pub fn app() -> Router {
     let router = crate::releases::register(router);
     let router = crate::wiki::register(router);
     let router = crate::snippets::register(router);
+    let router = crate::transport::lfs::register(router);
+    let router = crate::mirrors::register(router);
+    let router = crate::imports::register(router);
     let router = router
         .route("/api/v1/ssh_host_key", get(host_key))
         .route("/-/health", get(health))

@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.lfs_enabled AS enabled,\n        coalesce((SELECT u.objects FROM lfs_project_usage u WHERE u.project_id=p.id),0) AS \"objects!\",\n        coalesce((SELECT u.size FROM lfs_project_usage u WHERE u.project_id=p.id),0) AS \"size!\"\n        FROM projects p WHERE p.id=$1 AND p.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "lfs_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "objects!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "fb622f24dc22c1f418f1563f244f8ac61fddb32512de03463648b3ea1f41c326"
+}

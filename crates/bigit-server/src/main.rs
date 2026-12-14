@@ -7,10 +7,12 @@ mod browse;
 mod ci;
 mod events;
 mod identity;
+mod imports;
 mod issues;
 mod markdown;
 mod mentions;
 mod merge_requests;
+mod mirrors;
 mod namespaces;
 mod notify;
 mod packages;
@@ -52,6 +54,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::content_api::ContentApi::openapi());
         schema.merge(bigit_server::wiki_api::WikiApi::openapi());
         schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
+        schema.merge(bigit_server::remotes::RemotesApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }
@@ -97,6 +100,9 @@ async fn main() -> Result<()> {
     hub.start(events_pool);
     ci::tasks::spawn(pool.clone());
     packages::tasks::spawn(pool.clone());
+    // Mirrors and imports touch repositories, which live on this server's volume.
+    mirrors::spawn(pool.clone());
+    imports::spawn(pool.clone());
     // The container registry: its own listener (registry host) and background tasks.
     let registry = registry::load()?;
     if let Some((state, address)) = &registry {

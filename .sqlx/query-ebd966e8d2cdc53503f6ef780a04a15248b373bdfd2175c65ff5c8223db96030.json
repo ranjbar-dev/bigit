@@ -1,0 +1,161 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mirrors SET locked_until=now()+make_interval(secs=>$2),run=run+1,\n            update_status='started',last_update_started_at=now(),next_run_at='infinity',updated_at=now()\n            WHERE id=$1\n            RETURNING id,run,project_id,direction,url,auth_method,credentials_enc,only_protected_branches,\n            keep_divergent_refs,overwrite_diverged_branches,trigger_builds,created_by",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "run",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "run"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "direction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "direction"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "auth_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "auth_method"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "credentials_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "credentials_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "only_protected_branches",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "only_protected_branches"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "keep_divergent_refs",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "keep_divergent_refs"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "overwrite_diverged_branches",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "overwrite_diverged_branches"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "trigger_builds",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "trigger_builds"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mirrors",
+            "name": "created_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ebd966e8d2cdc53503f6ef780a04a15248b373bdfd2175c65ff5c8223db96030"
+}

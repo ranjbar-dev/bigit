@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details)\n        VALUES($1,'project.import','project',$2,\n        jsonb_build_object('source',$3::text,'url',$4::text,'source_project',$5::text))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b35f0c2796992286f511338356db9870572e70a45873069b3a3bb58fae47446"
+}

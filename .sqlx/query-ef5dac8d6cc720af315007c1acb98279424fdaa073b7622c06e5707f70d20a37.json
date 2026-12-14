@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mirrors SET overwrite_diverged_branches=true,next_run_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef5dac8d6cc720af315007c1acb98279424fdaa073b7622c06e5707f70d20a37"
+}

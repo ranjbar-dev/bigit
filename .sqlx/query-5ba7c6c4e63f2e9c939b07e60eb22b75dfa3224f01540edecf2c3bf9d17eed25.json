@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_value FROM internal_ids WHERE usage='issues' AND project_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "internal_ids",
+            "name": "last_value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5ba7c6c4e63f2e9c939b07e60eb22b75dfa3224f01540edecf2c3bf9d17eed25"
+}
