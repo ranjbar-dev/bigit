@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT FROM live_publish($1,$2,$3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e05069d63ec2d961a42525bd5a9ae1a279a065f1d54fb26a2c57170e29fe7cca"
+}

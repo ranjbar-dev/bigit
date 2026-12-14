@@ -233,8 +233,9 @@ pub enum Topic {
     Job(i64),
     /// An issue board (its lists and the issues on them).
     Board(i64),
-    /// `project:<id>:pipelines`: a project's pipeline list (created or changed status).
-    ProjectPipelines(i64),
+    /// A coarse page area: a project, group or user and one of its lists
+    /// (`project:<id>:pipelines` is the project's pipeline list).
+    Area(Area),
 }
 
 fn positive_id(id: &str) -> Option<i64> {
@@ -249,11 +250,8 @@ impl Topic {
         if value == "todos" {
             return Some(Self::Todos);
         }
-        if let Some(id) = value
-            .strip_prefix("project:")
-            .and_then(|rest| rest.strip_suffix(":pipelines"))
-        {
-            return positive_id(id).map(Self::ProjectPipelines);
+        if let Some(area) = Area::parse(value) {
+            return Some(Self::Area(area));
         }
         let (kind, id) = value.split_once(':')?;
         let id = positive_id(id)?;
@@ -275,14 +273,14 @@ impl Topic {
             Self::Pipeline(id) => format!("pipeline:{id}"),
             Self::Job(id) => format!("job:{id}"),
             Self::Board(id) => format!("board:{id}"),
-            Self::ProjectPipelines(id) => format!("project:{id}:pipelines"),
+            Self::Area(area) => area.name(),
         }
     }
 }
 
 /// Parse `topics=a,b,c`: 1 to `MAX_TOPICS` distinct, well-formed topics.
 pub fn topics(list: &str) -> Option<Vec<Topic>> {
-    if list.len() > MAX_TOPICS * 32 {
+    if list.len() > MAX_TOPICS * 40 {
         return None;
     }
     let mut out: Vec<Topic> = Vec::new();
@@ -341,7 +339,7 @@ pub enum Channel {
     Pipeline(i64),
     Job(i64),
     Board(i64),
-    ProjectPipelines(i64),
+    Area(Area),
 }
 
 impl Channel {
@@ -354,7 +352,7 @@ impl Channel {
             Topic::Pipeline(id) => Self::Pipeline(id),
             Topic::Job(id) => Self::Job(id),
             Topic::Board(id) => Self::Board(id),
-            Topic::ProjectPipelines(id) => Self::ProjectPipelines(id),
+            Topic::Area(area) => Self::Area(area),
         }
     }
     pub fn topic(self) -> Topic {
@@ -365,7 +363,7 @@ impl Channel {
             Self::Pipeline(id) => Topic::Pipeline(id),
             Self::Job(id) => Topic::Job(id),
             Self::Board(id) => Topic::Board(id),
-            Self::ProjectPipelines(id) => Topic::ProjectPipelines(id),
+            Self::Area(area) => Topic::Area(area),
         }
     }
 }
@@ -397,10 +395,227 @@ pub fn change(payload: &str) -> Option<(Channel, Change)> {
         ("job", Change::Updated | Change::Trace) => Channel::Job(id),
         ("todos", Change::Count) => Channel::Todos(id),
         ("board", Change::Updated) => Channel::Board(id),
-        ("project", Change::Pipelines) => Channel::ProjectPipelines(id),
         _ => return None,
     };
     Some((channel, change))
+}
+
+// ---------------------------------------------------------------------------------------
+// Page areas: coarse "something changed" topics for every page that shows server state.
+
+/// Whose page an area belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Scope {
+    Project(i64),
+    Group(i64),
+    /// One user's own lists (dashboards, keys, tokens, sessions, profile).
+    User(i64),
+    /// Instance-wide lists (administration, explore, instance runners).
+    Instance,
+}
+
+impl Scope {
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Project(_) => "project",
+            Self::Group(_) => "group",
+            Self::User(_) => "user",
+            Self::Instance => "instance",
+        }
+    }
+    /// The database id (0 for the instance).
+    pub fn id(self) -> i64 {
+        match self {
+            Self::Project(id) | Self::Group(id) | Self::User(id) => id,
+            Self::Instance => 0,
+        }
+    }
+}
+
+/// What changed in a scope: the scope itself (`Root`: settings, members, labels,
+/// milestones, its own lists of projects and groups) or one of its lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Family {
+    Root,
+    Repository,
+    Issues,
+    MergeRequests,
+    Pipelines,
+    Releases,
+    Wiki,
+    Snippets,
+    Registry,
+    Packages,
+    Webhooks,
+    Mirrors,
+    Import,
+    AiTasks,
+    Runners,
+    Settings,
+    Admin,
+    Explore,
+}
+
+impl Family {
+    pub const ALL: [Self; 18] = [
+        Self::Root,
+        Self::Repository,
+        Self::Issues,
+        Self::MergeRequests,
+        Self::Pipelines,
+        Self::Releases,
+        Self::Wiki,
+        Self::Snippets,
+        Self::Registry,
+        Self::Packages,
+        Self::Webhooks,
+        Self::Mirrors,
+        Self::Import,
+        Self::AiTasks,
+        Self::Runners,
+        Self::Settings,
+        Self::Admin,
+        Self::Explore,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Root => "root",
+            Self::Repository => "repository",
+            Self::Issues => "issues",
+            Self::MergeRequests => "merge_requests",
+            Self::Pipelines => "pipelines",
+            Self::Releases => "releases",
+            Self::Wiki => "wiki",
+            Self::Snippets => "snippets",
+            Self::Registry => "registry",
+            Self::Packages => "packages",
+            Self::Webhooks => "webhooks",
+            Self::Mirrors => "mirrors",
+            Self::Import => "import",
+            Self::AiTasks => "ai_tasks",
+            Self::Runners => "runners",
+            Self::Settings => "settings",
+            Self::Admin => "admin",
+            Self::Explore => "explore",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.as_str() == value)
+    }
+}
+
+/// A scope and one of its families; only meaningful combinations exist.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Area {
+    scope: Scope,
+    family: Family,
+}
+
+impl Area {
+    pub fn new(scope: Scope, family: Family) -> Option<Self> {
+        use Family::*;
+        let valid = match scope {
+            Scope::Project(id) => id > 0 && !matches!(family, Admin | Explore),
+            Scope::Group(id) => {
+                id > 0
+                    && matches!(
+                        family,
+                        Root | Issues | MergeRequests | Registry | Runners | Webhooks | Settings
+                    )
+            }
+            Scope::User(id) => id > 0 && family == Root,
+            Scope::Instance => matches!(family, Runners | Admin | Explore),
+        };
+        valid.then_some(Self { scope, family })
+    }
+    pub fn scope(self) -> Scope {
+        self.scope
+    }
+    pub fn family(self) -> Family {
+        self.family
+    }
+
+    /// A topic name: `project:<id>`, `project:<id>:<family>`, `group:<id>[:<family>]`,
+    /// `user:<id>` or `instance:<family>`. The root family is never spelled out.
+    pub fn parse(value: &str) -> Option<Self> {
+        let parts: Vec<&str> = value.split(':').collect();
+        match parts.as_slice() {
+            ["instance", family] => Self::new(Scope::Instance, Family::parse(family)?),
+            [kind, id] | [kind, id, _] => {
+                let id = positive_id(id)?;
+                let scope = match *kind {
+                    "project" => Scope::Project(id),
+                    "group" => Scope::Group(id),
+                    "user" => Scope::User(id),
+                    _ => return None,
+                };
+                let family = match parts.get(2) {
+                    None => Family::Root,
+                    Some(&"root") => return None,
+                    Some(family) => Family::parse(family)?,
+                };
+                Self::new(scope, family)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> String {
+        match (self.scope, self.family) {
+            (Scope::Instance, f) => format!("instance:{}", f.as_str()),
+            (s, Family::Root) => format!("{}:{}", s.kind(), s.id()),
+            (s, f) => format!("{}:{}:{}", s.kind(), s.id(), f.as_str()),
+        }
+    }
+
+    /// The `NOTIFY` payload the database triggers write for this area (ungated).
+    pub fn payload(self) -> String {
+        format!(
+            "{}:{}:{}",
+            self.scope.kind(),
+            self.scope.id(),
+            self.family.as_str()
+        )
+    }
+}
+
+/// An item a receiver of an area event must also be able to read (a confidential issue,
+/// an AI pipeline…). The event itself never names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Gate {
+    pub kind: &'static str,
+    pub id: i64,
+}
+
+/// Parse an area payload: `<scope>:<id>:<family>[:<gate kind>:<gate id>]` (instance id 0).
+pub fn area_change(payload: &str) -> Option<(Area, Option<Gate>)> {
+    let parts: Vec<&str> = payload.split(':').collect();
+    let (head, gate) = match parts.as_slice() {
+        [a, b, c] => ([*a, *b, *c], None),
+        [a, b, c, kind, id] => ([*a, *b, *c], Some((*kind, *id))),
+        _ => return None,
+    };
+    let family = Family::parse(head[2])?;
+    let scope = match head[0] {
+        "instance" if head[1] == "0" => Scope::Instance,
+        "project" => Scope::Project(positive_id(head[1])?),
+        "group" => Scope::Group(positive_id(head[1])?),
+        "user" => Scope::User(positive_id(head[1])?),
+        _ => return None,
+    };
+    let area = Area::new(scope, family)?;
+    let gate = match gate {
+        None => None,
+        Some((kind, id)) => Some(Gate {
+            kind: ["issue", "mr", "ai_task", "snippet"]
+                .into_iter()
+                .find(|k| *k == kind)?,
+            id: positive_id(id)?,
+        }),
+    };
+    Some((area, gate))
 }
 
 // ---------------------------------------------------------------------------------------
@@ -639,19 +854,18 @@ mod tests {
             change("mr:6:pipelines"),
             Some((Channel::MergeRequest(6), Change::Pipelines))
         );
-        assert_eq!(
-            change("project:7:pipelines"),
-            Some((Channel::ProjectPipelines(7), Change::Pipelines))
-        );
+        // A project's pipeline list is a page area (see `area_topics`); its
+        // notifications use the area payload, never the item one.
+        assert_eq!(change("project:7:pipelines"), None);
         assert_eq!(change("project:7:updated"), None);
+        let list = Area::new(Scope::Project(7), Family::Pipelines).unwrap();
         assert_eq!(
             topics("project:7:pipelines,pipeline:1"),
-            Some(vec![Topic::ProjectPipelines(7), Topic::Pipeline(1)])
+            Some(vec![Topic::Area(list), Topic::Pipeline(1)])
         );
-        assert_eq!(Topic::ProjectPipelines(7).name(), "project:7:pipelines");
+        assert_eq!(Topic::Area(list).name(), "project:7:pipelines");
         for bad in [
             "project:0:pipelines",
-            "project:7",
             "project:x:pipelines",
             "project:7:jobs",
         ] {
@@ -659,6 +873,96 @@ mod tests {
         }
         assert_eq!(Channel::of(Topic::Todos, 8), Channel::Todos(8));
         assert_eq!(Channel::Todos(8).topic(), Topic::Todos);
+    }
+
+    #[test]
+    fn area_topics() {
+        let area = |s, f| Area::new(s, f).unwrap();
+        for (name, expected) in [
+            ("project:5", area(Scope::Project(5), Family::Root)),
+            (
+                "project:5:repository",
+                area(Scope::Project(5), Family::Repository),
+            ),
+            (
+                "project:5:merge_requests",
+                area(Scope::Project(5), Family::MergeRequests),
+            ),
+            ("group:3", area(Scope::Group(3), Family::Root)),
+            ("group:3:issues", area(Scope::Group(3), Family::Issues)),
+            ("user:7", area(Scope::User(7), Family::Root)),
+            ("instance:runners", area(Scope::Instance, Family::Runners)),
+            ("instance:admin", area(Scope::Instance, Family::Admin)),
+            ("instance:explore", area(Scope::Instance, Family::Explore)),
+        ] {
+            assert_eq!(Topic::parse(name), Some(Topic::Area(expected)), "{name}");
+            assert_eq!(Topic::Area(expected).name(), name);
+        }
+        for bad in [
+            "project",
+            "project:0",
+            "project:x",
+            "project:5:root",
+            "project:5:admin",
+            "project:5:nope",
+            "project:5:issues:1",
+            "group:3:wiki",
+            "user:7:issues",
+            "user:0",
+            "instance",
+            "instance:0",
+            "instance:issues",
+            "instance:admin:1",
+            "namespace:1",
+        ] {
+            assert_eq!(Topic::parse(bad), None, "{bad}");
+        }
+        // Fifty long topic names fit in one request.
+        let many: Vec<String> = (100_000..100_050)
+            .map(|i| format!("project:{i}:merge_requests"))
+            .collect();
+        assert_eq!(topics(&many.join(",")).map(|t| t.len()), Some(50));
+    }
+
+    #[test]
+    fn area_payloads() {
+        let issues = Area::new(Scope::Project(4), Family::Issues).unwrap();
+        assert_eq!(issues.payload(), "project:4:issues");
+        assert_eq!(area_change("project:4:issues"), Some((issues, None)));
+        assert_eq!(
+            area_change("project:4:issues:issue:9"),
+            Some((
+                issues,
+                Some(Gate {
+                    kind: "issue",
+                    id: 9
+                })
+            ))
+        );
+        assert_eq!(
+            area_change("instance:0:admin"),
+            Some((Area::new(Scope::Instance, Family::Admin).unwrap(), None))
+        );
+        assert_eq!(
+            area_change("user:2:root"),
+            Some((Area::new(Scope::User(2), Family::Root).unwrap(), None))
+        );
+        for bad in [
+            "project:4",
+            "project:0:issues",
+            "project:4:admin",
+            "instance:1:admin",
+            "user:2:issues",
+            "project:4:issues:issue",
+            "project:4:issues:label:9",
+            "project:4:issues:issue:0",
+            "project:4:issues:issue:9:x",
+            "issue:4:updated",
+        ] {
+            assert_eq!(area_change(bad), None, "{bad}");
+        }
+        // Existing payloads are not areas, and areas are not legacy changes.
+        assert_eq!(change("project:4:issues"), None);
     }
 
     #[test]

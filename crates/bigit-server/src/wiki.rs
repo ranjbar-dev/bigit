@@ -60,6 +60,17 @@ pub fn register(mut app: axum::Router) -> axum::Router {
     api::wiki_page_diff(app, diff)
 }
 
+/// Wiki pages changed (a web edit or a push): open wiki pages refetch. Best effort: the
+/// commit already happened.
+pub(crate) async fn changed(pool: &bigit_db::PgPool, project: i64) {
+    if bigit_db::events::publish(pool, "project", project, "wiki")
+        .await
+        .is_err()
+    {
+        tracing::warn!(project, "wiki change not published");
+    }
+}
+
 /// The project of a wiki the caller can read; `write` needs Developer+ on an active
 /// project.
 pub(crate) async fn wiki_project(a: &Authorized, id: &str, write: bool) -> Result<Project> {
@@ -291,6 +302,7 @@ async fn create(
         executable: false,
     };
     let sha = storage::run(move || commit(project, user, &[action], &text, &me)).await?;
+    changed(&a.pool, project).await;
     let page = page_json(&a, &p, slug, input.content, sha, true).await?;
     Ok(Json(page))
 }
@@ -346,6 +358,7 @@ async fn update(
         Ok((sha, new_content.unwrap_or(current)))
     })
     .await?;
+    changed(&a.pool, project).await;
     let page = page_json(&a, &p, target, content, sha, true).await?;
     Ok(Json(page))
 }
@@ -370,6 +383,7 @@ async fn remove(a: Authorized, Path((id, slug)): Path<(String, String)>) -> Resu
         )
     })
     .await?;
+    changed(&a.pool, project).await;
     Ok(Status::NO_CONTENT)
 }
 
@@ -543,6 +557,7 @@ async fn attach(
         commit(project, user, &[action], &text, &me)
     })
     .await?;
+    changed(&a.pool, project).await;
     let markdown = if kind.is_inline_image() {
         format!("![{name}]({path})")
     } else {

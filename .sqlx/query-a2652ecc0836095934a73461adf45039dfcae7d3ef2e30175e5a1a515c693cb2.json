@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)\n         VALUES($1,2,'main',repeat('b',40),'ai','created','{}',$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2652ecc0836095934a73461adf45039dfcae7d3ef2e30175e5a1a515c693cb2"
+}

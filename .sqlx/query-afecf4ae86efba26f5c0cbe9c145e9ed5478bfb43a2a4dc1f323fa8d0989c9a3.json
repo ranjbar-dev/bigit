@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (x.i-1)::bigint AS \"i!\" FROM unnest($2::text[],$3::bigint[],$4::text[]) WITH ORDINALITY AS x(s,t,f,i)\n        WHERE live_visible($1,x.s,x.t,x.f)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "i!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Int8Array",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "afecf4ae86efba26f5c0cbe9c145e9ed5478bfb43a2a4dc1f323fa8d0989c9a3"
+}

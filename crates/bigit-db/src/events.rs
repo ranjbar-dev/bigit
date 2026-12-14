@@ -39,15 +39,6 @@ pub async fn readers(pool: &PgPool, kind: &str, target: i64, users: &[i64]) -> R
     if matches!(kind, "pipeline" | "job") {
         return crate::ci::event_readers(pool, kind, target, users).await;
     }
-    if kind == "project_pipelines" {
-        return sqlx::query_scalar!(
-            r#"SELECT x.u AS "u!" FROM unnest($2::bigint[]) AS x(u) WHERE ci_project_visible(x.u,$1)"#,
-            target,
-            users
-        )
-        .fetch_all(pool)
-        .await;
-    }
     if kind == "board" {
         return sqlx::query_scalar!(
             r#"SELECT x.u AS "u!" FROM unnest($2::bigint[]) AS x(u)
@@ -94,15 +85,6 @@ pub async fn readable(pool: &PgPool, user: i64, kind: &str, targets: &[i64]) -> 
     if matches!(kind, "pipeline" | "job") {
         return crate::ci::event_readable(pool, user, kind, targets).await;
     }
-    if kind == "project_pipelines" {
-        return sqlx::query_scalar!(
-            r#"SELECT x.id AS "id!" FROM unnest($2::bigint[]) AS x(id) WHERE ci_project_visible($1,x.id)"#,
-            user,
-            targets
-        )
-        .fetch_all(pool)
-        .await;
-    }
     if kind == "board" {
         return sqlx::query_scalar!(
             r#"SELECT x.id AS "id!" FROM unnest($2::bigint[]) AS x(id) WHERE board_visible($1,x.id)"#,
@@ -121,4 +103,59 @@ pub async fn readable(pool: &PgPool, user: i64, kind: &str, targets: &[i64]) -> 
     )
     .fetch_all(pool)
     .await
+}
+
+/// The indexes (0-based) of the areas `(scope, id, family)` that `user` may follow
+/// (`live_visible`: the same rules as the read endpoints of each list).
+pub async fn area_readable(
+    pool: &PgPool,
+    user: i64,
+    scopes: &[String],
+    ids: &[i64],
+    families: &[String],
+) -> Result<Vec<i64>> {
+    sqlx::query_scalar!(
+        r#"SELECT (x.i-1)::bigint AS "i!" FROM unnest($2::text[],$3::bigint[],$4::text[]) WITH ORDINALITY AS x(s,t,f,i)
+        WHERE live_visible($1,x.s,x.t,x.f)"#,
+        user,
+        scopes,
+        ids,
+        families
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// The users among `users` who may receive an area event: they may follow the area and,
+/// when gates are given, read at least one of the gated items.
+pub async fn area_readers(
+    pool: &PgPool,
+    area: (&str, i64, &str),
+    gates: (&[String], &[i64]),
+    users: &[i64],
+) -> Result<Vec<i64>> {
+    let (scope, id, family) = area;
+    sqlx::query_scalar!(
+        r#"SELECT x.u AS "u!" FROM unnest($6::bigint[]) AS x(u)
+        WHERE live_visible(x.u,$1,$2,$3)
+        AND (cardinality($4::text[])=0 OR EXISTS (
+            SELECT 1 FROM unnest($4::text[],$5::bigint[]) AS g(k,t) WHERE live_gate(x.u,g.k,g.t)))"#,
+        scope,
+        id,
+        family,
+        gates.0,
+        gates.1,
+        users
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// Publish an area event from a writer that changes no table (wiki pages live in Git).
+/// Delivered on commit like the triggers' events (immediately outside a transaction).
+pub async fn publish(pool: &PgPool, scope: &str, id: i64, family: &str) -> Result<()> {
+    sqlx::query!("SELECT FROM live_publish($1,$2,$3)", scope, id, family)
+        .execute(pool)
+        .await?;
+    Ok(())
 }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO protected_refs(project_id,kind,pattern) VALUES($1,'branch','main')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "59aeb0ef5106ab63050e6c4655855cc64080200fc6a05d0dc1f2402a236c9122"
+}

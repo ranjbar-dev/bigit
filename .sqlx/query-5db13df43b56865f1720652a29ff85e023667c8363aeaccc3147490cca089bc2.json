@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x.u AS \"u!\" FROM unnest($6::bigint[]) AS x(u)\n        WHERE live_visible(x.u,$1,$2,$3)\n        AND (cardinality($4::text[])=0 OR EXISTS (\n            SELECT 1 FROM unnest($4::text[],$5::bigint[]) AS g(k,t) WHERE live_gate(x.u,g.k,g.t)))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "u!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text",
+        "TextArray",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5db13df43b56865f1720652a29ff85e023667c8363aeaccc3147490cca089bc2"
+}

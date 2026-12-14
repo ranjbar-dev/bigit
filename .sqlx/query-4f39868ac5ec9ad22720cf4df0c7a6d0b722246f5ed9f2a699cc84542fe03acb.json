@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO merge_requests(project_id,iid,title,author_id,source_project_id,source_branch,\n        target_branch,head_sha,base_sha) VALUES($1,1,'Feature',$2,$1,'feature','main',$3,$3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f39868ac5ec9ad22720cf4df0c7a6d0b722246f5ed9f2a699cc84542fe03acb"
+}

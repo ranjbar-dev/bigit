@@ -268,6 +268,11 @@ pub(super) async fn post_receive(
         allowed: true,
         message: String::new(),
     };
+    if repo == Repo::Wiki {
+        // Wiki pages live in Git only: tell open wiki pages directly.
+        crate::wiki::changed(pool, input.project_id).await;
+        return ok;
+    }
     if repo != Repo::Snippet {
         return ok;
     }

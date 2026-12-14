@@ -11,6 +11,13 @@
 //! query per event for all subscribers, so a user who loses access stops receiving events
 //! for that target. Sessions are re-validated periodically and streams have a maximum
 //! lifetime; the browser's EventSource reconnects and re-authenticates.
+//!
+//! Page areas (`project:<id>[:<family>]`, `group:<id>[:<family>]`, `user:<id>`,
+//! `instance:<family>`) tell every page that shows server state to refetch it. Their
+//! triggers fire from every writer (server and worker), the listener coalesces bursts per
+//! area over a short window, and receivers are checked against the same rules as the
+//! read endpoints (`live_visible`), plus the gated item for confidential issues and merge
+//! requests, AI tasks and private snippets (`live_gate`).
 use crate::identity::{Authorized, Session};
 use axum::{
     Extension, Router,
@@ -21,7 +28,7 @@ use axum::{
         sse::{Event, KeepAlive, Sse},
     },
 };
-use bigit_core::notifications::{self as rules, Change, Channel, Topic};
+use bigit_core::notifications::{self as rules, Area, Change, Channel, Gate, Scope, Topic};
 use bigit_db::{PgPool, events as db};
 use serde::Deserialize;
 use std::{
@@ -51,6 +58,14 @@ pub(crate) struct Limits {
     pub heartbeat: Duration,
     pub lifetime: Duration,
     pub session_check: Duration,
+    /// Open streams per browser session (one per tab is the norm).
+    pub per_session: usize,
+    /// Streams a user may open per minute (topic changes reopen the stream).
+    pub opens_per_minute: u32,
+    /// Bursts of changes within this window reach a stream as one event per area.
+    pub coalesce: Duration,
+    /// Distinct changes held in one window; beyond it every stream is told to resync.
+    pub pending: usize,
 }
 
 impl Default for Limits {
@@ -63,6 +78,10 @@ impl Default for Limits {
             heartbeat: Duration::from_secs(20),
             lifetime: Duration::from_secs(30 * 60),
             session_check: Duration::from_secs(30),
+            per_session: 8,
+            opens_per_minute: 120,
+            coalesce: Duration::from_millis(150),
+            pending: 4096,
         }
     }
 }
@@ -88,7 +107,10 @@ struct Registry {
     conns: HashMap<u64, Conn>,
     channels: HashMap<Channel, HashSet<u64>>,
     users: HashMap<i64, usize>,
+    sessions: HashMap<i64, usize>,
     ips: HashMap<String, usize>,
+    /// Stream opens per user in the current minute.
+    opens: HashMap<i64, (Instant, u32)>,
     closed: bool,
 }
 
@@ -117,6 +139,29 @@ impl Registry {
                 self.ips.remove(&conn.ip);
             }
         }
+        if let Some(n) = self.sessions.get_mut(&conn.session) {
+            *n -= 1;
+            if *n == 0 {
+                self.sessions.remove(&conn.session);
+            }
+        }
+    }
+
+    /// Count one stream open of `user`; false beyond the per-minute budget.
+    fn opened(&mut self, user: i64, budget: u32) -> bool {
+        let now = Instant::now();
+        // Forget finished windows now and then so the map stays small.
+        if self.opens.len() > 10_000 {
+            self.opens
+                .retain(|_, (start, _)| now.duration_since(*start) < Duration::from_secs(60));
+        }
+        let (start, count) = self.opens.entry(user).or_insert((now, 0));
+        if now.duration_since(*start) >= Duration::from_secs(60) {
+            *start = now;
+            *count = 0;
+        }
+        *count += 1;
+        *count <= budget
     }
 
     fn unsubscribe(&mut self, id: u64, channel: Channel) {
@@ -136,6 +181,46 @@ fn deliver(conn: &Conn, message: Message) {
     if let Err(mpsc::error::TrySendError::Full(_)) = conn.tx.try_send(message) {
         // Dropped: the client refetches everything once it catches up.
         conn.lagged.store(true, Ordering::Release);
+    }
+}
+
+/// The most gated items one coalesced area event checks per receiver.
+const MAX_GATES: usize = 1000;
+
+/// Changes received during one coalescing window, distinct and in arrival order.
+#[derive(Default)]
+struct Window {
+    payloads: Vec<String>,
+    seen: HashSet<String>,
+    due: Option<Instant>,
+}
+
+impl Window {
+    fn open(&self) -> bool {
+        self.due.is_some()
+    }
+    async fn due(&self) {
+        if let Some(due) = self.due {
+            tokio::time::sleep_until(due).await;
+        }
+    }
+    /// False when the window overflowed: it is emptied and everyone must resync.
+    fn add(&mut self, payload: String, limits: &Limits) -> bool {
+        if self.seen.len() >= limits.pending {
+            self.take();
+            return false;
+        }
+        if self.seen.insert(payload.clone()) {
+            self.payloads.push(payload);
+        }
+        self.due
+            .get_or_insert_with(|| Instant::now() + limits.coalesce);
+        true
+    }
+    fn take(&mut self) -> Vec<String> {
+        self.seen.clear();
+        self.due = None;
+        std::mem::take(&mut self.payloads)
     }
 }
 
@@ -199,15 +284,28 @@ impl Hub {
                         self.resync_all();
                     }
                     first = false;
+                    let mut window = Window::default();
                     loop {
                         let next = tokio::select! {
                             _ = self.stop.cancelled() => return,
-                            next = listener.next() => next,
+                            () = window.due(), if window.open() => None,
+                            next = listener.next() => Some(next),
+                        };
+                        let Some(next) = next else {
+                            let batch = window.take();
+                            self.dispatch_all(&batch).await;
+                            continue;
                         };
                         match next {
-                            Ok(Some(payload)) => self.dispatch(&payload).await,
+                            Ok(Some(payload)) => {
+                                if !window.add(payload, &self.limits) {
+                                    tracing::warn!("event burst too large, streams resync");
+                                    self.resync_all();
+                                }
+                            }
                             Ok(None) => {
                                 tracing::warn!("event listener reconnected");
+                                window.take();
                                 self.resync_all();
                             }
                             Err(_) => break,
@@ -274,8 +372,111 @@ impl Hub {
         }
     }
 
-    /// Route one `NOTIFY` payload to the streams allowed to see it.
+    /// Route one `NOTIFY` payload to the streams allowed to see it (the listener
+    /// routes coalesced batches through `dispatch_all`).
+    #[cfg(test)]
     pub(crate) async fn dispatch(&self, payload: &str) {
+        self.dispatch_all(&[payload.to_owned()]).await;
+    }
+
+    /// Route a coalesced batch: item events one by one, area events once per area with
+    /// their gates united (an ungated change of the area makes the whole batch ungated).
+    pub(crate) async fn dispatch_all(&self, payloads: &[String]) {
+        let mut areas: Vec<(Area, Option<Vec<Gate>>)> = Vec::new();
+        for payload in payloads {
+            let Some((area, gate)) = rules::area_change(payload) else {
+                self.dispatch_item(payload).await;
+                continue;
+            };
+            match areas.iter_mut().find(|(a, _)| *a == area) {
+                None => areas.push((area, gate.map(|g| vec![g]))),
+                Some((_, gates)) => match (gates.as_mut(), gate) {
+                    (Some(list), Some(gate)) => {
+                        if !list.contains(&gate) && list.len() < MAX_GATES {
+                            list.push(gate);
+                        }
+                    }
+                    _ => *gates = None,
+                },
+            }
+        }
+        for (area, gates) in areas {
+            self.dispatch_area(area, gates.as_deref()).await;
+        }
+    }
+
+    async fn dispatch_area(&self, area: Area, gates: Option<&[Gate]>) {
+        let channel = Channel::Area(area);
+        let message = Message::Update(Topic::Area(area), Change::Updated);
+        if let Scope::User(_) = area.scope() {
+            // Only that user can have subscribed (see `authorize`).
+            let r = self.registry();
+            for id in r.channels.get(&channel).into_iter().flatten() {
+                if let Some(conn) = r.conns.get(id) {
+                    deliver(conn, message);
+                }
+            }
+            return;
+        }
+        let users = self.subscribers(channel);
+        if users.is_empty() {
+            return;
+        }
+        let (kinds, ids): (Vec<String>, Vec<i64>) = gates
+            .unwrap_or_default()
+            .iter()
+            .map(|g| (g.kind.to_owned(), g.id))
+            .unzip();
+        let scope = area.scope();
+        let Ok(readers) = db::area_readers(
+            &self.pool,
+            (scope.kind(), scope.id(), area.family().as_str()),
+            (&kinds, &ids),
+            &users,
+        )
+        .await
+        else {
+            tracing::warn!("event authorization failed");
+            return;
+        };
+        let mut r = self.registry();
+        let ids: Vec<u64> = r
+            .channels
+            .get(&channel)
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        for id in ids {
+            let Some(conn) = r.conns.get(&id) else {
+                continue;
+            };
+            if readers.contains(&conn.user) {
+                deliver(conn, message);
+            } else if gates.is_none() && users.contains(&conn.user) {
+                // Lost access to the area. A failed gate only hides that one item.
+                r.unsubscribe(id, channel);
+            }
+        }
+    }
+
+    /// The distinct users subscribed to `channel`.
+    fn subscribers(&self, channel: Channel) -> Vec<i64> {
+        let r = self.registry();
+        let mut users: Vec<i64> = r
+            .channels
+            .get(&channel)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| r.conns.get(id).map(|c| c.user))
+            .collect();
+        users.sort_unstable();
+        users.dedup();
+        users
+    }
+
+    /// An issue, merge request, pipeline, job, board or to-do count change.
+    async fn dispatch_item(&self, payload: &str) {
         let Some((channel, change)) = rules::change(payload) else {
             return;
         };
@@ -295,21 +496,9 @@ impl Hub {
             Channel::Pipeline(id) => ("pipeline", id),
             Channel::Job(id) => ("job", id),
             Channel::Board(id) => ("board", id),
-            Channel::ProjectPipelines(id) => ("project_pipelines", id),
+            Channel::Area(_) => return,
         };
-        let users: Vec<i64> = {
-            let r = self.registry();
-            let mut users: Vec<i64> = r
-                .channels
-                .get(&channel)
-                .into_iter()
-                .flatten()
-                .filter_map(|id| r.conns.get(id).map(|c| c.user))
-                .collect();
-            users.sort_unstable();
-            users.dedup();
-            users
-        };
+        let users = self.subscribers(channel);
         if users.is_empty() {
             return;
         }
@@ -364,19 +553,35 @@ impl Hub {
             Topic::Board(id) => Some(*id),
             _ => None,
         });
-        let projects = ids(|t| match t {
-            Topic::ProjectPipelines(id) => Some(*id),
-            _ => None,
-        });
-        let (issues, mrs, pipelines, jobs, boards, projects) = tokio::try_join!(
+        // Areas other than the caller's own: one query for all of them.
+        let areas: Vec<Area> = topics
+            .iter()
+            .filter_map(|t| match t {
+                Topic::Area(a) if !matches!(a.scope(), Scope::User(_)) => Some(*a),
+                _ => None,
+            })
+            .collect();
+        let scopes: Vec<String> = areas.iter().map(|a| a.scope().kind().into()).collect();
+        let targets: Vec<i64> = areas.iter().map(|a| a.scope().id()).collect();
+        let families: Vec<String> = areas.iter().map(|a| a.family().as_str().into()).collect();
+        let (issues, mrs, pipelines, jobs, boards, followed) = tokio::try_join!(
             db::readable(&self.pool, user, "issue", &issues),
             db::readable(&self.pool, user, "mr", &mrs),
             db::readable(&self.pool, user, "pipeline", &pipelines),
             db::readable(&self.pool, user, "job", &jobs),
             db::readable(&self.pool, user, "board", &boards),
-            db::readable(&self.pool, user, "project_pipelines", &projects),
+            async {
+                if areas.is_empty() {
+                    return Ok(Vec::new());
+                }
+                db::area_readable(&self.pool, user, &scopes, &targets, &families).await
+            },
         )
         .map_err(|_| Status::INTERNAL_SERVER_ERROR)?;
+        let followed: Vec<Area> = followed
+            .into_iter()
+            .filter_map(|i| usize::try_from(i).ok().and_then(|i| areas.get(i).copied()))
+            .collect();
         Ok(topics
             .iter()
             .filter(|t| match t {
@@ -386,7 +591,10 @@ impl Hub {
                 Topic::Pipeline(id) => pipelines.contains(id),
                 Topic::Job(id) => jobs.contains(id),
                 Topic::Board(id) => boards.contains(id),
-                Topic::ProjectPipelines(id) => projects.contains(id),
+                Topic::Area(a) => match a.scope() {
+                    Scope::User(id) => id == user,
+                    _ => followed.contains(a),
+                },
             })
             .map(|t| Channel::of(*t, user))
             .collect())
@@ -406,7 +614,9 @@ impl Hub {
         let l = self.limits;
         if r.conns.len() >= l.total
             || r.users.get(&user).copied().unwrap_or(0) >= l.per_user
+            || r.sessions.get(&session).copied().unwrap_or(0) >= l.per_session
             || r.ips.get(ip).copied().unwrap_or(0) >= l.per_ip
+            || !r.opened(user, l.opens_per_minute)
         {
             return Err(Refused::TooMany);
         }
@@ -418,6 +628,7 @@ impl Hub {
             r.channels.entry(*channel).or_default().insert(id);
         }
         *r.users.entry(user).or_default() += 1;
+        *r.sessions.entry(session).or_default() += 1;
         *r.ips.entry(ip.to_owned()).or_default() += 1;
         r.conns.insert(
             id,
