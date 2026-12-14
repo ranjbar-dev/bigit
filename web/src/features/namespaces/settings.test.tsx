@@ -87,7 +87,7 @@ function fill(name: string, value: string) {
 }
 it("does not expose project settings to maintainers", () => {
   setup({ access_level: 40 });
-  expect(screen.getByText("Page unavailable")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Page not found" })).toBeDefined();
   expect(screen.queryByRole("button")).toBeNull();
 });
 it("only allows an archived project to be unarchived", () => {

@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -921,6 +922,7 @@ export function BodyText({
   if (!body) return <p className="text-sm text-muted">Empty</p>;
   return (
     <pre
+      tabIndex={0}
       aria-label={label}
       className="max-h-[32rem] overflow-auto rounded-lg border border-line bg-zinc-50 p-3 font-mono text-xs whitespace-pre-wrap break-all dark:bg-zinc-900"
     >
@@ -1088,7 +1090,7 @@ export function WebhookPages({
   route: string[];
 }) {
   const project = "visibility" in item;
-  if (item.access_level < (project ? 40 : 50)) return <p>Page unavailable</p>;
+  if (item.access_level < (project ? 40 : 50)) return <NotFound what="page" />;
   const scope: HookScope = {
     kind: project ? "project" : "group",
     id: item.id,

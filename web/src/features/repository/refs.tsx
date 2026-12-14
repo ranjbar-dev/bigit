@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import { useContext, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
@@ -356,7 +357,7 @@ export function Protection({ project }: { project: Project }) {
       client.invalidateQueries({ queryKey: ["refs", project.id] }),
     ]);
   }
-  if (project.access_level < 40) return <p>Page unavailable</p>;
+  if (project.access_level < 40) return <NotFound what="page" />;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">

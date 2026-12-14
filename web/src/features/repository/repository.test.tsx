@@ -214,7 +214,7 @@ it("limits protection editing to maintainers and disallows unsupported access le
       route={["settings", "repository"]}
     />,
   );
-  expect(screen.getByText("Page unavailable")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Page not found" })).toBeDefined();
   expect(get).not.toHaveBeenCalled();
   const base = {
     kind: "branch",

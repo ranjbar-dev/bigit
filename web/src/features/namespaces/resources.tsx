@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import dynamic from "next/dynamic";
 import { GroupSecurity } from "@/features/admin/group-security";
 import { useState, useEffect, Suspense } from "react";
@@ -589,7 +590,16 @@ export function Overview({
   }, [canonical, path, suffix]);
   if (result.isPending) return <Skeleton />;
   if (result.isError)
-    return <Retry error={result.error} refetch={result.refetch} />;
+    // A project or group the user may not see reads like a missing one.
+    return result.error instanceof ApiFailure && result.error.status === 404 ? (
+      <NotFound what="project or group" />
+    ) : (
+      <Retry
+        heading="Project or group"
+        error={result.error}
+        refetch={result.refetch}
+      />
+    );
   const item = result.data;
   if (mergeRequestRoute(route) && "visibility" in item)
     return <MergeRequests project={item} route={route} />;
@@ -622,12 +632,12 @@ export function Overview({
   const mergeSettings =
     route[0] === "settings" && route[1] === "merge_requests";
   if (route.length && !members && !("visibility" in item))
-    return <p>Page unavailable</p>;
+    return <NotFound what="page" />;
   if (
     (settings || tokens) &&
     (!("visibility" in item) || item.access_level !== 50)
   )
-    return <p>Page unavailable</p>;
+    return <NotFound what="page" />;
   const full = "/" + item.full_path;
   const segments = item.full_path.split("/");
   return (

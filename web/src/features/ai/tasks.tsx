@@ -328,7 +328,11 @@ function ResultBody({ task }: { task: AiTask }) {
                   " lint error(s)."}
             </p>
           )}
-          <pre className="max-h-80 overflow-auto rounded-lg border border-line bg-zinc-50 p-3 font-mono text-xs leading-5 dark:bg-zinc-900">
+          <pre
+            tabIndex={0}
+            aria-label="Proposed configuration"
+            className="max-h-80 overflow-auto rounded-lg border border-line bg-zinc-50 p-3 font-mono text-xs leading-5 dark:bg-zinc-900"
+          >
             {r.yaml}
           </pre>
           {text(r.notes, "Notes")}

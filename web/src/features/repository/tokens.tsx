@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import { useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, complete, read, type Models } from "@/lib/api/client";
@@ -120,7 +121,7 @@ export function ProjectTokens({ project }: { project: Project }) {
       clearTimeout(timer);
     };
   }, [unlocked]);
-  if (project.access_level !== 50 || readOnly) return <p>Page unavailable</p>;
+  if (project.access_level !== 50 || readOnly) return <NotFound what="page" />;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">

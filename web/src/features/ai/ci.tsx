@@ -174,6 +174,7 @@ export function CiConvertDialog({
                   </div>
                 ))}
               <pre
+                tabIndex={0}
                 aria-label="Proposed configuration"
                 className="max-h-80 overflow-auto rounded-lg border border-line bg-zinc-50 p-3 font-mono text-xs leading-5 dark:bg-zinc-900"
               >

@@ -485,7 +485,7 @@ export function PackagePage({ project, id }: { project: Project; id: number }) {
               Export a{" "}
               <Link
                 href="/-/profile/tokens"
-                className="text-accent hover:underline"
+                className="text-accent underline underline-offset-2"
               >
                 personal access token
               </Link>{" "}

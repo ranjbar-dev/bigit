@@ -496,7 +496,11 @@ export function PipelineDetail({
             }}
           />
         ) : (
-          <Retry error={pipeline.error} refetch={pipeline.refetch} />
+          <Retry
+            heading="Pipeline"
+            error={pipeline.error}
+            refetch={pipeline.refetch}
+          />
         )}
       </div>
     );

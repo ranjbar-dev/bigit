@@ -172,7 +172,7 @@ export function AccountSettings() {
             </Button>
             <Link
               href="/password/reset"
-              className="text-accent underline-offset-2 hover:underline"
+              className="text-accent underline underline-offset-2"
             >
               I forgot my password
             </Link>
@@ -181,7 +181,7 @@ export function AccountSettings() {
             Manage two-factor authentication and passkeys on the{" "}
             <Link
               href="/-/profile/security"
-              className="text-accent underline-offset-2 hover:underline"
+              className="text-accent underline underline-offset-2"
             >
               Security
             </Link>{" "}

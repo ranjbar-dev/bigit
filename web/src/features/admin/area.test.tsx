@@ -40,7 +40,7 @@ it("does not render admin controls for non-administrators", () => {
       </AdminArea>
     </QueryClientProvider>,
   );
-  expect(screen.getByText("Page unavailable")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Page not found" })).toBeDefined();
   expect(screen.queryByLabelText("Current password")).toBeNull();
 });
 it("requires explicit enrollment policies and a grace period of 0 to 30 days", () => {

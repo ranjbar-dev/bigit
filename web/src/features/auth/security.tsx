@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import { useFormat } from "@/features/shared/format";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -149,7 +150,7 @@ export function AdminUsers() {
   const { data } = useAccount();
   const [manage, setManage] = useState(false);
   const [created, setCreated] = useState<Models["User"]>();
-  if (!data?.is_admin) return <p>Page unavailable</p>;
+  if (!data?.is_admin) return <NotFound what="page" />;
   if (manage)
     return (
       <AdminArea

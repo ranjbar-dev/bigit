@@ -235,7 +235,7 @@ export function MarkdownEditor({
   return (
     <div
       className={cn(
-        "relative min-w-0 rounded-lg border border-zinc-300 bg-panel shadow-xs focus-within:border-accent dark:border-zinc-600",
+        "relative min-w-0 rounded-lg border border-zinc-300 bg-panel shadow-xs focus-within:border-accent has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent dark:border-zinc-600",
         over && "border-red-500 dark:border-red-500",
       )}
     >
@@ -258,7 +258,15 @@ export function MarkdownEditor({
                 type="button"
                 role="tab"
                 aria-selected={tab === name}
-                aria-controls={id + "-" + name}
+                // The write panel is the text area; the preview panel exists
+                // only while it is shown.
+                aria-controls={
+                  name === "write"
+                    ? id
+                    : tab === "preview"
+                      ? id + "-preview"
+                      : undefined
+                }
                 onClick={() => {
                   if (name === "write") setTab("write");
                   else void showPreview();

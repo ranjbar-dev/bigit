@@ -97,7 +97,7 @@ export function IssueDetail({
             }}
           />
         ) : (
-          <Retry error={issue.error} refetch={issue.refetch} />
+          <Retry heading="Issue" error={issue.error} refetch={issue.refetch} />
         )}
       </div>
     );

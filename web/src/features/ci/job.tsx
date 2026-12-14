@@ -382,7 +382,7 @@ function Sidebar({ project, job }: { project: Project; job: Job }) {
           <span className="font-semibold">Commit </span>
           <Link
             href={link(project, "commit", job.pipeline.sha)}
-            className="font-mono text-accent hover:underline"
+            className="font-mono text-accent underline underline-offset-2"
           >
             {job.pipeline.sha.slice(0, 8)}
           </Link>
@@ -391,14 +391,14 @@ function Sidebar({ project, job }: { project: Project; job: Job }) {
           <span className="font-semibold">Pipeline </span>
           <Link
             href={pipelineLink(project, job.pipeline.id)}
-            className="text-accent hover:underline"
+            className="text-accent underline underline-offset-2"
           >
             #{job.pipeline.id}
           </Link>{" "}
           for{" "}
           <Link
             href={link(project, "commits", job.pipeline.ref)}
-            className="font-mono text-xs hover:underline"
+            className="font-mono text-xs text-accent underline underline-offset-2"
           >
             {job.pipeline.ref}
           </Link>
@@ -756,6 +756,7 @@ export function RawTrace({ project, id }: { project: Project; id: number }) {
         )}
       </div>
       <pre
+        tabIndex={0}
         aria-label="Raw job log"
         className="overflow-x-auto rounded-lg border border-line bg-panel p-4 font-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere"
       >

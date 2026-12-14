@@ -5,8 +5,9 @@ import {
   contentLinks,
   groupContentLinks,
 } from "@/features/content/routes";
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Command } from "cmdk";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   GitBranch,
   BookOpen,
@@ -132,6 +133,35 @@ function Workspace({ children }: { children: ReactNode }) {
   const [compact, setCompact] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The palette opens from a button, Ctrl/⌘ K or a shortcut and has no Radix
+  // trigger, so Radix cannot return focus on close: remember where focus was
+  // outside the palette and go back there.
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    function remember(event: FocusEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && !target.closest("[cmdk-dialog]"))
+        opener.current = target;
+    }
+    document.addEventListener("focusin", remember);
+    return () => {
+      document.removeEventListener("focusin", remember);
+    };
+  }, []);
+  useEffect(() => {
+    if (open) return;
+    const timer = window.setTimeout(() => {
+      const target = opener.current;
+      if (
+        target?.isConnected &&
+        (document.activeElement === document.body || !document.activeElement)
+      )
+        target.focus();
+    });
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [open]);
   const { resolvedTheme } = useTheme();
   const persistTheme = usePersistTheme();
   function chooseTheme(theme: Theme) {
@@ -166,9 +196,7 @@ function Workspace({ children }: { children: ReactNode }) {
         e.preventDefault();
         setCreating(false);
         setOpen((v) => !v);
-        return;
       }
-      if (e.key === "Escape") setMobile(false);
     }
     window.addEventListener("keydown", shortcut);
     return () => {
@@ -532,8 +560,14 @@ function Workspace({ children }: { children: ReactNode }) {
             setMobile(false);
           }}
           title={label}
+          // Expanded, the name comes from the visible text (WCAG 2.5.3 label
+          // in name), "Issues 3 open"; collapsed to icons, from the label.
           aria-label={
-            count === undefined ? label : label + " (" + count + " open)"
+            collapsed
+              ? count === undefined
+                ? label
+                : label + " " + count + " open"
+              : undefined
           }
           aria-current={active(href) ? "page" : undefined}
           className={cn(
@@ -551,6 +585,7 @@ function Workspace({ children }: { children: ReactNode }) {
           {!collapsed && count !== undefined && (
             <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
               {count}
+              <span className="sr-only"> open</span>
             </span>
           )}
         </Link>
@@ -559,7 +594,10 @@ function Workspace({ children }: { children: ReactNode }) {
   );
   return (
     <div className="flex min-h-dvh flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:border focus:border-line focus:bg-panel focus:px-4 focus:py-2 focus:font-medium focus:shadow-lg"
+      >
         Skip to content
       </a>
       {user && impersonating && (
@@ -599,18 +637,43 @@ function Workspace({ children }: { children: ReactNode }) {
           <PanelLeft />
         </Button>
         {user && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
-            aria-label="Toggle navigation"
-            aria-expanded={mobile}
-            onClick={() => {
-              setMobile(!mobile);
-            }}
-          >
-            {mobile ? <X /> : <Menu />}
-          </Button>
+          // Narrow screens: the sidebar opens as a drawer (a modal dialog, so
+          // focus stays inside, Escape closes it and focus returns here).
+          <Dialog.Root open={mobile} onOpenChange={setMobile}>
+            <Dialog.Trigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                aria-label="Open navigation"
+              >
+                <Menu />
+              </Button>
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
+              <Dialog.Content
+                aria-describedby={undefined}
+                className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 overflow-y-auto border-r border-line bg-panel p-3 shadow-xl md:hidden"
+              >
+                <div className="flex items-center justify-between gap-2 pl-3">
+                  <Dialog.Title className="font-semibold">
+                    Navigation
+                  </Dialog.Title>
+                  <Dialog.Close asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Close navigation"
+                    >
+                      <X />
+                    </Button>
+                  </Dialog.Close>
+                </div>
+                {nav(false)}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         )}
         <Link
           href={user?.enrollment_required ? "/-/profile/security" : "/"}
@@ -624,7 +687,10 @@ function Workspace({ children }: { children: ReactNode }) {
         {user && <feA.HeaderSearch project={project} group={group} />}
         <Button
           variant="outline"
-          aria-label="Open command palette"
+          // Named by its content, "Commands: open command palette", which
+          // starts with the visible text (WCAG 2.5.3 label in name); the key
+          // hint is announced through aria-keyshortcuts.
+          aria-keyshortcuts="Control+K Meta+K"
           className={cn("ml-auto px-3 text-muted", user && "md:ml-0")}
           onClick={() => {
             setCreating(false);
@@ -632,8 +698,11 @@ function Workspace({ children }: { children: ReactNode }) {
           }}
         >
           <Search />
-          <span className="hidden sm:inline">Commands</span>
-          <kbd className="hidden font-mono text-xs sm:inline">⌘ K</kbd>
+          <span className="sr-only sm:not-sr-only">Commands</span>
+          <span className="sr-only">: open command palette</span>
+          <kbd aria-hidden className="hidden font-mono text-xs sm:inline">
+            ⌘ K
+          </kbd>
         </Button>
         {user && !impersonating && !user.enrollment_required && (
           <Button
@@ -696,11 +765,6 @@ function Workspace({ children }: { children: ReactNode }) {
           <UserMenu user={user} onSignOut={signOut} onShortcuts={openHelp} />
         )}
       </header>
-      {mobile && (
-        <div className="border-b border-line bg-panel p-4 md:hidden">
-          {nav(false)}
-        </div>
-      )}
       <div className="flex flex-1">
         <aside
           className={cn(
@@ -712,6 +776,9 @@ function Workspace({ children }: { children: ReactNode }) {
         </aside>
         <main
           id="main"
+          // The skip link's target: focus moves here, then Tab continues
+          // inside the content.
+          tabIndex={-1}
           className={cn(
             "min-w-0 flex-1 p-4 sm:p-8 lg:p-10",
             isEntry && "canvas flex items-center justify-center",

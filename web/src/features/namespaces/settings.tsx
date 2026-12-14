@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import { z } from "zod";
 import { useState } from "react";
 import { api, read, complete, type Models } from "@/lib/api/client";
@@ -142,7 +143,7 @@ function Transfer({ project }: { project: Project }) {
 export function Settings({ project }: { project: Project }) {
   const [action, setAction] = useState<"transfer" | "archive" | "delete">();
   const params = { path: { id: project.id } };
-  if (project.access_level !== 50) return <p>Page unavailable</p>;
+  if (project.access_level !== 50) return <NotFound what="page" />;
   if (project.archived)
     return (
       <Panel className="max-w-xl">

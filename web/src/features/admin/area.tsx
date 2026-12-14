@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -31,7 +32,7 @@ export function AdminArea({
   const active = useElevated();
   // Once shown, the page stays open; its own requests fail closed if sudo has expired.
   const open = confirmed || active;
-  if (!data?.is_admin) return <p>Page unavailable</p>;
+  if (!data?.is_admin) return <NotFound what="page" />;
   return (
     <Section title={title} actions={actions}>
       {open ? (

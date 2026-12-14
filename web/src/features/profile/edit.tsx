@@ -97,7 +97,7 @@ function ProfileForm({ user }: { user: Models["User"] }) {
         To use a different email address,{" "}
         <Link
           href="/-/profile/account"
-          className="text-accent underline-offset-2 hover:underline"
+          className="text-accent underline underline-offset-2"
         >
           change it in Account settings
         </Link>

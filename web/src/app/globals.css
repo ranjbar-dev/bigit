@@ -24,6 +24,10 @@
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+/* The skip link moves focus to <main> (tabindex -1): not a control, no ring. */
+#main:focus {
+  outline: none;
+}
 .repo-markdown {
   @apply overflow-auto p-5 leading-7 wrap-anywhere sm:p-7;
 }

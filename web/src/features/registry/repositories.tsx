@@ -63,7 +63,10 @@ export function RegistryInstructions({
     <div className="grid gap-4">
       <p className="text-sm text-muted">
         Sign in with a{" "}
-        <Link href="/-/profile/tokens" className="text-accent hover:underline">
+        <Link
+          href="/-/profile/tokens"
+          className="text-accent underline underline-offset-2"
+        >
           personal access token
         </Link>{" "}
         that has the <code className="font-mono">read_registry</code> scope to

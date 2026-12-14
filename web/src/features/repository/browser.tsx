@@ -248,13 +248,20 @@ export function Picker({
         <Button
           variant="outline"
           className="max-w-full"
-          aria-label={files ? "Find file" : "Switch revision"}
+          // Names start with the visible text (WCAG 2.5.3 Label in Name).
+          aria-label={files ? undefined : "Switch revision: " + browse.revision}
+          aria-keyshortcuts={files ? "t" : undefined}
         >
           {files ? (
             <>
               <Search />
               Find file{" "}
-              <kbd className="rounded border border-line px-1 text-xs">t</kbd>
+              <kbd
+                aria-hidden
+                className="rounded border border-line px-1 text-xs"
+              >
+                t
+              </kbd>
             </>
           ) : (
             <>

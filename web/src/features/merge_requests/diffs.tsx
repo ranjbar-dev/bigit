@@ -570,12 +570,12 @@ const FileDiffView = memo(function FileDiffView({
           {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </button>
         <FileText size={15} aria-hidden className="shrink-0 text-muted" />
-        <h3
+        <h2
           className="min-w-0 flex-[1_1_12rem] truncate font-mono text-sm"
           title={label}
         >
           {label}
-        </h3>
+        </h2>
         {badges.map((badge) => (
           <span
             key={badge}
@@ -788,7 +788,7 @@ function LineView({
         line.type === "old" && "bg-red-500/10",
       )}
     >
-      <td className="relative w-12 px-2 text-right align-top text-muted select-none">
+      <td className="relative w-12 text-right align-top text-muted select-none">
         {commentable && (
           <button
             type="button"
@@ -801,20 +801,21 @@ function LineView({
               file.new_path
             }
             onClick={onComment}
-            className="absolute top-0 left-0.5 grid size-5 cursor-pointer place-items-center rounded bg-indigo-600 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            className="absolute top-0 left-0.5 z-10 grid size-6 cursor-pointer place-items-center rounded bg-indigo-600 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           >
             <MessageSquarePlus size={12} aria-hidden />
           </button>
         )}
         {line.old_line != null && line.type !== "new" ? (
-          <a href={"#" + anchor} className="hover:underline">
+          // The whole cell is the target (WCAG 2.5.8, 24 px).
+          <a href={"#" + anchor} className="block min-h-6 px-2 hover:underline">
             {line.old_line}
           </a>
         ) : null}
       </td>
-      <td className="w-12 px-2 text-right align-top text-muted select-none">
+      <td className="w-12 text-right align-top text-muted select-none">
         {line.new_line != null && line.type !== "old" ? (
-          <a href={"#" + anchor} className="hover:underline">
+          <a href={"#" + anchor} className="block min-h-6 px-2 hover:underline">
             {line.new_line}
           </a>
         ) : null}

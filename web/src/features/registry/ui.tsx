@@ -65,7 +65,11 @@ export function CodeBlock({
         {label}
       </figcaption>
       <div className="flex min-w-0 items-start gap-2 rounded-lg border border-line bg-zinc-50 p-2 dark:bg-zinc-900">
-        <pre className="min-w-0 flex-1 overflow-x-auto px-1 py-1 font-mono text-xs leading-relaxed whitespace-pre">
+        <pre
+          tabIndex={0}
+          aria-label={label}
+          className="min-w-0 flex-1 overflow-x-auto px-1 py-1 font-mono text-xs leading-relaxed whitespace-pre"
+        >
           <code>{code}</code>
         </pre>
         <CopyButton text={code} label={"Copy " + label.toLowerCase()} />

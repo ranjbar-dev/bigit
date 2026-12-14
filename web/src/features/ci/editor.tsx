@@ -271,7 +271,10 @@ function Validate({ result }: { result?: LintResult }) {
               <td className="p-3">{job.stage}</td>
               <td className="p-3">{job.when}</td>
               <td className="p-3">
-                <pre className="max-w-md overflow-x-auto font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+                <pre
+                  tabIndex={0}
+                  className="max-w-md overflow-x-auto font-mono text-xs whitespace-pre-wrap wrap-anywhere"
+                >
                   {[
                     ...job.before_script,
                     ...job.script,
@@ -542,6 +545,7 @@ function EditorBody({
         {tab === "merged" &&
           (lint.data?.merged_yaml ? (
             <pre
+              tabIndex={0}
               aria-label="Merged configuration"
               className="overflow-x-auto rounded-xl border border-line bg-panel p-4 font-mono text-xs leading-5"
             >

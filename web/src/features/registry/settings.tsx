@@ -1,4 +1,5 @@
 "use client";
+import { NotFound } from "@/features/issues/components";
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -180,7 +181,7 @@ function ContainerRegistrySettings({ project }: { project: Project }) {
         <code className="font-mono">{settings.data.image_prefix}</code>.{" "}
         <Link
           href={registryLink(project)}
-          className="text-accent hover:underline"
+          className="text-accent underline underline-offset-2"
         >
           View the container registry
         </Link>
@@ -587,7 +588,7 @@ function PackageSettings({ project }: { project: Project }) {
 
 /** Settings > Packages and registries of a project (Maintainer+). */
 export function ProjectRegistrySettings({ project }: { project: Project }) {
-  if (project.access_level < 40) return <p>Page unavailable</p>;
+  if (project.access_level < 40) return <NotFound what="page" />;
   return (
     <div className="grid min-w-0 gap-5">
       <Breadcrumbs
@@ -636,7 +637,7 @@ export function ProjectRegistrySettings({ project }: { project: Project }) {
 
 /** Group Settings > Packages and registries: the group's signing keys (Maintainer+). */
 export function GroupRegistrySettings({ group }: { group: Group }) {
-  if (group.access_level < 40) return <p>Page unavailable</p>;
+  if (group.access_level < 40) return <NotFound what="page" />;
   return (
     <div className="grid min-w-0 gap-5">
       <Breadcrumbs

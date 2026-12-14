@@ -917,7 +917,7 @@ function Column({
     }
   }
   return (
-    <section
+    <div
       role="listitem"
       aria-labelledby={headingId}
       data-testid="board-list"
@@ -1106,7 +1106,7 @@ function Column({
         </div>
       )}
       <span className="sr-only">{"List " + String(position + 1)}</span>
-    </section>
+    </div>
   );
 }
 

@@ -64,7 +64,9 @@ it.each([
   (access_level, readOnly) => {
     const get = vi.spyOn(api, "GET");
     mount({ access_level }, readOnly);
-    expect(screen.getByText("Page unavailable")).toBeDefined();
+    expect(
+      screen.getByRole("heading", { name: "Page not found" }),
+    ).toBeDefined();
     expect(get).not.toHaveBeenCalled();
   },
 );

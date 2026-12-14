@@ -31,11 +31,14 @@ const aliases: Record<string, string> = {
   hpp: "cpp",
   markdown: "md",
 };
+// GitHub's high-contrast themes: every token colour meets WCAG AA (4.5:1) on
+// the panel and on the added/removed line tints of diffs, in both themes
+// (github-light's orange and github-dark's comments do not).
 const highlighter = createHighlighterCore({
   engine: createJavaScriptRegexEngine(),
   themes: [
-    import("@shikijs/themes/github-light"),
-    import("@shikijs/themes/github-dark"),
+    import("@shikijs/themes/github-light-high-contrast"),
+    import("@shikijs/themes/github-dark-high-contrast"),
   ],
 });
 export async function highlight(path: string, text: string, dark: boolean) {
@@ -47,6 +50,6 @@ export async function highlight(path: string, text: string, dark: boolean) {
   await engine.loadLanguage(language);
   return engine.codeToTokens(text, {
     lang: language.default[0].name,
-    theme: dark ? "github-dark" : "github-light",
+    theme: dark ? "github-dark-high-contrast" : "github-light-high-contrast",
   }).tokens;
 }

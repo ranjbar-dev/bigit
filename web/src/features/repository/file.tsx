@@ -110,7 +110,12 @@ export function Source({
   if (!lines.length) return <p className="p-5 text-muted">Empty file</p>;
   return (
     <>
-      <pre id="source" className="overflow-auto py-3 text-[13px] leading-6">
+      <pre
+        tabIndex={0}
+        aria-label="File contents"
+        id="source"
+        className="overflow-auto py-3 text-[13px] leading-6"
+      >
         <code>
           {lines.slice(0, limit).map((line, i) => {
             const anchor = "L" + String(i + 1);
@@ -231,7 +236,11 @@ export function FileView({
     <Panel className="overflow-hidden p-0 sm:p-0">
       <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
         <Link
-          aria-label={preview ? "View README source" : undefined}
+          aria-label={
+            preview
+              ? (path.split("/").at(-1) ?? path) + ": view source"
+              : undefined
+          }
           className="font-semibold wrap-anywhere hover:underline"
           href={link(project, "blob", revision, path)}
         >

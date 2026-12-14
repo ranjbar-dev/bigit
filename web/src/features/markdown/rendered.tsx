@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, type ChangeEvent } from "react";
 import { cn } from "@/lib/utils";
 
 const TASK = "input.task-list-item-checkbox";
@@ -23,7 +23,17 @@ export function RenderedMarkdown({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const interactive = !!onToggleTask;
+  // A stable object: React replaces the inner HTML whenever this prop changes
+  // identity, which would drop the names and states set below on every render.
+  const inner = useMemo(() => ({ __html: html }), [html]);
   useEffect(() => {
+    // Heading anchors are hidden from assistive technology (the heading
+    // itself is announced); keep them out of the tab order as well, so focus
+    // never lands on an element screen readers cannot see.
+    for (const anchor of ref.current?.querySelectorAll<HTMLAnchorElement>(
+      'a[aria-hidden="true"]',
+    ) ?? [])
+      anchor.tabIndex = -1;
     for (const box of ref.current?.querySelectorAll<HTMLInputElement>(TASK) ??
       []) {
       box.disabled = !interactive;
@@ -62,7 +72,7 @@ export function RenderedMarkdown({
       ref={ref}
       onChange={interactive ? change : undefined}
       className={cn("md min-w-0", className)}
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={inner}
     />
   );
 }

@@ -30,8 +30,7 @@ function inlines(nodes: Inline[]): ReactNode[] {
       case "link": {
         const link = resolveLink(node.href);
         const children = inlines(node.c);
-        const style =
-          "font-medium text-accent underline-offset-2 hover:underline";
+        const style = "font-medium text-accent underline underline-offset-2";
         if (!link) return <span key={index}>{children}</span>;
         if (link.kind === "page")
           return (
@@ -69,7 +68,12 @@ const HEADINGS = {
   6: "mt-2 font-semibold text-muted",
 } as const;
 
-function block(node: Block, key: number, tight = false): ReactNode {
+function block(
+  node: Block,
+  key: number,
+  tight = false,
+  label = "Table",
+): ReactNode {
   switch (node.t) {
     case "heading": {
       const Tag = ("h" + String(node.level)) as "h1";
@@ -158,7 +162,7 @@ function block(node: Block, key: number, tight = false): ReactNode {
           key={key}
           tabIndex={0}
           role="region"
-          aria-label="Table"
+          aria-label={label}
           className="min-w-0 overflow-x-auto rounded-lg border border-line"
         >
           <table className="w-full text-left text-sm">
@@ -201,9 +205,40 @@ function block(node: Block, key: number, tight = false): ReactNode {
 
 /** A guide page's blocks as React elements (never as HTML strings). */
 export function HelpContent({ blocks }: { blocks: Block[] }) {
+  const tableLabels = labelTables(blocks);
   return (
     <div className="grid min-w-0 gap-4">
-      {blocks.map((node, index) => block(node, index))}
+      {blocks.map((node, index) =>
+        block(node, index, false, tableLabels.get(index)),
+      )}
     </div>
   );
+}
+
+/**
+ * Names for the scrollable table regions, unique on the page: the section
+ * heading above each table, numbered when a section has several.
+ */
+function labelTables(blocks: Block[]) {
+  const labels = new Map<number, string>();
+  let section = "";
+  let count = 0;
+  const seen = new Map<string, number>();
+  blocks.forEach((node, index) => {
+    if (node.t === "heading") {
+      section = node.text;
+      count = 0;
+    } else if (node.t === "table") {
+      count += 1;
+      const base =
+        (section || "Table") + (count > 1 ? " " + String(count) : "");
+      const uses = (seen.get(base) ?? 0) + 1;
+      seen.set(base, uses);
+      labels.set(
+        index,
+        "Table: " + base + (uses > 1 ? " (" + String(uses) + ")" : ""),
+      );
+    }
+  });
+  return labels;
 }

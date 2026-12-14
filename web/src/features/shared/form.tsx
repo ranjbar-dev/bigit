@@ -205,12 +205,16 @@ export function Skeleton() {
 export function Retry({
   error,
   refetch,
+  heading,
 }: {
   error: unknown;
   refetch: () => Promise<unknown>;
+  /** The page title when the failure replaces the whole page (an `h1`). */
+  heading?: string;
 }) {
   return (
     <div className="grid justify-items-start gap-3">
+      {heading && <h1 className="text-lg font-semibold">{heading}</h1>}
       <Alert>{describeFailure(error)}</Alert>
       <Button
         variant="outline"

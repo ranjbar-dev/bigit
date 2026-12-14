@@ -115,7 +115,11 @@ export function MergeRequestDetail({
             }}
           />
         ) : (
-          <Retry error={mr.error} refetch={mr.refetch} />
+          <Retry
+            heading="Merge request"
+            error={mr.error}
+            refetch={mr.refetch}
+          />
         )}
       </div>
     );

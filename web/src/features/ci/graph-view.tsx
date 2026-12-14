@@ -167,7 +167,7 @@ export function PipelineGraph({
               aria-label={"Stage " + column.name}
               className="relative grid w-56 shrink-0 content-start gap-2.5"
             >
-              <h3 className="flex items-center gap-1.5 px-1 text-sm font-semibold capitalize">
+              <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold capitalize">
                 {column.status && (
                   <StatusIcon
                     kind={statusKind(column.status)}
@@ -176,7 +176,7 @@ export function PipelineGraph({
                   />
                 )}
                 <span className="truncate">{column.name}</span>
-              </h3>
+              </h2>
               <ul className="grid gap-2.5">
                 {column.jobs.map((job, rowIndex) => {
                   const kind = statusKind(job.status, {

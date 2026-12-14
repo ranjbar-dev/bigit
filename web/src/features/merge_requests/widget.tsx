@@ -558,7 +558,7 @@ function Ready({
               type="submit"
               disabled={!!reason || busy}
               aria-describedby={reason ? "merge-blocked" : undefined}
-              className="bg-emerald-600 hover:bg-emerald-700"
+              className="bg-emerald-700 hover:bg-emerald-800"
             >
               {merge.isPending ? "Merging…" : "Merge"}
             </Button>

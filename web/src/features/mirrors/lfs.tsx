@@ -122,7 +122,11 @@ export function LfsSettings({ project }: { project: Project }) {
       </div>
       <div className="grid gap-2">
         <h3 className="text-sm font-semibold">Set up the Git LFS client</h3>
-        <pre className="overflow-x-auto rounded-lg bg-zinc-500/10 p-4 font-mono text-xs leading-6">
+        <pre
+          tabIndex={0}
+          aria-label="Git LFS client setup"
+          className="overflow-x-auto rounded-lg bg-zinc-500/10 p-4 font-mono text-xs leading-6"
+        >
           {
             'git lfs install\ngit lfs track "*.psd"\ngit add .gitattributes\ngit commit -m "Track PSD files with Git LFS"\ngit push'
           }

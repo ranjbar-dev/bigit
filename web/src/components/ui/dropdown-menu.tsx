@@ -12,17 +12,19 @@ export function DropdownMenuContent({
   sideOffset = 6,
   ...props
 }: ComponentProps<typeof Menu.Content>) {
+  // Not portalled: the open menu stays inside the landmark of its trigger
+  // (header, main), so all content is in a landmark, and the DOM order matches
+  // the reading order. Radix positions it with fixed positioning, so parents
+  // that clip their overflow do not cut it off.
   return (
-    <Menu.Portal>
-      <Menu.Content
-        sideOffset={sideOffset}
-        className={cn(
-          "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-56 overflow-y-auto rounded-xl border border-line bg-panel p-1.5 text-zinc-950 shadow-lg dark:text-zinc-50",
-          className,
-        )}
-        {...props}
-      />
-    </Menu.Portal>
+    <Menu.Content
+      sideOffset={sideOffset}
+      className={cn(
+        "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-56 overflow-y-auto rounded-xl border border-line bg-panel p-1.5 text-zinc-950 shadow-lg dark:text-zinc-50",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

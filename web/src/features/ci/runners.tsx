@@ -605,7 +605,11 @@ function Registration({
         runner:
       </p>
       <div className="flex items-start gap-2">
-        <pre className="min-w-0 flex-1 overflow-x-auto rounded-lg bg-zinc-900 p-3 font-mono text-xs leading-5 text-zinc-100">
+        <pre
+          tabIndex={0}
+          aria-label="Registration command"
+          className="min-w-0 flex-1 overflow-x-auto rounded-lg bg-zinc-900 p-3 font-mono text-xs leading-5 text-zinc-100"
+        >
           {commands}
         </pre>
         <CopyButton text={commands} label="Copy commands" />

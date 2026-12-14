@@ -187,15 +187,19 @@ export function Empty({
   icon,
   title,
   children,
+  heading = "h2",
 }: {
   icon: ReactNode;
   title: string;
   children?: ReactNode;
+  /** `h1` when the empty state is the whole page (no page title above it). */
+  heading?: "h1" | "h2";
 }) {
+  const Heading = heading;
   return (
     <div className="grid justify-items-center gap-3 rounded-xl border border-line bg-panel px-5 py-14 text-center shadow-xs sm:py-16">
       {icon}
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <Heading className="text-lg font-semibold">{title}</Heading>
       {children}
     </div>
   );

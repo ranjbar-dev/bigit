@@ -147,7 +147,14 @@ function Changes({ diffs }: { diffs: Models["FileDiff"][] }) {
           {diff.binary ? (
             <p className="p-4">Binary file changed</p>
           ) : (
-            <pre className="overflow-x-auto py-2 text-xs leading-6">
+            <pre
+              tabIndex={0}
+              aria-label={
+                "Changes to " +
+                (diff.deleted_file ? diff.old_path : diff.new_path)
+              }
+              className="overflow-x-auto py-2 text-xs leading-6"
+            >
               <code>
                 {diff.diff.split("\n").map((line, i) => (
                   <span
