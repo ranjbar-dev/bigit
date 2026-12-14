@@ -153,6 +153,9 @@ const GROUP: Record<string, Pattern[]> = {
     ["labels", "group", ID],
     ["milestones", "group", ID],
     ["projects", "in-group", ID],
+    // The overview's "Subgroups and projects" list.
+    ["group", ID, "subgroups"],
+    ["group", ID, "projects"],
   ],
   issues: [
     ["group_issues", ID],

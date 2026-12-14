@@ -87,6 +87,14 @@ describe("area topics", () => {
     expect(stale("group:3:issues", ["group_issues", 4, {}])).toBe(false);
     expect(stale("group:3:runners", ["ci", "runners", "group", 3])).toBe(true);
     expect(stale("group:3", ["labels", "group", 3])).toBe(true);
+    // The group overview's subgroups and projects.
+    expect(stale("group:3", ["group", 3, "subgroups", ""])).toBe(true);
+    expect(stale("group:3", ["group", 3, "projects", "", "created_at"])).toBe(
+      true,
+    );
+    expect(stale("group:3", ["group", 4, "projects", "", "created_at"])).toBe(
+      false,
+    );
     expect(stale("user:7", ["project", "list"])).toBe(true);
     expect(stale("user:7", ["sessions"])).toBe(true);
     expect(stale("instance:admin", ["admin", "users"])).toBe(true);
