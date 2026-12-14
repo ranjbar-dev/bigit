@@ -35,6 +35,7 @@ import {
 } from "./format";
 import { RenderedMarkdown } from "./rendered";
 import { UPLOAD_LIMIT, useMarkdownTools } from "./tools";
+import { MentionSuggestions } from "./mentions";
 
 const subscribe = () => () => undefined;
 /** Apple keyboards show ⌘ where others use Ctrl. */
@@ -104,6 +105,9 @@ export function MarkdownEditor({
   const file = useRef<HTMLInputElement>(null);
   const ref = textareaRef ?? own;
   const selection = useRef<[number, number] | null>(null);
+  const mentionKeys = useRef<
+    ((event: KeyboardEvent<HTMLTextAreaElement>) => boolean) | null
+  >(null);
   // The newest text, so finished uploads replace their placeholder in it.
   const latest = useRef(value);
   latest.current = value;
@@ -208,6 +212,7 @@ export function MarkdownEditor({
     void upload(files);
   }
   function keydown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionKeys.current?.(event)) return;
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
     if (event.key === "Enter") {
       if (onSubmit) {
@@ -230,7 +235,7 @@ export function MarkdownEditor({
   return (
     <div
       className={cn(
-        "min-w-0 rounded-lg border border-zinc-300 bg-panel shadow-xs focus-within:border-accent dark:border-zinc-600",
+        "relative min-w-0 rounded-lg border border-zinc-300 bg-panel shadow-xs focus-within:border-accent dark:border-zinc-600",
         over && "border-red-500 dark:border-red-500",
       )}
     >
@@ -406,6 +411,17 @@ export function MarkdownEditor({
           dragging && "bg-indigo-50 dark:bg-indigo-400/10",
         )}
       />
+      {tools?.project && tab === "write" && !disabled && (
+        <MentionSuggestions
+          project={tools.project}
+          textarea={ref}
+          handlers={mentionKeys}
+          onChange={(text, caret) => {
+            selection.current = [caret, caret];
+            onChange(text);
+          }}
+        />
+      )}
       <div
         id={hint}
         className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-xs text-muted"

@@ -33,7 +33,7 @@ export function MergeRequests({
     />
   );
   return (
-    <ProjectMarkdown project={project.id}>
+    <ProjectMarkdown project={project.id} access={project}>
       <Suspense fallback={<Skeleton />}>{page}</Suspense>
     </ProjectMarkdown>
   );

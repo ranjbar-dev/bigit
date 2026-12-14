@@ -36,6 +36,9 @@ import { updateFailure, useUpdateIssue } from "./mutations";
 import { issueNotes, issueReactions } from "./notes";
 import { keys } from "./queries";
 import { IssueSidebar } from "./sidebar";
+import { BotChip } from "@/features/ai/components";
+import { IssueAiActions } from "@/features/ai/issue";
+import { IssuableShortcuts } from "@/features/shortcuts/pages";
 
 export function IssueDetail({
   project,
@@ -116,6 +119,7 @@ export function IssueDetail({
       <Breadcrumbs path={project.full_path} trail={trail} />
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         <div className="grid min-w-0 gap-6">
+          <IssuableShortcuts />
           <Header project={project} issue={item} me={me} />
           <ReactionBar reactions={awards} canReact={can.comment} />
           <section aria-labelledby="activity" className="grid gap-4">
@@ -290,6 +294,7 @@ function Header({
               <span className="inline-flex flex-wrap items-center gap-1">
                 Issue created <TimeAgo value={issue.created_at} /> by{" "}
                 <Person user={issue.author} />
+                <BotChip user={issue.author} />
               </span>
               {issue.state === "closed" && issue.closed_at && (
                 <span>
@@ -303,6 +308,7 @@ function Header({
                 <>
                   <Button
                     variant="outline"
+                    data-shortcut="edit"
                     onClick={() => {
                       setTitle(issue.title);
                       setDescription(issue.description);
@@ -326,6 +332,7 @@ function Header({
           <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
             {issue.title}
           </h1>
+          <IssueAiActions project={project} issue={issue} />
           {issue.description_html ? (
             <RenderedMarkdown
               html={issue.description_html}

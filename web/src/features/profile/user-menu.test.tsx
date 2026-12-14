@@ -85,6 +85,7 @@ it("opens from the keyboard, lists every user settings page and returns focus on
     ["GPG keys", "/-/profile/gpg-keys"],
     ["Security", "/-/profile/security"],
     ["Active sessions", "/-/profile/sessions"],
+    ["Help", "/-/help"],
     ["Sign out", null],
   ]);
   await waitFor(() => {

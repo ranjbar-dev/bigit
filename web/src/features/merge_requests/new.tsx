@@ -36,6 +36,8 @@ import { mrKeys, useBranches } from "./api";
 import { mrFailure } from "./failures";
 import { DEVELOPER, diffStats, mrLink, titleFromBranch } from "./model";
 
+import { DescriptionGenerator } from "@/features/ai/mr";
+import { keepDraft } from "@/features/ai/model";
 const schema = z.object({
   title: z
     .string()
@@ -365,6 +367,24 @@ export function NewMergeRequest({ project }: { project: Project }) {
               }}
               placeholder="Describe the goal of the changes and what reviewers should be aware of. Closes #123"
               minHeight={200}
+            />
+            <DescriptionGenerator
+              project={project}
+              request={{
+                target_type: "project",
+                source_branch: source,
+                target_branch: target,
+              }}
+              current={{
+                title: titleEdited ? title : undefined,
+                description,
+              }}
+              pristine={{ description: "" }}
+              onApply={(generated) => {
+                setTitle(keepDraft(generated.title, false));
+                setTitleEdited(true);
+                setDescription(generated.description);
+              }}
             />
             <fieldset className="grid gap-2">
               <legend className="mb-1 font-medium">Merge options</legend>

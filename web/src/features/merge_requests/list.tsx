@@ -56,6 +56,7 @@ import {
   type MrState,
 } from "./model";
 
+import { BotChip } from "@/features/ai/components";
 const STATE_TABS: { value: MrState; label: string }[] = [
   { value: "opened", label: "Open" },
   { value: "merged", label: "Merged" },
@@ -265,7 +266,8 @@ export function MrRow({
           </span>
           <span aria-hidden>·</span>
           <span>
-            created <TimeAgo value={mr.created_at} /> by {mr.author.name}
+            created <TimeAgo value={mr.created_at} /> by {mr.author.name}{" "}
+            <BotChip user={mr.author} className="align-middle" />
           </span>
           <span className="inline-flex min-w-0 items-center gap-1">
             <span className="sr-only">Target branch:</span>

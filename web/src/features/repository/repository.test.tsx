@@ -17,6 +17,7 @@ import { refName, ruleSchema } from "./refs";
 import { link, repositoryRoute, matchPath, type Project } from "./model";
 import { Create } from "@/features/namespaces/resources";
 import type { ReactNode } from "react";
+import { ShortcutsProvider } from "@/features/shortcuts/provider";
 
 const project: Project = {
   id: 19,
@@ -40,7 +41,11 @@ function client() {
   });
 }
 function mount(node: ReactNode, cache = client()) {
-  render(<QueryClientProvider client={cache}>{node}</QueryClientProvider>);
+  render(
+    <QueryClientProvider client={cache}>
+      <ShortcutsProvider>{node}</ShortcutsProvider>
+    </QueryClientProvider>,
+  );
 }
 function page(items: unknown[]) {
   return { pages: [{ data: items }], pageParams: [""] };

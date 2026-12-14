@@ -9,6 +9,8 @@ export const UPLOAD_LIMIT = 10 * 1024 * 1024;
 export type MarkdownTools = {
   preview: (text: string) => Promise<string>;
   upload: (file: File) => Promise<Models["Upload"]>;
+  /** The viewer's access, for `@` mention suggestions. */
+  project?: { id: number; access_level: number; archived: boolean };
 };
 
 const Tools = createContext<MarkdownTools | null>(null);
@@ -45,11 +47,30 @@ export function projectMarkdownTools(project: number): MarkdownTools {
 /** Gives every Markdown editor below it preview and uploads for one project. */
 export function ProjectMarkdown({
   project,
+  access,
   children,
 }: {
   project: number;
+  /** The viewer's access to the project; enables `@` mention suggestions. */
+  access?: { access_level: number; archived: boolean };
   children: ReactNode;
 }) {
-  const tools = useMemo(() => projectMarkdownTools(project), [project]);
+  const level = access?.access_level;
+  const archived = access?.archived;
+  const tools = useMemo(
+    () => ({
+      ...projectMarkdownTools(project),
+      ...(level === undefined
+        ? {}
+        : {
+            project: {
+              id: project,
+              access_level: level,
+              archived: archived ?? false,
+            },
+          }),
+    }),
+    [project, level, archived],
+  );
   return <Tools.Provider value={tools}>{children}</Tools.Provider>;
 }

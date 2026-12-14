@@ -36,6 +36,7 @@ import { ciPermissions } from "./model";
 import { RefSelect } from "./pipelines";
 import type { YamlEditorHandle } from "./yaml-editor";
 
+import { CiConvertDialog } from "@/features/ai/ci";
 const YamlEditor = dynamic(() => import("./yaml-editor"), {
   ssr: false,
   loading: () => (
@@ -413,13 +414,21 @@ function EditorBody({
           <code className="font-mono">{branch}</code> yet. Start from a
           template, validate it here, then commit it to the repository.
         </p>
-        <Button
-          onClick={() => {
-            setContent(STARTER);
-          }}
-        >
-          Configure pipeline
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button
+            onClick={() => {
+              setContent(STARTER);
+            }}
+          >
+            Configure pipeline
+          </Button>
+          <CiConvertDialog
+            project={project}
+            dirty={false}
+            onAccept={setContent}
+            className=""
+          />
+        </div>
       </Panel>
     );
   const jump = (line: number, column?: number) => {
@@ -472,35 +481,42 @@ function EditorBody({
           ))}
         </nav>
         {tab === "edit" && (
-          <label className="mb-2 flex items-center gap-2 text-sm">
-            <span>Template</span>
-            <Select
-              className="h-9 w-48"
-              value=""
-              onChange={(event) => {
-                const template = TEMPLATES.find(
-                  (item) => item.name === event.target.value,
-                );
-                if (
-                  template &&
-                  (!dirty ||
-                    window.confirm(
-                      "Replace the configuration with the " +
-                        template.name +
-                        " template?",
-                    ))
-                )
-                  setContent(template.content);
-              }}
-            >
-              <option value="" disabled>
-                Insert a template…
-              </option>
-              {TEMPLATES.map((item) => (
-                <option key={item.name}>{item.name}</option>
-              ))}
-            </Select>
-          </label>
+          <div className="flex flex-wrap items-end gap-2">
+            <CiConvertDialog
+              project={project}
+              dirty={dirty}
+              onAccept={setContent}
+            />
+            <label className="mb-2 flex items-center gap-2 text-sm">
+              <span>Template</span>
+              <Select
+                className="h-9 w-48"
+                value=""
+                onChange={(event) => {
+                  const template = TEMPLATES.find(
+                    (item) => item.name === event.target.value,
+                  );
+                  if (
+                    template &&
+                    (!dirty ||
+                      window.confirm(
+                        "Replace the configuration with the " +
+                          template.name +
+                          " template?",
+                      ))
+                  )
+                    setContent(template.content);
+                }}
+              >
+                <option value="" disabled>
+                  Insert a template…
+                </option>
+                {TEMPLATES.map((item) => (
+                  <option key={item.name}>{item.name}</option>
+                ))}
+              </Select>
+            </label>
+          </div>
         )}
       </div>
       <div

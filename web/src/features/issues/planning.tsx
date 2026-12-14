@@ -45,7 +45,9 @@ export function Planning({
     );
   const content = <Suspense fallback={<Skeleton />}>{page}</Suspense>;
   return owner.kind === "project" ? (
-    <ProjectMarkdown project={owner.item.id}>{content}</ProjectMarkdown>
+    <ProjectMarkdown project={owner.item.id} access={owner.item}>
+      {content}
+    </ProjectMarkdown>
   ) : (
     content
   );

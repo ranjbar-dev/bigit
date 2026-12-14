@@ -40,6 +40,14 @@ import { BatchBar, ReviewProvider, useReview, useReviewExtras } from "./review";
 import { MrSidebar, useUpdateMr } from "./sidebar";
 import { MergeWidget } from "./widget";
 import { MrPipelinesTab, useMrPipelines } from "@/features/ci/mr";
+import { BotChip } from "@/features/ai/components";
+import {
+  BotDraftNotice,
+  DescriptionGenerator,
+  MrAiBar,
+} from "@/features/ai/mr";
+import { keepDraft } from "@/features/ai/model";
+import { DiffShortcuts, IssuableShortcuts } from "@/features/shortcuts/pages";
 
 /** `/-/merge_requests/<iid>[/commits|/diffs]`. */
 export function MergeRequestDetail({
@@ -115,6 +123,8 @@ export function MergeRequestDetail({
     <ReviewProvider project={project} mr={mr.data} me={account.data.id}>
       <div className="grid min-w-0 gap-5">
         <Breadcrumbs path={project.full_path} trail={trail} />
+        <IssuableShortcuts />
+        {tab === "diffs" && <DiffShortcuts />}
         <Header project={project} mr={mr.data} me={account.data.id} />
         <Tabs project={project} mr={mr.data} tab={tab} />
         {tab === "overview" ? (
@@ -314,13 +324,16 @@ function Header({
         <MrStateBadge state={mr.state} />
         {mr.draft && <DraftBadge />}
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-          <Person user={mr.author} /> requested to merge
+          <Person user={mr.author} />
+          <BotChip user={mr.author} /> requested to merge
           <BranchName project={project} name={mr.source_branch} />
           into
           <BranchName project={project} name={mr.target_branch} />
           <TimeAgo value={mr.created_at} />
         </span>
       </p>
+      <BotDraftNotice mr={mr} />
+      <MrAiBar project={project} mr={mr} />
     </header>
   );
 }
@@ -339,8 +352,12 @@ function Overview({ me }: { me: Models["User"] }) {
   const extras = useReviewExtras({ context: true });
   const [editing, setEditing] = useState(false);
   const [description, setDescription] = useState(mr.description);
+  // A title the AI generated, shown in the form until it is saved or dropped.
+  const [aiTitle, setAiTitle] = useState<string>();
   const [error, setError] = useState("");
-  useUnsavedChanges(editing && description !== mr.description);
+  useUnsavedChanges(
+    editing && (description !== mr.description || aiTitle !== undefined),
+  );
   const unresolved = (discussions.data ?? []).filter(
     (d) => d.resolvable && !d.resolved,
   ).length;
@@ -357,11 +374,17 @@ function Overview({ me }: { me: Models["User"] }) {
   const open = mr.state === "opened";
   const saveDescription = () => {
     if (markdownTooLong(description)) return;
+    const title = aiTitle?.trim();
+    if (aiTitle !== undefined && !title) {
+      setError("A title is required.");
+      return;
+    }
     update.mutate(
-      { description },
+      { description, ...(title && title !== mr.title ? { title } : {}) },
       {
         onSuccess: () => {
           setEditing(false);
+          setAiTitle(undefined);
           setError("");
         },
         onError: (failure) => {
@@ -382,6 +405,19 @@ function Overview({ me }: { me: Models["User"] }) {
               saveDescription();
             }}
           >
+            {aiTitle !== undefined && (
+              <label className="grid gap-1.5">
+                <span className="font-medium">Title</span>
+                <Input
+                  value={aiTitle}
+                  required
+                  maxLength={255}
+                  onChange={(event) => {
+                    setAiTitle(event.target.value);
+                  }}
+                />
+              </label>
+            )}
             <MarkdownEditor
               label="Description"
               value={description}
@@ -390,6 +426,16 @@ function Overview({ me }: { me: Models["User"] }) {
               placeholder="Describe the goal of the changes…"
               disabled={update.isPending}
               minHeight={180}
+            />
+            <DescriptionGenerator
+              project={project}
+              request={{ target_type: "merge_request", target_id: mr.iid }}
+              current={{ title: aiTitle, description }}
+              pristine={{ description: mr.description }}
+              onApply={(generated) => {
+                setDescription(generated.description);
+                setAiTitle(keepDraft(generated.title, mr.draft));
+              }}
             />
             {error && <Alert>{error}</Alert>}
             <div className="flex flex-wrap gap-2">
@@ -402,6 +448,7 @@ function Overview({ me }: { me: Models["User"] }) {
                 onClick={() => {
                   setEditing(false);
                   setDescription(mr.description);
+                  setAiTitle(undefined);
                   setError("");
                 }}
               >
@@ -457,6 +504,7 @@ function Overview({ me }: { me: Models["User"] }) {
                 <Button
                   variant="ghost"
                   className="h-8 px-2 text-xs"
+                  data-shortcut="edit"
                   onClick={() => {
                     setDescription(mr.description);
                     setEditing(true);

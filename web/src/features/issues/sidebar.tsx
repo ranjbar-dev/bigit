@@ -34,6 +34,7 @@ import {
 } from "./pickers";
 import { useActiveMilestones, useAssignable, useLabels } from "./queries";
 import { NotificationsToggle } from "./subscription";
+import { AiTriage } from "@/features/ai/issue";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -356,6 +357,7 @@ export function IssueSidebar({
         </p>
       </Editable>
       <NotificationsToggle project={project.id} kind="issues" iid={issue.iid} />
+      <AiTriage project={project} issue={issue} canApply={can.metadata} />
       {participants.length > 0 && (
         <section aria-label="Participants" className="grid gap-2">
           <h2 className="font-semibold">

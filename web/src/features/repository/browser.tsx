@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -21,6 +21,7 @@ import { LoadMore } from "@/features/shared/pages";
 import { DownloadFile, FileView } from "./file";
 import { History } from "./history";
 import { useTree, useRefs } from "./pages";
+import { useShortcuts } from "@/features/shortcuts/provider";
 import {
   link,
   matchPath,
@@ -227,27 +228,20 @@ export function Picker({
   files?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!files) return;
-    function onKey(e: KeyboardEvent) {
-      if (
-        e.key !== "t" ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        document.querySelector('[role="dialog"]') ||
-        (e.target instanceof HTMLElement &&
-          e.target.closest("input, textarea, select, [contenteditable]"))
-      )
-        return;
-      e.preventDefault();
-      setOpen(true);
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [files]);
+  useShortcuts(
+    files
+      ? [
+          {
+            keys: "t",
+            description: "Find a file",
+            group: "Repository",
+            run: () => {
+              setOpen(true);
+            },
+          },
+        ]
+      : [],
+  );
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>

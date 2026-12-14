@@ -32,6 +32,9 @@ import {
   FileCode2,
   Server,
   Variable,
+  Sparkles,
+  CircleHelp,
+  Keyboard,
 } from "lucide-react";
 import {
   QueryClient,
@@ -64,6 +67,12 @@ import { Toaster } from "@/components/ui/sonner";
 import { UserMenu } from "@/features/profile/user-menu";
 import { profileLinks } from "@/features/profile/links";
 import {
+  ShortcutsProvider,
+  useShortcutsHelp,
+} from "@/features/shortcuts/provider";
+import { useNavigationShortcuts } from "@/features/shortcuts/pages";
+import { useAiSettings } from "@/features/ai/api";
+import {
   ThemeSync,
   usePersistTheme,
   type Theme,
@@ -78,7 +87,9 @@ export function Shell({ children }: { children: ReactNode }) {
   );
   return (
     <QueryClientProvider client={client}>
-      <Workspace>{children}</Workspace>
+      <ShortcutsProvider>
+        <Workspace>{children}</Workspace>
+      </ShortcutsProvider>
     </QueryClientProvider>
   );
 }
@@ -139,10 +150,9 @@ function Workspace({ children }: { children: ReactNode }) {
     queryKey: ["resource", resourcePath],
     queryFn: skipToken,
   });
-  const issuesHref =
-    resource && "visibility" in resource ? link(resource, "issues") : undefined;
   useEffect(() => {
-    let prefix = 0;
+    // Ctrl/⌘ K works everywhere, even while typing; the other shortcuts
+    // live in the shortcuts registry (features/shortcuts).
     function shortcut(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -151,39 +161,13 @@ function Workspace({ children }: { children: ReactNode }) {
         return;
       }
       if (e.key === "Escape") setMobile(false);
-      if (
-        e.target instanceof HTMLElement &&
-        e.target.closest("input,textarea,select,[contenteditable]")
-      )
-        return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "/") {
-        e.preventDefault();
-        setCreating(false);
-        setOpen(true);
-      }
-      if (
-        user &&
-        !user.enrollment_required &&
-        e.key === "p" &&
-        Date.now() - prefix < 900
-      )
-        location.assign("/");
-      if (
-        user &&
-        !user.enrollment_required &&
-        issuesHref &&
-        e.key === "i" &&
-        Date.now() - prefix < 900
-      )
-        location.assign(issuesHref);
-      prefix = e.key === "g" ? Date.now() : 0;
     }
     window.addEventListener("keydown", shortcut);
     return () => {
       window.removeEventListener("keydown", shortcut);
     };
-  }, [user, issuesHref]);
+  }, []);
+  const openHelp = useShortcutsHelp();
   const project = resource && "visibility" in resource ? resource : undefined;
   const group = resource && !("visibility" in resource) ? resource : undefined;
   const format = useFormat();
@@ -232,6 +216,26 @@ function Workspace({ children }: { children: ReactNode }) {
   );
   const issuesHidden =
     issueCount.error instanceof ApiFailure && issueCount.error.status === 404;
+  const aiSettings = useAiSettings(
+    project ?? { id: 0, access_level: 0, archived: false },
+    !!project && !!user,
+  );
+  const navigable = !!user && (impersonating || !user.enrollment_required);
+  useNavigationShortcuts({
+    signedIn: navigable,
+    openSearch: () => {
+      setCreating(false);
+      setOpen(true);
+    },
+    project: project && {
+      full_path: project.full_path,
+      default_branch: project.default_branch,
+      issues: !issuesHidden,
+      mergeRequests: canReadMrs && !mrsHidden,
+      repository: canReadMrs,
+    },
+    group,
+  });
   const projectLinks: NavLink[] = project
     ? [
         {
@@ -294,6 +298,15 @@ function Workspace({ children }: { children: ReactNode }) {
               },
             ]
           : []),
+        ...(project.access_level >= 20 && aiSettings.data?.enabled
+          ? [
+              {
+                label: "AI tasks",
+                href: link(project, "ai", "tasks"),
+                icon: Sparkles,
+              },
+            ]
+          : []),
         ...(project.access_level >= 30 && !project.archived
           ? [
               {
@@ -324,6 +337,11 @@ function Workspace({ children }: { children: ReactNode }) {
                 label: "CI/CD settings",
                 href: link(project, "settings", "ci_cd"),
                 icon: Settings,
+              },
+              {
+                label: "AI settings",
+                href: link(project, "settings", "ai"),
+                icon: Sparkles,
               },
             ]
           : []),
@@ -414,6 +432,11 @@ function Workspace({ children }: { children: ReactNode }) {
                 label: "Admin · CI/CD variables",
                 icon: Variable,
               },
+              {
+                href: "/-/admin/ai",
+                label: "Admin · AI",
+                icon: Sparkles,
+              },
             ]
           : []),
       ]
@@ -455,10 +478,13 @@ function Workspace({ children }: { children: ReactNode }) {
           { href: "/groups/new", label: "New group", icon: Plus },
           { href: "/projects/new", label: "New project", icon: Plus },
         ];
+  const helpLinks: NavLink[] = [
+    { href: "/-/help", label: "Help", icon: CircleHelp },
+  ];
   const commands = user
     ? creating
       ? createLinks
-      : [...links, ...settingsLinks, ...createLinks]
+      : [...links, ...settingsLinks, ...createLinks, ...helpLinks]
     : links;
   function signOut() {
     setFailed(false);
@@ -646,7 +672,9 @@ function Workspace({ children }: { children: ReactNode }) {
           <Sun className="hidden dark:block" />
           <Moon className="dark:hidden" />
         </Button>
-        {user && <UserMenu user={user} onSignOut={signOut} />}
+        {user && (
+          <UserMenu user={user} onSignOut={signOut} onShortcuts={openHelp} />
+        )}
       </header>
       {mobile && (
         <div className="border-b border-line bg-panel p-4 md:hidden">
@@ -717,6 +745,17 @@ function Workspace({ children }: { children: ReactNode }) {
               {label}
             </Command.Item>
           ))}
+          {!creating && openHelp && (
+            <Command.Item
+              onSelect={() => {
+                setOpen(false);
+                openHelp();
+              }}
+            >
+              <Keyboard size={16} />
+              Keyboard shortcuts
+            </Command.Item>
+          )}
           {!creating &&
             (["light", "dark", "system"] as const).map((theme, i) => {
               const Icon = [Sun, Moon, Monitor][i];

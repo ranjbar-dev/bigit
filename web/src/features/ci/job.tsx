@@ -55,6 +55,7 @@ import {
 import { StatusBadge } from "./status";
 import { readWholeTrace, useTrace } from "./trace";
 
+import { FixWithAi } from "@/features/ai/ci";
 export const artifactsDownload = (project: { id: number }, job: number) =>
   "/api/v1/projects/" +
   String(project.id) +
@@ -570,7 +571,10 @@ export function JobPage({ project, id }: { project: Project; id: number }) {
             {data.retried && <span>· retried (a newer attempt exists)</span>}
           </div>
         </div>
-        <Actions project={project} job={data} />
+        <div className="flex flex-wrap items-start gap-2">
+          <FixWithAi project={project} job={data} />
+          <Actions project={project} job={data} />
+        </div>
       </header>
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-3">

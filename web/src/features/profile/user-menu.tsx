@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { LogOut, Wrench } from "lucide-react";
+import { CircleHelp, Keyboard, LogOut, Wrench } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,9 +17,12 @@ import { profileLinks } from "./links";
 export function UserMenu({
   user,
   onSignOut,
+  onShortcuts,
 }: {
   user: Models["User"];
   onSignOut: () => void;
+  /** Opens the keyboard shortcuts dialog (from the shortcuts provider). */
+  onShortcuts?: () => void;
 }) {
   const links = profileLinks(user);
   return (
@@ -60,6 +63,23 @@ export function UserMenu({
                 Admin area
               </Link>
             </DropdownMenuItem>
+          </>
+        )}
+        {!user.enrollment_required && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/-/help">
+                <CircleHelp aria-hidden="true" />
+                Help
+              </Link>
+            </DropdownMenuItem>
+            {onShortcuts && (
+              <DropdownMenuItem onSelect={onShortcuts}>
+                <Keyboard aria-hidden="true" />
+                Keyboard shortcuts
+              </DropdownMenuItem>
+            )}
           </>
         )}
         <DropdownMenuSeparator />

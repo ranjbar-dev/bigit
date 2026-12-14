@@ -8,6 +8,7 @@ import { projectSchema, id } from "./validation";
 import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
 import { ciRoute } from "@/features/ci/model";
+import { aiRoute } from "@/features/ai/model";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookMarked,
@@ -68,6 +69,10 @@ const CiPages = dynamic(
 );
 const GroupCiPages = dynamic(
   () => import("@/features/ci/pages").then((module) => module.GroupCiPages),
+  { loading: () => <Skeleton /> },
+);
+const AiPages = dynamic(
+  () => import("@/features/ai/pages").then((module) => module.AiPages),
   { loading: () => <Skeleton /> },
 );
 const MergeRequestSettings = dynamic(
@@ -575,6 +580,8 @@ export function Overview({
     ) : (
       <GroupCiPages group={item} />
     );
+  if (aiRoute(route) && "visibility" in item)
+    return <AiPages project={item} route={route} />;
   if (planningRoute(route, !("visibility" in item)))
     return <Planning item={item} route={route} />;
   const tokens = route[0] === "settings" && route[1] === "access_tokens";

@@ -40,6 +40,7 @@ import {
   type ReactionsApi,
 } from "./reactions";
 
+import { BotChip } from "@/features/ai/components";
 type Discussion = Models["Discussion"];
 type Note = Models["Note"];
 type Me = Pick<Models["User"], "id" | "username" | "name" | "avatar_path">;
@@ -449,6 +450,7 @@ function NoteCard({
           <span className="text-muted wrap-anywhere">
             @{note.author.username}
           </span>
+          <BotChip user={note.author} />
           <a href={"#" + anchor} className="text-xs text-muted hover:underline">
             <TimeAgo value={note.created_at} />
           </a>
