@@ -13,6 +13,7 @@ pub mod milestones;
 pub mod namespaces;
 pub mod notes;
 pub mod notifications;
+pub mod packages;
 pub mod profile;
 pub mod references;
 pub mod registry;

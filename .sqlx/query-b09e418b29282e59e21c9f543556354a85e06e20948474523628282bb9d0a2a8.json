@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM package_tags WHERE project_id=$1 AND package_type='npm' AND normalized_name=$2 AND tag=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b09e418b29282e59e21c9f543556354a85e06e20948474523628282bb9d0a2a8"
+}

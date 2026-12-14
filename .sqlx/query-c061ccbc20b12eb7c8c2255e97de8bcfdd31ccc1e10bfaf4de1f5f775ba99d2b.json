@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pipeline_id FROM packages WHERE project_id=$1 AND name='ci'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "pipeline_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c061ccbc20b12eb7c8c2255e97de8bcfdd31ccc1e10bfaf4de1f5f775ba99d2b"
+}

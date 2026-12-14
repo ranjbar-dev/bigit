@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.full_path::text FROM packages k JOIN projects p ON p.id=k.project_id WHERE k.name=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "full_path",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dd0f32e71ef7faa546c350602c32e8aa130bef71d6c8a13c11cc37284819292a"
+}

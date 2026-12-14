@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.project_id FROM packages k JOIN projects p ON p.id=k.project_id\n WHERE k.package_type=$2 AND k.normalized_name=$3 AND p.deleted_at IS NULL\n AND $1=ANY(namespace_ancestors(p.namespace_id)) ORDER BY k.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4b2a6c401c95647ecadb09c04fe1b4fc37bf3579d17b37b6477dbc4df2d2c67d"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO package_usage(project_id) VALUES($1) ON CONFLICT (project_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "733fb71ed7d07923ce44d427f596bad07044a5f25b5b9acf72764cf30783c5b0"
+}

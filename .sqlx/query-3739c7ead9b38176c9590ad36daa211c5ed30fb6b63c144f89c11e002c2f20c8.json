@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE packages SET updated_at=now(),status=CASE WHEN $2 THEN $3 ELSE status END WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3739c7ead9b38176c9590ad36daa211c5ed30fb6b63c144f89c11e002c2f20c8"
+}

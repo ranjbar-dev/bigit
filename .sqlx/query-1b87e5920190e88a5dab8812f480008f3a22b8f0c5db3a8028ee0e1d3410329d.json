@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM package_file_orphans WHERE project_id=$1 AND package_type=$2 AND sha256=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b87e5920190e88a5dab8812f480008f3a22b8f0c5db3a8028ee0e1d3410329d"
+}

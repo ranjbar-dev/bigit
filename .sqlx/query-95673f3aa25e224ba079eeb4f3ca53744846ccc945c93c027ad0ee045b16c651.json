@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE package_file_orphans SET queued_at=now()-interval '2 hours'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "95673f3aa25e224ba079eeb4f3ca53744846ccc945c93c027ad0ee045b16c651"
+}

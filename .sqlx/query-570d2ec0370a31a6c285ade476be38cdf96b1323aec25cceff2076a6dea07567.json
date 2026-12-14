@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM packages WHERE project_id=$1 AND package_type=$2\n AND normalized_name=$3 AND (version=$4 OR ($5 AND split_part(version,'+',1)=$4))) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "570d2ec0370a31a6c285ade476be38cdf96b1323aec25cceff2076a6dea07567"
+}

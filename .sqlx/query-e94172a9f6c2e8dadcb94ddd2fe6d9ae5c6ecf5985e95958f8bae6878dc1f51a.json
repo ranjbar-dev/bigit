@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)\n VALUES($1,(SELECT coalesce(max(iid),0)+1 FROM ci_pipelines WHERE project_id=$1),'main',repeat('a',40),'push','running','{}',$2) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e94172a9f6c2e8dadcb94ddd2fe6d9ae5c6ecf5985e95958f8bae6878dc1f51a"
+}

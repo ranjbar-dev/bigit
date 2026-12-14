@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce((SELECT bytes FROM package_usage WHERE project_id=$1),0) AS \"bytes!\",\n coalesce((SELECT files FROM package_usage WHERE project_id=$1),0) AS \"files!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "files!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "724ca9919a6958a78e2661efd4e5bf59f11bdce1db374d690671999483fe09a0"
+}

@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.name,k.version,k.metadata#>>'{info,description}' AS \"description?\"\n FROM packages k JOIN projects p ON p.id=k.project_id\n WHERE k.package_type='cargo' AND strpos(k.normalized_name,$2)>0 AND k.status='default'\n AND p.deleted_at IS NULL AND p.packages_enabled AND $1=ANY(namespace_ancestors(p.namespace_id))\n AND ($4::bigint IS NULL OR p.id=$4)\n AND (p.visibility='internal' OR effective_level($3,p.namespace_id,p.id)>=20)\n ORDER BY k.normalized_name,k.id LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "972580f44b541b8e3b06db4ed40e4c4b6cc0369b902c42d4e6f93300bc6dacf2"
+}
