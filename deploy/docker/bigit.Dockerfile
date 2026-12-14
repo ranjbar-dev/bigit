@@ -3,8 +3,8 @@ FROM toolchain AS builder
 WORKDIR /src
 ENV SQLX_OFFLINE=true
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=bigit-cargo-registry,sharing=locked,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=bigit-target,sharing=locked,target=/src/target \
     cargo build --release --locked -p bigit-server -p bigit-worker -p bigit-admin -p bigit-registry -p bigit-hooks && \
     mkdir /out && cp target/release/bigit-server target/release/bigit-worker target/release/bigit-admin target/release/bigit-registry target/release/bigit-hooks /out/
 

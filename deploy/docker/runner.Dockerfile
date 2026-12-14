@@ -6,8 +6,8 @@
 FROM rust:1.100-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS builder
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=bigit-cargo-registry,sharing=locked,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=bigit-runner-target,sharing=locked,target=/src/target \
     cargo build --release --locked -p bigit-runner && \
     install -D -m 0755 target/release/bigit-runner /out/bigit-runner
 
