@@ -45,6 +45,26 @@ enum Command {
     /// Internal: job helper inside the helper container (reads a request on stdin).
     #[command(hide = true)]
     Helper,
+    /// Internal: the AI agent job's helper (clone and push; reads a request on stdin).
+    #[command(hide = true)]
+    AgentHelper,
+    /// Internal: the AI agent job's egress proxy (CONNECT to allowlisted hosts only).
+    #[command(hide = true)]
+    EgressProxy {
+        #[arg(long)]
+        listen: String,
+        /// `host:port`, repeatable.
+        #[arg(long)]
+        allow: Vec<String>,
+    },
+    /// Development and tests only: a stand-in for the AI CLIs inside the agent sandbox.
+    /// It never contacts an AI provider.
+    #[command(hide = true)]
+    FakeAgent {
+        /// URLs to try to reach (directly and through the proxy) before answering.
+        #[arg(long)]
+        probe: Vec<String>,
+    },
 }
 
 #[derive(clap::Args)]
@@ -104,6 +124,12 @@ struct RegisterArgs {
     /// Builds directory.
     #[arg(long)]
     builds_dir: Option<String>,
+    /// Agent: host directory with the operator's Claude Code login (enables `claude`).
+    #[arg(long)]
+    claude_config: Option<PathBuf>,
+    /// Agent: host directory with the operator's Codex login (enables `codex`).
+    #[arg(long)]
+    codex_config: Option<PathBuf>,
 }
 
 fn init_logging(format: LogFormat, level: Option<&str>) {
@@ -140,6 +166,25 @@ fn main() -> std::process::ExitCode {
         let code = rt.block_on(bigit_runner::helper::main_from_stdin());
         return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
+    let code = match &cli.command {
+        Command::AgentHelper => Some(rt.block_on(bigit_runner::agent::helper::main_from_stdin())),
+        Command::EgressProxy { listen, allow } => {
+            init_logging(LogFormat::Text, None);
+            Some(rt.block_on(bigit_runner::agent::proxy::main(listen, allow)))
+        }
+        Command::FakeAgent { probe } => {
+            let paths = bigit_runner::agent::fake::Paths {
+                context: Path::new("/context"),
+                output: Path::new("/output"),
+                work: Path::new("/work"),
+            };
+            Some(rt.block_on(bigit_runner::agent::fake::run(&paths, probe)))
+        }
+        _ => None,
+    };
+    if let Some(code) = code {
+        return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     match rt.block_on(dispatch(cli)) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
@@ -172,7 +217,10 @@ async fn dispatch(cli: Cli) -> anyhow::Result<()> {
             init_logging(LogFormat::Text, cfg.log_level.as_deref());
             unregister(&cli.config, cfg, &name).await
         }
-        Command::Helper => unreachable!("handled in main"),
+        Command::Helper
+        | Command::AgentHelper
+        | Command::EgressProxy { .. }
+        | Command::FakeAgent { .. } => unreachable!("handled in main"),
     }
 }
 
@@ -321,7 +369,7 @@ async fn register(config_path: &Path, args: RegisterArgs) -> anyhow::Result<()> 
         agent: None,
     };
     match args.executor {
-        ExecutorKind::Docker => {
+        ExecutorKind::Docker | ExecutorKind::Agent => {
             let mut d = DockerConfig::default();
             if let Some(i) = &args.docker_image {
                 d.default_image = i.clone();
@@ -341,6 +389,24 @@ async fn register(config_path: &Path, args: RegisterArgs) -> anyhow::Result<()> 
                 .filter(|h| !h.is_empty())
                 .collect();
             entry.docker = Some(d);
+            if args.executor == ExecutorKind::Agent {
+                let mut backends = Vec::new();
+                if args.claude_config.is_some() {
+                    backends.push("claude".to_owned());
+                }
+                if args.codex_config.is_some() {
+                    backends.push("codex".to_owned());
+                }
+                if backends.is_empty() {
+                    bail!("the agent executor needs --claude-config and/or --codex-config");
+                }
+                entry.agent = Some(bigit_runner::config::AgentConfig {
+                    backends,
+                    claude_config: args.claude_config.clone(),
+                    codex_config: args.codex_config.clone(),
+                    ..Default::default()
+                });
+            }
         }
         _ if args.docker_host.is_some()
             || args.helper_server_url.is_some()
@@ -356,7 +422,6 @@ async fn register(config_path: &Path, args: RegisterArgs) -> anyhow::Result<()> 
                 shell: None,
             });
         }
-        ExecutorKind::Agent => {}
     }
     // Validate before talking to the server so a bad setup does not leave a
     // registered but unusable runner behind.

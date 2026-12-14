@@ -142,9 +142,175 @@ pub struct RunnerConfig {
     pub docker: Option<DockerConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shell: Option<ShellConfig>,
-    /// Settings of the AI `agent` executor (AI_AGENTS.md); not available in this build.
+    /// Settings of the AI `agent` executor (AI_AGENTS.md §4). The agent executor also uses
+    /// `[runners.docker]` for the daemon, the helper image and the helper's server URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent: Option<toml::Table>,
+    pub agent: Option<AgentConfig>,
+}
+
+/// `[runners.agent]`: the sandbox the AI CLIs run in (AI_AGENTS.md §4).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AgentConfig {
+    /// Backends this runner offers: `claude`, `codex`.
+    #[serde(default = "default_agent_backends")]
+    pub backends: Vec<String>,
+    /// Sandbox image with the CLIs (deploy/docker/agent.Dockerfile).
+    #[serde(default = "default_agent_image")]
+    pub image: String,
+    #[serde(default = "default_agent_pull_policy")]
+    pub pull_policy: PullPolicy,
+    /// Host directory with the operator's Claude Code login (`~/.claude` of the runner
+    /// user, plus `.claude.json` inside it), mounted read-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_config: Option<PathBuf>,
+    /// Host directory with the operator's Codex login (`~/.codex`), mounted read-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_config: Option<PathBuf>,
+    /// `host:port` destinations the sandbox may reach through the egress proxy, on top of
+    /// each backend's provider API.
+    #[serde(default)]
+    pub egress_allow: Vec<String>,
+    /// Sandbox memory limit (default 4g).
+    #[serde(default = "default_agent_memory")]
+    pub memory: ByteSize,
+    /// Sandbox CPU limit (default 2).
+    #[serde(default = "default_agent_cpus")]
+    pub cpus: String,
+    /// Sandbox process limit (default 512).
+    #[serde(default = "default_agent_pids")]
+    pub pids_limit: i64,
+    /// Development and tests only: run `bigit-runner fake-agent` from the helper image
+    /// instead of a CLI. Never calls an AI provider.
+    #[serde(default)]
+    pub fake_agent: bool,
+}
+
+fn default_agent_backends() -> Vec<String> {
+    vec!["claude".into(), "codex".into()]
+}
+fn default_agent_image() -> String {
+    "bigit-agent:latest".into()
+}
+fn default_agent_pull_policy() -> PullPolicy {
+    PullPolicy::IfNotPresent
+}
+fn default_agent_memory() -> ByteSize {
+    ByteSize(4 << 30)
+}
+fn default_agent_cpus() -> String {
+    "2".into()
+}
+fn default_agent_pids() -> i64 {
+    512
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        AgentConfig {
+            backends: default_agent_backends(),
+            image: default_agent_image(),
+            pull_policy: default_agent_pull_policy(),
+            claude_config: None,
+            codex_config: None,
+            egress_allow: Vec::new(),
+            memory: default_agent_memory(),
+            cpus: default_agent_cpus(),
+            pids_limit: default_agent_pids(),
+            fake_agent: false,
+        }
+    }
+}
+
+/// Provider endpoints each backend needs.
+pub fn provider_hosts(backend: &str) -> &'static [&'static str] {
+    match backend {
+        "claude" => &["api.anthropic.com:443"],
+        "codex" => &[
+            "api.openai.com:443",
+            "chatgpt.com:443",
+            "auth.openai.com:443",
+        ],
+        _ => &[],
+    }
+}
+
+/// A valid `host:port` egress entry (a DNS name or IP literal and a port).
+pub fn valid_egress(entry: &str) -> bool {
+    let Some((host, port)) = entry.rsplit_once(':') else {
+        return false;
+    };
+    let port_ok = port.parse::<u16>().is_ok_and(|p| p > 0);
+    let host_ok = !host.is_empty()
+        && host.len() <= 253
+        && host.split('.').all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+        && !host.starts_with('-');
+    port_ok && host_ok
+}
+
+impl AgentConfig {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.backends.is_empty()
+            || self
+                .backends
+                .iter()
+                .any(|b| !matches!(b.as_str(), "claude" | "codex"))
+        {
+            return Err("agent backends must be `claude` and/or `codex`".into());
+        }
+        if !self.fake_agent && self.image.trim().is_empty() {
+            return Err("agent image must be set".into());
+        }
+        for (b, dir) in [
+            ("claude", &self.claude_config),
+            ("codex", &self.codex_config),
+        ] {
+            match dir {
+                Some(d) if !d.is_absolute() && !cfg!(windows) => {
+                    return Err(format!("{b}_config must be an absolute path"));
+                }
+                None if self.backends.iter().any(|x| x == b) && !self.fake_agent => {
+                    return Err(format!(
+                        "backend `{b}` needs `{b}_config` (the CLI's login directory)"
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if let Some(bad) = self.egress_allow.iter().find(|e| !valid_egress(e)) {
+            return Err(format!("invalid egress_allow entry `{bad}` (host:port)"));
+        }
+        if self.memory.0 < (64 << 20) {
+            return Err("agent memory must be at least 64m".into());
+        }
+        parse_cpus(&self.cpus).map_err(|e| format!("agent cpus: {e}"))?;
+        if !(16..=100_000).contains(&self.pids_limit) {
+            return Err("agent pids_limit must be between 16 and 100000".into());
+        }
+        Ok(())
+    }
+
+    /// The destinations a task on `backend` may reach.
+    pub fn egress_for(&self, backend: &str) -> Vec<String> {
+        let mut out: Vec<String> = if self.fake_agent {
+            Vec::new()
+        } else {
+            provider_hosts(backend)
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect()
+        };
+        for e in &self.egress_allow {
+            if !out.contains(e) {
+                out.push(e.clone());
+            }
+        }
+        out
+    }
 }
 
 fn default_trace_limit() -> ByteSize {
@@ -691,9 +857,12 @@ impl RunnerConfig {
         }
         match self.executor {
             ExecutorKind::Agent => {
-                return Err(ctx(
-                    "the `agent` executor is not available in this build (milestone M8)".into(),
-                ));
+                self.docker().validate().map_err(|e| ctx(e.to_string()))?;
+                let agent = self.agent.clone().unwrap_or_default();
+                agent.validate().map_err(ctx)?;
+                if agent.fake_agent {
+                    tracing::warn!(runner = %self.name, "fake_agent = true: AI tasks get canned answers (development and tests only)");
+                }
             }
             ExecutorKind::Shell => {
                 if !cfg!(unix) {
@@ -925,12 +1094,43 @@ volumes = []                    # never /var/run/docker.sock
     }
 
     #[test]
-    fn agent_section_is_accepted_but_executor_is_not() {
-        let text = SPEC_EXAMPLE.replace("executor = \"docker\"", "executor = \"agent\"")
-            + "[runners.agent]\nbackends = [\"claude\", \"codex\"]\n";
+    fn agent_section() {
+        let base = SPEC_EXAMPLE.replace("executor = \"docker\"", "executor = \"agent\"");
+        // Each backend needs the operator's CLI login directory.
+        let text = base.clone() + "[runners.agent]\nbackends = [\"claude\", \"codex\"]\n";
+        let err = Config::parse(&text)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("claude_config"), "{err}");
+        let text = base.clone()
+            + "[runners.agent]\nbackends = [\"claude\"]\nclaude_config = \"/var/lib/bigit-runner/claude\"\negress_allow = [\"registry.npmjs.org:443\"]\n";
         let cfg = Config::parse(&text).unwrap();
-        let err = cfg.validate().unwrap_err().to_string();
-        assert!(err.contains("agent"), "{err}");
+        cfg.validate().unwrap();
+        let agent = cfg.runners[0].agent.clone().unwrap();
+        assert_eq!(
+            agent.egress_for("claude"),
+            vec![
+                "api.anthropic.com:443".to_owned(),
+                "registry.npmjs.org:443".to_owned()
+            ]
+        );
+        assert_eq!(agent.memory, ByteSize(4 << 30));
+        for bad in [
+            "x",
+            "host:0",
+            "-bad:443",
+            "a..b:443",
+            "host:443:1",
+            "ho st:80",
+        ] {
+            let text = base.clone()
+                + &format!("[runners.agent]\nfake_agent = true\negress_allow = [\"{bad}\"]\n");
+            assert!(Config::parse(&text).unwrap().validate().is_err(), "{bad}");
+        }
+        let text = base + "[runners.agent]\nbackends = [\"gpt\"]\nfake_agent = true\n";
+        assert!(Config::parse(&text).unwrap().validate().is_err());
     }
 
     #[test]

@@ -139,6 +139,9 @@ pub struct JobPayload {
     pub timeout: u64,
     #[serde(default)]
     pub features: Features,
+    /// AI tasks (`executor: agent`): what the agent does (AI_AGENTS.md §2).
+    #[serde(default)]
+    pub agent: Option<bigit_core::ai::AgentTask>,
 }
 
 impl JobPayload {

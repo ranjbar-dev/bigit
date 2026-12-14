@@ -284,6 +284,14 @@ pub async fn run(cfg: Config, shutdown: Shutdown, tuning: Tuning) -> anyhow::Res
                 }
                 pollers.spawn(poll_loop(exec, settings, token, executors, pool.clone()));
             }
+            ExecutorKind::Agent => {
+                let exec = Arc::new(crate::agent::AgentExecutor::new(r).await?);
+                let swept = exec.gc().await;
+                if swept != Default::default() {
+                    tracing::info!(runner = %r.name, containers = swept.containers, networks = swept.networks, volumes = swept.volumes, "removed leftovers of an earlier run");
+                }
+                pollers.spawn(poll_loop(exec, settings, token, executors, pool.clone()));
+            }
             #[cfg(unix)]
             ExecutorKind::Shell => {
                 let exec = Arc::new(crate::executor::shell::ShellExecutor::new(r)?);

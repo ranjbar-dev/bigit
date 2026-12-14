@@ -259,6 +259,25 @@ impl Client {
         Ok(remote)
     }
 
+    /// `PUT /runner/jobs/:id/ai_result`: an AI task's validated output. A 422 means the
+    /// server rejected it (the task fails).
+    pub async fn submit_ai_result(
+        &self,
+        job_id: i64,
+        token: &Secret,
+        body: &serde_json::Value,
+    ) -> Result<(), ClientError> {
+        let resp = self
+            .req(Method::PUT, &format!("{}/ai_result", job_path(job_id)))
+            .timeout(SMALL_REQUEST_TIMEOUT)
+            .header(JOB_TOKEN_HEADER, token.expose())
+            .json(body)
+            .send()
+            .await?;
+        ok(resp).await?;
+        Ok(())
+    }
+
     /// Streams an artifact file to the server as multipart field `file`.
     pub async fn upload_artifact(
         &self,

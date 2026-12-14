@@ -36,6 +36,8 @@ pub struct MockState {
     pub git_root: Option<(String, PathBuf)>,
     pub git_requests: usize,
     pub git_unauthorized: usize,
+    /// AI task results (`PUT /jobs/:id/ai_result`).
+    pub ai_results: Vec<(i64, serde_json::Value)>,
 }
 
 #[derive(Debug, Clone)]
@@ -162,18 +164,18 @@ fn route_inner(
         && path.starts_with(&format!("/{prefix}.git/"))
     {
         s.git_requests += 1;
-        let expected = format!(
-            "Basic {}",
-            base64::engine::general_purpose::STANDARD.encode(format!(
-                "gitlab-ci-token:{}",
-                s.job_tokens.values().next().cloned().unwrap_or_default()
-            ))
-        );
         let auth = headers
             .get("authorization")
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default();
-        if auth != expected {
+        // Any live job token of the mock may read the repository.
+        let authorized = s.job_tokens.values().any(|t| {
+            auth == format!(
+                "Basic {}",
+                base64::engine::general_purpose::STANDARD.encode(format!("gitlab-ci-token:{t}"))
+            )
+        });
+        if !authorized {
             s.git_unauthorized += 1;
             return (
                 StatusCode::UNAUTHORIZED,
@@ -240,6 +242,15 @@ fn route_inner(
                 }
                 None => status(StatusCode::from_u16(NO_JOB).unwrap()),
             }
+        }
+        ("PUT", ["api", "v1", "runner", "jobs", id, "ai_result"]) => {
+            let id: i64 = id.parse().unwrap();
+            if !job_token_ok(&s, id, &headers) {
+                return status(StatusCode::FORBIDDEN);
+            }
+            let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            s.ai_results.push((id, v));
+            axum::Json(serde_json::json!({"task_id": 1, "status": "succeeded"})).into_response()
         }
         ("PATCH", ["api", "v1", "runner", "jobs", id, "trace"]) => {
             let id: i64 = id.parse().unwrap();

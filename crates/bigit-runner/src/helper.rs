@@ -299,11 +299,11 @@ pub async fn finish(req: &HelperRequest, log: &dyn Log) -> Result<(), HelperErro
 
 // ------------------------------------------------------------------- git --
 
-fn valid_sha(s: &str) -> bool {
+pub(crate) fn valid_sha(s: &str) -> bool {
     (7..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn valid_ref_arg(s: &str) -> bool {
+pub(crate) fn valid_ref_arg(s: &str) -> bool {
     !s.is_empty()
         && !s.starts_with('-')
         && !s.contains([
@@ -312,7 +312,7 @@ fn valid_ref_arg(s: &str) -> bool {
         && !s.contains("..")
 }
 
-fn valid_refspec(s: &str) -> bool {
+pub(crate) fn valid_refspec(s: &str) -> bool {
     let s = s.strip_prefix('+').unwrap_or(s);
     if s.is_empty() || s.starts_with('-') || s.contains(['\0', '\n', '\r', ' ', '\t']) {
         return false;
@@ -398,7 +398,7 @@ async fn pipe_to_log(mut r: impl AsyncRead + Unpin, log: &dyn Log) {
     }
 }
 
-async fn git(
+pub(crate) async fn git(
     args: &[&str],
     cwd: &Path,
     env: &[(String, String)],
