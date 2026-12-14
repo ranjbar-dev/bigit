@@ -241,7 +241,14 @@ test:
 image:
   stage: publish
   image: {name: gcr.io/kaniko-project/executor:debug, entrypoint: [""]}
+  tags: [kaniko]            # a runner whose [runners.docker] user = "image" (Kaniko runs as root)
   rules: [{if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH}]
   script:
-    - /kaniko/executor --context . --destination $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+    # Log in with the job token: Kaniko reads only /kaniko/.docker/config.json.
+    - mkdir -p /kaniko/.docker
+    - |
+      AUTH=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')
+      printf '{"auths":{"%s":{"auth":"%s"}}}' "$CI_REGISTRY" "$AUTH" > /kaniko/.docker/config.json
+    - /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile "$CI_PROJECT_DIR/Dockerfile" --destination "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
 ```
+Kaniko needs both the login step and root: the Docker executor runs job scripts as `1000:1000` by default (§6), and as that user Kaniko cannot write `/kaniko/.docker/config.json` or unpack the image's file system. Run image builds on a separate runner (or `[[runners]]` entry) with `user = "image"` and a tag such as `kaniko`, and keep the default user for everything else. The job token pulls (with read access) and pushes (Developer+ job user) only in its own project (REGISTRY.md). The development stack has such a runner entry and its own registry address for jobs (DEPLOYMENT.md, "Local CI runner").
