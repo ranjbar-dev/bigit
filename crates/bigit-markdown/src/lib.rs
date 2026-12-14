@@ -32,7 +32,9 @@ mod tasks;
 use std::collections::{BTreeMap, HashMap};
 
 pub use refs::Reference;
-pub use render::{Extracted, RenderOptions, Rendered, extract, plain_fallback, render_markdown};
+pub use render::{
+    Extracted, RenderOptions, Rendered, WikiLinks, extract, plain_fallback, render_markdown,
+};
 pub use sanitize::{ID_PREFIX, sanitize_html};
 pub use suggestion::{Suggestion, parse_suggestions};
 pub use tasks::{TaskError, TaskSummary, toggle_task};

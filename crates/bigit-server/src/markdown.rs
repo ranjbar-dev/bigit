@@ -199,6 +199,36 @@ pub(crate) async fn render(
     ctx: &Context<'_>,
     documents: Vec<String>,
 ) -> Result<Vec<String>> {
+    render_with(pool, ctx, documents, None).await
+}
+
+/// Where a wiki page's links point (see [`bigit_markdown::WikiLinks`]).
+pub(crate) struct Wiki {
+    /// Root-relative URL of the wiki's pages.
+    pub pages: String,
+    /// Root-relative URL serving the wiki's `uploads/<secret>/<name>` attachments.
+    pub files: String,
+    /// The page's directory.
+    pub directory: String,
+}
+
+/// Render wiki pages: references resolve like in the project, `[[…]]` and relative
+/// links point at wiki pages and attachments load from the wiki.
+pub(crate) async fn render_wiki(
+    pool: &PgPool,
+    ctx: &Context<'_>,
+    documents: Vec<String>,
+    wiki: Wiki,
+) -> Result<Vec<String>> {
+    render_with(pool, ctx, documents, Some(wiki)).await
+}
+
+async fn render_with(
+    pool: &PgPool,
+    ctx: &Context<'_>,
+    documents: Vec<String>,
+    wiki: Option<Wiki>,
+) -> Result<Vec<String>> {
     if documents.iter().all(String::is_empty) {
         return Ok(vec![String::new(); documents.len()]);
     }
@@ -214,11 +244,18 @@ pub(crate) async fn render(
     } else {
         resolve(pool, ctx, &candidates).await?
     };
-    let upload_base = ctx.project.map(|(id, _)| format!("/-/uploads/{id}"));
+    let upload_base = match &wiki {
+        Some(w) => Some(w.files.clone()),
+        None => ctx.project.map(|(id, _)| format!("/-/uploads/{id}")),
+    };
     tokio::task::spawn_blocking(move || {
         let options = RenderOptions {
             upload_base: upload_base.as_deref(),
             heading_anchors: true,
+            wiki: wiki.as_ref().map(|w| bigit_markdown::WikiLinks {
+                pages: &w.pages,
+                directory: &w.directory,
+            }),
         };
         documents
             .iter()

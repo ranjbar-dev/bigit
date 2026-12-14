@@ -26,6 +26,9 @@ pub struct RenderOptions<'a> {
     pub upload_base: Option<&'a str>,
     /// Emit GitHub/GitLab-style heading anchors (`id="user-content-<slug>"`).
     pub heading_anchors: bool,
+    /// Render a wiki page: `[[Title|page]]` links and relative links resolve to wiki
+    /// pages, relative images under `uploads/` load from the wiki's attachments.
+    pub wiki: Option<WikiLinks<'a>>,
 }
 
 impl Default for RenderOptions<'_> {
@@ -33,8 +36,100 @@ impl Default for RenderOptions<'_> {
         Self {
             upload_base: None,
             heading_anchors: true,
+            wiki: None,
         }
     }
+}
+
+/// Where the links of a wiki page point. Wiki attachments
+/// (`uploads/<32 hex>/<name>` in the wiki repository) load through
+/// [`RenderOptions::upload_base`], which the caller points at the wiki's files.
+#[derive(Debug, Clone, Copy)]
+pub struct WikiLinks<'a> {
+    /// Root-relative URL of the wiki's pages, for example `/group/project/-/wikis`.
+    pub pages: &'a str,
+    /// Directory of the page being rendered (`""` at the wiki root, `a/b` for `a/b/page`).
+    pub directory: &'a str,
+}
+
+/// Split a link into its wiki path segments (resolved against `directory`; `/x` is
+/// relative to the wiki root; `.` and `..` applied, never above the root) and its
+/// fragment. `None` for URLs with a scheme or host, and fragment- or query-only links,
+/// which stay as written.
+fn wiki_parts(directory: &str, target: &str) -> Option<(Vec<String>, String)> {
+    let target = target.trim();
+    if target.is_empty()
+        || target.starts_with(['#', '?'])
+        || target.starts_with("//")
+        || target.contains('\\')
+        || target
+            .split(['/', '?', '#'])
+            .next()
+            .is_some_and(|first| first.contains(':'))
+    {
+        return None;
+    }
+    let (path, fragment) = target.split_once('#').unwrap_or((target, ""));
+    let path = path.split('?').next().unwrap_or_default();
+    let mut parts: Vec<String> = Vec::new();
+    if !path.starts_with('/') {
+        parts.extend(
+            directory
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+        );
+    }
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p.to_owned()),
+        }
+    }
+    if parts.is_empty() || parts.len() > 64 {
+        return None;
+    }
+    let fragment: String = fragment
+        .bytes()
+        .filter(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        .map(char::from)
+        .collect();
+    Some((parts, fragment))
+}
+
+/// The page URL of a wiki link: spaces become hyphens, a trailing `.md` is dropped and
+/// every segment is percent-encoded.
+pub(crate) fn wiki_page_url(pages: &str, directory: &str, target: &str) -> Option<String> {
+    let (mut parts, fragment) = wiki_parts(directory, target)?;
+    for part in &mut parts {
+        *part = part.replace(' ', "-");
+    }
+    if let Some(last) = parts.last_mut()
+        && let Some(stem) = last.strip_suffix(".md")
+        && !stem.is_empty()
+    {
+        *last = stem.to_owned();
+    }
+    let mut url = String::with_capacity(pages.len() + target.len() + 8);
+    url.push_str(pages);
+    for part in &parts {
+        url.push('/');
+        for b in part.bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+                url.push(b as char);
+            } else {
+                let _ = write!(url, "%{b:02X}");
+            }
+        }
+    }
+    if !fragment.is_empty() {
+        url.push('#');
+        url.push_str(&fragment);
+    }
+    Some(url)
 }
 
 /// Result of [`render_markdown`].
@@ -63,7 +158,13 @@ pub struct Extracted {
 }
 
 pub(crate) fn comrak_options(heading_anchors: bool) -> Options<'static> {
+    comrak_options_for(heading_anchors, false)
+}
+
+fn comrak_options_for(heading_anchors: bool, wiki: bool) -> Options<'static> {
     let mut options = Options::default();
+    // GitLab wiki syntax: `[[Title|page]]`.
+    options.extension.wikilinks_title_before_pipe = wiki;
     options.extension.strikethrough = true;
     options.extension.table = true;
     options.extension.autolink = true;
@@ -275,6 +376,70 @@ fn valid_upload_base(base: &str) -> bool {
         && !base.split('/').any(|segment| segment == "..")
 }
 
+/// A relative link to a wiki attachment (`uploads/<secret>/<name>`) as an upload link.
+fn attachment(directory: &str, target: &str) -> Option<String> {
+    let (parts, _) = wiki_parts(directory, target)?;
+    match parts.as_slice() {
+        [uploads, secret, name] if uploads == "uploads" => {
+            let url = format!("/uploads/{secret}/{name}");
+            upload_link(&url).is_some().then_some(url)
+        }
+        _ => None,
+    }
+}
+
+/// Point `[[…]]` links and relative links at wiki pages. Relative images under
+/// `uploads/` become upload links (`/uploads/<secret>/<name>`), which the upload pass
+/// then points at the wiki's files.
+fn wiki_links<'a>(arena: &'a Arena<'a>, root: &'a AstNode<'a>, wiki: &WikiLinks<'_>) {
+    let pages = wiki.pages.trim_end_matches('/');
+    let nodes: Vec<&AstNode<'_>> = root.descendants().collect();
+    for node in nodes {
+        let replacement = match &node.data().value {
+            NodeValue::WikiLink(link) => {
+                if node.first_child().is_none() {
+                    let text = NodeValue::Text(Cow::Owned(link.url.clone()));
+                    node.append(arena.alloc(text.into()));
+                }
+                match wiki_page_url(pages, wiki.directory, &link.url) {
+                    Some(url) => Some(NodeValue::Link(Box::new(NodeLink {
+                        url,
+                        title: String::new(),
+                    }))),
+                    // Not a page (a URL with a scheme, say): keep the text only.
+                    None => {
+                        let text = comrak::html::collect_text(node);
+                        for child in node.children().collect::<Vec<_>>() {
+                            child.detach();
+                        }
+                        Some(NodeValue::Text(Cow::Owned(text)))
+                    }
+                }
+            }
+            NodeValue::Link(link) => {
+                let url = attachment(wiki.directory, &link.url)
+                    .or_else(|| wiki_page_url(pages, wiki.directory, &link.url));
+                url.map(|url| {
+                    NodeValue::Link(Box::new(NodeLink {
+                        url,
+                        title: link.title.clone(),
+                    }))
+                })
+            }
+            NodeValue::Image(image) => attachment(wiki.directory, &image.url).map(|url| {
+                NodeValue::Image(Box::new(NodeLink {
+                    url,
+                    title: image.title.clone(),
+                }))
+            }),
+            _ => None,
+        };
+        if let Some(value) = replacement {
+            node.data_mut().value = value;
+        }
+    }
+}
+
 /// `/uploads/<32 lowercase hex>/<file name>` → `(secret, file name)`.
 fn upload_link(url: &str) -> Option<(&str, &str)> {
     let rest = url.strip_prefix("/uploads/")?;
@@ -372,9 +537,15 @@ pub fn render_markdown(
         }
         None => None,
     };
-    let comrak = comrak_options(options.heading_anchors);
+    let comrak = comrak_options_for(options.heading_anchors, options.wiki.is_some());
     let arena = Arena::new();
     let root = parse(&arena, input, &comrak)?;
+    if let Some(wiki) = options.wiki {
+        if !valid_upload_base(wiki.pages.trim_end_matches('/')) {
+            return Err(MarkdownError::InvalidUploadBase);
+        }
+        wiki_links(&arena, root, &wiki);
+    }
     let walk = walk(root, false);
 
     // Upload links point at the project's upload route.

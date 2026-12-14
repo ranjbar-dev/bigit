@@ -9,6 +9,7 @@ pub mod profile;
 pub mod references;
 pub mod refs;
 pub mod webhooks;
+pub mod wiki;
 
 pub fn init_logging() {
     tracing_subscriber::fmt().json().with_target(false).init();

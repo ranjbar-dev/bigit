@@ -28,6 +28,7 @@ mod tokens;
 mod transport;
 mod uploads;
 mod webhooks;
+mod wiki;
 use anyhow::{Context, Result};
 use bigit_core::config::Config;
 use utoipa::OpenApi;
@@ -48,6 +49,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
         schema.merge(bigit_server::board_api::BoardApi::openapi());
         schema.merge(bigit_server::content_api::ContentApi::openapi());
+        schema.merge(bigit_server::wiki_api::WikiApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

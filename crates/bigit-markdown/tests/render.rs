@@ -596,3 +596,100 @@ fn fuzz_rendered_output_is_inert_and_stable() {
         let _ = extract(&input).unwrap();
     }
 }
+
+mod wiki {
+    use super::*;
+    use bigit_markdown::WikiLinks;
+
+    fn page(md: &str, directory: &str) -> String {
+        let options = RenderOptions {
+            upload_base: Some("/api/v1/projects/7/wikis/uploads"),
+            wiki: Some(WikiLinks {
+                pages: "/g/p/-/wikis",
+                directory,
+            }),
+            ..RenderOptions::default()
+        };
+        render_markdown(md, &options, &NoReferences).unwrap().html
+    }
+
+    #[test]
+    fn wiki_links_resolve_to_pages() {
+        let html = page("[[Getting Started]] and [[Read me|docs/How To]]", "");
+        assert!(
+            html.contains(r#"href="/g/p/-/wikis/Getting-Started""#),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"href="/g/p/-/wikis/docs/How-To""#),
+            "{html}"
+        );
+        assert!(html.contains(">Read me</a>"), "{html}");
+        // Relative to the page's directory; `/` is the wiki root; `..` stops at the root.
+        let html = page(
+            "[a](sibling.md) [b](../../../up) [c](/root#Part-2) [d](sub/x#top)",
+            "dir",
+        );
+        assert!(
+            html.contains(r#"href="/g/p/-/wikis/dir/sibling""#),
+            "{html}"
+        );
+        assert!(html.contains(r#"href="/g/p/-/wikis/up""#), "{html}");
+        assert!(
+            html.contains(r#"href="/g/p/-/wikis/root#Part-2""#),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"href="/g/p/-/wikis/dir/sub/x#top""#),
+            "{html}"
+        );
+        // External and fragment links stay as written.
+        let html = page(
+            "[e](https://example.test/x) [f](#here) [g](mailto:a@b.c)",
+            "dir",
+        );
+        assert!(html.contains(r#"href="https://example.test/x""#), "{html}");
+        assert!(html.contains(r##"href="#user-content-here""##), "{html}");
+        assert!(html.contains(r#"href="mailto:a@b.c""#), "{html}");
+    }
+
+    #[test]
+    fn wiki_links_stay_inert() {
+        for md in [
+            "[[javascript:alert(1)]]",
+            "[[x|javascript:alert(1)]]",
+            "[x](javascript:alert(1))",
+            "[[<script>alert(1)</script>]]",
+            "[[\"onmouseover=alert(1) x]]",
+        ] {
+            let html = page(md, "");
+            assert!(!html.contains("href=\"javascript"), "{md}: {html}");
+            assert!(!html.contains("<script"), "{md}: {html}");
+            assert!(!html.contains("onmouseover=\""), "{md}: {html}");
+        }
+    }
+
+    #[test]
+    fn attachments_load_from_the_wiki() {
+        let secret = "0123456789abcdef0123456789abcdef";
+        let html = page(
+            &format!("![shot](../uploads/{secret}/shot.png) [doc](../uploads/{secret}/a.pdf)"),
+            "dir",
+        );
+        assert!(
+            html.contains(&format!(
+                r#"src="/api/v1/projects/7/wikis/uploads/{secret}/shot.png""#
+            )),
+            "{html}"
+        );
+        assert!(
+            html.contains(&format!(
+                r#"href="/api/v1/projects/7/wikis/uploads/{secret}/a.pdf""#
+            )),
+            "{html}"
+        );
+        // Other relative images do not load inline.
+        let html = page("![x](pictures/cat.png)", "");
+        assert!(!html.contains("<img"), "{html}");
+    }
+}

@@ -26,6 +26,7 @@ pub mod todos;
 pub mod tokens;
 pub mod uploads;
 pub mod webhooks;
+pub mod wikis;
 use secrecy::{ExposeSecret, SecretString};
 pub use sqlx::{Error, PgConnection, PgPool};
 use sqlx::{Result, postgres::PgPoolOptions};
