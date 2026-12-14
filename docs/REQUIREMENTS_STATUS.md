@@ -4,7 +4,7 @@ Traceability for every requirement in `PRD.md`. Statuses: NOT STARTED, IN PROGRE
 
 A requirement is VERIFIED only after its behavior was tested in the current assignment (automated gate or a real client), with the commit named. IMPLEMENTED means the code exists and the previous session reported passing gates, but it has not been re-verified here yet.
 
-Last updated: 2026-12-13, at commit `8554cf4`.
+Last updated: 2026-12-14, at commit `7f44437`.
 
 ## 4.1 Accounts and authentication
 
@@ -51,24 +51,24 @@ Last updated: 2026-12-13, at commit `8554cf4`.
 
 | ID | P | M | Status | Remaining work |
 |---|---|---|---|---|
-| MR-1 | P0 | M3 | NOT STARTED | MR create with metadata |
-| MR-2 | P0 | M3 | NOT STARTED | Diff view, file tree, viewed state |
-| MR-3 | P0 | M3 | NOT STARTED | Inline comments, threads, suggestions |
-| MR-4 | P0 | M3 | NOT STARTED | Approvals and reset on push |
-| MR-5 | P0 | M3/M4 | NOT STARTED | Merge, squash, fast-forward, merge when pipeline succeeds |
-| MR-6 | P0 | M3 | NOT STARTED | Mergeability checks |
-| MR-7 | P0 | M4 | NOT STARTED | Inline pipeline status |
-| MR-8 | P1 | M3 | NOT STARTED | Versions compare |
-| MR-9 | P0 | M3 | NOT STARTED | Close, reopen, `Closes #` |
+| MR-1 | P0 | M3 | VERIFIED (local) | Create with metadata; `e2e/merge-requests.spec.ts`; 50a27ff |
+| MR-2 | P0 | M3 | VERIFIED (local) | Diff viewer, file tree, viewed state; e2e; 50a27ff |
+| MR-3 | P0 | M3 | VERIFIED (local) | Inline comments, threads, suggestions applied as commits; e2e; 50a27ff |
+| MR-4 | P0 | M3 | VERIFIED (local) | Approvals, reset on push, protected-branch approval rule; e2e; faa3504 |
+| MR-5 | P0 | M3/M4 | VERIFIED (local) | Merge, squash, fast-forward, rebase; merge when pipeline succeeds verified on a real runner (`e2e/ci.spec.ts`); 3d26255 |
+| MR-6 | P0 | M3 | VERIFIED (local) | Mergeability checks incl. `ci_must_pass`; server tests and e2e; 3d26255 |
+| MR-7 | P0 | M4 | IN PROGRESS | Backend done (head pipeline, SSE); pipeline widget UI in progress |
+| MR-8 | P1 | M3 | IMPLEMENTED | Versions and version compare; server tests; UI compare not browser-tested |
+| MR-9 | P0 | M3 | VERIFIED (local) | Close, reopen, `Closes #` on merge; e2e; faa3504 |
 
 ## 4.5 Issues, boards, wiki, and snippets
 
 | ID | P | M | Status | Remaining work |
 |---|---|---|---|---|
-| ISS-1 | P0 | M3 | NOT STARTED | Issues with labels, milestone, confidentiality |
-| ISS-2 | P0 | M3 | NOT STARTED | Comments, timeline, mentions, references, reactions |
-| ISS-3 | P0 | M3 | NOT STARTED | Filters, saved sorts, bulk edit |
-| ISS-4 | P1 | M3 | NOT STARTED | Milestones with progress |
+| ISS-1 | P0 | M3 | VERIFIED (local) | Issues, scoped labels, milestones, confidentiality; `e2e/issues.spec.ts`; 3b893a5 |
+| ISS-2 | P0 | M3 | VERIFIED (local) | Comments, threads, mentions, references, reactions; e2e; 3b893a5 |
+| ISS-3 | P0 | M3 | VERIFIED (local) | Filters, sorts, bulk edit, group lists; e2e; 3741131 |
+| ISS-4 | P1 | M3 | VERIFIED (local) | Milestones with progress; e2e; 3b893a5 |
 | ISS-5 | P1 | M7 | NOT STARTED | Kanban boards |
 | ISS-6 | P2 | M7 | NOT STARTED | Issue and MR templates |
 | WIKI-1 | P1 | M7 | NOT STARTED | Git-backed wiki |
@@ -78,18 +78,18 @@ Last updated: 2026-12-13, at commit `8554cf4`.
 
 | ID | P | M | Status | Remaining work |
 |---|---|---|---|---|
-| CI-1 | P0 | M4 | NOT STARTED | YAML subset parser and validator |
-| CI-2 | P0/P1 | M4 | NOT STARTED | Triggers including schedules |
-| CI-3 | P0 | M4 | NOT STARTED | Keyword semantics |
-| CI-4 | P0 | M4 | NOT STARTED | Runner with Docker and shell executors |
-| CI-5 | P0 | M4 | NOT STARTED | Live logs, sections, masking |
-| CI-6 | P0 | M4 | NOT STARTED | Artifacts |
-| CI-7 | P1 | M4 | NOT STARTED | Cache |
-| CI-8 | P0 | M4 | NOT STARTED | Variables and secrets |
-| CI-9 | P0 | M4 | NOT STARTED | Job token (read-only Git acceptance exists from M2) |
-| CI-10 | P1 | M4 | NOT STARTED | Badges and commit status |
-| CI-11 | P0 | M4 | NOT STARTED | Retry, cancel, play |
-| CI-12 | P2 | M4 | NOT STARTED | JUnit summary on MRs |
+| CI-1 | P0 | M4 | IMPLEMENTED | `bigit-ci` parser and validator, 117 tests; fuzz targets not yet run; 56fe2dc |
+| CI-2 | P0/P1 | M4 | VERIFIED (local) | Push, MR, tag, web, API, trigger token, schedules; schedule fired on its own in `e2e/ci.spec.ts`; push options not tested with a real Git client; 3d26255 |
+| CI-3 | P0 | M4 | IMPLEMENTED | Keyword semantics in `bigit-ci` plan/process tests; a subset exercised on the real runner |
+| CI-4 | P0 | M4 | VERIFIED (local) | Docker executor verified on a real runner in an isolated daemon (non-root jobs, services, cleanup); shell executor unit-tested on Unix only; rootless Docker untested; 3d26255 |
+| CI-5 | P0 | M4 | IN PROGRESS | Trace, sections and masking verified at the API (`[MASKED]` in the real trace); log viewer UI in progress |
+| CI-6 | P0 | M4 | IN PROGRESS | Upload, tree, archive and single-file download, expiry, JUnit reports implemented and tested; browser UI in progress |
+| CI-7 | P1 | M4 | VERIFIED (local) | Cache used by the real-runner gate pipeline; 3d26255 |
+| CI-8 | P0 | M4 | IN PROGRESS | Sealed variables, masked/protected/file verified on the real runner; settings UI in progress |
+| CI-9 | P0 | M4 | VERIFIED (local) | Job token clones the job project read-only (incl. admin-triggered jobs); transport tests and real runner; 3d26255 |
+| CI-10 | P1 | M4 | IMPLEMENTED | Badges and commit statuses; server tests; UI in progress |
+| CI-11 | P0 | M4 | IN PROGRESS | Retry, cancel, play endpoints tested; UI in progress |
+| CI-12 | P2 | M4 | IN PROGRESS | JUnit parsing and MR summary endpoint tested; UI in progress |
 
 ## 4.7 Container registry
 
@@ -116,8 +116,8 @@ Last updated: 2026-12-13, at commit `8554cf4`.
 
 | ID | P | M | Status | Remaining work |
 |---|---|---|---|---|
-| NOT-1 | P0 | M1/M3 | IN PROGRESS | Security emails and notification levels implemented and browser-tested; event emails in M3 |
-| NOT-2 | P1 | M3 | NOT STARTED | To-do inbox |
+| NOT-1 | P0 | M1/M3 | IMPLEMENTED | Security emails, notification levels, issue/MR/pipeline emails through the worker (tests against Mailpit); production delivery untested; b67c11f |
+| NOT-2 | P1 | M3 | VERIFIED (local) | To-do inbox; `e2e/issues.spec.ts`; 3b893a5 |
 | HOOK-1 | P0 | M6 | NOT STARTED | Webhooks with HMAC, retries, delivery log |
 | HOOK-2 | P0 | M6 | NOT STARTED | SSRF guard and allowlist |
 | SRCH-1 | P1 | M6 | NOT STARTED | Global search |
