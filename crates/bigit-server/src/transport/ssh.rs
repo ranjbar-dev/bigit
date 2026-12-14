@@ -85,7 +85,8 @@ fn parse(command: &[u8]) -> Option<(Service, &str)> {
     let (name, path) = std::str::from_utf8(command).ok()?.split_once(" '")?;
     let path = path.strip_suffix(".git'")?;
     let path = path.strip_prefix('/').unwrap_or(path);
-    path_ok(path).then_some((Service::parse(name)?, path))
+    super::content::target(path)?;
+    Some((Service::parse(name)?, path))
 }
 impl Connection {
     async fn authorize(&self, command: &[u8]) -> Option<Authorized<Access>> {
@@ -94,13 +95,22 @@ impl Connection {
         let user = db::ssh_user(&self.pool, self.fingerprint.as_ref()?)
             .await
             .ok()??;
-        let project = db::project(&self.pool, user, path, service == Service::Push)
-            .await
-            .ok()??;
+        let target = super::content::target(path)?;
+        let (id, repo) = if matches!(target, super::content::Target::Project(_)) {
+            let project = db::project(&self.pool, user, path, service == Service::Push)
+                .await
+                .ok()??;
+            (project.id, super::Repo::Project)
+        } else {
+            super::content::resolve(&self.pool, user, &target, service == Service::Push)
+                .await
+                .ok()?
+        };
         Some(Authorized(Access {
             storage: self.storage.clone(),
             pool: self.pool.clone(),
-            project: project.id,
+            repo,
+            project: id,
             user,
             service,
             v2: self.v2 && service == Service::Fetch,
@@ -225,12 +235,25 @@ mod tests {
             parse(b"git-upload-pack 'org/repo.git'"),
             Some((Service::Fetch, "org/repo"))
         ));
+        assert!(matches!(
+            parse(b"git-upload-pack '/org/repo.wiki.git'"),
+            Some((Service::Fetch, "org/repo.wiki"))
+        ));
+        assert!(matches!(
+            parse(b"git-receive-pack 'snippets/12.git'"),
+            Some((Service::Push, "snippets/12"))
+        ));
+        assert!(matches!(
+            parse(b"git-upload-pack 'org/repo/snippets/12.git'"),
+            Some((Service::Fetch, "org/repo/snippets/12"))
+        ));
         for data in [
             "sh",
             "git-upload-pack 'org/../repo.git'",
             "git-upload-pack '//org/repo.git'",
             "git-upload-pack 'org/repo.git'; id",
             "git-upload-pack 'org%2Frepo.git'",
+            "git-upload-pack 'org/repo.wiki.wiki.git'",
             "git-upload-pack --help",
             "git-receive-pack 'org/repo.git'\n",
         ] {

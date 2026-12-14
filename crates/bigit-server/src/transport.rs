@@ -17,6 +17,9 @@ use tokio::{
     process::{Child, Command},
 };
 use tokio_util::io::{ReaderStream, StreamReader};
+/// Which repository of an owner a Git connection opens.
+type Repo = bigit_git::repo::Kind;
+mod content;
 #[cfg(any(unix, test))]
 mod hooks;
 mod ssh;
@@ -85,6 +88,9 @@ struct Authorized<T>(T);
 struct Access {
     storage: Storage,
     pool: PgPool,
+    /// The repository kind, and its owner's ID: the project for project and wiki
+    /// repositories, the snippet for snippet repositories.
+    repo: Repo,
     project: i64,
     user: i64,
     service: Service,
@@ -98,7 +104,7 @@ struct Http {
 }
 fn route(parts: &Parts) -> Option<(&str, Service, bool)> {
     let (path, suffix) = parts.uri.path().strip_prefix('/')?.split_once(".git/")?;
-    if !path_ok(path) {
+    if content::target(path).is_none() {
         return None;
     }
     match (&parts.method, suffix, parts.uri.query()) {
@@ -148,11 +154,45 @@ impl FromRequestParts<()> for Authorized<Http> {
             .extensions
             .get::<PgPool>()
             .ok_or_else(|| FAIL.into_response())?;
+        let write = service == Service::Push;
+        let target = content::target(path).ok_or_else(|| HIDDEN.into_response())?;
+        if !matches!(target, content::Target::Project(_)) {
+            use secrecy::ExposeSecret;
+            if !content::credential_allowed(password.expose_secret()) {
+                return Err(challenge());
+            }
+            let ip = crate::identity::client_ip(parts).to_string();
+            let user = crate::refs::basic(pool, &login, password, &ip, write, 0)
+                .await
+                .map_err(|s| {
+                    if s == Status::UNAUTHORIZED {
+                        challenge()
+                    } else {
+                        s.into_response()
+                    }
+                })?;
+            let (id, repo) = content::resolve(pool, user, &target, write)
+                .await
+                .map_err(IntoResponse::into_response)?;
+            let (advertise, gzip, v2) = request_shape(parts, service, advertise)?;
+            return Ok(Authorized(Http {
+                access: Access {
+                    storage,
+                    pool: pool.clone(),
+                    repo,
+                    user,
+                    project: id,
+                    service,
+                    v2,
+                },
+                advertise,
+                gzip,
+            }));
+        }
         let project = db::project_id(pool, path)
             .await
             .map_err(|_| FAIL.into_response())?
             .unwrap_or_default();
-        let write = service == Service::Push;
         let ip = crate::identity::client_ip(parts).to_string();
         let user = crate::refs::basic(pool, &login, password, &ip, write, project)
             .await
@@ -183,41 +223,12 @@ impl FromRequestParts<()> for Authorized<Http> {
                 (Status::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response()
             );
         }
-        if !advertise
-            && !parts
-                .headers
-                .get(header::CONTENT_TYPE)
-                .is_some_and(|v| v == format!("application/x-{}-request", service.name()).as_str())
-        {
-            return Err(Status::UNSUPPORTED_MEDIA_TYPE.into_response());
-        }
-        if parts
-            .headers
-            .get(header::CONTENT_LENGTH)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<u64>().ok())
-            .is_some_and(|n| n > if write { MAX_PUSH } else { MAX_FETCH_REQUEST })
-        {
-            return Err(Status::PAYLOAD_TOO_LARGE.into_response());
-        }
-        let gzip = match parts
-            .headers
-            .get(header::CONTENT_ENCODING)
-            .map(|h| h.as_bytes())
-        {
-            None | Some(b"identity") => false,
-            Some(b"gzip") if !advertise && !write => true,
-            _ => return Err(Status::UNSUPPORTED_MEDIA_TYPE.into_response()),
-        };
-        let v2 = !write
-            && parts
-                .headers
-                .get("git-protocol")
-                .is_some_and(|v| v == "version=2");
+        let (advertise, gzip, v2) = request_shape(parts, service, advertise)?;
         Ok(Authorized(Http {
             access: Access {
                 storage,
                 pool: pool.clone(),
+                repo: Repo::Project,
                 user,
                 project,
                 service,
@@ -227,6 +238,48 @@ impl FromRequestParts<()> for Authorized<Http> {
             gzip,
         }))
     }
+}
+
+/// Check the request's content type, length and encoding: `(advertise, gzip, v2)`.
+#[allow(clippy::result_large_err)]
+fn request_shape(
+    parts: &Parts,
+    service: Service,
+    advertise: bool,
+) -> Result<(bool, bool, bool), Response> {
+    let write = service == Service::Push;
+    if !advertise
+        && !parts
+            .headers
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|v| v == format!("application/x-{}-request", service.name()).as_str())
+    {
+        return Err(Status::UNSUPPORTED_MEDIA_TYPE.into_response());
+    }
+    if parts
+        .headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<u64>().ok())
+        .is_some_and(|n| n > if write { MAX_PUSH } else { MAX_FETCH_REQUEST })
+    {
+        return Err(Status::PAYLOAD_TOO_LARGE.into_response());
+    }
+    let gzip = match parts
+        .headers
+        .get(header::CONTENT_ENCODING)
+        .map(|h| h.as_bytes())
+    {
+        None | Some(b"identity") => false,
+        Some(b"gzip") if !advertise && !write => true,
+        _ => return Err(Status::UNSUPPORTED_MEDIA_TYPE.into_response()),
+    };
+    let v2 = !write
+        && parts
+            .headers
+            .get("git-protocol")
+            .is_some_and(|v| v == "version=2");
+    Ok((advertise, gzip, v2))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -246,10 +299,12 @@ struct Pack {
 impl Access {
     async fn spawn(&self, mode: Mode) -> anyhow::Result<Pack> {
         let slot = SLOTS.try_acquire()?;
-        let id = self.project;
+        let (id, kind) = (self.project, self.repo);
         let storage = self.storage.clone();
-        let repo = tokio::task::spawn_blocking(move || bigit_git::repo::ensure_at(&storage.0, id))
-            .await??;
+        let repo = tokio::task::spawn_blocking(move || {
+            bigit_git::repo::ensure_kind_at(&storage.0, kind, id)
+        })
+        .await??;
         let mut cmd = Command::from(bigit_git::repo::command(&repo));
         cmd.args([
             "-c",

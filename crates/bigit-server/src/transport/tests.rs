@@ -7,7 +7,7 @@ use std::path::Path;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 
-async fn credential(pool: &PgPool, user: i64, scope: &str) -> String {
+pub(super) async fn credential(pool: &PgPool, user: i64, scope: &str) -> String {
     let token = format!("bgt_{}", bigit_crypto::token().unwrap().expose_secret());
     let expires = time::OffsetDateTime::now_utc().unix_timestamp() + 3600;
     tokens::issue(
@@ -25,7 +25,7 @@ async fn credential(pool: &PgPool, user: i64, scope: &str) -> String {
     format!("Basic {}", STANDARD.encode(format!("oauth2:{token}")))
 }
 
-async fn setup(pool: &PgPool) -> (ns::Group, i64) {
+pub(super) async fn setup(pool: &PgPool) -> (ns::Group, i64) {
     let owner = signed_in(pool, false, false).await.user_id;
     let group = ns::create_group(pool, owner, None, "Development".into(), "dev")
         .await
@@ -139,7 +139,7 @@ async fn clone_git(dir: &Path, url: &str, dest: &str, auth: Option<&str>) -> boo
     git_client(dir, &["clone", url, dest], auth).await
 }
 
-async fn git_client(dir: &Path, args: &[&str], auth: Option<&str>) -> bool {
+pub(super) async fn git_client(dir: &Path, args: &[&str], auth: Option<&str>) -> bool {
     let mut client = Command::from(bigit_git::repo::command(dir));
     client.env("GIT_ALLOW_PROTOCOL","http:ssh")
         .env("GIT_SSH_COMMAND","ssh -F none -i client -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts")
@@ -228,7 +228,7 @@ async fn real_git_http_and_ssh_clone(pool: PgPool) {
     }
 }
 
-async fn seed_main(repo: &Path) {
+pub(super) async fn seed_main(repo: &Path) {
     // Seed a bare repository without touching another checkout or enabling file transport.
     async fn seed(repo: &Path, args: &[&str]) -> String {
         let result = Command::from(bigit_git::repo::command(repo))

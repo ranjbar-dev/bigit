@@ -122,6 +122,67 @@ pub fn no_branches(root: &Path) -> Result<bool> {
     Ok(heads.next().is_none())
 }
 
+/// One entry of a pushed tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeFile {
+    pub path: String,
+    /// `blob`, `tree` (never listed: trees are walked) or `commit` (a submodule).
+    pub kind: String,
+    /// Octal mode as Git prints it (`100644`, `100755`, `120000`, …).
+    pub mode: String,
+    /// Blob size in bytes (0 for submodules).
+    pub size: u64,
+}
+
+/// Every file of `commit`'s tree (recursively), at most `max` entries; more is
+/// [`Error::Limit`]. With `quarantine`, objects of a push still in its quarantine
+/// directory are visible. Paths that are not valid UTF-8 or not valid tree paths are
+/// [`Error::Invalid`].
+pub fn tree_files(
+    root: &Path,
+    quarantine: Option<&Path>,
+    commit: &str,
+    max: usize,
+) -> Result<Vec<TreeFile>> {
+    let id = exec::oid(commit)?;
+    let mut cmd = exec::git(root);
+    if let Some(dir) = quarantine {
+        cmd.env("GIT_OBJECT_DIRECTORY", dir)
+            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", root.join("objects"));
+    }
+    cmd.args(["ls-tree", "-r", "-l", "-z", "--full-tree"])
+        .arg(format!("{id}^{{tree}}"));
+    // One entry is at most ~4.2 KiB (mode, type, id, size, 4096-byte path).
+    let (status, out) = exec::output(&mut cmd, max.saturating_mul(4200).max(4200))?;
+    if !status.success() {
+        return Err(Error::NotFound);
+    }
+    let mut files = Vec::new();
+    for record in out.split(|b| *b == 0).filter(|r| !r.is_empty()) {
+        if files.len() >= max {
+            return Err(Error::Limit);
+        }
+        let text = std::str::from_utf8(record).map_err(|_| Error::Invalid)?;
+        let (meta, path) = text.split_once('\t').ok_or(Error::Storage)?;
+        let mut fields = meta.split_whitespace();
+        let (Some(mode), Some(kind), Some(_), Some(size)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return Err(Error::Storage);
+        };
+        if !exec::path_valid(path) {
+            return Err(Error::Invalid);
+        }
+        files.push(TreeFile {
+            path: path.to_owned(),
+            kind: kind.to_owned(),
+            mode: mode.to_owned(),
+            size: size.parse().unwrap_or(0),
+        });
+    }
+    Ok(files)
+}
+
 fn overlaps(a: &str, b: &str) -> bool {
     a == b
         || (a.len() > b.len() && a.starts_with(b) && a.as_bytes()[b.len()] == b'/')
@@ -517,6 +578,31 @@ mod tests {
             Some(second.clone())
         );
         assert_eq!(last_commit_for_path(&root, &second, "nope").unwrap(), None);
+    }
+
+    #[test]
+    fn tree_files_lists_pushed_trees() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = crate::repo::ensure_at(dir.path(), 1).unwrap();
+        let base = Base::NewBranch { start: None };
+        let sha = apply(
+            &root,
+            &base,
+            &[create("a.md", "x"), create("dir/b.md", "hello")],
+        )
+        .unwrap();
+        let files = tree_files(&root, None, &sha, 10).unwrap();
+        let listed: Vec<(&str, u64)> = files.iter().map(|f| (f.path.as_str(), f.size)).collect();
+        assert_eq!(listed, [("a.md", 1), ("dir/b.md", 5)]);
+        assert!(files.iter().all(|f| f.kind == "blob" && f.mode == "100644"));
+        assert!(matches!(
+            tree_files(&root, None, &sha, 1),
+            Err(Error::Limit)
+        ));
+        assert!(matches!(
+            tree_files(&root, None, &"f".repeat(40), 10),
+            Err(Error::NotFound)
+        ));
     }
 
     #[test]

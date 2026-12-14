@@ -19,6 +19,9 @@ enum Phase {
 
 struct Push {
     pool: PgPool,
+    /// Wiki and snippet pushes have their own checks; `project` is then the wiki's
+    /// project or the snippet.
+    kind: Repo,
     project: i64,
     user: i64,
     repo: PathBuf,
@@ -132,7 +135,10 @@ async fn pre(
     {
         return Err(HIDDEN);
     }
-    let result = crate::refs::pre_receive(&push.pool, &input, quarantine).await;
+    let result = match push.kind {
+        Repo::Project => crate::refs::pre_receive(&push.pool, &input, quarantine).await,
+        kind => content::pre_receive(&push.pool, kind, push.repo.clone(), &input, quarantine).await,
+    };
     if result.allowed {
         *push.phase.lock().map_err(|_| FAIL)? = Phase::Approved(input.updates);
     }
@@ -144,7 +150,10 @@ async fn after(
     Json(input): Json<HookInput>,
 ) -> Result<Json<HookResult>, Status> {
     push.transition(&input, false)?;
-    Ok(Json(crate::refs::post_receive(&push.pool, &input).await))
+    Ok(Json(match push.kind {
+        Repo::Project => crate::refs::post_receive(&push.pool, &input).await,
+        kind => content::post_receive(&push.pool, kind, push.repo.clone(), &input).await,
+    }))
 }
 
 #[cfg(unix)]
@@ -214,6 +223,7 @@ mod unix {
         let token = bigit_crypto::token()?;
         let push = Arc::new(Push {
             pool: access.pool.clone(),
+            kind: access.repo,
             user: access.user,
             project: access.project,
             repo,
@@ -256,6 +266,7 @@ mod tests {
         let token = bigit_crypto::token().unwrap();
         let push = Arc::new(Push {
             pool,
+            kind: Repo::Project,
             user: 7,
             project: 4,
             repo: temp.path().into(),
