@@ -20,7 +20,7 @@ import {
   type Hook,
 } from "./model";
 import { allowlistProblem, parseAllowlist } from "./outbound";
-import { DeliveryDetail, HookForm } from "./pages";
+import { DeliveryDetail, HookForm, ResponseBody } from "./pages";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/eng/web/-/settings/webhooks",
@@ -268,5 +268,45 @@ describe("delivery detail", () => {
     ).toBeNull();
     expect(screen.getByText("[REDACTED]")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Redeliver" })).toBeTruthy();
+  });
+
+  it("explains a response body the API did not store", () => {
+    // An internal destination: answered, but the API returns no body.
+    render(
+      <ResponseBody
+        delivery={{
+          status: "succeeded",
+          response_status: 200,
+          response_body: null,
+        }}
+      />,
+    );
+    expect(screen.queryByLabelText("Response body")).toBeNull();
+    expect(screen.getByText(/^Not stored\./).textContent).toMatch(
+      /internal destination .*outbound allowlist/,
+    );
+    cleanup();
+    render(
+      <ResponseBody delivery={{ status: "failed", response_status: null }} />,
+    );
+    expect(screen.getByText("No response was received.")).toBeTruthy();
+    cleanup();
+    render(
+      <ResponseBody delivery={{ status: "pending", response_status: null }} />,
+    );
+    expect(screen.getByText("Waiting for the response.")).toBeTruthy();
+    cleanup();
+    // A stored but empty body is still shown as empty.
+    render(
+      <ResponseBody
+        delivery={{
+          status: "succeeded",
+          response_status: 204,
+          response_body: "",
+        }}
+      />,
+    );
+    expect(screen.getByText("Empty")).toBeTruthy();
+    expect(screen.queryByText(/^Not stored/)).toBeNull();
   });
 });

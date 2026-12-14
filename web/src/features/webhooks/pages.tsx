@@ -71,6 +71,7 @@ import {
   validateHook,
   type Hook,
   type HookDelivery,
+  type HookDeliveryDetail,
   type HookDraft,
   type HookErrors,
   type HookScope,
@@ -931,6 +932,43 @@ export function BodyText({
   );
 }
 
+/**
+ * The stored response excerpt. The API omits the body when nothing answered,
+ * and for a destination reached only through the outbound allowlist (an
+ * internal service, docs/API.md "Webhooks"), whose answer is never stored.
+ */
+export function ResponseBody({
+  delivery,
+}: {
+  delivery: Pick<
+    HookDeliveryDetail,
+    "status" | "response_status" | "response_body"
+  >;
+}) {
+  if (delivery.response_body !== null && delivery.response_body !== undefined)
+    return (
+      <>
+        <p className="text-xs text-muted">The first 16 KiB, shown as text.</p>
+        <BodyText body={delivery.response_body} label="Response body" />
+      </>
+    );
+  if (delivery.status === "pending")
+    return <p className="text-sm text-muted">Waiting for the response.</p>;
+  if (
+    delivery.response_status === null ||
+    delivery.response_status === undefined
+  )
+    return <p className="text-sm text-muted">No response was received.</p>;
+  return (
+    <p className="text-sm text-muted">
+      Not stored. BiGit doesn’t keep the response body of an internal
+      destination (one reached through the administrator’s outbound allowlist)
+      and keeps only its content type, length and date headers. Check the
+      receiver’s own logs.
+    </p>
+  );
+}
+
 export function Headers({
   headers,
   label,
@@ -1058,8 +1096,7 @@ export function DeliveryDetail({
           <h2 className="font-semibold">Response headers</h2>
           <Headers headers={data.response_headers} label="Response headers" />
           <h2 className="font-semibold">Response body</h2>
-          <p className="text-xs text-muted">The first 16 KiB, shown as text.</p>
-          <BodyText body={data.response_body} label="Response body" />
+          <ResponseBody delivery={data} />
         </Panel>
       </Section>
     </div>
