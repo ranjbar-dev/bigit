@@ -760,6 +760,8 @@ async fn area_events_follow_every_writer(pool: PgPool) {
     // A new member: the group's member list, and that user's own dashboard.
     let joiner = signed_in(&pool, false, false).await;
     let (mut joined, _) = stream(&pool, &hub, &joiner, &format!("user:{}", joiner.user_id)).await;
+    // The joiner's own sign-in (a new session) may still be on its way: not this check.
+    seen(&mut joined).await;
     ns::add_member(&pool, u, "group", g, joiner.user_id, 30)
         .await
         .unwrap()
