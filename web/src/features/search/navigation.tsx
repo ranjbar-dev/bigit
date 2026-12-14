@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { Command } from "cmdk";
 import { useQuery } from "@tanstack/react-query";
 import {
+  CircleDot,
   Container,
   FolderGit2,
+  GitMerge,
   KeyRound,
   Network,
   Package,
@@ -206,6 +208,7 @@ export function PaletteSearch({
       ),
   });
   if (search.length < 2) return null;
+  const reference = project ? parseReference(search) : undefined;
   const entries = [
     ...(project
       ? [{ label: "in this project", href: scoped(search, project) }]
@@ -217,6 +220,9 @@ export function PaletteSearch({
   const matches = ready ? (projects.data?.projects ?? []) : [];
   return (
     <>
+      {project && reference && (
+        <ReferenceJump project={project} reference={reference} />
+      )}
       <Command.Group
         heading="Search"
         forceMount
@@ -262,5 +268,80 @@ export function PaletteSearch({
         </Command.Group>
       )}
     </>
+  );
+}
+
+/** `#45` (issue) or `!123` (merge request) typed in the palette. */
+export function parseReference(text: string) {
+  const match = /^([#!])(\d{1,18})$/.exec(text.trim());
+  if (!match) return undefined;
+  return {
+    kind: match[1] === "#" ? "issue" : "mr",
+    iid: Number(match[2]),
+  } as const;
+}
+
+/**
+ * "Go to" for `#45` or `!123` in the current project: the issue or merge
+ * request with that number, if the viewer can see it (GitLab's palette jump).
+ */
+function ReferenceJump({
+  project,
+  reference,
+}: {
+  project: Project;
+  reference: NonNullable<ReturnType<typeof parseReference>>;
+}) {
+  const { kind, iid } = reference;
+  const target = useQuery({
+    queryKey: ["palette", "reference", project.id, kind, iid],
+    staleTime: 60000,
+    retry: false,
+    queryFn: async () => {
+      const path = { id: String(project.id), iid };
+      const item =
+        kind === "issue"
+          ? await read(
+              api.GET("/api/v1/projects/{id}/issues/{iid}", {
+                params: { path },
+              }),
+            )
+          : await read(
+              api.GET("/api/v1/projects/{id}/merge_requests/{iid}", {
+                params: { path },
+              }),
+            );
+      return { iid: item.iid, title: item.title };
+    },
+  });
+  if (!target.data) return null;
+  const sign = kind === "issue" ? "#" : "!";
+  const Icon = kind === "issue" ? CircleDot : GitMerge;
+  const href = projectLink(
+    project,
+    kind === "issue" ? "issues" : "merge_requests",
+    String(target.data.iid),
+  );
+  return (
+    <Command.Group
+      heading="Go to"
+      forceMount
+      className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted"
+    >
+      <Command.Item
+        value={"go to " + sign + String(iid)}
+        forceMount
+        onSelect={() => {
+          location.assign(href);
+        }}
+      >
+        <Icon size={16} />
+        <span className="min-w-0 truncate">
+          {kind === "issue" ? "Issue " : "Merge request "}
+          {sign}
+          {target.data.iid}: {target.data.title}
+        </span>
+      </Command.Item>
+    </Command.Group>
   );
 }

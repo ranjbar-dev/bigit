@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { api, type Models } from "@/lib/api/client";
 import { splitHighlights } from "./highlight";
 import { lineChunks, parseSearch, resultLinks, searchHref } from "./model";
-import { PaletteSearch } from "./navigation";
+import { PaletteSearch, parseReference } from "./navigation";
 import { HighlightedLine } from "./page";
 
 vi.mock("next/navigation", () => ({
@@ -237,6 +237,45 @@ describe("command palette search", () => {
     expect(signals[0].aborted).toBe(true);
     expect(await screen.findByText("eng/parse")).toBeTruthy();
     expect(screen.queryByText("eng/par")).toBeNull();
+  });
+
+  it("parses #issue and !merge request references", () => {
+    expect(parseReference("#45")).toEqual({ kind: "issue", iid: 45 });
+    expect(parseReference(" !123 ")).toEqual({ kind: "mr", iid: 123 });
+    expect(parseReference("#4a")).toBeUndefined();
+    expect(parseReference("45")).toBeUndefined();
+  });
+
+  it("jumps to the merge request with that number in the project", async () => {
+    const get = vi.spyOn(api, "GET").mockImplementation(((path: string) =>
+      Promise.resolve(
+        path === "/api/v1/projects/{id}/merge_requests/{iid}"
+          ? {
+              response: new Response("{}"),
+              data: { iid: 12, title: "Add login" },
+            }
+          : { response: new Response("{}"), data: { projects: [] } },
+      )) as never);
+    render(palette(<PaletteSearch query="!12" project={project} />));
+    expect(
+      await screen.findByText("Merge request !12: Add login"),
+    ).toBeTruthy();
+    expect(get).toHaveBeenCalledWith(
+      "/api/v1/projects/{id}/merge_requests/{iid}",
+      { params: { path: { id: String(project.id), iid: 12 } } },
+    );
+  });
+
+  it("offers no jump when the issue is hidden or missing", async () => {
+    vi.spyOn(api, "GET").mockResolvedValue({
+      response: new Response(null, { status: 404 }),
+      error: { status: 404 },
+    });
+    render(palette(<PaletteSearch query="#9" project={project} />));
+    expect(
+      await screen.findByText("Search for “#9” in this project"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Issue #9/)).toBeNull();
   });
 
   it("searches all of BiGit outside a project", () => {
