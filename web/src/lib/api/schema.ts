@@ -6789,6 +6789,12 @@ export interface components {
         RegistrySettings: {
             /** @description `<registry host>/<project path>` */
             image_prefix: string;
+            /**
+             * Format: int64
+             * @description The most `storage_size` may reach (0: unlimited): uploads and mounts that would
+             *     exceed it are refused with `DENIED`.
+             */
+            quota_bytes: number;
             registry_enabled: boolean;
             /** @description The registry host (`docker login <registry_host>`). */
             registry_host: string;

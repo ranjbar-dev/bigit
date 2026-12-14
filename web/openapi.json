@@ -28461,6 +28461,7 @@
           "registry_enabled",
           "require_signed_images",
           "storage_size",
+          "quota_bytes",
           "registry_host",
           "image_prefix"
         ],
@@ -28468,6 +28469,11 @@
           "image_prefix": {
             "type": "string",
             "description": "`<registry host>/<project path>`"
+          },
+          "quota_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most `storage_size` may reach (0: unlimited): uploads and mounts that would\nexceed it are refused with `DENIED`."
           },
           "registry_enabled": {
             "type": "boolean"
