@@ -12,11 +12,17 @@
 #   2. refuses a target that holds data (users in the database or files in the volumes)
 #      unless --force, which replaces the database and writes the files over the existing
 #      ones (it never deletes volumes or files);
-#   3. stops server and worker, restores the database (pg_restore into a recreated database) and
-#      the repository and storage volumes;
-#   4. runs migrations (a backup from an older release is upgraded; one from a newer
+#   3. decrypts every archive once and checks it (pg_restore --list of the dump, a tar
+#      listing of each volume archive), so a wrong identity or a damaged archive is
+#      refused while the target is still untouched;
+#   4. stops server and worker and restores the dump into a separate database
+#      (bigit_restore). Only when pg_restore succeeded is the current database renamed to
+#      bigit_pre_restore and bigit_restore renamed to bigit, so a failed restore leaves the
+#      existing data in place. Then the repository and storage volumes are restored;
+#   5. runs migrations (a backup from an older release is upgraded; one from a newer
 #      release is refused by the migrator), verifies the audit hash chain, queues a full
-#      search reindex and starts the stack (unless --no-start).
+#      search reindex and starts the stack (unless --no-start). bigit_pre_restore is
+#      dropped only after all of this succeeded; on a later failure it is kept and named.
 #
 # Exit status: 0 restored, 1 failed, 2 usage, 3 target not empty, 4 backup invalid or
 # damaged, 5 migrations failed (backup newer than this release), 6 audit chain broken.
@@ -108,6 +114,9 @@ in_server() {
 psql_owner() {
   compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U bigit_owner -d bigit -At "$@"
 }
+psql_admin() {
+  compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U bigit_owner -d postgres -At "$@"
+}
 
 # 2. Check that the target is empty.
 log "starting postgres"
@@ -128,47 +137,98 @@ if [[ $users != 0 || -n $found ]]; then
   fi
   log "--force: replacing the database and writing files over the existing volumes"
 fi
+[[ $(psql_admin -c "SELECT count(*) FROM pg_database WHERE datname = 'bigit_pre_restore'") == 0 ]] ||
+  fail 1 "a database bigit_pre_restore is left from an earlier restore; check it and drop it (DROP DATABASE bigit_pre_restore) before restoring again; nothing was changed"
 
-# 3. Restore.
+# 3. Decrypt and check every archive before anything is stopped or replaced. The age
+# stream is authenticated, so a wrong identity or a modified archive fails here; the
+# listing proves the plaintext is a dump or a tar archive. `cat` drains what the listing
+# does not read, so the decryption always runs to its end (and its authentication check).
+log "checking that every archive decrypts and is readable"
+open_archive db.dump.age |
+  compose exec -T postgres sh -c 'pg_restore --list >/dev/null && cat >/dev/null' ||
+  fail 4 "db.dump.age cannot be decrypted or is not a database dump (wrong identity or damaged archive); nothing was changed"
+for archive in repos.tar.age storage.tar.age; do
+  open_archive "$archive" | in_server sh -c 'tar -tf - >/dev/null && cat >/dev/null' ||
+    fail 4 "$archive cannot be decrypted or is not a tar archive (wrong identity or damaged archive); nothing was changed"
+done
+
+# 4. Restore.
 mapfile -t running < <(compose ps --status running --services 2>/dev/null | grep -xE 'server|worker|web' || true)
 if [[ ${#running[@]} -gt 0 ]]; then
   log "stopping ${running[*]}"
   compose stop "${running[@]}" >/dev/null
 fi
 
-log "restoring the database"
+log "restoring the database into bigit_restore"
 # A pristine database (fresh from template1, as initdb made it); the dump recreates everything.
-compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U bigit_owner -d postgres \
-  -c "DROP DATABASE IF EXISTS bigit WITH (FORCE)" -c "CREATE DATABASE bigit OWNER bigit_owner" >/dev/null ||
-  fail 1 "cannot recreate the database"
-open_archive db.dump.age |
-  compose exec -T postgres pg_restore -U bigit_owner -d bigit --exit-on-error --single-transaction --no-owner --role=bigit_owner ||
-  fail 4 "the database could not be restored (damaged archive or wrong identity)"
+# A leftover from an earlier failed attempt is dropped first.
+psql_admin -c "DROP DATABASE IF EXISTS bigit_restore WITH (FORCE)" \
+  -c "CREATE DATABASE bigit_restore OWNER bigit_owner" >/dev/null ||
+  fail 1 "cannot create the database bigit_restore; nothing was changed"
+if ! open_archive db.dump.age |
+  compose exec -T postgres pg_restore -U bigit_owner -d bigit_restore --exit-on-error --single-transaction --no-owner --role=bigit_owner; then
+  psql_admin -c "DROP DATABASE IF EXISTS bigit_restore WITH (FORCE)" >/dev/null || true
+  fail 4 "the database could not be restored (damaged archive or wrong identity); the existing database was not changed"
+fi
+log "switching to the restored database (the previous one is kept as bigit_pre_restore until the restore is complete)"
+# Renaming needs a database nobody is connected to; health checks may connect at any time,
+# so the session ends the others and renames right away, a few times if needed.
+moved=0
+for _ in 1 2 3 4 5; do
+  if psql_admin -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'bigit' AND pid <> pg_backend_pid()" \
+    -c "ALTER DATABASE bigit RENAME TO bigit_pre_restore" >/dev/null 2>&1; then
+    moved=1
+    break
+  fi
+  sleep 1
+done
+[[ $moved -eq 1 ]] || {
+  psql_admin -c "DROP DATABASE IF EXISTS bigit_restore WITH (FORCE)" >/dev/null || true
+  fail 1 "cannot rename the database bigit (still in use?); the existing database was not changed"
+}
+if ! psql_admin -c "ALTER DATABASE bigit_restore RENAME TO bigit" >/dev/null; then
+  psql_admin -c "ALTER DATABASE bigit_pre_restore RENAME TO bigit" >/dev/null ||
+    fail 1 "cannot switch databases: the previous database is bigit_pre_restore and the restored copy bigit_restore; rename one of them to bigit by hand"
+  fail 1 "cannot switch to the restored database; the existing database was put back (the restored copy is bigit_restore)"
+fi
 
 log "restoring repositories"
 open_archive repos.tar.age | in_server tar -C /data/repos -xf - ||
-  fail 4 "the repositories could not be restored"
+  fail 4 "the repositories could not be restored (the previous database is kept as bigit_pre_restore)"
 log "restoring storage"
 open_archive storage.tar.age | in_server tar -C /data/storage -xf - ||
-  fail 4 "the storage volume could not be restored"
+  fail 4 "the storage volume could not be restored (the previous database is kept as bigit_pre_restore)"
 if [[ " $components " == *" secrets "* ]]; then
   log "the backup contains secrets.tar.age; it is NOT restored automatically (docs/admin/BACKUP.md)"
 fi
 
-# 4. Upgrade, verify and start.
+# 5. Upgrade, verify and start.
 log "running migrations"
 compose run --rm --no-deps migrate >/dev/null 2>&1 ||
-  fail 5 "migrations failed: the backup may come from a newer release than this checkout"
+  fail 5 "migrations failed: the backup may come from a newer release than this checkout (the previous database is kept as bigit_pre_restore)"
 
 log "verifying the audit hash chain"
+# The same check as the audit_chain_verify job (bigit-db audit_chain): every hash, every link,
+# and the first event links to zeros or to the anchor of the newest prune (bigit-admin audit-prune).
 broken=$(psql_owner -c "SET timezone = 'UTC'" -c "
   WITH e AS (
     SELECT id, prev_hash, row_hash, lag(row_hash) OVER (ORDER BY id) AS before,
            digest(prev_hash || convert_to((to_jsonb(a) - 'prev_hash' - 'row_hash')::text, 'UTF8'), 'sha256') AS computed
       FROM audit_events a)
   SELECT count(*) FROM e
-   WHERE computed <> row_hash OR prev_hash <> coalesce(before, decode(repeat('00', 32), 'hex'))")
-[[ $broken == 0 ]] || fail 6 "the audit hash chain has $broken broken links"
+   WHERE computed <> row_hash
+      OR (before IS NOT NULL AND prev_hash <> before)
+      OR (before IS NULL AND prev_hash <> decode(repeat('00', 32), 'hex')
+          AND prev_hash IS DISTINCT FROM (
+            SELECT decode(details->>'anchor', 'hex') FROM audit_events
+             WHERE action = 'audit.pruned' AND details->>'anchor' ~ '^[0-9a-f]{64}\$'
+             ORDER BY id DESC LIMIT 1))")
+[[ $broken == 0 ]] || fail 6 "the audit hash chain has $broken broken links (the previous database is kept as bigit_pre_restore)"
+
+log "dropping the previous database bigit_pre_restore"
+psql_admin -c "DROP DATABASE IF EXISTS bigit_pre_restore WITH (FORCE)" >/dev/null ||
+  log "could not drop bigit_pre_restore; drop it by hand once the instance is checked"
 
 log "queueing a full search reindex"
 in_server /usr/local/bin/bigit-admin search-reindex >/dev/null

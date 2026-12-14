@@ -11,8 +11,9 @@
 # 3. keeps the development key volumes (the stand-in for the secrets an operator keeps
 #    outside the backup) and removes project <prefix>-a with its volumes;
 # 4. checks that restore refuses a damaged backup, restores into the fresh project
-#    <prefix>-b, checks that a second restore is refused without --force, and verifies
-#    every seeded object, sign-in and search.
+#    <prefix>-b, checks that a second restore is refused without --force, that a forced
+#    restore with a wrong identity or a dump that fails half-way leaves the restored data
+#    in place, and verifies every seeded object, sign-in and search.
 #
 # Only the two projects named here are ever removed (`down -v` on those names).
 # Environment: BIGIT_TEST_PROJECT (prefix, default bigit-restore-<pid>), BIGIT_TEST_PORT
@@ -267,6 +268,56 @@ COMPOSE_PROJECT_NAME=$B deploy/restore.sh --from "$SET" --identity "$WORK/age.id
 status=$?
 set -e
 [[ $status -eq 3 ]] || fail "a second restore gave status $status, expected 3 (target not empty)"
+
+# A forced restore that cannot complete must leave the restored data in place: first a wrong
+# identity (refused before anything is touched), then a dump that decrypts and lists but
+# fails half-way (restored into bigit_restore, so the database in use is never dropped).
+users_in_b() {
+  dc "$B" exec -T postgres psql -X -q -U bigit_owner -d bigit -At -c "SELECT count(*) FROM users"
+}
+databases_in_b() {
+  dc "$B" exec -T postgres psql -X -q -U bigit_owner -d postgres -At \
+    -c "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE datname LIKE 'bigit%'"
+}
+USERS_B=$(users_in_b)
+[[ $USERS_B -ge 1 ]] || fail "the restored database has no users"
+log "a wrong identity is refused with --force and changes nothing"
+docker run --rm --read-only --tmpfs /tmp --network none --user 10001:10001 --entrypoint /bin/sh "$IMAGE" \
+  -c 'cd /tmp && /usr/local/bin/bigit-admin backup-keygen --identity id --recipient id.pub >/dev/null && cat id' >"$WORK/wrong.id"
+set +e
+COMPOSE_PROJECT_NAME=$B deploy/restore.sh --from "$SET" --identity "$WORK/wrong.id" --force --no-start 2>"$WORK/wrong.log"
+status=$?
+set -e
+[[ $status -eq 4 ]] || fail "a wrong identity gave status $status, expected 4"
+grep -q 'nothing was changed' "$WORK/wrong.log" || fail "a wrong identity was not refused up front: $(tail -n 3 "$WORK/wrong.log")"
+[[ $(users_in_b) == "$USERS_B" ]] || fail "a refused restore changed the database"
+[[ $(databases_in_b) == bigit ]] || fail "a refused restore left databases behind: $(databases_in_b)"
+
+log "a dump that fails half-way leaves the existing database in place"
+cp -R "$SET" "$WORK/truncated"
+age_tool() { # subcommand args... (stdin to stdout, in a throw-away container)
+  docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --user 10001:10001 --entrypoint /usr/local/bin/bigit-admin "$IMAGE" "$@"
+}
+{ cat "$WORK/age.id" && echo && cat "$SET/db.dump.age"; } | age_tool backup-decrypt >"$WORK/plain.dump"
+dump_size=$(wc -c <"$WORK/plain.dump" | tr -d ' ')
+head -c "$((dump_size * 3 / 4))" "$WORK/plain.dump" |
+  age_tool backup-encrypt --recipient "$(cat "$WORK/age.pub")" >"$WORK/truncated/db.dump.age"
+rm -f -- "$WORK/plain.dump"
+new_line="file=$(sha <"$WORK/truncated/db.dump.age") $(wc -c <"$WORK/truncated/db.dump.age" | tr -d ' ') db.dump.age"
+sed -i "s/^file=[0-9a-f]* [0-9]* db\.dump\.age\$/$new_line/" "$WORK/truncated/MANIFEST"
+grep -qxF "$new_line" "$WORK/truncated/MANIFEST" || fail "could not rewrite the MANIFEST of the truncated backup"
+set +e
+COMPOSE_PROJECT_NAME=$B deploy/restore.sh --from "$WORK/truncated" --identity "$WORK/age.id" --force --no-start 2>"$WORK/truncated.log"
+status=$?
+set -e
+[[ $status -eq 4 ]] || fail "a truncated dump gave status $status, expected 4"
+# It must have failed inside pg_restore (into bigit_restore), not in the up-front checks.
+grep -q 'restoring the database into bigit_restore' "$WORK/truncated.log" ||
+  fail "the truncated dump was not restored into bigit_restore: $(tail -n 3 "$WORK/truncated.log")"
+[[ $(users_in_b) == "$USERS_B" ]] || fail "a failed restore changed the database"
+[[ $(databases_in_b) == bigit ]] || fail "a failed restore left databases behind: $(databases_in_b)"
+rm -rf -- "$WORK/truncated" "$WORK/wrong.id" "$WORK/truncated.log" "$WORK/wrong.log"
 dc "$B" up -d --no-build server worker >/dev/null 2>&1
 wait_health "$B"
 
