@@ -559,6 +559,17 @@ dependencies = [
 [[package]]
 name = "bigit-registry"
 version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bigit-storage",
+ "ed25519-dalek",
+ "p256",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "bigit-runner"
@@ -617,9 +628,11 @@ dependencies = [
  "bigit-git",
  "bigit-mail",
  "bigit-markdown",
+ "bigit-registry",
  "bigit-storage",
  "crc32fast",
  "croner",
+ "ed25519-dalek",
  "flate2",
  "futures-util",
  "http-body-util",

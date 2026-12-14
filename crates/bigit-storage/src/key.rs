@@ -90,6 +90,56 @@ impl fmt::Debug for UploadSecret {
     }
 }
 
+/// The identifier of a registry upload session: 128 random bits as 32 lowercase hex
+/// characters (the `<uuid>` of `/v2/<name>/blobs/uploads/<uuid>`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RegistryUploadId([u8; 16]);
+
+impl RegistryUploadId {
+    /// A fresh random identifier (UUID v4 from the OS CSPRNG).
+    pub fn generate() -> Self {
+        Self(*uuid::Uuid::new_v4().as_bytes())
+    }
+
+    /// Accept exactly 32 lowercase hex characters.
+    pub fn parse(text: &str) -> Option<Self> {
+        if text.len() != 32
+            || !text
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return None;
+        }
+        let mut out = [0u8; 16];
+        for (i, [high, low]) in text.as_bytes().as_chunks::<2>().0.iter().enumerate() {
+            out[i] = (nibble(*high)? << 4) | nibble(*low)?;
+        }
+        Some(Self(out))
+    }
+
+    /// The raw bytes (the database stores them as a `uuid`).
+    pub fn as_bytes(&self) -> &[u8; 16] {
+        &self.0
+    }
+
+    /// From the database `uuid` bytes.
+    pub fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+}
+
+impl fmt::Display for RegistryUploadId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&hex(&self.0))
+    }
+}
+
+impl fmt::Debug for RegistryUploadId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "RegistryUploadId({})", hex(&self.0))
+    }
+}
+
 /// Files kept per CI job (docs/ARCHITECTURE.md §11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactFile {
@@ -132,6 +182,11 @@ impl StorageKey {
     pub fn registry_blob(digest: &Sha256Digest) -> Self {
         let hex = digest.to_hex();
         Self(format!("registry/blobs/sha256/{}/{hex}", &hex[..2]))
+    }
+
+    /// `registry/uploads/<id>` — the data of an unfinished registry blob upload.
+    pub fn registry_upload(id: &RegistryUploadId) -> Self {
+        Self(format!("registry/uploads/{id}"))
     }
 
     /// `artifacts/<project_id>/<job_id>/artifacts.zip|metadata.json` — CI job artifacts.
@@ -188,6 +243,16 @@ mod tests {
             StorageKey::registry_blob(&digest).as_str(),
             format!("registry/blobs/sha256/ab/{hex}")
         );
+        let upload = RegistryUploadId::parse("00112233445566778899aabbccddeeff").unwrap();
+        assert_eq!(
+            StorageKey::registry_upload(&upload).as_str(),
+            "registry/uploads/00112233445566778899aabbccddeeff"
+        );
+        assert_eq!(RegistryUploadId::from_bytes(*upload.as_bytes()), upload);
+        for bad in ["../x", "00112233445566778899AABBCCDDEEFF", "0011"] {
+            assert!(RegistryUploadId::parse(bad).is_none(), "{bad}");
+        }
+        assert!(RegistryUploadId::parse(&RegistryUploadId::generate().to_string()).is_some());
         assert_eq!(
             StorageKey::artifact(3, 9, ArtifactFile::Metadata)
                 .unwrap()

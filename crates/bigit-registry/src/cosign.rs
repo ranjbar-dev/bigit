@@ -1,0 +1,367 @@
+//! cosign signature verification with trusted public keys (REGISTRY.md "Signing").
+//!
+//! cosign stores a signature as an OCI image manifest whose layers have the media type
+//! `application/vnd.dev.cosign.simplesigning.v1+json`. Each layer blob is a "simple
+//! signing" JSON payload naming the signed manifest digest, and the layer annotation
+//! `dev.cosignproject.cosign/signature` carries the base64 signature over the payload
+//! bytes: ASN.1 DER ECDSA P-256 with SHA-256, or pure Ed25519. The signature manifest is
+//! found either through the legacy tag `sha256-<hex>.sig` or as an OCI 1.1 referrer with
+//! the artifact type `application/vnd.dev.cosign.artifact.sig.v1+json`.
+//!
+//! This module verifies that format with the RustCrypto `p256` and `ed25519-dalek`
+//! implementations; keyless (Fulcio/Rekor) verification is out of scope.
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use p256::pkcs8::{DecodePublicKey, EncodePublicKey};
+use serde::Deserialize;
+use sha2::{Digest as _, Sha256};
+
+use crate::Digest;
+
+/// Layer media type of a simple-signing payload.
+pub const SIMPLE_SIGNING: &str = "application/vnd.dev.cosign.simplesigning.v1+json";
+/// Artifact type of an OCI 1.1 cosign signature.
+pub const SIGNATURE_ARTIFACT: &str = "application/vnd.dev.cosign.artifact.sig.v1+json";
+/// Artifact type of an OCI 1.1 cosign attestation.
+pub const ATTESTATION_ARTIFACT: &str = "application/vnd.dev.cosign.artifact.att.v1+json";
+/// Layer annotation holding the base64 signature.
+pub const SIGNATURE_ANNOTATION: &str = "dev.cosignproject.cosign/signature";
+/// The `critical.type` of an image signature payload.
+pub const PAYLOAD_TYPE: &str = "cosign container image signature";
+/// Largest payload that is read and verified.
+pub const MAX_PAYLOAD_BYTES: u64 = 64 * 1024;
+/// Most signature layers inspected per signature manifest.
+pub const MAX_SIGNATURES: usize = 32;
+/// Largest accepted public key PEM.
+pub const MAX_KEY_PEM: usize = 4096;
+
+/// The legacy tag of the signature (`sig`), attestation (`att`) or SBOM (`sbom`) of
+/// `digest`.
+pub fn legacy_tag(digest: &Digest, suffix: &str) -> String {
+    format!("sha256-{}.{suffix}", digest.hex())
+}
+
+/// The digest a legacy `sha256-<hex>.sig|att|sbom` tag refers to.
+pub fn legacy_subject(tag: &str) -> Option<(Digest, &str)> {
+    let rest = tag.strip_prefix("sha256-")?;
+    let (hex, suffix) = rest.split_once('.')?;
+    if !matches!(suffix, "sig" | "att" | "sbom") {
+        return None;
+    }
+    format!("sha256:{hex}").parse().ok().map(|d| (d, suffix))
+}
+
+/// Whether a manifest is a cosign signature, attestation or SBOM artifact (such pulls are
+/// never blocked by the signed-image policy). Judged by content only, never by tag name,
+/// so tagging an image `sha256-<hex>.sig` does not exempt it.
+pub fn is_supply_chain_artifact(artifact_type: Option<&str>, layer_media_types: &[&str]) -> bool {
+    matches!(
+        artifact_type,
+        Some(SIGNATURE_ARTIFACT | ATTESTATION_ARTIFACT)
+    ) || artifact_type.is_some_and(|t| t.starts_with("application/vnd.dev.cosign."))
+        || artifact_type.is_some_and(|t| t.starts_with("application/vnd.in-toto"))
+        || (!layer_media_types.is_empty()
+            && layer_media_types.iter().all(|m| {
+                *m == SIMPLE_SIGNING
+                    || m.starts_with("application/vnd.dsse.envelope")
+                    || m.starts_with("application/vnd.in-toto")
+            }))
+}
+
+/// A trusted public key.
+#[derive(Clone)]
+pub enum PublicKey {
+    EcdsaP256(p256::ecdsa::VerifyingKey),
+    Ed25519(ed25519_dalek::VerifyingKey),
+}
+
+impl std::fmt::Debug for PublicKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PublicKey({})", self.algorithm())
+    }
+}
+
+/// The key is not a supported SPKI PEM public key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("unsupported or invalid public key (ECDSA P-256 or Ed25519 PEM expected)")]
+pub struct InvalidKey;
+
+impl PublicKey {
+    /// Parse one `-----BEGIN PUBLIC KEY-----` block (as written by
+    /// `cosign generate-key-pair` or `openssl pkey -pubout`).
+    pub fn from_pem(pem: &str) -> Result<Self, InvalidKey> {
+        let pem = pem.trim();
+        if pem.len() > MAX_KEY_PEM
+            || pem.matches("-----BEGIN").count() != 1
+            || !pem.starts_with("-----BEGIN PUBLIC KEY-----")
+        {
+            return Err(InvalidKey);
+        }
+        if let Ok(k) = p256::ecdsa::VerifyingKey::from_public_key_pem(pem) {
+            return Ok(Self::EcdsaP256(k));
+        }
+        <ed25519_dalek::VerifyingKey as ed25519_dalek::pkcs8::DecodePublicKey>::from_public_key_pem(
+            pem,
+        )
+        .map(Self::Ed25519)
+        .map_err(|_| InvalidKey)
+    }
+
+    /// `ecdsa-p256` or `ed25519`.
+    pub fn algorithm(&self) -> &'static str {
+        match self {
+            Self::EcdsaP256(_) => "ecdsa-p256",
+            Self::Ed25519(_) => "ed25519",
+        }
+    }
+
+    fn spki_der(&self) -> Vec<u8> {
+        match self {
+            Self::EcdsaP256(k) => k
+                .to_public_key_der()
+                .map(|d| d.as_bytes().to_vec())
+                .unwrap_or_default(),
+            Self::Ed25519(k) => {
+                // SubjectPublicKeyInfo for Ed25519 (RFC 8410): fixed 12-byte prefix.
+                let mut der = vec![
+                    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+                ];
+                der.extend_from_slice(k.as_bytes());
+                der
+            }
+        }
+    }
+
+    /// SHA-256 of the DER SubjectPublicKeyInfo, lowercase hex (shown in the UI and used to
+    /// detect duplicate keys).
+    pub fn fingerprint(&self) -> String {
+        Sha256::digest(self.spki_der())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    /// The canonical PEM (re-encoded, so stored keys never carry extra blocks or text).
+    pub fn to_pem(&self) -> String {
+        let body = STANDARD.encode(self.spki_der());
+        let mut out = String::from("-----BEGIN PUBLIC KEY-----\n");
+        for chunk in body.as_bytes().chunks(64) {
+            out.push_str(std::str::from_utf8(chunk).unwrap_or_default());
+            out.push('\n');
+        }
+        out.push_str("-----END PUBLIC KEY-----\n");
+        out
+    }
+
+    /// Verify a base64 signature over `payload`.
+    pub fn verify(&self, payload: &[u8], signature_b64: &str) -> bool {
+        if signature_b64.len() > 1024 {
+            return false;
+        }
+        let Ok(raw) = STANDARD.decode(signature_b64.trim()) else {
+            return false;
+        };
+        match self {
+            Self::EcdsaP256(key) => {
+                use p256::ecdsa::signature::Verifier;
+                p256::ecdsa::DerSignature::from_bytes(&raw)
+                    .is_ok_and(|sig| key.verify(payload, &sig).is_ok())
+            }
+            Self::Ed25519(key) => ed25519_dalek::Signature::from_slice(&raw)
+                .is_ok_and(|sig| key.verify_strict(payload, &sig).is_ok()),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Payload {
+    critical: Critical,
+}
+#[derive(Deserialize)]
+struct Critical {
+    image: Image,
+    #[serde(rename = "type")]
+    kind: String,
+}
+#[derive(Deserialize)]
+struct Image {
+    #[serde(rename = "docker-manifest-digest")]
+    digest: String,
+}
+
+/// Whether a simple-signing payload is an image signature for `expected`.
+pub fn payload_matches(payload: &[u8], expected: &Digest) -> bool {
+    if payload.len() as u64 > MAX_PAYLOAD_BYTES {
+        return false;
+    }
+    let Ok(p) = serde_json::from_slice::<Payload>(payload) else {
+        return false;
+    };
+    p.critical.kind.eq_ignore_ascii_case(PAYLOAD_TYPE)
+        && p.critical.image.digest.parse::<Digest>().ok() == Some(*expected)
+}
+
+/// The outcome of checking one signature layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    /// Verified with the key at this index of the trusted list.
+    Verified(usize),
+    /// Well-formed signature for the digest, but no trusted key verifies it.
+    UnknownKey,
+    /// The payload names another digest or is malformed.
+    Invalid,
+}
+
+/// Check one signature layer: the payload must name `subject` and a trusted key must
+/// verify `signature_b64` over the payload bytes.
+pub fn check(payload: &[u8], signature_b64: &str, subject: &Digest, keys: &[PublicKey]) -> Check {
+    if !payload_matches(payload, subject) {
+        return Check::Invalid;
+    }
+    keys.iter()
+        .position(|k| k.verify(payload, signature_b64))
+        .map_or(Check::UnknownKey, Check::Verified)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use p256::{
+        ecdsa::{DerSignature, SigningKey, signature::Signer},
+        elliptic_curve::Generate,
+    };
+
+    pub(crate) fn payload(digest: &Digest) -> Vec<u8> {
+        serde_json::json!({
+            "critical": {
+                "identity": {"docker-reference": "registry.test/team/api"},
+                "image": {"docker-manifest-digest": digest.to_string()},
+                "type": PAYLOAD_TYPE
+            },
+            "optional": null
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    fn ecdsa() -> (SigningKey, PublicKey) {
+        let sk = SigningKey::generate();
+        let pem = sk
+            .verifying_key()
+            .to_public_key_pem(p256::pkcs8::LineEnding::LF)
+            .unwrap();
+        (sk, PublicKey::from_pem(&pem).unwrap())
+    }
+
+    fn ed25519(seed: u8) -> (ed25519_dalek::SigningKey, PublicKey) {
+        use ed25519_dalek::pkcs8::EncodePublicKey as _;
+        let mut bytes: [u8; 32] = Sha256::digest(format!("test-seed-{seed}")).into();
+        bytes[0] ^= seed;
+        let sk = ed25519_dalek::SigningKey::from_bytes(&bytes);
+        let pem = sk
+            .verifying_key()
+            .to_public_key_pem(ed25519_dalek::pkcs8::spki::der::pem::LineEnding::LF)
+            .unwrap();
+        (sk, PublicKey::from_pem(&pem).unwrap())
+    }
+
+    #[test]
+    fn ecdsa_signatures() {
+        let digest = Digest::of(b"manifest");
+        let body = payload(&digest);
+        let (sk, pk) = ecdsa();
+        let (_, other) = ecdsa();
+        let sig: DerSignature = sk.sign(&body);
+        let b64 = STANDARD.encode(sig.as_bytes());
+        assert_eq!(pk.algorithm(), "ecdsa-p256");
+        assert_eq!(
+            check(&body, &b64, &digest, std::slice::from_ref(&pk)),
+            Check::Verified(0)
+        );
+        assert_eq!(
+            check(&body, &b64, &digest, &[other.clone(), pk.clone()]),
+            Check::Verified(1)
+        );
+        // Wrong key.
+        assert_eq!(check(&body, &b64, &digest, &[other]), Check::UnknownKey);
+        // Payload tampered after signing.
+        let tampered = String::from_utf8(body.clone())
+            .unwrap()
+            .replace("registry.test", "registry.evil")
+            .into_bytes();
+        assert_eq!(
+            check(&tampered, &b64, &digest, std::slice::from_ref(&pk)),
+            Check::UnknownKey
+        );
+        // The payload names another manifest.
+        assert_eq!(
+            check(
+                &body,
+                &b64,
+                &Digest::of(b"other"),
+                std::slice::from_ref(&pk)
+            ),
+            Check::Invalid
+        );
+        // Garbage signatures.
+        assert!(!pk.verify(&body, "@@@"));
+        assert!(!pk.verify(&body, &STANDARD.encode([0u8; 64])));
+        // PEM round trip keeps the fingerprint; the canonical PEM parses again.
+        let again = PublicKey::from_pem(&pk.to_pem()).unwrap();
+        assert_eq!(again.fingerprint(), pk.fingerprint());
+        assert_eq!(pk.fingerprint().len(), 64);
+    }
+
+    #[test]
+    fn ed25519_signatures() {
+        use ed25519_dalek::Signer as _;
+        let digest = Digest::of(b"manifest");
+        let body = payload(&digest);
+        let (sk, pk) = ed25519(1);
+        let (_, other) = ed25519(2);
+        assert_eq!(pk.algorithm(), "ed25519");
+        let b64 = STANDARD.encode(sk.sign(&body).to_bytes());
+        assert_eq!(
+            check(&body, &b64, &digest, std::slice::from_ref(&pk)),
+            Check::Verified(0)
+        );
+        assert_eq!(check(&body, &b64, &digest, &[other]), Check::UnknownKey);
+        let again = PublicKey::from_pem(&pk.to_pem()).unwrap();
+        assert_eq!(again.fingerprint(), pk.fingerprint());
+    }
+
+    #[test]
+    fn keys_and_tags() {
+        assert!(PublicKey::from_pem("").is_err());
+        assert!(
+            PublicKey::from_pem("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----")
+                .is_err()
+        );
+        let (_, pk) = ecdsa();
+        let two = format!("{}{}", pk.to_pem(), pk.to_pem());
+        assert!(PublicKey::from_pem(&two).is_err());
+        let private = SigningKey::generate();
+        let private_pem = p256::SecretKey::from(private.as_nonzero_scalar())
+            .to_pkcs8_pem(p256::pkcs8::LineEnding::LF);
+        if let Ok(p) = private_pem {
+            assert!(PublicKey::from_pem(&p).is_err());
+        }
+        let digest = Digest::of(b"x");
+        let tag = legacy_tag(&digest, "sig");
+        assert_eq!(legacy_subject(&tag), Some((digest, "sig")));
+        assert_eq!(legacy_subject("sha256-abc.sig"), None);
+        assert_eq!(legacy_subject(&legacy_tag(&digest, "exe")), None);
+        assert!(is_supply_chain_artifact(Some(SIGNATURE_ARTIFACT), &[]));
+        assert!(is_supply_chain_artifact(None, &[SIMPLE_SIGNING]));
+        assert!(!is_supply_chain_artifact(None, &[]));
+        assert!(!is_supply_chain_artifact(
+            Some("application/vnd.oci.image.config.v1+json"),
+            &[
+                "application/vnd.oci.image.layer.v1.tar+gzip",
+                SIMPLE_SIGNING
+            ]
+        ));
+    }
+
+    use p256::pkcs8::EncodePrivateKey as _;
+}

@@ -6,3 +6,17 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+base64 = "0.22"
+bigit-storage = { version = "=0.1.0", path = "../bigit-storage" }
+ed25519-dalek = { version = "3", default-features = false, features = ["pem", "pkcs8", "fast", "zeroize"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std", "precomputed-tables"] }
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-perl"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror = "2"
+
+[dev-dependencies]
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std", "getrandom"] }

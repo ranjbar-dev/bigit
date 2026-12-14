@@ -28,8 +28,8 @@ use std::future::Future;
 
 use tokio::io::AsyncRead;
 
-pub use key::{ArtifactFile, Sha256Digest, StorageKey, UploadSecret};
-pub use local::LocalDisk;
+pub use key::{ArtifactFile, RegistryUploadId, Sha256Digest, StorageKey, UploadSecret};
+pub use local::{Appended, LocalDisk};
 
 /// Why a storage operation failed.
 #[derive(Debug, thiserror::Error)]

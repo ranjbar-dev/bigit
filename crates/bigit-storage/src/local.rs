@@ -9,7 +9,8 @@ use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use crate::{
-    ObjectReader, PutOptions, Sha256Digest, Storage, StorageError, StorageKey, StoredObject,
+    ObjectReader, PutOptions, RegistryUploadId, Sha256Digest, Storage, StorageError, StorageKey,
+    StoredObject,
 };
 
 const TMP_DIR: &str = "tmp";
@@ -158,6 +159,163 @@ impl LocalDisk {
         temp.disarm();
         sync_dir(dest.parent()).await;
         Ok(())
+    }
+}
+
+/// The result of [`LocalDisk::append`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Appended {
+    /// The object's size after the append.
+    pub size: u64,
+    /// SHA-256 of the appended bytes only.
+    pub chunk_sha256: Sha256Digest,
+}
+
+/// Resumable objects: registry blob uploads (`StorageKey::registry_upload`). These
+/// operations are specific to the local disk; an object-store backend would use multipart
+/// uploads instead.
+impl LocalDisk {
+    /// Create an empty object, failing if it already exists.
+    pub async fn create_empty(&self, key: &StorageKey) -> Result<(), StorageError> {
+        let path = self.path(key);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).await?;
+        }
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .await?
+            .sync_all()
+            .await?;
+        Ok(())
+    }
+
+    /// Write `body` at `offset` of an existing object, first discarding anything after
+    /// `offset` (left by an interrupted earlier append). The object may not grow beyond
+    /// `max_total` bytes; on any error it is truncated back to `offset`.
+    pub async fn append<R>(
+        &self,
+        key: &StorageKey,
+        offset: u64,
+        mut body: R,
+        max_total: u64,
+    ) -> Result<Appended, StorageError>
+    where
+        R: AsyncRead + Send + Unpin,
+    {
+        use tokio::io::AsyncSeekExt;
+        let mut file = OpenOptions::new().write(true).open(self.path(key)).await?;
+        if file.metadata().await?.len() < offset {
+            return Err(StorageError::Io(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "object is shorter than the offset",
+            )));
+        }
+        file.set_len(offset).await?;
+        file.seek(std::io::SeekFrom::Start(offset)).await?;
+        let mut hasher = Sha256::new();
+        let mut size = offset;
+        let mut buf = vec![0u8; CHUNK];
+        let result: Result<(), StorageError> = async {
+            loop {
+                let n = body.read(&mut buf).await?;
+                if n == 0 {
+                    break;
+                }
+                size = size.saturating_add(n as u64);
+                if size > max_total {
+                    return Err(StorageError::TooLarge { limit: max_total });
+                }
+                hasher.update(&buf[..n]);
+                file.write_all(&buf[..n]).await?;
+            }
+            file.flush().await?;
+            file.sync_all().await?;
+            Ok(())
+        }
+        .await;
+        if let Err(e) = result {
+            let _ = file.set_len(offset).await;
+            return Err(e);
+        }
+        Ok(Appended {
+            size,
+            chunk_sha256: Sha256Digest(hasher.finalize().into()),
+        })
+    }
+
+    /// Size and SHA-256 of an object (read in full), or `None` if it does not exist.
+    pub async fn digest(&self, key: &StorageKey) -> Result<Option<StoredObject>, StorageError> {
+        let Some(mut object) = self.open(key).await? else {
+            return Ok(None);
+        };
+        let mut hasher = Sha256::new();
+        let mut size = 0u64;
+        let mut buf = vec![0u8; CHUNK];
+        loop {
+            let n = object.reader.read(&mut buf).await?;
+            if n == 0 {
+                break;
+            }
+            size += n as u64;
+            hasher.update(&buf[..n]);
+        }
+        Ok(Some(StoredObject {
+            size,
+            sha256: Sha256Digest(hasher.finalize().into()),
+        }))
+    }
+
+    /// Move a finished object to its content address `to`. If `to` already exists (same
+    /// content) the source is removed and the existing object kept.
+    pub async fn promote(&self, from: &StorageKey, to: &StorageKey) -> Result<(), StorageError> {
+        let (source, dest) = (self.path(from), self.path(to));
+        if fs::try_exists(&dest).await? {
+            not_found_as(fs::remove_file(&source).await, ())?;
+            return Ok(());
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).await?;
+        }
+        match fs::rename(&source, &dest).await {
+            Ok(()) => {
+                sync_dir(dest.parent()).await;
+                Ok(())
+            }
+            Err(_) if fs::try_exists(&dest).await.unwrap_or(false) => {
+                let _ = fs::remove_file(&source).await;
+                Ok(())
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Registry upload objects last modified more than `max_age` ago.
+    pub async fn stale_registry_uploads(
+        &self,
+        max_age: Duration,
+    ) -> Result<Vec<RegistryUploadId>, StorageError> {
+        let cutoff = SystemTime::now()
+            .checked_sub(max_age)
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let dir = self.root.join("registry").join("uploads");
+        let mut entries = match fs::read_dir(&dir).await {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut out = Vec::new();
+        while let Some(entry) = entries.next_entry().await? {
+            let Some(id) = entry.file_name().to_str().and_then(RegistryUploadId::parse) else {
+                continue;
+            };
+            let metadata = entry.metadata().await?;
+            if metadata.is_file() && metadata.modified()? < cutoff {
+                out.push(id);
+            }
+        }
+        Ok(out)
     }
 }
 

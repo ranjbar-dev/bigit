@@ -319,3 +319,65 @@ async fn sweep_removes_stale_temp_files() {
     assert_eq!(disk.sweep_temp(Duration::from_millis(1)).await.unwrap(), 1);
     assert_eq!(temp_files(dir.path()), 1);
 }
+
+#[tokio::test]
+async fn resumable_registry_uploads() {
+    use bigit_storage::RegistryUploadId;
+    let (dir, disk) = disk().await;
+    let id = RegistryUploadId::generate();
+    let key = StorageKey::registry_upload(&id);
+    disk.create_empty(&key).await.unwrap();
+    assert!(disk.create_empty(&key).await.is_err());
+    let first = disk.append(&key, 0, &b"ab"[..], 10).await.unwrap();
+    assert_eq!(first.size, 2);
+    // A failed append leaves the object at its previous size.
+    let failed = disk
+        .append(
+            &key,
+            2,
+            FailingReader {
+                prefix: Some(b"zz"),
+            },
+            10,
+        )
+        .await;
+    assert!(failed.is_err());
+    assert_eq!(read_all(&disk, &key).await.unwrap(), b"ab");
+    // Bytes past the offset (an interrupted append) are discarded.
+    let second = disk.append(&key, 2, &b"c"[..], 10).await.unwrap();
+    assert_eq!(second.size, 3);
+    assert!(matches!(
+        disk.append(&key, 3, &b"0123456789"[..], 10).await,
+        Err(StorageError::TooLarge { limit: 10 })
+    ));
+    assert!(disk.append(&key, 9, &b"x"[..], 10).await.is_err());
+    let whole = disk.digest(&key).await.unwrap().unwrap();
+    assert_eq!(
+        (whole.size, whole.sha256.to_hex().as_str()),
+        (3, ABC_SHA256)
+    );
+    let blob = StorageKey::registry_blob(&whole.sha256);
+    disk.promote(&key, &blob).await.unwrap();
+    assert_eq!(read_all(&disk, &blob).await.unwrap(), b"abc");
+    assert!(!disk.exists(&key).await.unwrap());
+    // Promoting a duplicate keeps the stored object and drops the upload.
+    let again = StorageKey::registry_upload(&RegistryUploadId::generate());
+    disk.create_empty(&again).await.unwrap();
+    disk.append(&again, 0, &b"abc"[..], 10).await.unwrap();
+    disk.promote(&again, &blob).await.unwrap();
+    assert!(!disk.exists(&again).await.unwrap());
+    // Stale uploads are listed by age.
+    let stale = StorageKey::registry_upload(&id);
+    disk.create_empty(&stale).await.unwrap();
+    assert!(
+        disk.stale_registry_uploads(Duration::from_secs(3600))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        disk.stale_registry_uploads(Duration::ZERO).await.unwrap(),
+        vec![id]
+    );
+    drop(dir);
+}
