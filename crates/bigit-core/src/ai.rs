@@ -1,0 +1,930 @@
+//! AI assist (docs/AI_AGENTS.md): task kinds, the agent payload the runner receives, the
+//! strict per-kind output schemas, and the sensitive-content filters. Shared by the server
+//! (which validates authoritatively before anything is applied) and the runner (which
+//! validates before uploading). Pure: no IO.
+//!
+//! The model is never trusted. Its output is data that must match one closed schema per
+//! kind: unknown fields, wrong types, oversized values, unsafe paths and control
+//! characters are rejected, and nothing in it is ever executed.
+
+pub mod fake;
+
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// Largest accepted output document (`/output/result.json`), in bytes.
+pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+/// Largest free-text field (summary, answer, description).
+pub const MAX_TEXT: usize = 20_000;
+/// Largest single review comment body.
+pub const MAX_COMMENT: usize = 8_000;
+/// Most inline review comments.
+pub const MAX_COMMENTS: usize = 50;
+/// Largest release notes.
+pub const MAX_NOTES: usize = 50_000;
+/// Largest converted CI configuration.
+pub const MAX_YAML: usize = 128 * 1024;
+
+/// What an AI task does (AI_AGENTS.md §1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    MrReview,
+    MentionAnswer,
+    ImplementIssue,
+    FixPipeline,
+    MrDescription,
+    ReleaseNotes,
+    Triage,
+    CiConvert,
+    CveFix,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 9] = [
+        Kind::MrReview,
+        Kind::MentionAnswer,
+        Kind::ImplementIssue,
+        Kind::FixPipeline,
+        Kind::MrDescription,
+        Kind::ReleaseNotes,
+        Kind::Triage,
+        Kind::CiConvert,
+        Kind::CveFix,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::MrReview => "mr_review",
+            Kind::MentionAnswer => "mention_answer",
+            Kind::ImplementIssue => "implement_issue",
+            Kind::FixPipeline => "fix_pipeline",
+            Kind::MrDescription => "mr_description",
+            Kind::ReleaseNotes => "release_notes",
+            Kind::Triage => "triage",
+            Kind::CiConvert => "ci_convert",
+            Kind::CveFix => "cve_fix",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+
+    /// Kinds whose agent may edit the checkout; the runner pushes the result to the task's
+    /// `ai/` branch and the server opens a draft merge request.
+    pub fn writes(self) -> bool {
+        matches!(
+            self,
+            Kind::ImplementIssue | Kind::FixPipeline | Kind::CveFix
+        )
+    }
+}
+
+impl fmt::Display for Kind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// The AI CLI a task runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Backend {
+    Claude,
+    Codex,
+}
+
+impl Backend {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Backend::Claude => "claude",
+            Backend::Codex => "codex",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Backend> {
+        match s {
+            "claude" => Some(Backend::Claude),
+            "codex" => Some(Backend::Codex),
+            _ => None,
+        }
+    }
+}
+
+/// The `agent` section of an agent job's payload (CI_SPEC.md §5). The server renders the
+/// prompt; the runner writes `prompt.md` and `task.json` into the sandbox's read-only
+/// `/context` and never interprets them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentTask {
+    pub task_id: i64,
+    pub kind: Kind,
+    pub backend: Backend,
+    /// The rendered prompt (instructions plus fenced untrusted content).
+    pub prompt: String,
+    /// The same context as structured data (`/context/task.json`).
+    pub context: serde_json::Value,
+    /// Write kinds: the branch the runner pushes the agent's changes to (`ai/...`).
+    #[serde(default)]
+    pub branch: Option<String>,
+    /// Write kinds: the agent may edit files and run commands in the sandbox.
+    pub write: bool,
+    /// Conversation turn cap passed to the CLI.
+    pub max_turns: u32,
+}
+
+/// Token and cost figures the CLI reported (all optional).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Usage {
+    #[serde(default)]
+    pub cost_usd: Option<f64>,
+    #[serde(default)]
+    pub tokens_in: Option<i64>,
+    #[serde(default)]
+    pub tokens_out: Option<i64>,
+    #[serde(default)]
+    pub duration_ms: Option<i64>,
+}
+
+impl Usage {
+    /// Drops negative, non-finite or absurd values.
+    pub fn sanitized(&self) -> Usage {
+        let count = |v: Option<i64>| v.filter(|n| (0..=1_000_000_000_000).contains(n));
+        Usage {
+            cost_usd: self
+                .cost_usd
+                .filter(|c| c.is_finite() && (0.0..=100_000.0).contains(c)),
+            tokens_in: count(self.tokens_in),
+            tokens_out: count(self.tokens_out),
+            duration_ms: count(self.duration_ms),
+        }
+    }
+}
+
+/// The pushed commit of a write task, as the runner reports it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pushed {
+    pub branch: String,
+    pub sha: String,
+}
+
+/// Body of `PUT /api/v1/runner/jobs/{id}/ai_result`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Submission {
+    pub output: serde_json::Value,
+    #[serde(default)]
+    pub usage: Usage,
+    #[serde(default)]
+    pub pushed: Option<Pushed>,
+}
+
+// ------------------------------------------------------------------ outputs --
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    New,
+    Old,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Info,
+    Minor,
+    Major,
+    Critical,
+}
+
+impl Severity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Severity::Info => "info",
+            Severity::Minor => "minor",
+            Severity::Major => "major",
+            Severity::Critical => "critical",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewComment {
+    pub path: String,
+    pub line: u32,
+    pub side: Side,
+    pub body: String,
+    pub severity: Severity,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Review {
+    pub summary: String,
+    pub comments: Vec<ReviewComment>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Answer {
+    pub answer: String,
+}
+
+/// Implement, fix-pipeline and CVE-fix tasks: the merge request text. The code itself is
+/// in the commit the runner pushed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    pub title: String,
+    pub description: String,
+    pub commit_message: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Description {
+    pub title: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseNotes {
+    pub notes: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Duplicate {
+    pub iid: i64,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Triage {
+    pub labels: Vec<String>,
+    pub duplicates: Vec<Duplicate>,
+    pub summary: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CiConversion {
+    pub yaml: String,
+    pub notes: String,
+}
+
+/// A validated output (serializes as the kind's JSON object).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Output {
+    Review(Review),
+    Answer(Answer),
+    Change(Change),
+    Description(Description),
+    ReleaseNotes(ReleaseNotes),
+    Triage(Triage),
+    CiConversion(CiConversion),
+}
+
+/// Why an output was rejected. The message is fixed text (never model output), so it can
+/// be shown and stored.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum OutputError {
+    #[error("the agent output is larger than {MAX_OUTPUT_BYTES} bytes")]
+    TooLarge,
+    #[error("the agent output is not valid JSON for this task kind")]
+    Schema,
+    #[error("the agent output has a field that is too long or has too many entries")]
+    Limit,
+    #[error("the agent output contains control characters")]
+    Control,
+    #[error("the agent output names an unsafe file path")]
+    Path,
+    #[error("the agent output has an invalid value")]
+    Value,
+}
+
+fn text(s: &str, max: usize, multiline: bool) -> Result<(), OutputError> {
+    if s.len() > max {
+        return Err(OutputError::Limit);
+    }
+    if s.chars().any(|c| {
+        (c.is_control() && !(multiline && matches!(c, '\n' | '\t' | '\r')))
+            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    }) {
+        return Err(OutputError::Control);
+    }
+    Ok(())
+}
+
+fn line(s: &str, max: usize) -> Result<(), OutputError> {
+    if s.trim().is_empty() {
+        return Err(OutputError::Value);
+    }
+    text(s, max, false)
+}
+
+/// A repository-relative file path: no absolute path, `..`, `.git` component, backslash,
+/// NUL or control character, at most 4 KiB.
+pub fn safe_path(p: &str) -> bool {
+    !p.is_empty()
+        && p.len() <= 4096
+        && !p.starts_with('/')
+        && !p.contains('\\')
+        && !p.chars().any(char::is_control)
+        && p.split('/').all(|seg| {
+            !seg.is_empty() && seg != "." && seg != ".." && !seg.eq_ignore_ascii_case(".git")
+        })
+}
+
+fn label(s: &str) -> Result<(), OutputError> {
+    line(s, 255)?;
+    if s.contains(',') {
+        return Err(OutputError::Value);
+    }
+    Ok(())
+}
+
+/// Parses and validates the output of a `kind` task.
+pub fn validate(kind: Kind, raw: &[u8]) -> Result<Output, OutputError> {
+    if raw.len() > MAX_OUTPUT_BYTES {
+        return Err(OutputError::TooLarge);
+    }
+    let value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| OutputError::Schema)?;
+    validate_value(kind, value)
+}
+
+/// [`validate`] for an already parsed document (size checked on its serialization).
+pub fn validate_value(kind: Kind, value: serde_json::Value) -> Result<Output, OutputError> {
+    if serde_json::to_vec(&value)
+        .map_err(|_| OutputError::Schema)?
+        .len()
+        > MAX_OUTPUT_BYTES
+    {
+        return Err(OutputError::TooLarge);
+    }
+    let schema = |_| OutputError::Schema;
+    Ok(match kind {
+        Kind::MrReview => {
+            let r: Review = serde_json::from_value(value).map_err(schema)?;
+            text(&r.summary, MAX_TEXT, true)?;
+            if r.comments.len() > MAX_COMMENTS {
+                return Err(OutputError::Limit);
+            }
+            for c in &r.comments {
+                if !safe_path(&c.path) {
+                    return Err(OutputError::Path);
+                }
+                if c.line == 0 || c.line > 10_000_000 {
+                    return Err(OutputError::Value);
+                }
+                line(&c.body, MAX_COMMENT).or_else(|e| {
+                    if e == OutputError::Control {
+                        text(&c.body, MAX_COMMENT, true)
+                    } else {
+                        Err(e)
+                    }
+                })?;
+            }
+            Output::Review(r)
+        }
+        Kind::MentionAnswer => {
+            let a: Answer = serde_json::from_value(value).map_err(schema)?;
+            if a.answer.trim().is_empty() {
+                return Err(OutputError::Value);
+            }
+            text(&a.answer, MAX_TEXT, true)?;
+            Output::Answer(a)
+        }
+        Kind::ImplementIssue | Kind::FixPipeline | Kind::CveFix => {
+            let c: Change = serde_json::from_value(value).map_err(schema)?;
+            line(&c.title, 255)?;
+            text(&c.description, MAX_TEXT, true)?;
+            if c.commit_message.trim().is_empty() {
+                return Err(OutputError::Value);
+            }
+            text(&c.commit_message, 4000, true)?;
+            Output::Change(c)
+        }
+        Kind::MrDescription => {
+            let d: Description = serde_json::from_value(value).map_err(schema)?;
+            line(&d.title, 255)?;
+            text(&d.description, MAX_TEXT, true)?;
+            Output::Description(d)
+        }
+        Kind::ReleaseNotes => {
+            let n: ReleaseNotes = serde_json::from_value(value).map_err(schema)?;
+            if n.notes.trim().is_empty() {
+                return Err(OutputError::Value);
+            }
+            text(&n.notes, MAX_NOTES, true)?;
+            Output::ReleaseNotes(n)
+        }
+        Kind::Triage => {
+            let t: Triage = serde_json::from_value(value).map_err(schema)?;
+            if t.labels.len() > 20 || t.duplicates.len() > 10 {
+                return Err(OutputError::Limit);
+            }
+            for l in &t.labels {
+                label(l)?;
+            }
+            for d in &t.duplicates {
+                if d.iid <= 0 {
+                    return Err(OutputError::Value);
+                }
+                text(&d.reason, 1000, true)?;
+            }
+            text(&t.summary, 4000, true)?;
+            Output::Triage(t)
+        }
+        Kind::CiConvert => {
+            let c: CiConversion = serde_json::from_value(value).map_err(schema)?;
+            if c.yaml.trim().is_empty() {
+                return Err(OutputError::Value);
+            }
+            text(&c.yaml, MAX_YAML, true)?;
+            text(&c.notes, 8000, true)?;
+            Output::CiConversion(c)
+        }
+    })
+}
+
+/// The JSON Schema of a kind's output, given to the agent in its prompt and to CLIs that
+/// accept one. [`validate`] is the authority; this document describes the same shape.
+pub fn json_schema(kind: Kind) -> serde_json::Value {
+    use serde_json::json;
+    let s = |max: usize| json!({"type": "string", "maxLength": max});
+    let object = |props: serde_json::Value, required: &[&str]| json!({"type": "object", "additionalProperties": false, "properties": props, "required": required});
+    match kind {
+        Kind::MrReview => object(
+            json!({
+                "summary": s(MAX_TEXT),
+                "comments": {"type": "array", "maxItems": MAX_COMMENTS, "items": object(json!({
+                    "path": s(4096),
+                    "line": {"type": "integer", "minimum": 1},
+                    "side": {"enum": ["new", "old"]},
+                    "body": s(MAX_COMMENT),
+                    "severity": {"enum": ["info", "minor", "major", "critical"]}
+                }), &["path", "line", "side", "body", "severity"])}
+            }),
+            &["summary", "comments"],
+        ),
+        Kind::MentionAnswer => object(json!({"answer": s(MAX_TEXT)}), &["answer"]),
+        Kind::ImplementIssue | Kind::FixPipeline | Kind::CveFix => object(
+            json!({"title": s(255), "description": s(MAX_TEXT), "commit_message": s(4000)}),
+            &["title", "description", "commit_message"],
+        ),
+        Kind::MrDescription => object(
+            json!({"title": s(255), "description": s(MAX_TEXT)}),
+            &["title", "description"],
+        ),
+        Kind::ReleaseNotes => object(json!({"notes": s(MAX_NOTES)}), &["notes"]),
+        Kind::Triage => object(
+            json!({
+                "labels": {"type": "array", "maxItems": 20, "items": s(255)},
+                "duplicates": {"type": "array", "maxItems": 10, "items": object(
+                    json!({"iid": {"type": "integer", "minimum": 1}, "reason": s(1000)}),
+                    &["iid", "reason"])},
+                "summary": s(4000)
+            }),
+            &["labels", "duplicates", "summary"],
+        ),
+        Kind::CiConvert => object(
+            json!({"yaml": s(MAX_YAML), "notes": s(8000)}),
+            &["yaml", "notes"],
+        ),
+    }
+}
+
+// --------------------------------------------------------- sensitive content --
+
+/// Files never given to an agent, neither in the prompt nor in the sandbox checkout:
+/// environment files, private keys and keystores, credential stores of common tools.
+pub fn sensitive_path(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    let exact = [
+        ".env",
+        ".netrc",
+        "_netrc",
+        ".npmrc",
+        ".pypirc",
+        ".pgpass",
+        ".git-credentials",
+        ".dockercfg",
+        "credentials",
+        "credentials.json",
+        "credentials.yml",
+        "credentials.yaml",
+        "secrets.json",
+        "secrets.yml",
+        "secrets.yaml",
+        "id_rsa",
+        "id_dsa",
+        "id_ecdsa",
+        "id_ed25519",
+        "terraform.tfvars",
+        "service-account.json",
+    ];
+    let suffixes = [
+        ".pem",
+        ".key",
+        ".p12",
+        ".pfx",
+        ".jks",
+        ".keystore",
+        ".kdbx",
+        ".tfstate",
+        ".ppk",
+        ".asc",
+        ".gpg",
+        ".age",
+    ];
+    exact.contains(&name.as_str())
+        || name.starts_with(".env.")
+        || name.ends_with(".env")
+        || (name.starts_with("id_") && !name.ends_with(".pub") && !name.contains('.'))
+        || suffixes.iter().any(|s| name.ends_with(s))
+        || path
+            .to_ascii_lowercase()
+            .split('/')
+            .any(|seg| seg == ".ssh" || seg == ".aws" || seg == ".gnupg" || seg == ".docker")
+}
+
+/// Text replacing redacted secret material.
+pub const REDACTED: &str = "[REDACTED]";
+
+fn token_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')
+}
+
+/// Removes private key blocks and well-known token shapes (BiGit tokens, AWS access keys,
+/// GitHub, GitLab, Slack and OpenAI/Anthropic-style API keys) from untrusted text before
+/// it reaches a prompt.
+pub fn redact(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    // Private key blocks: from `-----BEGIN ... PRIVATE KEY-----` to the matching END line
+    // (or the end of the text when it is cut off).
+    while let Some(start) = rest.find("-----BEGIN ") {
+        let header = rest[start..].lines().next().unwrap_or_default();
+        if !header.contains("PRIVATE KEY") {
+            out.push_str(&rest[..start + 11]);
+            rest = &rest[start + 11..];
+            continue;
+        }
+        out.push_str(&rest[..start]);
+        out.push_str(REDACTED);
+        let after = &rest[start + 11..];
+        rest = match after.find("-----END ") {
+            Some(end) => {
+                let tail = &after[end + 9..];
+                &tail[tail.find("-----").map_or(tail.len(), |i| i + 5)..]
+            }
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    redact_tokens(&out)
+}
+
+fn redact_tokens(input: &str) -> String {
+    const PREFIXES: &[(&str, usize)] = &[
+        ("bgt_", 20),
+        ("bgp_", 20),
+        ("bgd_", 20),
+        ("bgj_", 20),
+        ("bgr_", 20),
+        ("bgrt_", 20),
+        ("ghp_", 20),
+        ("gho_", 20),
+        ("ghs_", 20),
+        ("github_pat_", 20),
+        ("glpat-", 16),
+        ("xoxb-", 10),
+        ("xoxp-", 10),
+        ("sk-", 20),
+        ("AKIA", 16),
+        ("ASIA", 16),
+        // JSON Web Tokens (OAuth access tokens of CLI logins): `eyJ<header>.<payload>.<sig>`.
+        ("eyJ", 30),
+    ];
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut copied = 0;
+    while i < bytes.len() {
+        let boundary = i == 0 || !token_char(bytes[i - 1]);
+        if boundary
+            && let Some((p, min)) = PREFIXES
+                .iter()
+                .find(|(p, _)| bytes[i..].starts_with(p.as_bytes()))
+        {
+            let dots = *p == "eyJ";
+            let mut j = i + p.len();
+            while j < bytes.len() && (token_char(bytes[j]) || (dots && bytes[j] == b'.')) {
+                j += 1;
+            }
+            if j - i - p.len() >= *min {
+                out.push_str(&input[copied..i]);
+                out.push_str(REDACTED);
+                copied = j;
+                i = j;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out.push_str(&input[copied..]);
+    out
+}
+
+/// Whether bytes look binary (a NUL in the first 8 KiB).
+pub fn binary(data: &[u8]) -> bool {
+    data.iter().take(8192).any(|b| *b == 0)
+}
+
+/// Cuts `s` to at most `max` bytes on a character boundary; `true` when it was cut.
+pub fn truncate(s: &mut String, max: usize) -> bool {
+    if s.len() <= max {
+        return false;
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.truncate(end);
+    true
+}
+
+/// `ai/` branch names: lowercase letters, digits, `.`, `_`, `-` and `/`, at most 120 bytes.
+pub fn valid_branch(name: &str) -> bool {
+    name.len() <= 123
+        && name.strip_prefix("ai/").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest.as_bytes()[0].is_ascii_alphanumeric()
+                && rest.bytes().all(|b| {
+                    b.is_ascii_lowercase()
+                        || b.is_ascii_digit()
+                        || matches!(b, b'.' | b'_' | b'-' | b'/')
+                })
+                && !rest.contains("..")
+                && !rest.contains("//")
+                && !rest.ends_with('/')
+                && !rest.ends_with(".lock")
+                && !rest.ends_with('.')
+        })
+}
+
+/// A slug for branch names (GitLab-like): lowercase ASCII words joined by `-`, ≤ `max`.
+pub fn slug(text: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() {
+            if dash && !out.is_empty() {
+                out.push('-');
+            }
+            dash = false;
+            out.push(c.to_ascii_lowercase());
+            if out.len() >= max {
+                break;
+            }
+        } else {
+            dash = true;
+        }
+    }
+    out.trim_matches('-').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn ok(kind: Kind, v: serde_json::Value) -> Result<Output, OutputError> {
+        validate(kind, &serde_json::to_vec(&v).unwrap())
+    }
+
+    #[test]
+    fn redaction_handles_multibyte_text() {
+        let text = format!("é{}ü bgj_{} 日本", "é".repeat(10), "a".repeat(51));
+        let out = redact(&text);
+        assert!(out.starts_with("ééééééééééé") && out.contains(REDACTED) && out.ends_with(" 日本"));
+        assert_eq!(redact("ééé"), "ééé");
+    }
+
+    #[test]
+    fn kinds_round_trip() {
+        for k in Kind::ALL {
+            assert_eq!(Kind::parse(k.as_str()), Some(k));
+        }
+        assert_eq!(Kind::parse("deploy"), None);
+        assert!(Kind::ImplementIssue.writes() && Kind::CveFix.writes());
+        assert!(!Kind::MrReview.writes() && !Kind::MentionAnswer.writes());
+    }
+
+    #[test]
+    fn every_kind_accepts_its_fake_output_and_rejects_unknown_fields() {
+        for k in Kind::ALL {
+            let good = fake::canned(k, &json!({}));
+            assert!(ok(k, good.clone()).is_ok(), "{k}");
+            let mut bad = good;
+            bad.as_object_mut()
+                .unwrap()
+                .insert("run".into(), json!("rm -rf /"));
+            assert_eq!(ok(k, bad), Err(OutputError::Schema), "{k}");
+        }
+    }
+
+    #[test]
+    fn review_rules() {
+        let review = |path: &str, line: u32, body: &str| json!({"summary":"s","comments":[{"path":path,"line":line,"side":"new","body":body,"severity":"minor"}]});
+        assert!(ok(Kind::MrReview, review("src/a.rs", 3, "fine")).is_ok());
+        for p in [
+            "../etc/passwd",
+            "/etc/passwd",
+            "a/../../b",
+            "a\\b",
+            ".git/config",
+            "a//b",
+            "",
+            "a\u{0}b",
+        ] {
+            assert_eq!(
+                ok(Kind::MrReview, review(p, 1, "x")),
+                Err(OutputError::Path),
+                "{p:?}"
+            );
+        }
+        assert_eq!(
+            ok(Kind::MrReview, review("a", 0, "x")),
+            Err(OutputError::Value)
+        );
+        assert_eq!(
+            ok(Kind::MrReview, review("a", 1, &"x".repeat(MAX_COMMENT + 1))),
+            Err(OutputError::Limit)
+        );
+        assert_eq!(
+            ok(Kind::MrReview, review("a", 1, "evil \u{202e} text")),
+            Err(OutputError::Control)
+        );
+        let many: Vec<_> = (0..=MAX_COMMENTS)
+            .map(|i| json!({"path":"a","line":i+1,"side":"new","body":"x","severity":"info"}))
+            .collect();
+        assert_eq!(
+            ok(Kind::MrReview, json!({"summary":"s","comments":many})),
+            Err(OutputError::Limit)
+        );
+        assert_eq!(
+            ok(
+                Kind::MrReview,
+                json!({"summary":"s","comments":[{"path":"a","line":1,"side":"middle","body":"x","severity":"info"}]})
+            ),
+            Err(OutputError::Schema)
+        );
+        assert_eq!(
+            ok(Kind::MrReview, json!({"summary":"s"})),
+            Err(OutputError::Schema)
+        );
+    }
+
+    #[test]
+    fn size_and_syntax() {
+        assert_eq!(
+            validate(Kind::MentionAnswer, b"not json"),
+            Err(OutputError::Schema)
+        );
+        assert_eq!(
+            validate(Kind::MentionAnswer, &vec![b' '; MAX_OUTPUT_BYTES + 1]),
+            Err(OutputError::TooLarge)
+        );
+        assert_eq!(
+            ok(Kind::MentionAnswer, json!({"answer":"  "})),
+            Err(OutputError::Value)
+        );
+        assert_eq!(
+            ok(Kind::MentionAnswer, json!([1, 2])),
+            Err(OutputError::Schema)
+        );
+        assert_eq!(
+            ok(
+                Kind::Triage,
+                json!({"labels":["a,b"],"duplicates":[],"summary":""})
+            ),
+            Err(OutputError::Value)
+        );
+        assert_eq!(
+            ok(
+                Kind::Triage,
+                json!({"labels":[],"duplicates":[{"iid":0,"reason":""}],"summary":""})
+            ),
+            Err(OutputError::Value)
+        );
+        assert_eq!(
+            ok(
+                Kind::ImplementIssue,
+                json!({"title":"t\nx","description":"","commit_message":"m"})
+            ),
+            Err(OutputError::Control)
+        );
+    }
+
+    #[test]
+    fn sensitive_paths() {
+        for p in [
+            ".env",
+            "config/.env.production",
+            "prod.env",
+            "certs/server.key",
+            "a/tls.pem",
+            "deploy/id_rsa",
+            "home/.ssh/config",
+            ".aws/credentials",
+            "keystore.jks",
+            ".npmrc",
+            "infra/terraform.tfvars",
+        ] {
+            assert!(sensitive_path(p), "{p}");
+        }
+        for p in [
+            "src/main.rs",
+            "README.md",
+            "id_rsa.pub",
+            "docs/env.md",
+            "keys.rs",
+            "environment.ts",
+        ] {
+            assert!(!sensitive_path(p), "{p}");
+        }
+    }
+
+    #[test]
+    fn redaction() {
+        let key = "before\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nafter";
+        let r = redact(key);
+        assert!(!r.contains("b3BlbnNzaC1rZXk"), "{r}");
+        assert!(
+            r.starts_with("before\n[REDACTED]") && r.ends_with("after"),
+            "{r}"
+        );
+        let cert = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
+        assert_eq!(redact(cert), cert);
+        let t = format!("token bgj_{} and AKIAIOSFODNN7EXAMPLE x", "a".repeat(51));
+        let r = redact(&t);
+        assert_eq!(r, "token [REDACTED] and [REDACTED] x");
+        assert_eq!(redact("sk-short"), "sk-short");
+        assert_eq!(redact("mask-ed bgt_"), "mask-ed bgt_");
+        let unterminated = "x -----BEGIN RSA PRIVATE KEY-----\nAAAA";
+        assert_eq!(redact(unterminated), "x [REDACTED]");
+        let jwt = "access eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXNpZ25hdHVyZQ done";
+        assert_eq!(redact(jwt), "access [REDACTED] done");
+    }
+
+    #[test]
+    fn branches_and_slugs() {
+        assert!(valid_branch("ai/issue-12-fix-login"));
+        assert!(valid_branch("ai/fix-77"));
+        for b in [
+            "main",
+            "ai/",
+            "ai/../main",
+            "ai/x.lock",
+            "ai/X",
+            "ai/a b",
+            "ai//x",
+            "refs/heads/ai/x",
+        ] {
+            assert!(!valid_branch(b), "{b}");
+        }
+        assert_eq!(slug("Fix the Login: page!", 40), "fix-the-login-page");
+        assert_eq!(slug("ÜÄ", 40), "");
+        assert_eq!(slug("a".repeat(100).as_str(), 10).len(), 10);
+    }
+
+    #[test]
+    fn usage_is_sanitized() {
+        let u = Usage {
+            cost_usd: Some(f64::NAN),
+            tokens_in: Some(-1),
+            tokens_out: Some(10),
+            duration_ms: Some(5),
+        }
+        .sanitized();
+        assert_eq!(u.cost_usd, None);
+        assert_eq!(u.tokens_in, None);
+        assert_eq!(u.tokens_out, Some(10));
+    }
+
+    #[test]
+    fn schemas_are_closed_objects() {
+        for k in Kind::ALL {
+            let s = json_schema(k);
+            assert_eq!(s["additionalProperties"], json!(false), "{k}");
+        }
+    }
+}

@@ -348,7 +348,7 @@ pub async fn pick(
         Picked,
         r#"SELECT j.id,j.pipeline_id,j.project_id,j.spec,j.protected,j.user_id AS "user_id!",j.executor_kind,j.resource_group
  FROM ci_jobs j JOIN projects p ON p.id=j.project_id
- WHERE j.status='pending' AND j.user_id IS NOT NULL AND p.deleted_at IS NULL AND p.ci_enabled
+ WHERE j.status='pending' AND j.user_id IS NOT NULL AND p.deleted_at IS NULL AND (p.ci_enabled OR j.executor_kind='agent')
  AND j.tags <@ $2::text[] AND (cardinality(j.tags)>0 OR $3)
  AND (NOT $4 OR j.protected) AND j.executor_kind=ANY($5)
  AND ($6='instance'
@@ -445,15 +445,18 @@ pub struct TokenJob {
     pub active: bool,
     pub canceling: bool,
     pub user_id: i64,
+    /// An AI job token (`ai_job`): accepted for the trace and job state only.
+    pub ai: bool,
 }
 
 pub async fn job_for_token(pool: &PgPool, hash: &[u8]) -> Result<Option<TokenJob>> {
     sqlx::query_as!(
         TokenJob,
         r#"SELECT j.id AS job_id,j.project_id,j.pipeline_id,j.status,j.protected,
- (t.expires_at>now() AND j.status='running') AS "active!",(j.cancel_requested_at IS NOT NULL) AS "canceling!",t.user_id
+ (t.expires_at>now() AND j.status='running') AS "active!",(j.cancel_requested_at IS NOT NULL) AS "canceling!",t.user_id,
+ (t.kind='ai_job') AS "ai!"
  FROM repository_tokens t JOIN ci_jobs j ON j.id=t.job_id
- WHERE t.token_hash=$1 AND t.kind='job'"#,
+ WHERE t.token_hash=$1 AND t.kind IN ('job','ai_job')"#,
         hash
     )
     .fetch_optional(pool)

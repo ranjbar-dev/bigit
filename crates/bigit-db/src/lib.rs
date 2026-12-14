@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod admin;
+pub mod ai;
 pub mod boards;
 pub mod ci;
 pub mod events;
@@ -34,6 +35,8 @@ pub mod webhooks;
 pub mod wikis;
 use secrecy::{ExposeSecret, SecretString};
 pub use sqlx::{Error, PgConnection, PgPool};
+/// A transaction on the pool.
+pub type PgTransaction = sqlx::Transaction<'static, sqlx::Postgres>;
 use sqlx::{Result, postgres::PgPoolOptions};
 
 pub async fn connect(url: &SecretString) -> Result<PgPool> {

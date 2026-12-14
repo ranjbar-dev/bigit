@@ -227,7 +227,7 @@ pub async fn latest_ref_job(
  JOIN ci_jobs j ON j.pipeline_id=p.id AND j.name=$3 AND NOT j.retried AND j.status='success'
  JOIN ci_job_artifacts a ON a.job_id=j.id AND a.kind='archive'
  WHERE p.project_id=$1 AND p.ref=$2 AND p.status='success'
- AND p.id=(SELECT max(id) FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND status='success')
+ AND p.id=(SELECT max(id) FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND status='success' AND source<>'ai')
  LIMIT 1",
         project,
         ref_name,

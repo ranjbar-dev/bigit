@@ -1,4 +1,6 @@
 //! Project-scoped token resolution always includes both token hash and destination.
+//! An AI job token (`ai_job`, owned by bigit-bot) works only while its agent job runs
+//! without a cancel request; what it may push is decided by the push hook.
 use sqlx::{PgPool, Result};
 
 pub async fn resolve(pool: &PgPool, project: i64, hash: &[u8], write: bool) -> Result<Option<i64>> {
@@ -7,7 +9,10 @@ pub async fn resolve(pool: &PgPool, project: i64, hash: &[u8], write: bool) -> R
  WHERE t.token_hash=$1 AND t.project_id=$2 AND p.id=t.project_id AND p.deleted_at IS NULL
  AND t.user_id=u.id AND u.state='active' AND t.revoked_at IS NULL AND t.expires_at>now()
  AND ((t.kind IN ('deploy','project') AND u.is_bot AND NOT u.is_admin) OR
-      (t.kind='job' AND NOT $3 AND NOT u.is_bot AND NOT enrollment_due(u.id)))
+      (t.kind='job' AND NOT $3 AND NOT u.is_bot AND NOT enrollment_due(u.id)) OR
+      (t.kind='ai_job' AND u.is_bot AND NOT u.is_admin AND u.id=ai_bot_id() AND EXISTS(SELECT 1 FROM ci_jobs j
+        WHERE j.id=t.job_id AND j.project_id=t.project_id AND j.executor_kind='agent' AND j.status='running'
+        AND j.cancel_requested_at IS NULL)))
  AND (NOT $3 OR p.archived_at IS NULL)
  AND (CASE WHEN $3 THEN 'write_repository' ELSE 'read_repository' END)=ANY(t.scopes)
  RETURNING t.user_id",

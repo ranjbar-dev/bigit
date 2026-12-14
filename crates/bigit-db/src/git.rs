@@ -57,10 +57,17 @@ pub async fn project(
     access(pool, actor, id, write).await
 }
 
+/// `actor`'s Git access to project `id`. bigit-bot is never a member: it has Reporter
+/// (read) or Developer (write) access only while a live AI job token of that project
+/// exists, and the push hook narrows its writes to the task's `ai/` branch.
 pub async fn access(pool: &PgPool, actor: i64, id: i64, write: bool) -> Result<Option<Project>> {
     let row=sqlx::query_as!(Project,r#"SELECT p.id,p.namespace_id,p.name,p.default_branch,
         p.full_path::text AS "full_path!",p.visibility,(p.archived_at IS NOT NULL) AS "archived!",
-        effective_level($1,p.namespace_id,p.id) AS "level!",p.merge_method,p.squash_option,
+        (CASE WHEN u.is_bot AND u.id=ai_bot_id() THEN coalesce((SELECT max(CASE WHEN 'write_repository'=ANY(t.scopes)
+          THEN 30 ELSE 20 END) FROM repository_tokens t JOIN ci_jobs j ON j.id=t.job_id
+          WHERE t.project_id=p.id AND t.kind='ai_job' AND t.revoked_at IS NULL AND t.expires_at>now()
+          AND j.status='running' AND j.cancel_requested_at IS NULL),0)
+          ELSE effective_level($1,p.namespace_id,p.id) END)::smallint AS "level!",p.merge_method,p.squash_option,
         p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
         p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline
         FROM projects p JOIN users u ON u.id=$1

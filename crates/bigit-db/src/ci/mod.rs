@@ -121,30 +121,22 @@ pub async fn readers(pool: &PgPool, project: i64, candidates: &[i64]) -> Result<
     .await
 }
 
-/// The project of a pipeline or job (`kind` is `pipeline` or `job`).
-async fn event_project(pool: &PgPool, kind: &str, target: i64) -> Result<Option<i64>> {
-    if kind == "job" {
-        sqlx::query_scalar!("SELECT project_id FROM ci_jobs WHERE id=$1", target)
-            .fetch_optional(pool)
-            .await
-    } else {
-        sqlx::query_scalar!("SELECT project_id FROM ci_pipelines WHERE id=$1", target)
-            .fetch_optional(pool)
-            .await
-    }
-}
-
-/// Subscribers among `users` who may still read the pipeline or job.
+/// Subscribers among `users` who may still read the pipeline or job. An agent job or AI
+/// pipeline is readable only by who may see its AI task.
 pub async fn event_readers(
     pool: &PgPool,
     kind: &str,
     target: i64,
     users: &[i64],
 ) -> Result<Vec<i64>> {
-    match event_project(pool, kind, target).await? {
-        Some(project) => readers(pool, project, users).await,
-        None => Ok(Vec::new()),
-    }
+    sqlx::query_scalar!(
+        r#"SELECT x.u AS "u!" FROM unnest($3::bigint[]) AS x(u) WHERE ci_target_visible(x.u,$1,$2)"#,
+        kind,
+        target,
+        users
+    )
+    .fetch_all(pool)
+    .await
 }
 
 /// The pipelines or jobs among `targets` that `user` may read.
@@ -154,23 +146,14 @@ pub async fn event_readable(
     kind: &str,
     targets: &[i64],
 ) -> Result<Vec<i64>> {
-    if kind == "job" {
-        sqlx::query_scalar!(
-            r#"SELECT j.id AS "id!" FROM ci_jobs j WHERE j.id=ANY($2) AND ci_project_visible($1,j.project_id)"#,
-            user,
-            targets
-        )
-        .fetch_all(pool)
-        .await
-    } else {
-        sqlx::query_scalar!(
-            r#"SELECT p.id AS "id!" FROM ci_pipelines p WHERE p.id=ANY($2) AND ci_project_visible($1,p.project_id)"#,
-            user,
-            targets
-        )
-        .fetch_all(pool)
-        .await
-    }
+    sqlx::query_scalar!(
+        r#"SELECT x.id AS "id!" FROM unnest($3::bigint[]) AS x(id) WHERE ci_target_visible($1,$2,x.id)"#,
+        user,
+        kind,
+        targets
+    )
+    .fetch_all(pool)
+    .await
 }
 
 // ---------------------------------------------------------------------------------------
@@ -598,7 +581,7 @@ pub async fn previous_finished(
 ) -> Result<Option<String>> {
     sqlx::query_scalar!(
         "SELECT status FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND mr_id IS NOT DISTINCT FROM $3
- AND id<$4 AND status IN ('success','failed') ORDER BY id DESC LIMIT 1",
+ AND id<$4 AND status IN ('success','failed') AND source<>'ai' ORDER BY id DESC LIMIT 1",
         project,
         ref_name,
         mr_id,
@@ -684,7 +667,7 @@ pub async fn pipeline(pool: &PgPool, project: i64, id: i64) -> Result<Option<Pip
  (SELECT avg(c.coverage)::float8 FROM ci_jobs c WHERE c.pipeline_id=p.id AND NOT c.retried AND c.coverage IS NOT NULL) AS coverage,
  p.info,p.variables_enc
  FROM ci_pipelines p
- WHERE p.project_id=$1 AND p.id=$2"#,
+ WHERE p.project_id=$1 AND p.id=$2 AND p.source<>'ai'"#,
         project,
         id
     )
@@ -722,7 +705,7 @@ pub async fn pipelines(
  (SELECT avg(c.coverage)::float8 FROM ci_jobs c WHERE c.pipeline_id=p.id AND NOT c.retried AND c.coverage IS NOT NULL) AS coverage,
  p.info,NULL::bytea AS variables_enc
  FROM ci_pipelines p
- WHERE p.project_id=$1 AND p.id<$2 AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.ref=$4)
+ WHERE p.project_id=$1 AND p.id<$2 AND p.source<>'ai' AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.ref=$4)
  AND ($5::text IS NULL OR p.sha=$5) AND ($6::text IS NULL OR p.source=$6) AND ($7::bigint IS NULL OR p.mr_id=$7)
  ORDER BY p.id DESC LIMIT $8"#,
         project,
@@ -761,7 +744,7 @@ pub async fn latest_for_ref(
     ref_name: &str,
 ) -> Result<Option<(i64, String)>> {
     Ok(sqlx::query!(
-        "SELECT id,status FROM ci_pipelines WHERE project_id=$1 AND ref=$2 ORDER BY id DESC LIMIT 1",
+        "SELECT id,status FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND source<>'ai' ORDER BY id DESC LIMIT 1",
         project,
         ref_name
     )
@@ -779,7 +762,7 @@ pub async fn latest_for_sha(
     mr_id: i64,
 ) -> Result<Option<(i64, String)>> {
     Ok(sqlx::query!(
-        "SELECT id,status FROM ci_pipelines WHERE project_id=$1 AND sha=$2 AND (ref=$3 OR mr_id=$4)
+        "SELECT id,status FROM ci_pipelines WHERE project_id=$1 AND sha=$2 AND (ref=$3 OR mr_id=$4) AND source<>'ai'
  ORDER BY id DESC LIMIT 1",
         project,
         sha,
@@ -794,7 +777,7 @@ pub async fn latest_for_sha(
 pub async fn delete_pipeline(pool: &PgPool, project: i64, id: i64, actor: i64) -> Result<bool> {
     let mut tx = pool.begin().await?;
     let gone = sqlx::query!(
-        "DELETE FROM ci_pipelines WHERE project_id=$1 AND id=$2 AND status NOT IN ('pending','running')",
+        "DELETE FROM ci_pipelines WHERE project_id=$1 AND id=$2 AND status NOT IN ('pending','running') AND source<>'ai'",
         project,
         id
     )
@@ -893,7 +876,7 @@ pub async fn jobs(
  (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
   WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at
  FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id
- WHERE j.project_id=$1 AND j.pipeline_id=$2 AND ($3 OR NOT j.retried) ORDER BY j.stage_position,j.id"#,
+ WHERE j.project_id=$1 AND j.pipeline_id=$2 AND j.executor_kind<>'agent' AND ($3 OR NOT j.retried) ORDER BY j.stage_position,j.id"#,
         project,
         pipeline,
         include_retried
@@ -927,7 +910,7 @@ pub async fn job(pool: &PgPool, project: i64, id: i64) -> Result<Option<Job>> {
  (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
   WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at
  FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id
- WHERE j.project_id=$1 AND j.id=$2"#,
+ WHERE j.project_id=$1 AND j.id=$2 AND j.executor_kind<>'agent'"#,
         project,
         id
     )
@@ -952,7 +935,7 @@ pub async fn erase(pool: &PgPool, project: i64, job: i64, actor: i64) -> Result<
     let mut tx = pool.begin().await?;
     let done = sqlx::query!(
         "UPDATE ci_jobs SET erased_at=now(),trace_size=0,updated_at=now() WHERE project_id=$1 AND id=$2
- AND status IN ('success','failed','canceled','skipped') RETURNING id",
+ AND executor_kind<>'agent' AND status IN ('success','failed','canceled','skipped') RETURNING id",
         project,
         job
     )

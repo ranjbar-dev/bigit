@@ -637,7 +637,7 @@ pub async fn sample(pool: &PgPool, project: i64, event: &str) -> Result<Option<i
         }
         "pipeline_events" => {
             sqlx::query_scalar!(
-                "SELECT id FROM ci_pipelines WHERE project_id=$1 ORDER BY id DESC LIMIT 1",
+                "SELECT id FROM ci_pipelines WHERE project_id=$1 AND source<>'ai' ORDER BY id DESC LIMIT 1",
                 project
             )
             .fetch_optional(pool)
@@ -645,7 +645,7 @@ pub async fn sample(pool: &PgPool, project: i64, event: &str) -> Result<Option<i
         }
         "job_events" => {
             sqlx::query_scalar!(
-                "SELECT id FROM ci_jobs WHERE project_id=$1 ORDER BY id DESC LIMIT 1",
+                "SELECT id FROM ci_jobs WHERE project_id=$1 AND executor_kind<>'agent' ORDER BY id DESC LIMIT 1",
                 project
             )
             .fetch_optional(pool)

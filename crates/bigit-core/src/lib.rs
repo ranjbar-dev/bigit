@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod ai;
 pub mod config;
 pub mod issues;
 pub mod merge_requests;
