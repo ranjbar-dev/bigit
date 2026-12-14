@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../web/src/lib/api/schema";
 import { confidential, type Account } from "./account";
@@ -205,6 +206,55 @@ test("another member's new issue shows in the open issue list", async () => {
     }),
   ).toBeVisible({ timeout: 15000 });
   await counter.unchanged();
+});
+
+test("a change behind typing in progress waits for an accessible notice", async () => {
+  const project = await newProject("drafting", false);
+  const me = await get<Schema["User"]>(other, "/user");
+  await mutate(page, "/projects/" + String(project.id) + "/members", {
+    user_id: me.id,
+    access_level: 30,
+  } satisfies Schema["AddMember"]);
+  await page.goto("/" + project.full_path + "/-/issues/new");
+  await following(page, "project:" + String(project.id) + ":issues");
+  const marked = await mark(page);
+  // Focus in an editable field: refetches wait, the page offers them instead.
+  const title = page.getByLabel("Title (required)");
+  await title.focus();
+  await mutate(other, "/projects/" + String(project.id) + "/issues", {
+    title: "Meanwhile " + suffix,
+  } satisfies Schema["CreateIssue"]);
+  const notice = page.getByRole("status").filter({
+    hasText: "This page changed on the server.",
+  });
+  await expect(notice).toBeVisible({ timeout: 15000 });
+  await expect(title).toBeFocused();
+  // The same axe rules as a11y.spec.ts, light and dark.
+  for (const dark of [false, true]) {
+    await page.evaluate((on) => {
+      document.documentElement.classList.toggle("dark", on);
+      document.documentElement.classList.toggle("light", !on);
+      document.documentElement.style.colorScheme = on ? "dark" : "light";
+    }, dark);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags([
+        "wcag2a",
+        "wcag2aa",
+        "wcag21a",
+        "wcag21aa",
+        "wcag22aa",
+        "best-practice",
+      ])
+      .include("[data-live-notice]")
+      .analyze();
+    expect(
+      violations.map((v) => v.id),
+      dark ? "dark" : "light",
+    ).toEqual([]);
+  }
+  await notice.getByRole("button", { name: "Show changes" }).click();
+  await expect(notice).toBeHidden();
+  await marked.unchanged();
 });
 
 test("runners, pipelines and the merge request widget follow the runner", async () => {
