@@ -493,3 +493,26 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** with every milestone's specs in one run, the suite made more than ten password sign-ins for the same account from one address, and the sign-in limit (ten per 15 minutes, SECURITY.md §2) correctly refused the rest.
 - **Decision:** global setup signs each pooled account in once and passes the session to the workers in memory. Specs reuse it. A spec that enters sudo mode asks for a session of its own, because sudo belongs to the session. No limit was changed.
 - **Consequences:** a spec that signs out, or changes the pooled account's password or sessions, must use its own session.
+
+## 2026-12-14 - Dev runner image builds, the dev registry for jobs, and browser-test tokens
+
+- **Context:** Kaniko needs root and a registry login, but the dev runner runs job scripts as `1000:1000`. Job containers cannot reach `CI_REGISTRY` (`localhost:5443`) or the token address (`http://localhost:3000`). BuildKit pushes an attestation entry with the platform `unknown/unknown`. Token creation is limited to 10 per 15 minutes per user.
+- **Decision:**
+  - The dev runner adds a `kaniko` entry (tag `kaniko`, `user = "image"`). Every other job keeps the unprivileged default. Production operators run image builds on a dedicated runner entry in the same way (CI_SPEC.md §8).
+  - The dev `runner-gateway` serves the registry to jobs at `https://bigit.ci.internal:5443` and rewrites the token address in the login challenge. The token audience stays `localhost:5443`. This is development only, and TLS stays verified with the gateway CA.
+  - Registry attestation entries are neither platforms nor scan targets.
+  - Browser tests add `host:port` entries to the outbound allowlist and remove only their own. Specs that only need a credential share one run token, created in global setup and revoked in teardown.
+- **Consequences:** a Kaniko job needs the `kaniko` tag, a login step and, in development, `--registry-certificate` pointing at the gateway CA. Image tags built with BuildKit get a settled scan.
+
+## 2026-12-14 - First production release from a git checkout
+
+- **Context:** the operator asked for the current state to be deployed while the security review fixes were still in progress. The host ran a file-copy install of an M2 build.
+- **Decision:**
+  - `/opt/bigit` became a git checkout and `deploy/release.sh` deployed it. The host files were kept; the old tree and a copy of the host files stay on the server until the operator removes them.
+  - Access stays limited to the operator's address on both host names through `private-access`, which now also lists the server's own public address so that the runner on the server can reach BiGit. Loopback and IPv6 paths remain refused.
+  - Ports 80 and 443 stay open at the network level, because Caddy obtains certificates with challenges that arrive on them. Caddy closes every connection from an address that is not listed.
+  - Git SSH is published on port 22 for IPv4 only. A systemd unit (`bigit-firewall.service`) keeps a `DOCKER-USER` rule that admits only the addresses in `/etc/bigit/ssh-allow`. The rule has not been tested from a foreign address.
+  - The CI runner runs as the user `bigit-runner` with its own rootless Docker daemon (docs/admin/RUNNER.md). The AI agent runner is not installed and `BIGIT__AI__ENABLED` stays `false` until the agent credential finding of the security review is fixed.
+  - No test account was created on production: accounts cannot be deleted, and existing accounts must not be used for tests. Checks that need a session were left to the operator.
+  - `release.sh` builds one service per image. Parallel builds of services that share an image failed on the host's Docker 29 with "image already exists".
+- **Consequences:** this release contains the open findings of the security review. They must be fixed and released before access is widened beyond the operator.
