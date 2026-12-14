@@ -60,6 +60,10 @@ services:
       host-key: {condition: service_completed_successfully}
     # 5000: the registry listener over plain HTTP on loopback (oci-conformance.sh, crane).
     ports: ["127.0.0.1:8080:8080", "127.0.0.1:2222:2222", "127.0.0.1:5000:5000"]
+    # The host as `host.docker.internal` on Linux engines too (Docker Desktop has it), for
+    # the e2e webhook receiver and fake GitLab. Outbound requests still need an entry in
+    # Admin > Settings > Outbound requests; nothing local is allowed by default.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ssh:/ssh:ro
       - app:/app-secret:ro
