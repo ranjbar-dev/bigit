@@ -225,6 +225,8 @@ GET  /admin/health ; GET /admin/jobs ; POST /admin/jobs/:id/retry
 POST /admin/registry/gc ; GET /admin/runners
 ```
 
+`GET /admin/health` (admin + sudo) → `{audit_chain:{status,checked_at,events_checked,broken_events,first_broken_id}}`, where `status` is `ok`, `broken` or `unknown`: the last audit chain verification (worker, at most every 23 h, or `bigit-admin audit-verify`). `GET /admin/jobs` and `POST /admin/jobs/:id/retry` are not built yet.
+
 ### AI assist (see AI_AGENTS.md; "AI assist (M8)" below)
 ```
 GET  /projects/:id/ai/settings ; PUT /projects/:id/ai/settings
