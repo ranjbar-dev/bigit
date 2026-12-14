@@ -212,10 +212,29 @@ package_files(id, package_id, file_name, size, sha256, sha512 null, file_path)
 
 ## Integrations, notifications, and admin
 ```
-webhooks(id, scope_type ('project'|'group'), scope_id, url, secret_enc, events text[],
-         enable_ssl_verification bool, active bool, disabled_until, failure_count)
-webhook_deliveries(id, webhook_id, event, request_headers jsonb, request_body jsonb,
-         response_status, response_body_excerpt, duration_ms, attempt, delivered_at)
+webhooks(id, scope_type ('project'|'group'), scope_id, url, name, description,
+         secret_enc (sealed, AD webhooks:secret_enc:<id>), events text[] (event field names),
+         branch_filter_strategy ('wildcard'|'regex'|'all_branches'), push_events_branch_filter,
+         active, recent_failures, disabled_until null, last_failure_at null, created_by,
+         created_at, updated_at)  -- index (scope_type, scope_id, id); TLS is always verified
+webhook_deliveries(id, webhook_id, delivery_uuid, event, trigger ('event'|'retry'|'redelivery'|'test'),
+         attempt, source_job_id null, status ('pending'|'succeeded'|'failed'), request_url,
+         request_headers jsonb (signatures redacted), request_body text (<= 4 MiB, the exact bytes sent),
+         response_status null, response_headers jsonb null, response_body_excerpt null (<= 16 KiB),
+         error_class null, duration_ms null, created_at, delivered_at null)
+         -- one row per attempt; indexes (webhook_id, id DESC), (created_at) for the 7-day prune,
+         --   unique (webhook_id, source_job_id) WHERE trigger='event' (fan-out is idempotent)
+         -- triggers on ci_pipelines and ci_jobs (status changes) queue webhook_event jobs;
+         --   other events are queued by the server in the same transaction as the change
+         -- functions: utc_time, hook_user, hook_project, hook_repository, hook_labels,
+         --   hook_issue, hook_merge_request (GitLab-shaped payload parts)
+search_queue(id, kind ('all'|'project'|'project_acl'|'namespace'|'namespace_acl'|'issue'|'mr'|'user'
+         |'code'|'code_full'), target_id, seq, queued_at)  -- unique (kind, target_id); a change while
+         -- queued bumps seq, and the indexer deletes a row only if seq is unchanged
+         -- triggers on projects, namespaces, groups, issues, issue_assignees, merge_requests and
+         --   users call search_enqueue(kind, id); namespace_ancestors(ns) gives a document's ACL path
+search_code_state(project_id PK, indexed_sha null, files, bytes, indexed_at)
+         -- the default-branch commit the code index holds; pushes are indexed as a diff from it
 notification_settings(user_id, source_type null, source_id null, level ('global'|'watch'|'participating'|'mention'|'disabled'))
 subscriptions(user_id, target_type ('issue'|'mr'), target_id, project_id, subscribed bool,
          created_at, updated_at)  -- PK (target_type, target_id, user_id); explicit choices only

@@ -69,8 +69,8 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 
 ## M6 — Packages, webhooks, search
 - [ ] REG: npm, cargo (sparse index), and generic package registries, plus the packages UI
-- [ ] BE: webhooks (events, HMAC, retries, delivery log, redeliver) with SafeClient SSRF protection
-- [ ] BE: Tantivy search (projects, issues, MRs, users, code on the default branch), index jobs
+- [x] BE: webhooks (events, HMAC, retries, delivery log, redeliver) with SafeClient SSRF protection
+- [x] BE: Tantivy search (projects, issues, MRs, users, code on the default branch), index jobs
 - [ ] FE: webhook settings and delivery log, global search page and palette integration, code search results with highlights
 - **Gate:** `npm publish/install` and `cargo publish` plus a dependency fetch work against BiGit, a webhook delivery is verified with its HMAC, and code search finds symbols.
 

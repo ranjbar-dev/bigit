@@ -85,7 +85,7 @@ The binaries can also ship as **one image with multiple entrypoints** (`bigit se
 | Secrets AEAD | chacha20poly1305 (XChaCha20-Poly1305), key versioning | |
 | Markdown | comrak (GFM) → ammonia sanitize | Rendered on the server, cached by content hash |
 | Syntax highlight | Done in the frontend with **Shiki** | The server sends raw text |
-| Search | **Tantivy** | Index lives on local disk under `/data/search` |
+| Search | **Tantivy** | Index lives on local disk under `/data/storage/search` (`BIGIT__SEARCH_ROOT`) |
 | Background jobs | Postgres queue table + `FOR UPDATE SKIP LOCKED` | No Redis needed |
 | Realtime | SSE from bigit-server, fed by Postgres `LISTEN/NOTIFY` | Pipeline, job log, and MR updates |
 | API schema | **utoipa** → OpenAPI 3.1 → `openapi-typescript` for the web | Single source of truth |
@@ -151,7 +151,7 @@ An AI trigger (MR opened, an `@bigit-bot` mention, "Fix with AI", or a helper bu
 /data/registry/blobs/sha256/<aa>/<digest>
 /data/packages/<type>/<project_id>/<name>/<version>/<file>
 /data/uploads/<project_id>/<uuid>/<filename>
-/data/search/{code,issues}/
+/data/storage/search/VERSION, entities/, code/    # Tantivy; rebuildable from Postgres and the repos
 /data/backups/
 ```
 Everything is accessed through the `Storage` trait in `bigit-storage`, so an S3 implementation can be added later without touching callers.

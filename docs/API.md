@@ -185,9 +185,10 @@ PUT|GET /api/v1/projects/:id/packages/generic/:name/:version/:file
 
 ### Webhooks, search, and admin
 ```
-GET|POST|PATCH|DELETE /projects/:id/hooks ; /groups/:id/hooks ; POST .../hooks/:hid/test/:event
-GET  .../hooks/:hid/deliveries ; POST .../deliveries/:did/redeliver
-GET  /search?scope=projects|issues|merge_requests|users|code&search=&project_id=&group_id=
+GET|POST /projects/:id/hooks ; GET|PATCH|DELETE /projects/:id/hooks/:hid   (same under /groups/:id/hooks)
+POST .../hooks/:hid/test/:trigger ; GET .../hooks/:hid/deliveries[/:did] ; POST .../deliveries/:did/redeliver
+GET  /search?scope=projects|issues|merge_requests|users|blobs&search=&project_id=&group_id=&page=&per_page=
+GET|PUT /admin/settings/outbound_requests
 GET|POST|PATCH /admin/users ; POST /admin/users/:id/block|unblock|reset_2fa|impersonate
 GET|PUT /admin/settings ; GET /admin/audit_events?actor=&action=&from=&to=&format=csv|json
 GET  /admin/health ; GET /admin/jobs ; POST /admin/jobs/:id/retry
@@ -212,7 +213,7 @@ POST /internal/ssh/authorize      (if SSH ever moves out of process)
 ```
 
 ## Webhook payloads
-JSON bodies are shaped close to GitLab's (`object_kind`, `project`, `user`, `object_attributes`, `changes`) so that existing integrations work. Request headers: `X-BiGit-Event`, `X-BiGit-Delivery` (UUID), `X-BiGit-Signature: sha256=<hex HMAC of raw body>`, and `X-BiGit-Timestamp`.
+JSON bodies are shaped close to GitLab's (`object_kind`, `project`, `user`, `object_attributes`, `changes`) so that existing integrations work. Headers, signatures and delivery rules: see "Webhooks (M6)".
 
 ### Public instance metadata
 - GET `/-/health` returns 200 with `{"status":"ok"}` after startup migrations and pool initialization. It reports liveness only.
@@ -401,3 +402,40 @@ These routes come from the generated CiApi (`crates/bigit-server/src/pipelines.r
 **Events.** The event stream also accepts `pipeline:<id>` (`updated`, `jobs`) and `job:<id>` (`updated`, `trace`), with the same per-event authorization (Reporter on the project). Merge request topics get `pipelines` when a pipeline of the head commit is created or changes status.
 
 **Pipeline emails.** When a pipeline fails, the user who started it gets a plain-text email (project, ref, short SHA, commit title, pipeline link, the failed jobs with stage and link, who triggered it; no log content); when a pipeline succeeds after the previous finished pipeline of the same ref failed, a "fixed" email. Only at notification level `participating` or `watch`, for an active, verified account that can still read the project's pipelines when the email is sent.
+
+## Webhooks (M6)
+These routes come from the generated IntegrationsApi (`crates/bigit-server/src/integrations.rs`). Sending is done by the worker (`crates/bigit-worker/src/webhooks.rs`).
+
+**Who may do what** (hidden projects and groups, and hooks or deliveries of another scope, answer 404):
+
+| Action | Minimum |
+|---|---|
+| Project hooks: list, create, read, edit, delete, test, delivery log, redeliver | project Maintainer (writes are 409 on an archived project) |
+| Group hooks (fire for every project in the group and its subgroups) | group Owner |
+| `GET`/`PUT /admin/settings/outbound_requests` | administrator in sudo mode (anonymous: 404; signed-in non-admin: 404; admin without sudo: 403) |
+
+- **Hook fields:** `url`, `token` (required on create, 8–256 characters without control characters, write-only: it is never returned), `name`, `description`, the event booleans `push_events` (default true), `tag_push_events`, `issues_events`, `confidential_issues_events`, `merge_requests_events`, `note_events`, `confidential_note_events`, `pipeline_events`, `job_events`, `push_events_branch_filter` with `branch_filter_strategy` (`wildcard` default, `regex`, `all_branches`), and `active`. Responses add `project_id` or `group_id`, `alert_status` (`executable`, `temporarily_disabled`, `disabled`), `disabled_until`, `recent_failures` and timestamps. At most 100 hooks per project or group (409). Lists use `?after=<id>&per_page=`.
+- **URLs:** `http` or `https`, no user info, at most 2048 bytes; the fragment is dropped. Loopback, private, link-local, CGNAT, multicast, reserved and IPv4-mapped addresses, `localhost`, `*.localhost` and single-label names, ports below 1024 other than 80 and 443, and plain `http` are refused with 400, unless the destination is on the outbound allowlist. Names are not resolved when a hook is saved: they are resolved and checked at every delivery (so DNS rebinding does not help), where plain `http` or a refused address fails as `blocked`. Every redirect is checked the same way.
+- **Outbound allowlist:** `{"outbound_local_requests_allowlist": ["10.0.0.5", "10.1.0.0/16", "hooks.internal", "hooks.internal:8080", "*.corp.example"]}`, at most 1000 entries, merged with `BIGIT__OUTBOUND_ALLOWLIST` (comma-separated). An entry allows that destination over plain HTTP and on any port. Unspecified, multicast and broadcast addresses can never be allowed; link-local addresses (including the `169.254.169.254` metadata service) only if an entry names them. Changes are audited (`admin.outbound_requests`).
+- **Events:** `push_events` (`object_kind: push`; up to 20 commits, oldest first, with `added`/`modified`/`removed`, and `total_commits_count`), `tag_push_events`, `issues_events` and `confidential_issues_events` (`issue`; actions `open`, `close`, `reopen`, `update`, with `changes: {field: {previous, current}}`), `merge_requests_events` (`merge_request`; `open`, `close`, `reopen`, `update`, `approved`, `unapproved`, `merge`; `oldrev` on a push), `note_events` and `confidential_note_events` (`note`, on issues and merge requests), `pipeline_events` (`pipeline`, on every status change) and `job_events` (`build`). Confidential issues, and notes on them, raise only the `confidential_*` event. User emails are `[REDACTED]`. The branch filter applies to push events only.
+- **Request:** `POST` with `Content-Type: application/json`, `User-Agent: BiGit-Webhook/<version>`, and:
+  - `X-BiGit-Event`: `Push Hook`, `Tag Push Hook`, `Issue Hook`, `Confidential Issue Hook`, `Merge Request Hook`, `Note Hook`, `Confidential Note Hook`, `Pipeline Hook`, `Job Hook`.
+  - `X-BiGit-Delivery`: a UUID, the same for every retry and redelivery of one event (use it to deduplicate).
+  - `X-BiGit-Webhook-Id`, and `X-BiGit-Timestamp` (Unix seconds of this attempt).
+  - `X-BiGit-Signature: sha256=<hex HMAC-SHA256(token, raw body)>`.
+  - `X-BiGit-Signature-V2: t=<timestamp>,sha256=<hex HMAC-SHA256(token, "<timestamp>.<delivery uuid>.<raw body>")>`. Receivers should prefer V2 and reject timestamps more than five minutes old, which stops replays. Compare signatures in constant time.
+- **Delivery:** 5 s connect and 10 s total timeout (including redirects and the body), at most 5 redirects (each re-checked), TLS verified against Mozilla's roots plus `BIGIT__WEBHOOK_CA_FILE`. A 2xx answer succeeds. Timeouts, DNS, connection, TLS and protocol errors, 408, 429 and 5xx are retried 3 times after 1 minute, 10 minutes and 1 hour (4 attempts, each a new log row with `trigger: retry`); other 4xx answers and blocked destinations are not retried. At most 120 deliveries per hook per minute (the rest are logged `rate_limited` and retried); bodies are capped at 4 MiB (`payload_too_large`).
+- **Failure handling** (as GitLab): 4 consecutive failed deliveries pause the hook for 1 minute, doubling per further failure up to 1 day (`temporarily_disabled`); 40 disable it until it is saved (`disabled`). Paused and disabled hooks are skipped. Saving the hook or a successful test resets the count.
+- **Delivery log:** `GET .../deliveries?before=<id>&per_page=` (newest first) returns `{id, hook_id, delivery_uuid, event, event_name, trigger (event|retry|redelivery|test), attempt, status (pending|succeeded|failed), url, response_status, error_class, duration_ms, created_at, delivered_at}`. `GET .../deliveries/:did` adds `request_headers` (signatures shown as `[REDACTED]`), `request_body`, `response_headers` and `response_body` (first 16 KiB). Rows are kept for 7 days. `error_class` is one of `blocked`, `invalid_url`, `dns`, `connect`, `tls`, `timeout`, `too_many_redirects`, `protocol`, `http_status`, `rate_limited`, `payload_too_large`, `hook_disabled`, `hook_paused`.
+- **Test and redeliver:** `POST .../test/:trigger` (an event field such as `push_events`) builds a payload from the newest matching object (the default branch head for pushes) and queues it with `trigger: test`; it answers 201 with the pending delivery, or 400 when there is nothing to send. Tests are sent to paused and inactive hooks and do not count as failures. `POST .../deliveries/:did/redeliver` queues the same body and delivery UUID again (409 while pending). Both share a limit of 60 per user per hour.
+- Creating, editing and deleting a hook is audited (`webhook.create`, `webhook.update` with the changed field names, `webhook.delete`) without the token.
+
+## Search (M6)
+`GET /api/v1/search?scope=&search=` searches what the caller can read (sign-in required; anonymous callers get 404). It is rate limited to 1800 requests per user per hour, and answers 503 when the index is not available.
+
+- **Scopes:** `projects`, `issues`, `merge_requests`, `users` and `blobs` (code on each project's default branch; `code` is accepted as an alias). The response is `{scope, projects, issues, merge_requests, users, blobs, page, per_page, next_page}` with only the list for the scope filled.
+- **Narrowing:** `project_id` (id or full path) or `group_id` (id or full path, including subgroups); a project or group the caller cannot see is 404.
+- **Query:** words (matched whole, case-insensitive; code also matches the parts of `camelCase` and `snake_case` identifiers) and `"quoted phrases"`, all of which must match. For `blobs`: `filename:`, `path:` (a directory prefix), `extension:` and `lang:` filters, each negatable with a leading `-`. At most 256 characters and 32 terms; `*` and `?` wildcards and regular expressions are refused (400).
+- **Paging:** `page` (from 1) and `per_page` (default 20, at most 100); at most 1000 results deep (`page × per_page`; deeper is 400). `next_page` is set when more results may follow.
+- **Access:** private projects and their issues and merge requests need membership (direct or through an ancestor group); internal ones are readable by every signed-in user. Confidential issues need Reporter or authorship or assignment, and merge requests and code need Reporter (anyone on an internal project). Only active users are listed. The index is filtered by the caller's access, and every returned page is re-checked in Postgres, so a change of access applies at once.
+- **Code results:** `{project_id, project_path, path, filename, ref, blob_id, startline, lines: [{number, text, highlights: [[start, end]]}], web_url}`, at most 12 lines in up to 3 chunks with one line of context. Highlight offsets are UTF-16 code units, end exclusive. Files over 1 MiB, binary or non-UTF-8 files, minified files, lock files and vendored directories (`node_modules/`, `vendor/`, …) are not indexed, nor more than 50 000 files or 512 MiB per project.

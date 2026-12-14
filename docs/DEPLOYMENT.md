@@ -160,6 +160,10 @@ sudo systemctl enable --now bigit-runner
 ```
 For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
 
+### 7.1 Webhooks and search
+- **Webhooks** are sent by the worker, which needs outbound HTTPS (the Compose `public` network). Destinations on private networks are refused unless an administrator lists them under Admin → Settings → Outbound requests (`PUT /api/v1/admin/settings/outbound_requests`) or in `BIGIT__OUTBOUND_ALLOWLIST` (comma-separated addresses, CIDR ranges, host names, `host:port` or `*.domain`). The server checks hook URLs against the same list when hooks are saved. `BIGIT__WEBHOOK_CA_FILE` (PEM) adds a private CA for receivers with internal certificates; Mozilla's roots stay trusted. Deliveries are kept for 7 days.
+- **Search** indexes live in `BIGIT__SEARCH_ROOT`, by default `search/` in the storage volume (`/data/storage/search`), and are written by the API server process only (run one server process per index directory). They can be deleted at any time: on start the server rebuilds a missing or outdated index from Postgres and the repositories in the background, and search answers with partial results until it catches up. `bigit admin search-reindex [--project ID]` queues a rebuild of everything or of one project. Plan disk for roughly the size of the indexed source code plus issue and merge request text.
+
 ## 8. Backups and restore
 - Production backups are the host provider's snapshots plus the dump `release.sh` takes before every deployment and rollback (`/var/backups/bigit/bigit-<time>-<label>.dump`, `pg_dump -Fc`, checked with `pg_restore --list`). Recovery granularity is the snapshot interval. BiGit schedules no production backups or off-site copies. Prune old dumps by hand.
 - Product feature (ADM-5): `bigit admin backup` runs `pg_dump -Fc`, tars `data/` (excluding `cache/` and the rebuildable `search/` indexes) and encrypts with age. `bigit admin restore --file backup.tar.age --identity key.txt` restores the DB and data, rebuilds the search indexes and verifies the audit chain. CI runs a restore test against a fresh compose stack.
