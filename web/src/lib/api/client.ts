@@ -72,3 +72,29 @@ api.use({
     }
   },
 });
+
+/**
+ * Writes (non-GET requests) still waiting for their response, by request id,
+ * with their start time. Live updates (features/live) hold refetches while one
+ * is in flight, so a refetch cannot overtake a save or an optimistic change.
+ */
+const writes = new Map<string, number>();
+const WRITE_STALE_MS = 120_000;
+export function writing(now = Date.now()): boolean {
+  for (const [id, started] of writes)
+    if (now - started < WRITE_STALE_MS) return true;
+    else writes.delete(id);
+  return false;
+}
+// After the CSRF middleware: a write refused there never started.
+api.use({
+  onRequest({ request, id }) {
+    if (request.method !== "GET") writes.set(id, Date.now());
+  },
+  onResponse({ id }) {
+    writes.delete(id);
+  },
+  onError({ id }) {
+    writes.delete(id);
+  },
+});

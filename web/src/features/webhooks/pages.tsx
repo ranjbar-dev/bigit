@@ -40,7 +40,6 @@ import {
   ConfirmDialog,
   Fact,
   toastFailure,
-  usePoll,
 } from "@/features/registry/ui";
 import {
   createHook,
@@ -738,14 +737,6 @@ export function DeliveryLog({
 }) {
   const deliveries = useDeliveries(scope, hook);
   const items = deliveries.data?.pages.flatMap((page) => page.rows) ?? [];
-  const pending = items.some((item) => item.status === "pending");
-  usePoll(
-    pending,
-    () => {
-      void deliveries.refetch();
-    },
-    3000,
-  );
   return (
     <Panel className="grid gap-3 p-0 sm:p-0">
       <div className="border-b border-line p-4">
@@ -1016,8 +1007,6 @@ export function DeliveryDetail({
   const delivery = useQuery({
     queryKey: hookKeys.delivery(scope, hook, id),
     queryFn: () => getDelivery(scope, hook, id),
-    refetchInterval: (query) =>
-      query.state.data?.status === "pending" ? 3000 : false,
   });
   const again = useMutation({
     mutationFn: () => redeliver(scope, hook, id),

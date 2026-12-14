@@ -32,7 +32,6 @@ import { cn } from "@/lib/utils";
 import {
   emptyForm,
   formOf,
-  isRunning,
   mirrorBody,
   STATUS_TEXT,
   type Mirror,
@@ -53,9 +52,7 @@ export function Mirroring({ project }: { project: Project }) {
           params: { path: { id: String(project.id) } },
         }),
       ),
-    // Follow a running update until it settles.
-    refetchInterval: (query) =>
-      query.state.data?.some(isRunning) ? 4000 : false,
+    // A running update reports its progress as `project:<id>:mirrors` events.
   });
   const [editing, setEditing] = useState<number>();
   const trail = [{ label: "Settings" }, { label: "Mirroring repositories" }];

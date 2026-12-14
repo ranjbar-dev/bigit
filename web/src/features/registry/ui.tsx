@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useInfiniteQuery, type QueryKey } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
@@ -333,24 +333,4 @@ export function Fact({
       <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </div>
   );
-}
-
-/**
- * Calls `tick` every `ms` while `active` and the tab is visible. Used where
- * the server has no event topic (registry scans, webhook deliveries).
- */
-export function usePoll(active: boolean, tick: () => void, ms = 5000) {
-  const latest = useRef(tick);
-  useEffect(() => {
-    latest.current = tick;
-  });
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") latest.current();
-    }, ms);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [active, ms]);
 }

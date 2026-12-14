@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -42,6 +42,9 @@ const runnersKey = (scope: RunnerScope) =>
     scope.kind,
     scope.kind === "instance" ? 0 : scope.id,
   ] as const;
+
+/** How often a runners list refreshes to show runners that went offline. */
+const OFFLINE_POLL_MS = 5 * 60 * 1000;
 
 /** GitLab: a runner that has not contacted the server for 7 days is stale. */
 export const STALE_AFTER = 7 * 24 * 3600 * 1000;
@@ -703,6 +706,17 @@ export function Runners({
       return api.GET("/api/v1/runners/all", { params: { query } });
     },
   );
+  // Contacts and changes arrive as live events; going offline (no contact for
+  // two hours) is the absence of one, so the list also refreshes slowly.
+  const { refetch } = runners;
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refetch();
+    }, OFFLINE_POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [refetch]);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Registration scope={scope} heading={Heading} />

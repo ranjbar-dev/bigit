@@ -151,6 +151,3 @@ export const STATUS_TEXT: Record<string, string> = {
   finished: "Updated",
   failed: "Failed",
 };
-
-export const isRunning = (mirror: Pick<Mirror, "update_status">) =>
-  mirror.update_status === "scheduled" || mirror.update_status === "started";

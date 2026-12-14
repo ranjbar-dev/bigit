@@ -32,6 +32,7 @@ import { buildNav, navLinks, type NavLink } from "./nav";
 import { Sidebar } from "./sidebar";
 import { api, complete, read, ApiFailure, type Models } from "@/lib/api/client";
 import { useLiveUpdates } from "@/features/shared/events";
+import { LiveUpdates } from "@/features/live/live";
 import { useAccount } from "@/features/auth/account";
 import { Logo } from "@/components/brand/logo";
 import { isPublicEntry } from "@/lib/public-entry";
@@ -611,6 +612,18 @@ function Workspace({ children }: { children: ReactNode }) {
         </Command.List>
       </Command.Dialog>
       <ThemeSync user={user} />
+      <LiveUpdates
+        user={
+          user && !impersonating && !user.enrollment_required ? user : undefined
+        }
+        resource={
+          project
+            ? { kind: "project", id: project.id }
+            : group
+              ? { kind: "group", id: group.id }
+              : undefined
+        }
+      />
       <Toaster />
     </div>
   );

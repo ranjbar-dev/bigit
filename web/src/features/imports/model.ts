@@ -4,13 +4,6 @@ import { remoteUrlProblem } from "@/features/mirrors/model";
 
 export type ImportStatus = Models["ImportStatus"];
 
-export const isSettled = (status: Pick<ImportStatus, "import_status">) =>
-  status.import_status === "finished" || status.import_status === "failed";
-
-/** How often the status panel asks again (ms), or false once it settled. */
-export const pollInterval = (status?: Pick<ImportStatus, "import_status">) =>
-  !status || !isSettled(status) ? 3000 : false;
-
 export const STAGES: Record<string, string> = {
   repository: "Repository",
   labels: "Labels",

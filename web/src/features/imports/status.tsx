@@ -13,15 +13,9 @@ import { isNotFound, type Project } from "@/features/issues/model";
 import { Panel, Retry, Skeleton } from "@/features/shared/form";
 import { api, read } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
-import {
-  pollInterval,
-  STAGES,
-  STATUS_TEXT,
-  statRows,
-  type ImportStatus,
-} from "./model";
+import { STAGES, STATUS_TEXT, statRows, type ImportStatus } from "./model";
 
-/** `GET /projects/:id/import`, asked again every 3 s until it finished or failed. */
+/** `GET /projects/:id/import`, refetched on every change of the import. */
 export function useImportStatus(projectId: number) {
   return useQuery({
     queryKey: ["import", projectId],
@@ -31,7 +25,7 @@ export function useImportStatus(projectId: number) {
           params: { path: { id: String(projectId) } },
         }),
       ),
-    refetchInterval: (query) => pollInterval(query.state.data),
+    // Progress arrives as `project:<id>:import` events (features/live).
     retry: (count, error) => !isNotFound(error) && count < 2,
   });
 }

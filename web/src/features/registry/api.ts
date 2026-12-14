@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Project } from "@/features/issues/model";
 import { api, read } from "@/lib/api/client";
-import { scanInProgress, type RegistryTag, type TagDetail } from "./model";
+import { scanInProgress, type RegistryTag } from "./model";
 
 export const registryKeys = {
   all: (project: number) => ["registry", project] as const,
@@ -17,9 +17,6 @@ export const registryKeys = {
     ["registry", project, id, "tag", tag] as const,
   cleanup: (project: number) => ["registry", project, "cleanup"] as const,
 };
-
-/** Poll every 5 s while a scan is queued or running (there is no registry event topic). */
-export const SCAN_POLL_MS = 5000;
 
 export function useRegistrySettings(project: Project) {
   return useQuery({
@@ -63,15 +60,7 @@ export function useTagDetail(
           },
         ),
       ),
-    refetchInterval: (query) => {
-      const data: TagDetail | undefined = query.state.data;
-      return data &&
-        (scanInProgress(data.tag.scan) ||
-          data.manifests.some((entry) => scanInProgress(entry.scan)) ||
-          data.tag.signature.status === "pending")
-        ? SCAN_POLL_MS
-        : false;
-    },
+    // Scan and signature results arrive as `project:<id>:registry` events.
   });
 }
 

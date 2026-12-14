@@ -45,7 +45,6 @@ import {
   Drawer,
   EmptyState,
   useKeyset,
-  usePoll,
 } from "./ui";
 import { VulnerabilityList } from "./vulnerabilities";
 
@@ -356,14 +355,10 @@ export function RepositoryPage({
         },
       ),
   );
-  const polling = tagsInProgress(tags.items);
+  const running = tagsInProgress(tags.items);
   const [findings, setFindings] = useState<RegistryTag>();
   const [removing, setRemoving] = useState<RegistryTag>();
   const [removingRepository, setRemovingRepository] = useState(false);
-  // Refresh while a scan or signature check is running (no registry event topic).
-  usePoll(polling, () => {
-    void tags.refetch();
-  });
   if (repository.isPending) return <Skeleton />;
   if (repository.isError)
     return <Retry error={repository.error} refetch={repository.refetch} />;
@@ -518,7 +513,7 @@ export function RepositoryPage({
               </table>
             </Panel>
             <LoadMore list={tags} />
-            {polling && (
+            {running && (
               <p role="status" className="text-xs text-muted">
                 Scans and signature checks are running; this list refreshes on
                 its own.

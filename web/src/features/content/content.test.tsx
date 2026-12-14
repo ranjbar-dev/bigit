@@ -18,7 +18,7 @@ import {
 } from "@/features/editor/commit";
 import { isLfsPointer, lfsPointer, pathProblem } from "@/features/editor/model";
 import { ImportPanel, ImportStatusPage } from "@/features/imports/status";
-import { importBody, pollInterval, statRows } from "@/features/imports/model";
+import { importBody, statRows } from "@/features/imports/model";
 import { MirrorEditor } from "@/features/mirrors/mirrors";
 import {
   mirrorBody,
@@ -487,12 +487,7 @@ describe("imports", () => {
     created_at: "2026-01-01T00:00:00Z",
   };
 
-  it("polls until the import settles", () => {
-    expect(pollInterval(undefined)).toBe(3000);
-    expect(pollInterval({ import_status: "scheduled" })).toBe(3000);
-    expect(pollInterval({ import_status: "started" })).toBe(3000);
-    expect(pollInterval({ import_status: "finished" })).toBe(false);
-    expect(pollInterval({ import_status: "failed" })).toBe(false);
+  it("counts imported and skipped items", () => {
     expect(
       statRows({ issues: 4, skipped_issues: 1, merge_requests: 2 }),
     ).toEqual([
@@ -501,7 +496,7 @@ describe("imports", () => {
     ]);
   });
 
-  it("shows the status and follows it to the end", async () => {
+  it("shows the status and follows it with live events, not polling", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const get = vi
       .spyOn(api, "GET")
@@ -514,18 +509,25 @@ describe("imports", () => {
           finished_at: "2026-01-01T00:01:00Z",
         }),
       );
-    mount(<ImportStatusPage project={project} />);
-    await screen.findByText("Import importing");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3100);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
     });
-    await screen.findByText("Import failed");
-    screen.getByText("The remote repository could not be read.");
-    const calls = get.mock.calls.length;
+    render(
+      <QueryClientProvider client={client}>
+        <ImportStatusPage project={project} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Import importing");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
-    expect(get.mock.calls.length).toBe(calls);
+    expect(get).toHaveBeenCalledTimes(1);
+    // A `project:<id>:import` event invalidates the status (features/live).
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["import", project.id] });
+    });
+    await screen.findByText("Import failed");
+    screen.getByText("The remote repository could not be read.");
   });
 
   it("links to the project when finished", () => {
