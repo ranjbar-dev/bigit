@@ -466,7 +466,7 @@ test("a protected branch blocks merging until approved", async () => {
   await expect(
     page
       .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Merge requests (1 open)" }),
+      .getByRole("link", { name: "Merge requests 1 open" }),
   ).toBeVisible();
 });
 
