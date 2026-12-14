@@ -521,7 +521,7 @@ export interface paths {
         get: operations["group"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["delete_group"];
         options?: never;
         head?: never;
         patch: operations["group_security"];
@@ -863,6 +863,22 @@ export interface paths {
         patch: operations["update_group_milestone"];
         trace?: never;
     };
+    "/api/v1/groups/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restore_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{id}/runners": {
         parameters: {
             query?: never;
@@ -922,6 +938,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["delete_group_signing_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["transfer_group"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1183,6 +1215,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_artifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/badges/pipeline.svg": {
         parameters: {
             query?: never;
@@ -1306,6 +1354,38 @@ export interface paths {
         put: operations["update_ci_settings"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/deploy_keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["deploy_keys"];
+        put?: never;
+        post: operations["create_deploy_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/deploy_keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_deploy_key"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1735,6 +1815,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["issue_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_jobs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4495,6 +4591,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["totp_disable"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/totp/enable": {
         parameters: {
             query?: never;
@@ -4505,6 +4617,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["totp_enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/totp/recovery_codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["regenerate_recovery_codes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4591,6 +4719,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["users_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/registry/jwks": {
         parameters: {
             query?: never;
@@ -4613,6 +4757,18 @@ export interface components {
     schemas: {
         AcceptInvite: {
             password: string;
+        };
+        /**
+         * @description A deploy key (AUTH-8): an SSH key that can clone (and, with `can_push`, push to
+         *     unprotected branches of) one project over SSH. It never works for the API or the web.
+         */
+        AddDeployKey: {
+            /** @description Write access: push to branches and tags that no protected-ref rule matches. */
+            can_push?: boolean;
+            /** @description RFC 3339; omitted for a key that never expires. */
+            expires_at?: string | null;
+            key: string;
+            title: string;
         };
         AddGpgKey: {
             public_key: string;
@@ -5446,6 +5602,22 @@ export interface components {
         Csrf: {
             token: string;
         };
+        /** @description `DELETE /groups/{id}`: the group's full path, typed to confirm. */
+        DeleteGroup: {
+            confirm: string;
+        };
+        DeployKey: {
+            can_push: boolean;
+            created_at: string;
+            expires_at?: string | null;
+            fingerprint_sha256: string;
+            /** Format: int64 */
+            id: number;
+            key: string;
+            key_type: string;
+            last_used_at?: string | null;
+            title: string;
+        };
         DiffFile: {
             /** Format: int32 */
             additions: number;
@@ -5512,6 +5684,7 @@ export interface components {
             head_sha: string;
             /** @description `<sha1(path)>_<old>_<new>` of the line (ignored on input). */
             line_code?: string | null;
+            line_range?: null | components["schemas"]["LineRange"];
             /** Format: int32 */
             new_line?: number | null;
             new_path: string;
@@ -5606,6 +5779,8 @@ export interface components {
         Group: {
             /** Format: int32 */
             access_level: number;
+            /** @description Always present in responses. */
+            description?: string;
             full_path: string;
             /** Format: int32 */
             grace_days: number;
@@ -5622,6 +5797,16 @@ export interface components {
             /** Format: int32 */
             grace_days: number;
             require_2fa: boolean;
+        };
+        /** @description The head pipeline of a merge request (GitLab's `head_pipeline`, abridged). */
+        HeadPipeline: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            iid: number;
+            ref: string;
+            sha: string;
+            status: string;
         };
         /** @description A project or group webhook. The secret token is write-only and never returned. */
         Hook: {
@@ -6036,6 +6221,25 @@ export interface components {
              */
             storage_size: number;
         };
+        /** @description The lines a multi-line diff comment covers (GitLab's `line_range`). */
+        LineRange: {
+            end: components["schemas"]["LineRangePoint"];
+            start: components["schemas"]["LineRangePoint"];
+        };
+        /** @description One end of a line range. */
+        LineRangePoint: {
+            /** @description `<sha1(path)>_<old>_<new>` of the line (ignored on input). */
+            line_code?: string | null;
+            /** Format: int32 */
+            new_line?: number | null;
+            /** Format: int32 */
+            old_line?: number | null;
+            /**
+             * @description `old` (a removed line), `new` (an added line) or `null` (unchanged); ignored on
+             *     input.
+             */
+            type?: string | null;
+        };
         LintInclude: {
             included_from?: string | null;
             location: string;
@@ -6131,6 +6335,7 @@ export interface components {
             downvotes: number;
             draft: boolean;
             has_conflicts: boolean;
+            head_pipeline?: null | components["schemas"]["HeadPipeline"];
             /** Format: int64 */
             id: number;
             /** Format: int64 */
@@ -6142,6 +6347,9 @@ export interface components {
              *     `cannot_be_merged`. See the mergeability endpoint for every check.
              */
             merge_status: string;
+            merge_user?: null | components["schemas"]["UserRef"];
+            /** @description "Merge when pipeline succeeds" is set. Always present in responses. */
+            merge_when_pipeline_succeeds?: boolean;
             merged_at?: string | null;
             merged_by?: null | components["schemas"]["UserRef"];
             milestone?: null | components["schemas"]["MilestoneRef"];
@@ -6607,7 +6815,7 @@ export interface components {
             sha: string;
             /** @description `push`, `merge_request_event`, `web`, `schedule`, `api`, `trigger` or `ai` */
             source: string;
-            /** @description Stages with their status (single-pipeline responses only). */
+            /** @description Stages with their status (single-pipeline responses and the project pipeline list). */
             stages?: components["schemas"]["Stage"][] | null;
             started_at?: string | null;
             /**
@@ -6676,6 +6884,11 @@ export interface components {
             archived: boolean;
             default_branch: string;
             full_path: string;
+            /**
+             * @description Clone URL over HTTPS (`<external URL>/<full_path>.git`). Always present in
+             *     responses.
+             */
+            http_url_to_repo?: string | null;
             /** Format: int64 */
             id: number;
             /**
@@ -6698,9 +6911,24 @@ export interface components {
             remove_source_branch_after_merge: boolean;
             /** @description A push to the source branch removes the merge request's approvals. */
             reset_approvals_on_push: boolean;
+            /**
+             * @description Project snippets (API and snippet repositories) are available. Always present in
+             *     responses.
+             */
+            snippets_enabled?: boolean;
             /** @description `never`, `always`, `default_on` or `default_off`. */
             squash_option: string;
+            /**
+             * @description Clone URL over SSH (`git@<host>:<full_path>.git`, or `ssh://git@<host>:<port>/…`
+             *     on a non-standard port). Always present in responses.
+             */
+            ssh_url_to_repo?: string | null;
             visibility: string;
+            /**
+             * @description The project wiki (pages, API and `<project>.wiki.git`) is available. Always present
+             *     in responses.
+             */
+            wiki_enabled?: boolean;
         };
         /** @description A project's AI settings (Settings → AI). */
         ProjectAiSettings: {
@@ -6748,6 +6976,7 @@ export interface components {
         ProtectedRef: {
             allow_delete: boolean;
             allow_force_push: boolean;
+            /** @description Always `false` (code owners are not supported). */
             code_owner_approval: boolean;
             /** Format: int64 */
             id: number;
@@ -6766,6 +6995,7 @@ export interface components {
         Protection: {
             allow_delete: boolean;
             allow_force_push: boolean;
+            /** @description Code owners are not supported: must be `false` (`true` is refused with 400). */
             code_owner_approval: boolean;
             kind: string;
             /** Format: int32 */
@@ -7445,6 +7675,11 @@ export interface components {
             otpauth_uri: string;
             qr_svg: string;
         };
+        /** @description `POST /groups/{id}/transfer`: the new parent group, or top level when omitted. */
+        TransferGroup: {
+            /** Format: int64 */
+            group_id?: number | null;
+        };
         TransferProject: {
             /** Format: int64 */
             namespace_id: number;
@@ -7505,6 +7740,27 @@ export interface components {
             /** @description The newest commit touching the file that the editor saw; a newer one is a 409. */
             last_commit_id?: string | null;
             start_branch?: string | null;
+        };
+        /**
+         * @description `PATCH /groups/{id}` (Owner). Name, path, description and visibility are group
+         *     settings; `require_2fa` and `grace_days` are the 2FA policy and also need sudo mode.
+         *     A new path keeps permanent redirects for the group, its subgroups and projects.
+         */
+        UpdateGroup: {
+            description?: string | null;
+            /**
+             * Format: int32
+             * @description 0 to 30.
+             */
+            grace_days?: number | null;
+            name?: string | null;
+            path?: string | null;
+            require_2fa?: boolean | null;
+            /**
+             * @description `private` or `internal`: never more visible than the parent group, never less
+             *     visible than a subgroup or project it contains.
+             */
+            visibility?: string | null;
         };
         /**
          * @description Change a hook; omitted fields keep their value. Saving re-enables a hook that was
@@ -7629,9 +7885,13 @@ export interface components {
             path?: string | null;
             remove_source_branch_after_merge?: boolean | null;
             reset_approvals_on_push?: boolean | null;
+            /** @description Maintainer+: turn project snippets on or off. */
+            snippets_enabled?: boolean | null;
             /** @description `never`, `always`, `default_on` or `default_off`. */
             squash_option?: string | null;
             visibility?: string | null;
+            /** @description Maintainer+, like the merge request settings: turn the project wiki on or off. */
+            wiki_enabled?: boolean | null;
         };
         /** @description Change a project's AI settings (Maintainer). Omitted fields keep their value. */
         UpdateProjectAiSettings: {
@@ -7726,6 +7986,11 @@ export interface components {
             avatar_path?: string | null;
             /** Format: int64 */
             id: number;
+            /**
+             * @description A bot account (`bigit-bot`, project/deploy token and deploy key users). Always
+             *     present in responses.
+             */
+            is_bot?: boolean;
             name: string;
             username: string;
         };
@@ -9778,6 +10043,51 @@ export interface operations {
             };
         };
     };
+    delete_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteGroup"];
+            };
+        };
+        responses: {
+            /** @description Soft-deleted with its subgroups and projects; restorable for 7 days */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The confirmation is not the group's full path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner in sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     group_security: {
         parameters: {
             query?: never;
@@ -9789,16 +10099,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GroupSecurity"];
+                "application/json": components["schemas"]["UpdateGroup"];
             };
         };
         responses: {
+            /** @description Owner; the 2FA fields also need sudo mode. Audited (group.update, group.security) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupSecurity"];
+                    "application/json": components["schemas"]["Group"];
                 };
             };
             /** @description Invalid input */
@@ -9824,6 +10135,13 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Path taken, or a visibility conflict with the parent or the contents */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11692,6 +12010,42 @@ export interface operations {
             };
         };
     };
+    restore_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner, within 7 days of deletion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            /** @description Not found or no longer restorable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The parent group is deleted, or the path is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     group_runners: {
         parameters: {
             query?: {
@@ -11883,6 +12237,53 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    transfer_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferGroup"];
+            };
+        };
+        responses: {
+            /** @description Owner of the group and of the new parent; redirects keep old paths working */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            /** @description Not an Owner of the new parent */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Same parent, own subgroup, depth over 10, path taken, or a visibility conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12723,6 +13124,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                /** @description mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert or cve_fix */
+                kind?: string;
                 target_type?: string;
                 target_id?: number;
                 /** @description Tasks with a smaller id (keyset) */
@@ -13031,6 +13434,46 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_artifacts: {
+        parameters: {
+            query?: {
+                /** @description Jobs with a smaller id (keyset) */
+                before?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jobs whose artifact archive exists (`artifact_size`, `artifact_expire_at`), newest first; `X-Next-Cursor` is the next `before` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13752,6 +14195,162 @@ export interface operations {
             };
             /** @description Archived project */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deploy_keys: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Maintainer+; `X-Next-Cursor` when more */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployKey"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_deploy_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDeployKey"];
+            };
+        };
+        responses: {
+            /** @description Maintainer+ in sudo mode; audited */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployKey"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden or sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project, or the key is already a user key or deploy key */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_deploy_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                key_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Maintainer+ in sudo mode; audited */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden or sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15753,6 +16352,48 @@ export interface operations {
             };
             /** @description Authentication required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_jobs: {
+        parameters: {
+            query?: {
+                /** @description Job statuses to include (repeatable); all when omitted */
+                "scope[]"?: string[];
+                /** @description Jobs with a smaller id (keyset) */
+                before?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, retried jobs included; `X-Next-Cursor` is the next `before` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20433,6 +21074,8 @@ export interface operations {
                 ref?: string;
                 sha?: string;
                 source?: string;
+                /** @description Pipelines triggered by this user */
+                username?: string;
                 /** @description Pipelines with a smaller id (keyset) */
                 before?: number;
                 per_page?: number;
@@ -25666,6 +26309,13 @@ export interface operations {
             query?: {
                 after?: number;
                 per_page?: number;
+                /** @description instance_type, group_type or project_type */
+                type?: string;
+                /** @description online, offline or never_contacted */
+                status?: string;
+                paused?: boolean;
+                /** @description Comma-separated tags the runner must all have */
+                tag_list?: string;
             };
             header?: never;
             path?: never;
@@ -25673,6 +26323,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Every runner, by id */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27413,6 +28064,59 @@ export interface operations {
             };
         };
     };
+    totp_disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disabled; other sessions revoked and the session rotated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TOTP is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 2FA is enforced and no other second factor (passkey) remains */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     totp_enable: {
         parameters: {
             query?: never;
@@ -27456,6 +28160,54 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    regenerate_recovery_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ten new codes, shown once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TOTP is not enabled */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27733,6 +28485,58 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 2FA is enforced and this is the last second factor */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    users_lookup: {
+        parameters: {
+            query: {
+                /** @description Prefix of the username or name (1-64 characters, case-insensitive) */
+                search: string;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active, non-bot users for pickers (signed-in callers only), by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRef"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
             404: {
                 headers: {
                     [name: string]: unknown;

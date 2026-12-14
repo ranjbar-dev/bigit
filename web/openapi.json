@@ -1602,6 +1602,45 @@
           }
         }
       },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Soft-deleted with its subgroups and projects; restorable for 7 days"
+          },
+          "400": {
+            "description": "The confirmation is not the group's full path"
+          },
+          "403": {
+            "description": "Owner in sudo mode required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
       "patch": {
         "tags": [],
         "operationId": "group_security",
@@ -1620,7 +1659,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GroupSecurity"
+                "$ref": "#/components/schemas/UpdateGroup"
               }
             }
           },
@@ -1628,11 +1667,11 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "Owner; the 2FA fields also need sudo mode. Audited (group.update, group.security)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GroupSecurity"
+                  "$ref": "#/components/schemas/Group"
                 }
               }
             }
@@ -1648,6 +1687,9 @@
           },
           "404": {
             "description": "Not found"
+          },
+          "409": {
+            "description": "Path taken, or a visibility conflict with the parent or the contents"
           },
           "429": {
             "description": "Rate limited"
@@ -4114,6 +4156,41 @@
         }
       }
     },
+    "/api/v1/groups/{id}/restore": {
+      "post": {
+        "tags": [],
+        "operationId": "restore_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner, within 7 days of deletion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or no longer restorable"
+          },
+          "409": {
+            "description": "The parent group is deleted, or the path is taken"
+          }
+        }
+      }
+    },
     "/api/v1/groups/{id}/runners": {
       "get": {
         "tags": [],
@@ -4341,6 +4418,54 @@
           },
           "404": {
             "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/transfer": {
+      "post": {
+        "tags": [],
+        "operationId": "transfer_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Owner of the group and of the new parent; redirects keep old paths working",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an Owner of the new parent"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Same parent, own subgroup, depth over 10, path taken, or a visibility conflict"
           }
         }
       }
@@ -5125,6 +5250,15 @@
             }
           },
           {
+            "name": "kind",
+            "in": "query",
+            "description": "mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert or cve_fix",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "target_type",
             "in": "query",
             "required": false,
@@ -5453,6 +5587,64 @@
           },
           "409": {
             "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/artifacts": {
+      "get": {
+        "tags": [],
+        "operationId": "project_artifacts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Jobs with a smaller id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Jobs whose artifact archive exists (`artifact_size`, `artifact_expire_at`), newest first; `X-Next-Cursor` is the next `before`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Job"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -6322,6 +6514,162 @@
           },
           "409": {
             "description": "Archived project"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/deploy_keys": {
+      "get": {
+        "tags": [],
+        "operationId": "deploy_keys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Maintainer+; `X-Next-Cursor` when more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeployKey"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_deploy_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddDeployKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Maintainer+ in sudo mode; audited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Forbidden or sudo mode required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Archived project, or the key is already a user key or deploy key"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/deploy_keys/{key_id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "delete_deploy_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Maintainer+ in sudo mode; audited"
+          },
+          "403": {
+            "description": "Forbidden or sudo mode required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
@@ -8668,6 +9016,76 @@
           },
           "401": {
             "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/jobs": {
+      "get": {
+        "tags": [],
+        "operationId": "project_jobs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope[]",
+            "in": "query",
+            "description": "Job statuses to include (repeatable); all when omitted",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Jobs with a smaller id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first, retried jobs included; `X-Next-Cursor` is the next `before`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Job"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
           },
           "404": {
             "description": "Not found"
@@ -14083,6 +14501,15 @@
           {
             "name": "source",
             "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "Pipelines triggered by this user",
             "required": false,
             "schema": {
               "type": "string"
@@ -19654,11 +20081,46 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "instance_type, group_type or project_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "online, offline or never_contacted",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "paused",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "tag_list",
+            "in": "query",
+            "description": "Comma-separated tags the runner must all have",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "Every runner, by id",
             "content": {
               "application/json": {
                 "schema": {
@@ -21155,6 +21617,32 @@
         }
       }
     },
+    "/api/v1/user/totp": {
+      "delete": {
+        "tags": [],
+        "operationId": "totp_disable",
+        "responses": {
+          "204": {
+            "description": "Disabled; other sessions revoked and the session rotated"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Sudo mode required"
+          },
+          "404": {
+            "description": "TOTP is not enabled"
+          },
+          "409": {
+            "description": "2FA is enforced and no other second factor (passkey) remains"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/user/totp/enable": {
       "post": {
         "tags": [],
@@ -21191,6 +21679,36 @@
           },
           "404": {
             "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/user/totp/recovery_codes": {
+      "post": {
+        "tags": [],
+        "operationId": "regenerate_recovery_codes",
+        "responses": {
+          "200": {
+            "description": "Ten new codes, shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Sudo mode required"
+          },
+          "404": {
+            "description": "TOTP is not enabled"
           },
           "429": {
             "description": "Rate limited"
@@ -21396,6 +21914,61 @@
           "404": {
             "description": "Not found"
           },
+          "409": {
+            "description": "2FA is enforced and this is the last second factor"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [],
+        "operationId": "users_lookup",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Prefix of the username or name (1-64 characters, case-insensitive)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 20,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active, non-bot users for pickers (signed-in callers only), by username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserRef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not signed in"
+          },
           "429": {
             "description": "Rate limited"
           }
@@ -21433,6 +22006,34 @@
         ],
         "properties": {
           "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddDeployKey": {
+        "type": "object",
+        "description": "A deploy key (AUTH-8): an SSH key that can clone (and, with `can_push`, push to\nunprotected branches of) one project over SSH. It never works for the API or the web.",
+        "required": [
+          "title",
+          "key"
+        ],
+        "properties": {
+          "can_push": {
+            "type": "boolean",
+            "description": "Write access: push to branches and tags that no protected-ref rule matches."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339; omitted for a key that never expires."
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         },
@@ -24222,6 +24823,67 @@
         },
         "additionalProperties": false
       },
+      "DeleteGroup": {
+        "type": "object",
+        "description": "`DELETE /groups/{id}`: the group's full path, typed to confirm.",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeployKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "key_type",
+          "key",
+          "fingerprint_sha256",
+          "can_push",
+          "created_at"
+        ],
+        "properties": {
+          "can_push": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fingerprint_sha256": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": "string"
+          },
+          "key_type": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "DiffFile": {
         "type": "object",
         "required": [
@@ -24437,6 +25099,17 @@
               "null"
             ],
             "description": "`<sha1(path)>_<old>_<new>` of the line (ignored on input)."
+          },
+          "line_range": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LineRange",
+                "description": "A multi-line comment (MR-3): the lines from `start` to `end` of this file's diff.\n`end` must be the line the position names (`old_line`/`new_line`), and `start`\nmust not come after it. Omitted for a single-line comment."
+              }
+            ]
           },
           "new_line": {
             "type": [
@@ -24793,6 +25466,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "description": {
+            "type": "string",
+            "description": "Always present in responses."
+          },
           "full_path": {
             "type": "string"
           },
@@ -24837,6 +25514,37 @@
           },
           "require_2fa": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HeadPipeline": {
+        "type": "object",
+        "description": "The head pipeline of a merge request (GitLab's `head_pipeline`, abridged).",
+        "required": [
+          "id",
+          "iid",
+          "status",
+          "ref",
+          "sha"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -26098,6 +26806,60 @@
         },
         "additionalProperties": false
       },
+      "LineRange": {
+        "type": "object",
+        "description": "The lines a multi-line diff comment covers (GitLab's `line_range`).",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "$ref": "#/components/schemas/LineRangePoint"
+          },
+          "start": {
+            "$ref": "#/components/schemas/LineRangePoint"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LineRangePoint": {
+        "type": "object",
+        "description": "One end of a line range.",
+        "properties": {
+          "line_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`<sha1(path)>_<old>_<new>` of the line (ignored on input)."
+          },
+          "new_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`old` (a removed line), `new` (an added line) or `null` (unchanged); ignored on\ninput."
+          }
+        },
+        "additionalProperties": false
+      },
       "LintInclude": {
         "type": "object",
         "required": [
@@ -26505,6 +27267,17 @@
           "has_conflicts": {
             "type": "boolean"
           },
+          "head_pipeline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HeadPipeline",
+                "description": "The newest pipeline for the head commit (merge request or source branch pipeline)."
+              }
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -26528,6 +27301,21 @@
           "merge_status": {
             "type": "string",
             "description": "Cached conflict check: `unchecked`, `checking`, `can_be_merged` or\n`cannot_be_merged`. See the mergeability endpoint for every check."
+          },
+          "merge_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "Who set \"merge when pipeline succeeds\", or who merged (GitLab's `merge_user`)."
+              }
+            ]
+          },
+          "merge_when_pipeline_succeeds": {
+            "type": "boolean",
+            "description": "\"Merge when pipeline succeeds\" is set. Always present in responses."
           },
           "merged_at": {
             "type": [
@@ -27859,7 +28647,7 @@
             "items": {
               "$ref": "#/components/schemas/Stage"
             },
-            "description": "Stages with their status (single-pipeline responses only)."
+            "description": "Stages with their status (single-pipeline responses and the project pipeline list)."
           },
           "started_at": {
             "type": [
@@ -28119,6 +28907,13 @@
           "full_path": {
             "type": "string"
           },
+          "http_url_to_repo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Clone URL over HTTPS (`<external URL>/<full_path>.git`). Always present in\nresponses."
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -28150,12 +28945,27 @@
             "type": "boolean",
             "description": "A push to the source branch removes the merge request's approvals."
           },
+          "snippets_enabled": {
+            "type": "boolean",
+            "description": "Project snippets (API and snippet repositories) are available. Always present in\nresponses."
+          },
           "squash_option": {
             "type": "string",
             "description": "`never`, `always`, `default_on` or `default_off`."
           },
+          "ssh_url_to_repo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Clone URL over SSH (`git@<host>:<full_path>.git`, or `ssh://git@<host>:<port>/…`\non a non-standard port). Always present in responses."
+          },
           "visibility": {
             "type": "string"
+          },
+          "wiki_enabled": {
+            "type": "boolean",
+            "description": "The project wiki (pages, API and `<project>.wiki.git`) is available. Always present\nin responses."
           }
         },
         "additionalProperties": false
@@ -28285,7 +29095,8 @@
             "type": "boolean"
           },
           "code_owner_approval": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Always `false` (code owners are not supported)."
           },
           "id": {
             "type": "integer",
@@ -28340,7 +29151,8 @@
             "type": "boolean"
           },
           "code_owner_approval": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Code owners are not supported: must be `false` (`true` is refused with 400)."
           },
           "kind": {
             "type": "string"
@@ -30650,6 +31462,20 @@
         },
         "additionalProperties": false
       },
+      "TransferGroup": {
+        "type": "object",
+        "description": "`POST /groups/{id}/transfer`: the new parent group, or top level when omitted.",
+        "properties": {
+          "group_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "TransferProject": {
         "type": "object",
         "required": [
@@ -30858,6 +31684,52 @@
               "string",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateGroup": {
+        "type": "object",
+        "description": "`PATCH /groups/{id}` (Owner). Name, path, description and visibility are group\nsettings; `require_2fa` and `grace_days` are the 2FA policy and also need sudo mode.\nA new path keeps permanent redirects for the group, its subgroups and projects.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grace_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "0 to 30."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "require_2fa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`private` or `internal`: never more visible than the parent group, never less\nvisible than a subgroup or project it contains."
           }
         },
         "additionalProperties": false
@@ -31403,6 +32275,13 @@
               "null"
             ]
           },
+          "snippets_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Maintainer+: turn project snippets on or off."
+          },
           "squash_option": {
             "type": [
               "string",
@@ -31415,6 +32294,13 @@
               "string",
               "null"
             ]
+          },
+          "wiki_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Maintainer+, like the merge request settings: turn the project wiki on or off."
           }
         },
         "additionalProperties": false
@@ -31771,6 +32657,10 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "A bot account (`bigit-bot`, project/deploy token and deploy key users). Always\npresent in responses."
           },
           "name": {
             "type": "string"
