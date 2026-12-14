@@ -410,6 +410,11 @@ async function createSeed(
     namespace_id: s.group.namespace_id,
     initialize_with_readme: false,
   } satisfies Schema["CreateProject"]);
+  await call<Schema["Group"]>(page, "POST", "/groups", {
+    name: "Platform",
+    path: "platform",
+    parent_id: s.group.id,
+  } satisfies Schema["CreateGroup"]);
   for (const id of [projectId, empty.id])
     await call(page, "POST", "/projects/" + String(id) + "/members", {
       user_id: guestId,
@@ -566,7 +571,14 @@ test("profile and user settings", async () => {
 });
 
 test("group pages", async () => {
-  await visit(page, groupPath, "group overview");
+  // The populated overview: "Subgroups and projects" with a subgroup and projects.
+  await page.goto(groupPath);
+  await expect(
+    page
+      .getByRole("list", { name: "Subgroups and projects" })
+      .getByRole("link"),
+  ).not.toHaveCount(0);
+  await audit(page, "group overview");
   for (const sub of [
     "issues",
     "merge_requests",
