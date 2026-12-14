@@ -29,6 +29,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] BE: audit log (hash chain, trigger) wired into every auth and admin action
 - [x] BE: SMTP mailer, invitations, password reset, email verification, security notification emails
 - [x] BE: admin users, settings, and audit endpoints, plus the `bigit admin create-admin|init` CLI
+- [x] BE: deploy keys, group settings/rename/transfer/delete/restore, self-service TOTP disable and recovery code regeneration, user picker
 - [x] FE: login + 2FA + passkey flows, profile pages (security, tokens, keys, sessions), group and project creation, members UI, admin users, settings, and audit
 - **Gate:** e2e covers invite → accept → enroll TOTP → create group/subgroup/project → add member. The authz matrix tests pass.
 

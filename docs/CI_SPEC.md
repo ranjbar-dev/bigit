@@ -44,7 +44,7 @@
 | `resource_group` | ✅ (simple mutex per project+name) |
 | `coverage` | ✅ regex |
 | `environment` | ⚠️ `name` only, exposed as `CI_ENVIRONMENT_NAME`; no environments UI |
-| `trigger`, `release`, `pages`, `secrets`, `inherit`, `hooks`, `id_tokens`, `identity`, `dast_configuration` | ❌ (lint error; `release` is P2) |
+| `trigger`, `release`, `pages`, `secrets`, `inherit`, `hooks`, `id_tokens`, `identity`, `dast_configuration`, `run`, `inputs`, `manual_confirmation`, `publish`, job-level `description` | ❌ (lint error; `release` is P2) |
 | `executor: agent` | ✅ **BiGit-only**, internal: only AI tasks create agent jobs (`executor_kind='agent'`); user YAML cannot select it |
 
 ### Expressions (`rules:if`)
