@@ -9,7 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import {
+  expect as baseExpect,
+  test,
+  type Browser,
+  type Page,
+} from "@playwright/test";
 import { confidential } from "./account";
 import { personalToken } from "./m5-m6";
 import { call, setup, type Schema } from "./m7";
@@ -432,14 +437,29 @@ async function createSeed(
   };
 }
 
+/** Signs in, retrying when a slow dev stack misses the session check. */
+async function session(
+  browser: Browser,
+  baseURL: string,
+  person: ReturnType<typeof pool>[number],
+): Promise<Page> {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await signedIn(browser, baseURL, person, "light");
+    } catch (error) {
+      if (attempt === 3) throw error;
+      debug("sign-in check timed out, retrying");
+    }
+}
+
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(300000);
   const [owner, other] = pool();
-  guest = await signedIn(browser, String(baseURL), other, "light");
+  guest = await session(browser, String(baseURL), other);
   if (existsSync(SEED_FILE)) {
     debug("reusing the seeded workspace");
     seed = JSON.parse(readFileSync(SEED_FILE, "utf8")) as Seed;
-    page = await signedIn(browser, String(baseURL), owner, "light");
+    page = await session(browser, String(baseURL), owner);
   } else {
     debug("seeding");
     const s = await setup(browser, baseURL, "A11y");
