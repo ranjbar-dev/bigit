@@ -22,14 +22,22 @@ fn limits() -> Limits {
     }
 }
 
-/// A hub with its listener running on a dedicated one-connection pool.
-async fn started(pool: &PgPool, limits: Limits) -> Arc<Hub> {
+/// A hub with its listener running on a dedicated one-connection pool. Pass both to
+/// [`stop`] at the end of the test: SQLx drops a test database only when nothing is
+/// connected to it any more, and the listener's pool is not the test's pool.
+async fn started(pool: &PgPool, limits: Limits) -> (Arc<Hub>, PgPool) {
     let hub = Hub::new(pool.clone(), limits);
     let listener = PgPoolOptions::new()
         .max_connections(1)
         .connect_lazy_with(pool.connect_options().as_ref().clone());
-    hub.start(listener);
-    hub
+    hub.start(listener.clone());
+    (hub, listener)
+}
+
+/// Stop the hub's background tasks and close the listener's connection.
+async fn stop(hub: &Hub, listener: PgPool) {
+    hub.close();
+    listener.close().await;
 }
 
 /// Wait until the hub's listener has run `LISTEN`.
@@ -178,7 +186,7 @@ async fn touch(pool: &PgPool, issue: i64) {
 #[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn committed_changes_reach_readers_only(pool: PgPool) {
     let w = world(&pool).await;
-    let hub = started(&pool, limits()).await;
+    let (hub, listener) = started(&pool, limits()).await;
     let topics = format!("issue:{},todos", w.issue);
     let (mut owner, ready) = stream(&pool, &hub, &w.owner, &topics).await;
     assert_eq!(
@@ -246,12 +254,13 @@ async fn committed_changes_reach_readers_only(pool: PgPool) {
     );
     // The outsider saw nothing at all.
     assert!(next(&mut outsider, QUIET).await.is_none());
+    stop(&hub, listener).await;
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn losing_access_stops_delivery(pool: PgPool) {
     let w = world(&pool).await;
-    let hub = started(&pool, limits()).await;
+    let (hub, listener) = started(&pool, limits()).await;
     let (mut member, _) = stream(&pool, &hub, &w.member, &format!("issue:{}", w.issue)).await;
     listening(&pool).await;
     touch(&pool, w.issue).await;
@@ -283,6 +292,7 @@ async fn losing_access_stops_delivery(pool: PgPool) {
     .unwrap();
     touch(&pool, w.issue).await;
     assert!(next(&mut member, QUIET).await.is_none());
+    stop(&hub, listener).await;
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
@@ -476,7 +486,7 @@ async fn streams_end_at_their_lifetime(pool: PgPool) {
 #[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn listener_reconnects_and_asks_for_a_resync(pool: PgPool) {
     let w = world(&pool).await;
-    let hub = started(&pool, limits()).await;
+    let (hub, listener) = started(&pool, limits()).await;
     let (mut owner, _) = stream(&pool, &hub, &w.owner, &format!("issue:{}", w.issue)).await;
     listening(&pool).await;
     let killed = sqlx::query_scalar!(
@@ -490,4 +500,5 @@ async fn listener_reconnects_and_asks_for_a_resync(pool: PgPool) {
     assert_eq!(next(&mut owner, WAIT * 3).await.unwrap().0, "resync");
     touch(&pool, w.issue).await;
     assert_eq!(next(&mut owner, WAIT).await.unwrap().0, "update");
+    stop(&hub, listener).await;
 }
