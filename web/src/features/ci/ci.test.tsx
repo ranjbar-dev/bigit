@@ -36,12 +36,14 @@ import {
   STATUSES,
   statusKind,
   type Pipeline,
+  type Runner,
   type StatusKind,
 } from "./model";
 import { autoMergeState, headPipeline } from "./mr";
 import {
   ownsRunner,
   registrationCommands,
+  Runners,
   runnerSchema,
   runnerState,
 } from "./runners";
@@ -587,6 +589,66 @@ describe("runners and settings", () => {
     expect(commands).not.toMatch(/--registration-token\s/);
     expect(commands).toContain("--url https://bigit.example.org");
   });
+
+  it.each([
+    [{ kind: "instance" } as const, 2 as const, "Instance runners"],
+    [
+      { kind: "project", id: 7 } as const,
+      3 as const,
+      "Assigned project runners",
+    ],
+    [{ kind: "group", id: 2 } as const, undefined, "Group runners"],
+  ])(
+    "keeps the heading order for %j at level %s",
+    async (scope, headingLevel, listTitle) => {
+      const runner: Runner = {
+        id: 4,
+        description: "build-01",
+        runner_type: scope.kind + "_type",
+        access_level: "not_protected",
+        created_at: "2026-12-14T00:00:00Z",
+        executors: ["docker"],
+        locked: false,
+        max_concurrent: 1,
+        online: true,
+        paused: false,
+        run_untagged: true,
+        tag_list: [],
+        token_prefix: "glrt-",
+      };
+      vi.spyOn(api, "GET").mockResolvedValue({
+        response: new Response(null),
+        data: [runner],
+      } as never);
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const level = headingLevel ?? 3;
+      // As on the pages: the admin page's h1 directly, the CI/CD settings
+      // page's h1 and then the h2 of the "Runners" settings block.
+      render(
+        <QueryClientProvider client={client}>
+          <h1>Page</h1>
+          {level === 3 && <h2>Runners</h2>}
+          <Runners scope={scope} headingLevel={headingLevel} />
+        </QueryClientProvider>,
+      );
+      expect(
+        await screen.findByRole("heading", { level, name: listTitle }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level, name: /^Register a / }),
+      ).toBeTruthy();
+      const levels = screen
+        .getAllByRole("heading")
+        .map((heading) => Number(heading.tagName.slice(1)));
+      expect(levels).toEqual(level === 2 ? [1, 2, 2] : [1, 2, 3, 3]);
+      // axe heading-order: a heading is at most one level below the previous.
+      levels.forEach((value, index) => {
+        if (index > 0) expect(value).toBeLessThanOrEqual(levels[index - 1] + 1);
+      });
+    },
+  );
 
   it("keeps the trigger token out of the URL", () => {
     const example = triggerExample("https://bigit.example.org", 7, "main");

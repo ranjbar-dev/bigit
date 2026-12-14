@@ -558,7 +558,16 @@ export function registrationCommands(origin: string) {
   ].join("\n");
 }
 
-function Registration({ scope }: { scope: RunnerScope }) {
+/** The heading level of a section directly below the page's own heading. */
+export type HeadingLevel = 2 | 3;
+
+function Registration({
+  scope,
+  heading: Heading,
+}: {
+  scope: RunnerScope;
+  heading: "h2" | "h3";
+}) {
   const [token, setToken] = useState<Models["RegistrationToken"]>();
   const [confirm, setConfirm] = useState(false);
   const reset = useMutation({
@@ -586,10 +595,10 @@ function Registration({ scope }: { scope: RunnerScope }) {
   const commands = registrationCommands(origin);
   return (
     <Panel className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <h3 className="flex items-center gap-2 font-semibold">
+      <Heading className="flex items-center gap-2 font-semibold">
         <Server size={18} aria-hidden />
         Register a {scope.kind === "instance" ? "shared" : scope.kind} runner
-      </h3>
+      </Heading>
       <p className="text-sm text-muted">
         Install <code className="font-mono">bigit-runner</code> on the host,
         store the registration token in a protected file and register the
@@ -662,8 +671,19 @@ function Registration({ scope }: { scope: RunnerScope }) {
   );
 }
 
-/** Runners of a project, a group or the instance, with registration. */
-export function Runners({ scope }: { scope: RunnerScope }) {
+/**
+ * Runners of a project, a group or the instance, with registration.
+ * `headingLevel` is the level of the component's own headings: 3 inside a
+ * settings block (below its h2), 2 when the page's h1 is directly above.
+ */
+export function Runners({
+  scope,
+  headingLevel = 3,
+}: {
+  scope: RunnerScope;
+  headingLevel?: HeadingLevel;
+}) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const runners = usePages<Runner>(
     runnersKey(scope),
     ({ cursor, per_page }) => {
@@ -681,7 +701,7 @@ export function Runners({ scope }: { scope: RunnerScope }) {
   );
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Registration scope={scope} />
+      <Registration scope={scope} heading={Heading} />
       {runners.isPending ? (
         <Skeleton />
       ) : runners.isError ? (
@@ -697,9 +717,9 @@ export function Runners({ scope }: { scope: RunnerScope }) {
             })).filter((group) => group.items.length > 0)
         ).map((group) => (
           <Panel key={group.title} className="p-0 sm:p-0">
-            <h3 className="border-b border-line p-4 font-semibold">
+            <Heading className="border-b border-line p-4 font-semibold">
               {group.title}
-            </h3>
+            </Heading>
             <ul className="divide-y divide-line" aria-label={group.title}>
               {group.items.map((runner) => (
                 <RunnerItem key={runner.id} scope={scope} runner={runner} />

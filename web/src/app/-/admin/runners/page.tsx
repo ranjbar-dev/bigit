@@ -3,7 +3,7 @@ import { Runners } from "@/features/ci/runners";
 export default function Page() {
   return (
     <AdminArea title="Runners">
-      <Runners scope={{ kind: "instance" }} />
+      <Runners scope={{ kind: "instance" }} headingLevel={2} />
     </AdminArea>
   );
 }
