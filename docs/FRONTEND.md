@@ -19,7 +19,7 @@
 - Typography: Inter (UI) and JetBrains Mono (code). Base size 14px, compact density by default, with a "comfortable" toggle.
 - Dark and light themes through `next-themes`, defaulting to the system setting and stored in the user profile.
 - Layout:
-  - Top bar: logo, global search (`/`), command palette (`⌘K`), "+" create menu, to-dos, avatar menu.
+  - Top bar: logo, global search (`/`), command palette (`⌘K`), "+" create menu, to-dos, avatar menu (with **Help** and **Keyboard shortcuts**).
   - Left sidebar: context-aware (project, group, or user). It can collapse to icons.
   - Content: max width 1280 px, except for diffs and logs, which use the full width.
 - Every list has empty states with a call to action, loading skeletons (no spinners for page loads), and error boundaries with a retry action.
@@ -43,7 +43,12 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /search?q=&scope=
 /-/profile/{account,password,security,tokens,ssh-keys,gpg-keys,notifications,appearance,sessions}
 /-/admin/{overview,users,groups,projects,runners,ci_cd,settings,audit,health,jobs,ai}
-                                    (runners: instance runners and registration; ci_cd: instance CI/CD variables)
+                                    (runners: instance runners and registration; ci_cd: instance CI/CD variables;
+                                    ai: instance AI switch, pause, backends, quotas, runner tag, agent runners, usage;
+                                    sudo mode like every admin page)
+/-/help[/<page>]                    → user guide compiled from docs/user/*.md (`pnpm gen:help`); unknown pages 404.
+                                    The administrator guide (docs/admin) is linked from the help index for
+                                    administrators, not rendered (DECISIONS.md)
 /groups/new ; /projects/new (blank | template | import)
 /[...path]                          → catch-all resolver: group page or project page
   group subroutes: /<group>/-/labels   /<group>/-/milestones[/new|/<id>[/edit]]
@@ -78,10 +83,11 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
   /<proj>/-/pipeline_schedules[/new|/<id>/edit]
   /<proj>/-/ci/editor[?branch_name=]   /-/ci/lint
   /<proj>/-/container_registry[/<repo>]       /-/packages[/<id>]
-  /<proj>/-/ai/tasks[/<id>]
+  /<proj>/-/ai/tasks[?status=][/<id>]   (Reporter+; list with status tabs; <id>: live log, result, Cancel/Retry)
   /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
     merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
     with an explanation below Maintainer)
+    ai: enable, automatic review, allowed task kinds, backend, daily limits (Reporter+ read, Maintainer+ edit)
 ```
 The path resolver uses `GET /api/v1/resolve?path=` to decide between group and project and to follow redirects from renamed paths.
 
@@ -99,7 +105,9 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 - **Job log:** virtualized ANSI renderer, collapsible sections, follow-tail toggle, search, and links to raw output and artifacts.
 - **Registry:** tag table with scan and signature badges, and a CVE detail drawer.
 - **Command palette:** jump to a project, group, MR, or issue (`!123`, `#45`), run actions (new issue, new MR, toggle theme), and recent items.
-- **Markdown editor:** write and preview tabs, a toolbar, @mention and #/! autocomplete, paste and drag uploads, `⌘Enter` to submit.
+- **Markdown editor:** write and preview tabs, a toolbar, @mention and #/! autocomplete, paste and drag uploads, `⌘Enter` to submit. @mention suggests project members, and `@bigit-bot` (with a usage hint) when AI assist is available to the viewer; #/! autocomplete is not built yet.
+- **Keyboard shortcuts:** one registry (`features/shortcuts`): pages declare shortcuts with `useShortcuts`, one window listener matches keys and two-key sequences, nothing fires while typing (inputs, text areas, contenteditable, CodeMirror) or with Ctrl/Alt/⌘, and `?` opens a help dialog listing the current page's shortcuts by group. Global: `/` and `s` (command palette), `g p`, `g g`, `g t`; project: `g o`, `g f`, `g c`, `g l`, `g i`, `g m`; group: `g o`, `g i`, `g m`; issue/MR: `e`, `r`, `a`, `l`, `m`, `n`, `p`; MR changes: `]`/`[` (also `j`/`k`); repository: `t`. Always on (no user preference yet).
+- **AI assist:** shown only when the project's AI settings say `available` and the viewer's role allows the kind (Developer+ to start). MR: "AI review" (backend menu when several), auto-review indicator, "Generate description" in the MR forms (fills the form; asks before replacing edited text); issue: "Implement with AI" and "Suggest labels" (sidebar); failed job: "Fix with AI"; pipeline editor: "Convert CI config". Every action shows the task's status with a link to it and updates live (`job:<id>` topic). Content by `bigit-bot` carries an "AI" chip; its draft MRs say a human must mark them ready. Bot text in task results is shown as plain text.
 
 ## Data and auth
 - **Forms before hydration:** every form uses `method="post"` with no `action`, prevents the default submit in

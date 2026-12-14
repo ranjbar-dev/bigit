@@ -1,0 +1,156 @@
+# Groups and projects
+
+Groups organize projects and people. A project holds a Git repository together with its issues, merge requests and pipelines. Paths follow the hierarchy, for example `my-group/backend/api`.
+
+## Groups and subgroups
+
+A group can contain projects and subgroups. Subgroups can nest up to 10 levels deep. Members of a group get the same access to everything inside it, including subgroups and their projects.
+
+Any signed-in user can create a top-level group and becomes its Owner. Maintainers and Owners of a group can create subgroups and projects in it.
+
+To create a subgroup:
+
+1. Go to the group's overview page.
+2. Select **New subgroup**.
+3. Enter a **Group name** and **Group path**, then select **Create group**.
+
+The **Groups** link in the sidebar lists the groups you can see. A group page shows your access level and, for Maintainers and Owners, the **New project** and **New subgroup** buttons.
+
+Groups also have group-wide pages in the sidebar: **Issues** and **Merge requests** (lists across every project in the group and its subgroups), **Labels** and **Milestones**. See [Issues](issues.md) and [Merge requests](merge-requests.md).
+
+## Projects
+
+To create a project, see [Create a project](getting-started.md#create-a-project). Every project belongs to a group.
+
+The project overview page shows the repository: the branch switcher, **Find file**, the **Code** button with clone URLs, the latest commit, the file list, the languages bar and the README. Below that, **Project overview** shows the project ID, the visibility and your access level.
+
+## Visibility levels
+
+| Visibility | Who can see the project |
+|---|---|
+| **Private** | Only members of the project or of one of its parent groups |
+| **Internal** | Every signed-in user of the instance |
+
+There is no public visibility: everyone must sign in. On an internal project, signed-in users who are not members can read the code, issues and merge requests, create issues and comment. Your access level then shows as **Internal access**.
+
+An Owner can change the visibility under **Project settings**.
+
+## Members and roles
+
+Each member has one of five roles. A role given on a group applies to all of its subgroups and projects. When you have several roles through a group and its parents and the project itself, the highest one applies.
+
+To see the members, select **Project members** or **Group members** in the sidebar. The list shows direct members only.
+
+### Add or change a member
+
+Only Owners can manage members.
+
+1. Open **Project members** or **Group members**.
+2. Enter the person's **User ID** and choose an **Access level**.
+3. Select **Add member**.
+
+To change a role, select **Edit role**, choose the new role and select **Save role**. To remove a member, select **Remove** and then **Confirm removal**. Removing a direct member doesn't remove access they inherit from a parent group.
+
+You can't change your own membership, and a project or group always keeps at least one Owner.
+
+### What each role can do
+
+| Action | Guest | Reporter | Developer | Maintainer | Owner |
+|---|---|---|---|---|---|
+| View issues, create issues and comment | Yes | Yes | Yes | Yes | Yes |
+| Clone and browse the repository, view merge requests and pipelines | No | Yes | Yes | Yes | Yes |
+| Set labels, assignees, milestones and due dates on issues, bulk edit, manage labels and milestones | No | Yes | Yes | Yes | Yes |
+| Push to unprotected branches, create branches and tags | No | No | Yes | Yes | Yes |
+| Create, approve and merge merge requests (when the target branch is not protected) | No | No | Yes | Yes | Yes |
+| Run, retry and cancel pipelines | No | No | Yes | Yes | Yes |
+| Manage protected branches and tags, merge request settings, CI/CD settings and variables | No | No | No | Yes | Yes |
+| Edit or delete other people's comments | No | No | No | Yes | Yes |
+| Create projects and subgroups in a group | No | No | No | Yes | Yes |
+| Manage members | No | No | No | No | Yes |
+| Rename, change visibility, archive, transfer or delete a project | No | No | No | No | Yes |
+| Manage project access tokens and deploy tokens | No | No | No | No | Yes |
+| Require two-factor authentication for a group | No | No | No | No | Yes |
+
+Authors of issues and merge requests can also edit their own titles and descriptions and close or reopen them. Protected branch rules can narrow who may push to or merge into a branch. See [Protected branches and tags](repositories.md#protected-branches-and-tags).
+
+Instance administrators manage users and instance settings. They don't automatically get access to projects they are not members of.
+
+## Project settings
+
+Project settings are split across pages in the sidebar:
+
+| Page | Path | Who |
+|---|---|---|
+| **Project settings** | `/<group>/<project>/-/settings/general` | Owner |
+| **Project members** | `/<group>/<project>/-/settings/members` | Everyone can view, Owners manage |
+| **Repository settings** (protected branches and tags) | `/<group>/<project>/-/settings/repository` | Maintainer |
+| **Merge request settings** | `/<group>/<project>/-/settings/merge_requests` | Maintainer (others see them read-only) |
+| **CI/CD settings** | `/<group>/<project>/-/settings/ci_cd` | Maintainer |
+| **Project tokens** | `/<group>/<project>/-/settings/access_tokens` | Owner |
+
+Merge request settings are described in [Merge request settings](merge-requests.md#merge-request-settings), and CI/CD settings in [CI/CD](ci-cd.md).
+
+### Rename a project or change its path
+
+1. Open **Project settings**.
+2. Under **General settings**, change the **Project name**, the **Project path** or the **Visibility**.
+3. Select **Save changes**.
+
+Changing the path changes the project's URL. Links to the old path redirect to the new location, and the old path stays reserved so another project can't take it over.
+
+### Transfer a project
+
+You need the Owner role on the project and on the destination group.
+
+1. Open **Project settings** and, under **Advanced**, select **Transfer project**.
+2. Choose the **Destination group**.
+3. Type the project's full path to confirm and select **Confirm transfer**.
+
+The project gets a new URL, and members of the destination group inherit access to it.
+
+### Archive and unarchive a project
+
+Archiving makes a project read-only: nobody can push, comment or change settings until it is unarchived.
+
+1. Open **Project settings** and, under **Advanced**, select **Archive project**.
+2. Select **Confirm archive**.
+
+To unarchive, open **Project settings** again and select **Unarchive project**.
+
+### Delete and restore a project
+
+Deletion is soft: an Owner can restore a deleted project for seven days.
+
+1. Open **Project settings** and, under **Advanced**, select **Delete project**.
+2. Type the project's full path, enter your current password, and select **Confirm deletion**.
+3. Note the project ID that BiGit shows. You need it to restore the project.
+
+To restore it within seven days:
+
+1. Go to **Projects** and select **Restore project**.
+2. Enter the **Project ID** and select **Restore project**.
+
+## Project access tokens and deploy tokens
+
+Project access tokens and deploy tokens give a script or service access to one project only. They are not tied to a person, so they keep working when the person who created them leaves the project. Project access tokens start with `bgp_` and deploy tokens with `bgd_`.
+
+Use them for Git over HTTPS, the container registry and the package registries. Their scopes are `read_repository`, `write_repository`, `read_registry`, `write_registry`, `read_package` and `write_package`.
+
+To create one:
+
+1. Select **Project tokens** in the sidebar.
+2. Enter your current password and select **Continue**. The token settings stay unlocked for 15 minutes; select **Lock token settings** to lock them sooner.
+3. Choose **Project access tokens** or **Deploy tokens**.
+4. Select **Add project access token** or **Add deploy token**.
+5. Enter a **Token name** (up to 100 characters), choose the **Scopes** and an **Expiration date** within the next 365 days.
+6. Select **Create token** and copy the token. You can't view it again.
+
+To revoke a token, select **Revoke** and confirm. Anything using it loses access at once.
+
+With Git, enter any username and the token as the password:
+
+```bash
+git clone https://bigit.example.com/my-group/my-project.git
+# Username: deploy
+# Password: bgd_...
+```

@@ -1,0 +1,155 @@
+# Repositories
+
+Every project has a Git repository. You can work with it over HTTPS or SSH, browse it in the browser, and protect important branches and tags.
+
+## Clone a repository
+
+On the project page, select **Code** to open the **Clone repository** dialog. It shows both clone URLs, with copy buttons:
+
+- HTTPS: `https://bigit.example.com/<group>/<project>.git`
+- SSH: `git@bigit.example.com:<group>/<project>.git`
+
+You need the Reporter role to clone a private project. Every signed-in user can clone an internal project.
+
+### Clone over HTTPS
+
+Use a [personal access token](account-security.md#personal-access-tokens) as the password: `read_repository` to clone and pull, `write_repository` or `api` to push.
+
+```bash
+git clone https://bigit.example.com/my-group/my-project.git
+```
+
+When Git asks, enter your username and paste the token as the password. Your account password works only while you have no two-factor authentication and no passkey; after that, Git over HTTPS needs a token. To avoid typing the token each time, use your operating system's Git credential helper.
+
+### Clone over SSH
+
+Add your public key on the [SSH keys](account-security.md#ssh-keys) page, then:
+
+```bash
+git clone git@bigit.example.com:my-group/my-project.git
+```
+
+Before you accept the server's key the first time, [verify the SSH host key](account-security.md#verify-the-ssh-host-key).
+
+### Download the source
+
+The **Code** dialog also offers **Download source** as zip or tar.gz for the branch or tag you are viewing.
+
+## Browse the repository
+
+Select **Code repository** in the project sidebar. The repository pages have these tabs: **Files**, **Commits**, **Branches**, **Tags**, **Compare revisions**, and, for Maintainers, **Protected refs**.
+
+### Files
+
+- Use the branch switcher to view another branch or tag. It has a search box and **Branches** and **Tags** buttons.
+- Select a folder to open it, or a file to view it with syntax highlighting. Markdown files are rendered, and images are shown.
+- The README of each folder is shown below the file list.
+- Select **Last commit** next to an entry to see the latest commit that changed it.
+- On a file, select **History** for its commits, **Blame** to see who last changed each line, **Raw** for the plain text, or download the file.
+
+File URLs look like `/<group>/<project>/-/blob/main/src/lib.rs`, and folders like `/<group>/<project>/-/tree/main/src`.
+
+### Find a file
+
+Press `t` on a repository page, or select **Find file**, to search all file names in the current branch. Type part of a path and select a result.
+
+### Commits
+
+**Commits** lists the history of the current branch, newest first. Select a commit to see its message, author, parents and changes, with a **Verified** or **Unverified** signature badge. See [GPG keys and signed commits](account-security.md#gpg-keys-and-signed-commits).
+
+### Branches and tags
+
+**Branches** and **Tags** list every ref with its latest commit. Developers can:
+
+- select **New branch** or **New tag**, enter a name and the ref to **Create from**, and select **Create branch** or **Create tag**
+- select **Delete** next to a branch or tag that is not the default branch
+- select **Merge request** next to a branch to start a merge request from it
+
+**Default** and **Protected** badges mark the default branch and protected refs.
+
+### Compare revisions
+
+1. Select **Compare revisions**.
+2. Enter a branch, tag or commit in **From** and **To**.
+3. Select **Compare**.
+
+The page lists the commits in **To** that are not in **From**, and the file changes since the two refs diverged, like a merge request would show. You can also open a comparison by URL: `/<group>/<project>/-/compare/main...my-feature`. Very large comparisons are truncated.
+
+## Protected branches and tags
+
+Protection rules control who can push to or merge into a branch, and who can create a tag. Maintainers manage them under **Repository settings** (the **Protected refs** tab), at `/<group>/<project>/-/settings/repository`.
+
+To add a rule:
+
+1. Select **Add rule**.
+2. Choose the **Ref type**: **Branch** or **Tag**.
+3. Enter a **Name or pattern**. A `*` matches any characters, including `/`. For example `release/*` protects every release branch.
+4. Choose who is **Allowed to push** and **Allowed to merge**: **No one**, **Developers and above**, **Maintainers and above**, or **Owners**.
+5. Set **Required approvals** for merge requests into the branch.
+6. Select any options: **Require signed commits**, **Require Code Owner approval**, **Allow force pushes**, **Allow deletion**.
+7. Select **Protect ref**.
+
+How the rules work:
+
+- A change must satisfy every rule that matches the ref.
+- Force pushes and deletion are refused unless the rule allows them.
+- With **Require signed commits**, every pushed commit must have a verified signature.
+- When a rule requires approvals or Code Owner approval, nobody can push directly to the branch. Changes must go through a merge request.
+- BiGit doesn't evaluate code owners yet, so a rule with **Require Code Owner approval** blocks merging into that branch.
+
+To change a rule, select **Edit rule**. To remove it, select **Unprotect** and then **Confirm unprotect**.
+
+Pushes are also limited in size: a push may not exceed 2 GiB or contain a file over 100 MiB. Use [Git LFS](#git-lfs) for large files.
+
+## Edit files in the browser
+
+BiGit can commit a change to a single file from the browser: create, edit or delete a file and commit it to an existing branch or a new one. The commit follows the same protected branch rules as a push, and you need at least the Developer role. If someone changed the file since you opened it, the commit is refused so you don't overwrite their work.
+
+## Git LFS
+
+Git LFS stores large files outside the repository. It is on by default for every project, and works over HTTPS and SSH (over SSH, the LFS client fetches the files over HTTPS with a short-lived credential).
+
+```bash
+git lfs install
+git lfs track "*.psd"
+git add .gitattributes design.psd
+git commit -m "Add design file"
+git push
+```
+
+On the repository pages, LFS files show a **Git LFS pointer** note.
+
+Limits: by default, one object can be up to 5 GiB and a project can store up to 10 GiB. Your administrator may set other limits. Maintainers can turn LFS off for a project.
+
+### File locking
+
+Lock a file to tell others you are editing it. You need the Developer role to lock files.
+
+```bash
+git lfs lock images/banner.psd
+git lfs locks
+git lfs unlock images/banner.psd
+```
+
+Only the owner of a lock can unlock it. A Maintainer can remove someone else's lock with `git lfs unlock --force`.
+
+## Mirroring
+
+Maintainers can mirror a repository to or from another Git server over HTTPS (SSH remotes are not supported).
+
+- **Pull mirror:** BiGit fetches branches and tags from the remote on an interval (5 to 1440 minutes, 30 by default). A project can have one pull mirror. New branches and tags are created and branches are fast-forwarded; a branch that diverged is left alone and reported, unless the mirror is set to overwrite diverged branches. Pipelines run for mirrored changes only when the mirror is set to trigger them.
+- **Push mirror:** BiGit pushes your branches and tags to the remote after every push and on the interval. A project can have up to ten push mirrors. By default the remote is overwritten to match; a mirror can be set to keep divergent refs instead.
+- Either kind can be limited to protected branches and tags only, and can be synced on demand (at most once a minute).
+
+Credentials for the remote are stored encrypted and are never shown again. If a run fails, the mirror shows a short reason, such as an authentication failure or a diverged branch, and retries later.
+
+## Import a project
+
+You can create a project by importing an existing repository. You need permission to create projects in the target group (the Maintainer role).
+
+- **From any Git URL or a GitHub URL:** BiGit copies the branches and tags over HTTPS. You can give a username and password or token for a private repository.
+- **From a GitLab instance:** give the instance URL, the project's path or ID, and a personal access token with the `read_api` and `read_repository` scopes. Besides the repository, BiGit imports labels, milestones, issues and merge requests, with their comments. Original issue and merge request numbers are kept.
+
+Imported authors are matched to BiGit users by public email, then by username. Anything by an unmatched user is attributed to you, with a note naming the original author. Merge requests from forks are skipped. Imports run in the background, and credentials are deleted when the import ends. GitHub issues and pull requests are not imported.
+
+For a step-by-step migration, see [Migrating from GitLab](migrating-from-gitlab.md).
