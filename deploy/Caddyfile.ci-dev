@@ -13,3 +13,28 @@ https://bigit.ci.internal {
 		flush_interval -1
 	}
 }
+
+# The registry for job containers (Kaniko, crane), with its token endpoint on the same
+# origin. The registry names its token realm after the public origin
+# (BIGIT__EXTERNAL_URL, http://localhost:3000), which no job container can reach, so the
+# gateway points the challenge at itself. Development only; production jobs reach the
+# registry and the realm by their public names.
+https://bigit.ci.internal:5443 {
+	tls /tls/server.crt /tls/server.key
+	handle /v2/* {
+		reverse_proxy server:5000 {
+			header_down WWW-Authenticate "http://localhost:3000/-/registry/token" "https://bigit.ci.internal:5443/-/registry/token"
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+	handle /-/registry/token {
+		reverse_proxy server:8080
+	}
+	handle {
+		respond 404
+	}
+}
