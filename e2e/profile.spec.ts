@@ -178,9 +178,12 @@ test("the avatar menu opens by click and keyboard and every entry navigates", as
     ["Security", "/-/profile/security", "Security"],
     ["Active sessions", "/-/profile/sessions", "Active sessions"],
     ["Admin area", "/-/admin/users", null],
+    ["Help", "/-/help", null],
   ] as const;
   await expect(menu.getByRole("menuitem")).toHaveText([
     ...entries.map(([label]) => label),
+    // Opens the shortcuts dialog (shortcuts-help.spec.ts), no navigation.
+    "Keyboard shortcuts",
     "Sign out",
   ]);
   await page.keyboard.press("Escape");
