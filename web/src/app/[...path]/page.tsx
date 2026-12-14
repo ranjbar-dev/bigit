@@ -26,7 +26,7 @@ export default async function Resource({
       planningRoute(route) ||
       mergeRequestRoute(route) ||
       ciRoute(route) ||
-      aiRoute(route)
+      aiRoute(route) ||
       registryRoute(route) ||
       webhooksRoute(route)
     )

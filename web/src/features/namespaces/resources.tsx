@@ -75,6 +75,8 @@ const GroupCiPages = dynamic(
 );
 const AiPages = dynamic(
   () => import("@/features/ai/pages").then((module) => module.AiPages),
+  { loading: () => <Skeleton /> },
+);
 const RegistryPages = dynamic(
   () =>
     import("@/features/registry/pages").then((module) => module.RegistryPages),

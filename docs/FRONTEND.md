@@ -1,6 +1,7 @@
 # BiGit — Frontend (Next.js)
 
 ## Stack
+
 - **Next.js 15** (App Router, React Server Components, `output: "standalone"`), **TypeScript strict**, **pnpm**
 - **Tailwind CSS v4** with **shadcn/ui** (Radix primitives) and **lucide-react** icons
 - **TanStack Query** for client data, **react-hook-form + zod** for forms, **cmdk** for the command palette, **sonner** for toasts
@@ -10,6 +11,7 @@
 - Lint: ESLint (next and strict type-checked rules) and Prettier. Treat `next build` warnings as errors in CI.
 
 ## Design system
+
 - Brand: name **BiGit**, a monochrome neutral base (zinc) with a single accent color (indigo-600 / indigo-400 in dark). Status colors:
   - success: emerald
   - failed: red
@@ -26,7 +28,9 @@
 - Accessibility: Radix primitives, a visible focus ring, `aria-live` for pipeline status changes, WCAG AA color contrast in both themes.
 
 ## GitLab-familiar structure
+
 BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, while looking modern.
+
 - **Same structure:** keep GitLab's information architecture: the group → subgroup → project hierarchy, the context-aware left sidebar with the same sections in the same order (Project overview, Code / Repository, Merge requests, Issues and Plan, Build / CI/CD, Deploy / Packages and registries, Settings), the top bar, and the project page layout (README, clone dropdown, last commit, branch/tag switcher).
 - **Same URLs:** GitLab-style paths (`/<group>/<project>/-/merge_requests/<iid>`, `/-/tree/<ref>/…`, `/-/pipelines/<id>`, etc.) so links and muscle memory carry over.
 - **Same vocabulary:** merge request (not pull request), pipeline, job, stage, runner, milestone, label, to-do, protected branch, access level names (Guest, Reporter, Developer, Maintainer, Owner), `!iid` for MRs and `#iid` for issues.
@@ -35,6 +39,7 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 - When unsure how a page should be organized, match where GitLab puts it, then simplify. The GitLab FOSS source (`app/views`, `app/assets/javascripts`) and <https://docs.gitlab.com> are the reference; see `AGENTS.md` → "Use open-source GitLab as the reference implementation".
 
 ## Routes (App Router)
+
 ```
 /                                   → dashboard (your projects, MRs to review, assigned issues, to-dos)
 /dashboard/todos[?state=done]       → to-do list (To Do / Done tabs)
@@ -107,9 +112,11 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
     webhooks[/<id>[/hook_logs/<delivery id>]]: hook list and form, edit page with test events and the delivery
     log, delivery detail with Redeliver (Maintainer+)
 ```
+
 The path resolver uses `GET /api/v1/resolve?path=` to decide between group and project and to follow redirects from renamed paths.
 
 ## Key screens and components
+
 - **File browser:** a breadcrumb ref switcher (branches and tags with search), a tree table with last-commit info loaded lazily, a file viewer (Shiki, line numbers with anchors, rendered Markdown and images, a "binary/LFS" notice), and the `t` file finder (fuzzy).
 - **Diff viewer:** custom component with unified and split modes, a file tree sidebar, per-file collapse and "viewed" checkboxes, inline comment forms on lines or line ranges, a suggestion block editor, virtualized rendering for large diffs (`@tanstack/react-virtual`), and expandable context.
 - **MR page:**
@@ -128,6 +135,7 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 - **AI assist:** shown only when the project's AI settings say `available` and the viewer's role allows the kind (Developer+ to start). MR: "AI review" (backend menu when several), auto-review indicator, "Generate description" in the MR forms (fills the form; asks before replacing edited text); issue: "Implement with AI" and "Suggest labels" (sidebar); failed job: "Fix with AI"; pipeline editor: "Convert CI config". Every action shows the task's status with a link to it and updates live (`job:<id>` topic). Content by `bigit-bot` carries an "AI" chip; its draft MRs say a human must mark them ready. Bot text in task results is shown as plain text.
 
 ## Data and auth
+
 - **Forms before hydration:** every form uses `method="post"` with no `action`, prevents the default submit in
   `onSubmit`, and keeps its submit button `disabled` in the server-rendered HTML until React has hydrated
   (`useHydrated()`; the shared `Form` does this). A disabled default button also blocks implicit (Enter key)
@@ -140,6 +148,7 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 - CSP nonce: Next.js middleware generates a nonce and sets the CSP header, and the root layout passes it to scripts. Inline scripts other than Next's own are not allowed.
 
 ## Performance budgets
+
 - First load JS on project pages is under 200 KB gzipped. Shiki, CodeMirror, and the diff virtualizer are dynamically imported.
 - Route transitions use RSC streaming and `loading.tsx` skeletons.
 - Images use `next/image` with avatars served from `/-/avatars/` (Caddy → bigit-server).
