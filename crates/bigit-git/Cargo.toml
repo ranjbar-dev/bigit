@@ -7,8 +7,15 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# A Git smart HTTP test server (`testing::GitHttpServer`) for other crates' tests.
+testing = []
+
 [dependencies]
 bigit-core.workspace = true
+base64 = "0.22"
+secrecy.workspace = true
+url = "2"
 ssh-key = {version = "=0.7.0-rc.13", features = ["crypto"]}
 rsa = {version = "0.10", default-features = false}
 ed25519-dalek = {version = "3", default-features = false}
@@ -22,3 +29,7 @@ thiserror = "2"
 pgp = { git = "https://github.com/rpgp/rpgp", rev = "eb05aadd5744d8e633cdffa7c34293e7fb99a147", version = "0.22.1", default-features = false }
 
 gix = {version="0.91",default-features=false,features=["sha1","revision","blame","blob-diff","parallel"]}
+
+# Kills a network Git process together with its helpers (remote-https, index-pack).
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "process"] }

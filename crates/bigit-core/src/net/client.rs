@@ -281,6 +281,23 @@ impl SafeClient {
         }
     }
 
+    /// Resolve and vet `url` exactly as a request would, without sending anything: the
+    /// port and the addresses a subprocess that cannot use this client (`git` for mirrors
+    /// and imports) must be pinned to. The caller must also forbid redirects there.
+    pub async fn vet(&self, url: &Url) -> Result<(u16, Vec<IpAddr>), Error> {
+        let check = async {
+            target::precheck(url, &self.allow).map_err(Error::Url)?;
+            let port = url
+                .port_or_known_default()
+                .ok_or(Error::Url(UrlError::Invalid))?;
+            Ok((port, self.destinations(url, port).await?))
+        };
+        match tokio::time::timeout(self.limits.timeout, check).await {
+            Ok(result) => result,
+            Err(_) => Err(Error::Timeout),
+        }
+    }
+
     /// Resolve and vet every address of the URL's host.
     async fn destinations(&self, url: &Url, port: u16) -> Result<Vec<IpAddr>, Error> {
         let host = url.host_str().ok_or(Error::Url(UrlError::Invalid))?;
@@ -739,6 +756,33 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, Error::Tls | Error::Timeout), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn vetting_applies_the_request_rules_without_sending() {
+        let url = |s: &str| target::parse(s).unwrap();
+        // A name resolving to loopback, a metadata literal, plain HTTP: all refused.
+        let c = client(&[]).with_resolver(table(&[&["127.0.0.1"]]));
+        for raw in [
+            "https://git.example.com/a.git",
+            "https://169.254.169.254/a.git",
+            "http://93.184.216.34/a.git",
+        ] {
+            assert_eq!(
+                c.vet(&url(raw)).await.unwrap_err().class(),
+                "blocked",
+                "{raw}"
+            );
+        }
+        // A public answer is returned for pinning, with the default port.
+        let c = client(&[]).with_resolver(table(&[&["93.184.216.34"]]));
+        let (port, addrs) = c.vet(&url("https://git.example.com/a.git")).await.unwrap();
+        assert_eq!(port, 443);
+        assert_eq!(addrs, vec!["93.184.216.34".parse::<IpAddr>().unwrap()]);
+        // An allowlisted internal destination may be pinned.
+        let c = client(&["git.internal"]).with_resolver(table(&[&["10.0.0.7"]]));
+        let (port, addrs) = c.vet(&url("http://git.internal:8080/a.git")).await.unwrap();
+        assert_eq!((port, addrs.len()), (8080, 1));
     }
 
     #[tokio::test]
