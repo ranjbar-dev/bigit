@@ -1,0 +1,10 @@
+# ZAP baseline rules for deploy/zap-baseline.sh (tab-separated: plugin id, IGNORE|WARN|FAIL, name).
+# Only justified exceptions belong here: every IGNORE line is preceded by a comment that
+# says why the alert does not apply to BiGit. Medium and high alerts not listed fail the scan.
+# 10055: SECURITY.md §4 specifies style-src 'self' 'unsafe-inline' (inline style attributes of the
+# UI components); scripts are locked down with per-request nonces and 'strict-dynamic'.
+10055	IGNORE	(CSP: style-src unsafe-inline)
+# 10202: BiGit does not use hidden form tokens. Every cookie-authenticated mutation needs the
+# X-CSRF-Token header matching the __Host-bigit_csrf cookie, and the Origin header is verified
+# (SECURITY.md §4); forms submit with fetch, so ZAP cannot see a token in the HTML.
+10202	IGNORE	(Absence of Anti-CSRF Tokens)

@@ -1,0 +1,132 @@
+name: BiGit security
+# docs/SECURITY.md §10: image scanning with SBOMs, a ZAP baseline through the production
+# Caddyfile, fuzzing, and signing of release SBOMs. Actions are pinned by commit SHA and
+# container images by digest; every job gets read-only repository access.
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "23 3 * * 1" # weekly: long fuzzing run and fresh vulnerability data
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  images:
+    name: Scan images and write SBOMs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build the release images
+        run: |
+          docker compose -f deploy/docker-compose.yml build server web mail
+          docker build -f deploy/docker/runner.Dockerfile --target runner -t bigit-runner:dev .
+          docker build -f deploy/docker/runner.Dockerfile --target helper -t bigit-runner-helper:dev .
+      - name: Scan with Trivy (fail on fixable HIGH and CRITICAL) and write SBOMs
+        run: deploy/trivy-scan.sh sbom bigit-server:dev bigit-web:dev bigit-mail:dev bigit-runner:dev bigit-runner-helper:dev
+      - name: Upload SBOMs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sbom
+          path: sbom/
+          if-no-files-found: error
+          retention-days: 90
+
+  zap:
+    name: ZAP baseline through the production Caddyfile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Scan
+        env:
+          BIGIT_ZAP_PROJECT: bigit-ci-zap
+        run: deploy/zap-baseline.sh
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: zap-report
+          path: deploy/.test/bigit-ci-zap/zap-report.*
+          if-no-files-found: warn
+
+  fuzz:
+    name: Fuzz every target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      # Pull requests and pushes: 90 s per target. The weekly run: 15 minutes per target.
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '900' || '90' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install the nightly toolchain and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install cargo-fuzz --version 0.13.2 --locked
+      - name: Fuzz
+        run: deploy/fuzz.sh "$FUZZ_SECONDS"
+      - name: Upload crash reproducers
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fuzz-artifacts
+          path: crates/*/fuzz/artifacts/
+          if-no-files-found: ignore
+
+  sign:
+    # Signs the SBOMs and the source archive of a release tag with the key in the
+    # COSIGN_PRIVATE_KEY secret (password in COSIGN_PASSWORD). Without a tag or without the
+    # secret this job does nothing. Images are built on the server by release.sh and are not
+    # pushed anywhere, so the signed objects are the SBOMs and the source, not image digests.
+    name: Sign release SBOMs
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HAS_KEY: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
+    steps:
+      - name: Skip without a signing key
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::COSIGN_PRIVATE_KEY is not configured; release artifacts are not signed"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: env.HAS_KEY == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: env.HAS_KEY == 'true'
+        with:
+          name: sbom
+          path: release
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        if: env.HAS_KEY == 'true'
+      - name: Sign
+        if: env.HAS_KEY == 'true'
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git archive --format=tar.gz --prefix="bigit-$TAG/" -o "release/bigit-$TAG.tar.gz" "$GITHUB_SHA"
+          (cd release && sha256sum -- *.json *.tar.gz >SHA256SUMS)
+          # Key-based signing only: nothing is uploaded to a transparency log.
+          cosign sign-blob --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false \
+            --bundle release/SHA256SUMS.bundle release/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: env.HAS_KEY == 'true'
+        with:
+          name: signed-release
+          path: release/
+          if-no-files-found: error

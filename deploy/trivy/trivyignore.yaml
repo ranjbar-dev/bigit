@@ -1,0 +1,4 @@
+# Trivy ignore policy for deploy/trivy-scan.sh. Only justified exceptions belong here: each
+# entry needs a `statement` saying why the finding does not affect BiGit, and an
+# `expired_at` date (at most 90 days ahead) so it is reviewed again.
+vulnerabilities: []
