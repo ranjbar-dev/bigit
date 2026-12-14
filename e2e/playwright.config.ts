@@ -14,6 +14,12 @@ export default defineConfig({
           ],
         }
       : {},
+    // E2E_WEB_PROXY routes the browser's requests for the stack's origin
+    // through a forward proxy, e.g. to test a locally built frontend against
+    // the dev stack without changing the origin. Unset in CI.
+    proxy: process.env.E2E_WEB_PROXY
+      ? { server: process.env.E2E_WEB_PROXY, bypass: "<-loopback>" }
+      : undefined,
   },
   // Automatic page snapshots on failures can include one-time setup credentials.
   preserveOutput: "never",
