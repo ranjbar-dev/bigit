@@ -52,7 +52,7 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         r#"SELECT namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",visibility,default_branch,
         (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
         reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,
-        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled FROM projects WHERE id=$1 AND
+        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description FROM projects WHERE id=$1 AND
         (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)
         FOR UPDATE"#,
         id,restoring
@@ -99,6 +99,7 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         allow_merge_on_skipped_pipeline: before.allow_merge_on_skipped_pipeline,
         wiki_enabled: before.wiki_enabled,
         snippets_enabled: before.snippets_enabled,
+        description: before.description.clone(),
     };
     let mut merge_changes = None;
     let mut feature_changes = None;
@@ -308,7 +309,7 @@ pub async fn merge_settings(
         r#"SELECT namespace_id,name,full_path::text AS "full_path!",visibility,default_branch,
         (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
         reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,
-        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,
+        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description,
         effective_level($2,namespace_id,id) AS "level!"
         FROM projects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE"#,
         id,
@@ -343,6 +344,7 @@ pub async fn merge_settings(
         allow_merge_on_skipped_pipeline: row.allow_merge_on_skipped_pipeline,
         wiki_enabled: row.wiki_enabled,
         snippets_enabled: row.snippets_enabled,
+        description: row.description,
     };
     let features = change.has_features();
     let only_features = features

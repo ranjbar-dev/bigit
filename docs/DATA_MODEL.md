@@ -48,6 +48,7 @@ members(id, user_id, source_type ('group'|'project'), source_id, access_level sm
         (10 guest, 20 reporter, 30 developer, 40 maintainer, 50 owner), expires_at)
 -- the effective permission comes from a recursive CTE over the namespace ancestors, cached per request
 ```
+Indexes on these tables: `namespace_children(parent_id,id)`, `group_namespace(namespace_id,id)` and `projects_by_namespace(namespace_id,id)` (both partial on `deleted_at IS NULL`), `projects_internal(id)` (internal, not deleted), `member_lookup(user_id,source_type,source_id)`, and `projects_by_namespace_name(namespace_id,name,id)` (not deleted; migration `20261214140000_group_projects.sql`) for a group's projects by name. Projects carry no activity timestamp (`last_activity_at`); `updated_at` changes only with project settings.
 
 ## Repository features
 ```

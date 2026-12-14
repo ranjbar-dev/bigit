@@ -1,4 +1,5 @@
 use sqlx::{PgPool, Postgres, Result, Transaction};
+pub mod children;
 pub mod groups;
 pub mod lifecycle;
 #[cfg(test)]
@@ -25,6 +26,8 @@ pub struct Project {
     pub name: String,
     pub full_path: String,
     pub visibility: String,
+    /// The project description (plain text, may be empty).
+    pub description: String,
     pub level: i16,
     /// Merge request settings (Settings > Merge requests).
     pub merge_method: String,
@@ -103,7 +106,7 @@ pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Res
     )
     SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!",
     p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
-    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled
+    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
     GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
@@ -134,7 +137,7 @@ pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Opti
     sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,default_branch,(archived_at IS NOT NULL) AS "archived!",
         effective_level($1,namespace_id,id) as "level!",
         merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
-        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled
+        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description
         FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
 }
 
@@ -228,7 +231,7 @@ pub async fn begin_project(
     let mut tx = pool.begin().await?;
     let row=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5)
         RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
-        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled",
+        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description",
         namespace_id,name,path,full_path,visibility).fetch_one(&mut *tx).await?;
     created(&mut tx, viewer, "project", row.id).await?;
     Ok((
@@ -250,6 +253,7 @@ pub async fn begin_project(
             allow_merge_on_skipped_pipeline: row.allow_merge_on_skipped_pipeline,
             wiki_enabled: row.wiki_enabled,
             snippets_enabled: row.snippets_enabled,
+            description: row.description,
         },
         tx,
     ))

@@ -14,12 +14,14 @@ use bigit_server::contract::{
 };
 use serde::{Deserialize, Serialize};
 
+mod children;
 pub(crate) mod clone_urls;
 mod groups;
 mod lifecycle;
 pub fn register(mut app: Router) -> Router {
     app = lifecycle::register(app);
     app = groups::register(app);
+    app = children::register(app);
     app = api::groups(app, groups);
     app = api::projects(app, projects);
     app = api::create_group(app, create_group);
@@ -329,6 +331,7 @@ fn project_json(p: db::Project) -> Project {
         name: p.name,
         full_path: p.full_path,
         visibility: p.visibility,
+        description: p.description,
         merge_method: p.merge_method,
         squash_option: p.squash_option,
         only_allow_merge_if_all_discussions_are_resolved: p.only_merge_if_threads_resolved,

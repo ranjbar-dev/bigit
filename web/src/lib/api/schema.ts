@@ -863,6 +863,22 @@ export interface paths {
         patch: operations["update_group_milestone"];
         trace?: never;
     };
+    "/api/v1/groups/{id}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{id}/restore": {
         parameters: {
             query?: never;
@@ -938,6 +954,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["delete_group_signing_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/subgroups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_subgroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6883,6 +6915,11 @@ export interface components {
             allow_merge_on_skipped_pipeline?: boolean;
             archived: boolean;
             default_branch: string;
+            /**
+             * @description The project description (plain text; empty when none). Always present in
+             *     responses (optional in the schema only so older client fixtures stay valid).
+             */
+            description?: string;
             full_path: string;
             /**
              * @description Clone URL over HTTPS (`<external URL>/<full_path>.git`). Always present in
@@ -12010,6 +12047,62 @@ export interface operations {
             };
         };
     };
+    group_projects: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the project name or path (1-255 characters) */
+                search?: string;
+                /** @description Also list the projects of every subgroup (default false) */
+                include_subgroups?: boolean;
+                /** @description name or created_at (default) */
+                order_by?: string;
+                /** @description asc or desc; default asc for name, desc for created_at */
+                sort?: string;
+                /** @description X-Next-Cursor of the previous page (a project ID) */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Group ID or URL-encoded full path */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projects of the group the caller can see; X-Next-Cursor and Link when more follow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     restore_group: {
         parameters: {
             query?: never;
@@ -12230,6 +12323,56 @@ export interface operations {
             };
             /** @description Maintainer role required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_subgroups: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the subgroup name or path (1-255 characters) */
+                search?: string;
+                /** @description X-Next-Cursor of the previous page (a group ID) */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Group ID or URL-encoded full path */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direct subgroups the caller can see, by name; X-Next-Cursor and Link when more follow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

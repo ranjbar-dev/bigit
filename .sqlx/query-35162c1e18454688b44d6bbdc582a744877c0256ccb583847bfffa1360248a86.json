@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT namespace_id,name,path::text AS \"path!\",full_path::text AS \"full_path!\",visibility,default_branch,\n        (archived_at IS NOT NULL) AS \"archived!\",merge_method,squash_option,only_merge_if_threads_resolved,\n        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,\n        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled FROM projects WHERE id=$1 AND\n        (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)\n        FOR UPDATE",
+  "query": "SELECT namespace_id,name,path::text AS \"path!\",full_path::text AS \"full_path!\",visibility,default_branch,\n        (archived_at IS NOT NULL) AS \"archived!\",merge_method,squash_option,only_merge_if_threads_resolved,\n        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,\n        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description FROM projects WHERE id=$1 AND\n        (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)\n        FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -163,6 +163,17 @@
             "name": "snippets_enabled"
           }
         }
+      },
+      {
+        "ordinal": 16,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "description"
+          }
+        }
       }
     ],
     "parameters": {
@@ -187,8 +198,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "b046713ebc332c20b2cfe028f6910cc7a1b213bba38b4cb7cca319c729af57d0"
+  "hash": "35162c1e18454688b44d6bbdc582a744877c0256ccb583847bfffa1360248a86"
 }

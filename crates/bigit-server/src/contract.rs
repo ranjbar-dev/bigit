@@ -171,6 +171,10 @@ pub struct Project {
     pub name: String,
     pub full_path: String,
     pub visibility: String,
+    /// The project description (plain text; empty when none). Always present in
+    /// responses (optional in the schema only so older client fixtures stay valid).
+    #[serde(default)]
+    pub description: String,
     /// `merge` (merge commit), `squash` (every merge squashes into one commit on the
     /// target, no merge commit) or `ff` (fast-forward only).
     pub merge_method: String,
@@ -620,6 +624,43 @@ endpoint!(
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
         (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    group_projects,
+    get,
+    "/api/v1/groups/{id}/projects",
+    params(
+        ("id" = String, Path, description = "Group ID or URL-encoded full path"),
+        ("search" = Option<String>, Query, description = "Case-insensitive substring of the project name or path (1-255 characters)"),
+        ("include_subgroups" = Option<bool>, Query, description = "Also list the projects of every subgroup (default false)"),
+        ("order_by" = Option<String>, Query, description = "name or created_at (default)"),
+        ("sort" = Option<String>, Query, description = "asc or desc; default asc for name, desc for created_at"),
+        ("cursor" = Option<i64>, Query, description = "X-Next-Cursor of the previous page (a project ID)"),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (status = 200, body = [Project], description = "Projects of the group the caller can see; X-Next-Cursor and Link when more follow"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    group_subgroups,
+    get,
+    "/api/v1/groups/{id}/subgroups",
+    params(
+        ("id" = String, Path, description = "Group ID or URL-encoded full path"),
+        ("search" = Option<String>, Query, description = "Case-insensitive substring of the subgroup name or path (1-255 characters)"),
+        ("cursor" = Option<i64>, Query, description = "X-Next-Cursor of the previous page (a group ID)"),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (status = 200, body = [Group], description = "Direct subgroups the caller can see, by name; X-Next-Cursor and Link when more follow"),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
     )
 );
 endpoint!(
@@ -1376,6 +1417,8 @@ endpoint!(
         create_group,
         group,
         groups,
+        group_projects,
+        group_subgroups,
         create_project,
         project,
         projects,

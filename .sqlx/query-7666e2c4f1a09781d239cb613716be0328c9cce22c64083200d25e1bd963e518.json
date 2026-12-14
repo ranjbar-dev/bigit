@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET description='The first project' WHERE full_path='team/delta'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7666e2c4f1a09781d239cb613716be0328c9cce22c64083200d25e1bd963e518"
+}

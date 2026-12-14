@@ -1,3 +1,4 @@
+mod group_children;
 mod groups;
 mod projects;
 mod tokens;

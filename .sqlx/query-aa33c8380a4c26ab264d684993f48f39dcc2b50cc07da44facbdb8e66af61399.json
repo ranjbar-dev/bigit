@@ -1,49 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT namespace_id,name,full_path::text AS \"full_path!\",visibility,default_branch,\n        (archived_at IS NOT NULL) AS \"archived!\",merge_method,squash_option,only_merge_if_threads_resolved,\n        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,\n        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,\n        effective_level($2,namespace_id,id) AS \"level!\"\n        FROM projects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
+  "query": "INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5)\n        RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,\n        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "namespace_id",
+        "name": "id",
         "type_info": "Int8",
         "origin": {
           "Table": {
             "table": "projects",
-            "name": "namespace_id"
+            "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "name",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "projects",
-            "name": "name"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "full_path!",
-        "type_info": "Text",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 3,
-        "name": "visibility",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "projects",
-            "name": "visibility"
-          }
-        }
-      },
-      {
-        "ordinal": 4,
         "name": "default_branch",
         "type_info": "Text",
         "origin": {
@@ -54,13 +26,7 @@
         }
       },
       {
-        "ordinal": 5,
-        "name": "archived!",
-        "type_info": "Bool",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 6,
+        "ordinal": 2,
         "name": "merge_method",
         "type_info": "Text",
         "origin": {
@@ -71,7 +37,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 3,
         "name": "squash_option",
         "type_info": "Text",
         "origin": {
@@ -82,7 +48,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 4,
         "name": "only_merge_if_threads_resolved",
         "type_info": "Bool",
         "origin": {
@@ -93,7 +59,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 5,
         "name": "reset_approvals_on_push",
         "type_info": "Bool",
         "origin": {
@@ -104,7 +70,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 6,
         "name": "remove_source_branch_default",
         "type_info": "Bool",
         "origin": {
@@ -115,7 +81,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 7,
         "name": "only_merge_if_pipeline_succeeds",
         "type_info": "Bool",
         "origin": {
@@ -126,7 +92,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 8,
         "name": "allow_merge_on_skipped_pipeline",
         "type_info": "Bool",
         "origin": {
@@ -137,7 +103,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 9,
         "name": "wiki_enabled",
         "type_info": "Bool",
         "origin": {
@@ -148,7 +114,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 10,
         "name": "snippets_enabled",
         "type_info": "Bool",
         "origin": {
@@ -159,25 +125,29 @@
         }
       },
       {
-        "ordinal": 15,
-        "name": "level!",
-        "type_info": "Int2",
-        "origin": "Expression"
+        "ordinal": 11,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "description"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
-        "Int8"
+        "Text",
+        "Text",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
-      null,
-      false,
-      false,
-      null,
       false,
       false,
       false,
@@ -187,8 +157,8 @@
       false,
       false,
       false,
-      null
+      false
     ]
   },
-  "hash": "37e0bbf11de24b9eb177afc1f42c20397f60bcda1e6a17438eed388de1d818bd"
+  "hash": "aa33c8380a4c26ab264d684993f48f39dcc2b50cc07da44facbdb8e66af61399"
 }

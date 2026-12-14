@@ -1,0 +1,221 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE tree(id) AS (\n                SELECT $1::bigint\n                UNION ALL\n                SELECT n.id FROM tree t JOIN namespaces n ON n.parent_id=t.id\n                JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n                WHERE $3::bool\n            ), v AS MATERIALIZED (\n                SELECT t.id,coalesce(max(g.level),0)::smallint AS level FROM tree t\n                LEFT JOIN group_grants($2) g ON g.namespace_id=t.id GROUP BY t.id\n            )\n            SELECT p.id AS \"id!\",p.namespace_id AS \"namespace_id!\",p.name AS \"name!\",\n            p.full_path AS \"full_path!\",p.visibility AS \"visibility!\",p.description AS \"description!\",\n            p.default_branch AS \"default_branch!\",p.archived AS \"archived!\",\n            greatest(v.level,p.member_level)::smallint AS \"level!\",\n            p.merge_method AS \"merge_method!\",p.squash_option AS \"squash_option!\",\n            p.only_merge_if_threads_resolved AS \"only_merge_if_threads_resolved!\",\n            p.reset_approvals_on_push AS \"reset_approvals_on_push!\",\n            p.remove_source_branch_default AS \"remove_source_branch_default!\",\n            p.only_merge_if_pipeline_succeeds AS \"only_merge_if_pipeline_succeeds!\",\n            p.allow_merge_on_skipped_pipeline AS \"allow_merge_on_skipped_pipeline!\",\n            p.wiki_enabled AS \"wiki_enabled!\",p.snippets_enabled AS \"snippets_enabled!\"\n            FROM v CROSS JOIN LATERAL (\n                SELECT p.id,p.namespace_id,p.name,p.full_path::text AS full_path,p.visibility,p.description,\n                p.default_branch,(p.archived_at IS NOT NULL) AS archived,p.merge_method,p.squash_option,\n                p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n                p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,\n                coalesce((SELECT m.access_level FROM members m WHERE m.source_type='project' AND m.source_id=p.id\n                    AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())),0) AS member_level\n                FROM projects p WHERE p.namespace_id=v.id AND p.deleted_at IS NULL\n                AND (v.level>=10 OR p.visibility='internal' OR EXISTS(SELECT 1 FROM members m\n                     WHERE m.source_type='project' AND m.source_id=p.id AND m.user_id=$2\n                     AND (m.expires_at IS NULL OR m.expires_at>now())))\n                AND ($4::text IS NULL OR p.name ILIKE $4 OR p.path::text ILIKE $4) ORDER BY p.name ASC,p.id ASC LIMIT $5) p ORDER BY p.name ASC,p.id ASC LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "namespace_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "namespace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "visibility!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "default_branch!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "default_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "merge_method!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "merge_method"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "squash_option!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "squash_option"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "only_merge_if_threads_resolved!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "only_merge_if_threads_resolved"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "reset_approvals_on_push!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "reset_approvals_on_push"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "remove_source_branch_default!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "remove_source_branch_default"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "only_merge_if_pipeline_succeeds!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "only_merge_if_pipeline_succeeds"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "allow_merge_on_skipped_pipeline!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "allow_merge_on_skipped_pipeline"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "wiki_enabled!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "wiki_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "snippets_enabled!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "snippets_enabled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1ff3e26cc44293f84316eb7048b8cc3dd597d88a3c2086e099ba660638b7913c"
+}

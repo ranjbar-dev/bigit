@@ -4156,6 +4156,104 @@
         }
       }
     },
+    "/api/v1/groups/{id}/projects": {
+      "get": {
+        "tags": [],
+        "operationId": "group_projects",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Group ID or URL-encoded full path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring of the project name or path (1-255 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_subgroups",
+            "in": "query",
+            "description": "Also list the projects of every subgroup (default false)",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "name or created_at (default)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "asc or desc; default asc for name, desc for created_at",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (a project ID)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Projects of the group the caller can see; X-Next-Cursor and Link when more follow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Project"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/groups/{id}/restore": {
       "post": {
         "tags": [],
@@ -4415,6 +4513,77 @@
           },
           "403": {
             "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/subgroups": {
+      "get": {
+        "tags": [],
+        "operationId": "group_subgroups",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Group ID or URL-encoded full path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring of the subgroup name or path (1-255 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (a group ID)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Direct subgroups the caller can see, by name; X-Next-Cursor and Link when more follow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Group"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
           },
           "404": {
             "description": "Not found"
@@ -28903,6 +29072,10 @@
           },
           "default_branch": {
             "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "The project description (plain text; empty when none). Always present in\nresponses (optional in the schema only so older client fixtures stay valid)."
           },
           "full_path": {
             "type": "string"
