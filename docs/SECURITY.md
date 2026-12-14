@@ -12,7 +12,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 | Container images | Supply chain (malicious or vulnerable images) | Trivy scanning, cosign verification, optional pull block for unsigned images |
 | Instance | XSS, CSRF, SSRF, SQLi, path traversal, DoS | CSP, sanitized Markdown, CSRF tokens, SSRF guard, SQLx, path canonicalization, body and time limits |
 | Audit trail | Tampering to hide actions | Append-only, hash-chained, DB role lacks UPDATE and DELETE |
-| AI agents | Prompt injection through issues, MRs, or code; secret exfiltration; destructive actions | Sandbox, no secrets, bot limited to comments and `ai/*` branches, human review required (see AI_AGENTS.md) |
+| AI agents | Prompt injection through issues, MRs, or code; secret exfiltration; destructive actions | All repository and user content is untrusted; the boundary is the AI job token and the sandbox, never the prompt. No CI variables or credentials reach the agent; the token reads one project and pushes only the task's own `ai/` branch; no API, registry, packages or pipeline triggers; egress allowlist through a proxy on an internal network; strict output schemas validated by runner and server; bot output never notifies or triggers; draft MRs need a human (AI_AGENTS.md §4) |
 
 ## 2. Authentication
 - **Passwords:** Argon2id with `m=64MiB, t=3, p=1`, parameters versioned in the hash string, and rehash on login if the parameters change. At least 12 characters and at most 128, plus a check against the top-100k breached password list bundled in the binary.
@@ -85,6 +85,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
   - MRs from forks get no secrets.
 - The shell executor is documented as **trusted-projects only**. A runner can be locked to specific projects.
 - The job trace is size-capped (default 16 MB), and the job token is revoked when the job ends.
+- **AI agent jobs** (AI_AGENTS.md §4) get an AI job token (`kind = 'ai_job'`, owned by `bigit-bot`) instead of a CI job token: Git read of the task's project, push only to the task's own `ai/` branch (pre-receive), its own trace, state and result upload, and nothing else (no API, registry, packages, artifacts, caches or triggers). Agent payloads carry no CI variables. Pushes by `bigit-bot` never start pipelines. The agent runs in a sandbox container without the token, behind an allowlisting egress proxy on an internal network.
 
 ## 8. Registry security
 - Every request needs a valid JWT whose scope matches the repository. Anonymous pull is not allowed in v1.

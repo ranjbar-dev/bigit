@@ -162,6 +162,7 @@ POST /runner/register        {registration_token, description, tags, run_untagge
 POST /runner/verify {token} → {id} ; DELETE /runner {token} → 204
 POST /runner/jobs/request    {token, last_update, executors, capacity} (long-poll ≤ 50s) → 201 job payload | 204 ; X-BiGit-Last-Update
 PUT  /runner/jobs/:id        {token, state, failure_reason, exit_code, checksum} → {remote_state} + Job-Status
+PUT  /runner/jobs/:id/ai_result  JOB-TOKEN (AI job token) {output, usage?, pushed?} → {task_id, status} (agent jobs only, AI_AGENTS.md §2.2)
 PATCH /runner/jobs/:id/trace  JOB-TOKEN, Content-Range: bytes a-b → 202 | 416 ; Range, Job-Status, X-BiGit-Trace-Update-Interval
 POST /runner/jobs/:id/artifacts?artifact_type=&artifact_format=&expire_in= (multipart `file`, JOB-TOKEN) ; GET /runner/jobs/:id/artifacts (deps)
 GET|PUT /runner/cache/:project_id/:key (JOB-TOKEN)
@@ -224,14 +225,14 @@ GET  /admin/health ; GET /admin/jobs ; POST /admin/jobs/:id/retry
 POST /admin/registry/gc ; GET /admin/runners
 ```
 
-### AI assist (see AI_AGENTS.md)
+### AI assist (see AI_AGENTS.md; "AI assist (M8)" below)
 ```
-POST /projects/:id/ai/tasks        {kind, target_type, target_id, backend?, instructions?}
-GET  /projects/:id/ai/tasks[/:tid] ; POST /projects/:id/ai/tasks/:tid/cancel
-POST /projects/:id/merge_requests/:iid/ai/review|describe
-POST /projects/:id/jobs/:jid/ai/fix
-POST /projects/:id/ai/release_notes {from_tag,to_tag} ; POST /projects/:id/ai/ci_convert {content, from}
-GET|PUT /admin/ai/settings ; POST /admin/ai/pause|resume
+GET  /projects/:id/ai/settings ; PUT /projects/:id/ai/settings
+POST /projects/:id/ai/tasks ; GET /projects/:id/ai/tasks[/:task_id]
+GET  /projects/:id/ai/tasks/:task_id/log
+POST /projects/:id/ai/tasks/:task_id/cancel|retry
+GET|PUT /admin/ai/settings ; GET /admin/ai/usage?days=
+PUT  /runner/jobs/:id/ai_result   (JOB-TOKEN: the AI job token)
 ```
 
 ### Internal (Unix socket / internal network only, never routed by Caddy)
@@ -551,3 +552,25 @@ These routes come from the generated RemotesApi (`crates/bigit-server/src/remote
 - **Locks:** `POST .../locks` `{path}` → 201 `{lock: {id, path, locked_at, owner: {name}}}`, 409 `{lock, message}` when the path is locked. `GET .../locks?path=&id=&cursor=&limit=` (limit 1–100, default 100) → `{locks, next_cursor?}`. `POST .../locks/verify` `{cursor?, limit?}` → `{ours, theirs, next_cursor?}`. `POST .../locks/:id/unlock` `{force?}`: the owner, or a Maintainer with `force`.
 - **SSH:** `git-lfs-authenticate <path> download|upload` answers `{href, header: {Authorization: "RemoteAuth <token>"}, expires_in}` for a key whose user can read (download) or write (upload) the project. `git-lfs-transfer` is not supported (clients fall back to HTTPS).
 
+## AI assist (M8)
+All under `/api/v1`, `{id}` is a project id or URL-encoded path. Hidden projects and
+tasks are 404. Contract: `crates/bigit-server/src/ai_api.rs` (utoipa).
+
+| Endpoint | Minimum role | Notes |
+|---|---|---|
+| `GET /projects/:id/ai/settings` | Reporter | `ProjectAiSettings`: `enabled`, `available`, `backend`, `effective_backend`, `backends`, `auto_review`, `kinds`, `daily_limit`, `user_daily_limit` |
+| `PUT /projects/:id/ai/settings` | Maintainer | `UpdateProjectAiSettings` (omitted fields unchanged; `backend: ""` and limit `0` clear); 409 when archived; audited `project.ai_settings` |
+| `POST /projects/:id/ai/tasks` | Developer | `CreateAiTask` (`kind`, `target_type`, `target_id`, `backend?`, `instructions?`, `apply?`, `source_branch?`, `target_branch?`, `from_ref?`, `to_ref?`, `content?`, `from?`, `vulnerability_id?`) → 201 `AiTask`. 403 when AI is off, paused or the kind not allowed; 409 archived project or the task's `ai/` branch busy; 422 target not eligible (closed or confidential issue, job not failed); 429 quota, concurrency or rate limit |
+| `GET /projects/:id/ai/tasks` | Reporter | `?status=&target_type=&target_id=&cursor=&per_page=` (≤ 100, keyset on id), newest first; tasks on issues the viewer cannot see are left out |
+| `GET /projects/:id/ai/tasks/:task_id` | Reporter | `AiTask`: status `queued\|running\|succeeded\|failed\|canceled`, `trigger` `api\|mention\|auto`, `links`, `result`, usage, `job_id`, `merge_request_iid` |
+| `GET /projects/:id/ai/tasks/:task_id/log` | Reporter | `text/plain`, the last 4 MiB of the agent job log, `Cache-Control: no-store` |
+| `POST /projects/:id/ai/tasks/:task_id/cancel` | Developer, or the requester | 409 when finished; revokes the job token; audited |
+| `POST /projects/:id/ai/tasks/:task_id/retry` | Developer | 201 new task (`retried_from_id`); 409 while the task is active |
+| `GET /admin/ai/settings` | Admin (sudo) | `AiSettings` |
+| `PUT /admin/ai/settings` | Admin (sudo) | `AiSettings` (all fields); 400 invalid; audited `ai.settings` |
+| `GET /admin/ai/usage` | Admin (sudo) | `?days=1..90` → `AiUsage {rows, runners}` |
+| `PUT /runner/jobs/:id/ai_result` | the job's live AI job token | `AiResult` → `AiResultApplied`; 403 (+`job-status`) for any other token or a finished job; 400 malformed; 413 too large; 422 rejected by validation (the task fails); idempotent once applied |
+
+The bot has no API access. `@bigit-bot` mentions in issue and merge request comments
+start tasks for Developer+ authors (`implement`/`triage` on issues, `review` on merge
+requests, otherwise a question); automatic reviews follow `auto_review`.

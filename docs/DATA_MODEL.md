@@ -300,15 +300,41 @@ rate_limit_buckets(key primary key, tokens real, updated_at)  -- or in-memory (g
 ```
 
 ## AI assist
+Migration `20261214080000_ai.sql`.
 ```
-ai_tasks(id, project_id, kind ('mr_review'|'mention_answer'|'implement_issue'|'fix_pipeline'|
-         'mr_description'|'release_notes'|'triage'|'ci_convert'|'cve_fix'),
-         backend ('claude'|'codex'), requested_by, target_type, target_id,
-         prompt_text, status ('queued'|'running'|'succeeded'|'failed'|'canceled'),
-         ci_job_id null, result jsonb, cost_usd numeric null, tokens_in int null, tokens_out int null,
-         created_at, finished_at)
-ai_quotas(scope_type ('user'|'project'), scope_id, period ('day'), max_tasks int, used int, reset_at)
+users: one system row `bigit-bot` (is_bot, no password, e-mail bigit-bot@bots.invalid) with a
+       user namespace; trigger ai_bot_guard keeps it from being renamed, deleted, made admin
+       or given a password, and reserves the name; members_ai_bot_guard keeps it out of
+       members. ai_bot_id() returns its id.
+projects + ai_enabled bool default false, ai_kinds text[] (default: all nine kinds),
+           ai_daily_limit int null (1..10000), ai_user_daily_limit int null (1..10000)
+           (ai_backend and ai_auto_review exist since M1)
+instance_settings key 'ai': {enabled, paused, default_backend, backends, runner_tag,
+           project_daily_limit, user_daily_limit, instance_daily_limit,
+           project_concurrency, timeout_minutes, max_turns}
+ai_tasks(id, project_id → projects cascade,
+         kind ('mr_review'|'mention_answer'|'implement_issue'|'fix_pipeline'|
+               'mr_description'|'release_notes'|'triage'|'ci_convert'|'cve_fix'),
+         backend ('claude'|'codex'), requested_by → users, trigger ('api'|'mention'|'auto'),
+         target_type ('merge_request'|'issue'|'ci_job'|'project'|'image_scan'), target_id,
+         note_id null, discussion_id null (the triggering comment),
+         input jsonb (request parameters, ≤ 256 KiB), prompt_text null (≤ 4 KiB),
+         status ('queued'|'running'|'succeeded'|'failed'|'canceled'), error null (fixed text),
+         pipeline_id null, ci_job_id null unique, branch null ('ai/…'),
+         result jsonb null (≤ 1 MiB), links jsonb, merge_request_id null,
+         cost_usd numeric(12,6) null, tokens_in bigint null, tokens_out bigint null,
+         duration_ms bigint null, retried_from_id null,
+         created_at, updated_at, started_at null, finished_at null  -- set iff finished)
+repository_tokens.kind + 'ai_job': owned by bigit-bot, job_id required, scopes only
+         read_repository / write_repository. Accepted only by repository_tokens::resolve
+         (while its agent job runs) and the runner trace/state/ai_result endpoints.
+ci_pipelines.source 'ai' / ci_jobs.executor_kind 'agent': AI pipelines write no commit
+         statuses, merge request widgets, webhooks or job-list rows.
 ```
+Indexes: `ai_tasks(project_id, id desc)` (lists), `(project_id, created_at)`,
+`(requested_by, created_at)`, `(created_at)` (daily quotas), partial
+`(project_id) where status in ('queued','running')` (concurrency), unique `(ci_job_id)`,
+`(target_type, target_id, id desc)`. Quotas are counted from `ai_tasks`, not stored.
 
 ## Indexes (non-exhaustive)
 Query rules (see `ARCHITECTURE.md` §12): every hot query has a supporting index verified with `EXPLAIN`, lists use keyset pagination on an indexed `(sort_key, id)` pair, and per-project counters are stored, not counted on read.

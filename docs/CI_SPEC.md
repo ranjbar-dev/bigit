@@ -45,7 +45,7 @@
 | `coverage` | ✅ regex |
 | `environment` | ⚠️ `name` only, exposed as `CI_ENVIRONMENT_NAME`; no environments UI |
 | `trigger`, `release`, `pages`, `secrets`, `inherit`, `hooks`, `id_tokens`, `identity`, `dast_configuration` | ❌ (lint error; `release` is P2) |
-| `executor: agent` | ✅ **BiGit-only**, internal use for AI tasks (cannot be set from user YAML unless `ai.allow_yaml_agent_jobs=true`) |
+| `executor: agent` | ✅ **BiGit-only**, internal: only AI tasks create agent jobs (`executor_kind='agent'`); user YAML cannot select it |
 
 ### Expressions (`rules:if`)
 The expression syntax is the same as GitLab's: `==`, `!=`, `=~`, `!~` (RE2 syntax through the Rust `regex` crate), `&&`, `||`, parentheses, `$VAR`, `null`, and string literals. Variables are expanded with `$VAR`, `${VAR}`, and `$$` (escaped). Expansion is not recursive beyond one level.
@@ -160,6 +160,12 @@ The response is `{"id": 12, "token": "bgr_..."}`, and the runner stores it in `/
   - The default expiry is 30 days. Expired archives and reports are deleted; "keep" (API) clears the expiry.
 - Download from a dependency: `GET /api/v1/runner/jobs/:dep_id/artifacts` with the dependent job's own `JOB-TOKEN`. The dependency must be in the caller's pipeline (`404` otherwise). `needs:project` is not supported yet.
 
+### AI result (agent jobs only)
+`PUT /api/v1/runner/jobs/:id/ai_result` with the `JOB-TOKEN` header (the job's AI job token) and `{"output": {...}, "usage": {"cost_usd","tokens_in","tokens_out","duration_ms"}, "pushed": {"branch","sha"} | null}`.
+- Agent job payloads have `"executor": "agent"`, `"variables": []`, one empty `script` step, a `git` section (strategy `clone`, depth 50) and an `agent` object: `{task_id, kind, backend, prompt, context, branch, write, max_turns}`.
+- Their token is an **AI job token** (`kind = 'ai_job'`, owned by `bigit-bot`): Git read of the job's project and, for write kinds, push to the task's `ai/` branch only; the trace, state and this endpoint. Artifacts, caches, the registry, packages and the API refuse it.
+- `200 {task_id, status}` once applied (a repeated submission gets the same answer); `422` when validation rejects the result (the task fails); `403` (+ `Job-Status`) for another job, a canceled or finished job.
+
 ### Cache
 `GET|PUT /api/v1/runner/cache/:project_id/:key` with `JOB-TOKEN`, carrying a zstd-compressed tar body (≤2 GiB).
 - Cache entries are scoped per project and per `protected` flag, so unprotected refs cannot poison a protected cache.
@@ -188,8 +194,12 @@ cpus = "2"
 network_per_job = true
 pull_policy = "if-not-present"
 volumes = []                    # never /var/run/docker.sock
-[runners.agent]                 # see AI_AGENTS.md
+[runners.agent]                 # see AI_AGENTS.md §3
 backends = ["claude", "codex"]
+image = "bigit-agent:latest"
+claude_config = "/home/bigit-runner/.claude"
+codex_config = "/home/bigit-runner/.codex"
+egress_allow = []
 ```
 - `register` also writes the Docker settings an isolated daemon needs: `--docker-host` (`[runners.docker] host`, e.g. a rootless daemon's socket), `--helper-server-url` (the URL the helper container uses for git and the runner API when it differs from `--url`; the clone URL's scheme, host and port are replaced by it, the path is kept), `--extra-hosts name:ip,...` (`/etc/hosts` entries of every job container) and, for a new configuration file, `--concurrent`. Plain `http://` is accepted only for loopback and Docker host-gateway names; anything else must be `https://` (with `--tls-ca-file` for a private CA). The development stack uses exactly these (DEPLOYMENT.md, "Local CI runner").
 - **Docker executor steps:**
@@ -198,6 +208,7 @@ backends = ["claude", "codex"]
   3. Run the build container from the job image, with the volume mounted at `CI_PROJECT_DIR`. It runs `sh -c` or `bash` on the generated script and executes the `after_script` step.
   4. The helper uploads artifacts and saves the cache.
   5. Remove every container, the network, and the volume.
+- **Agent executor** (`executor = "agent"`, AI_AGENTS.md §4.6): per job an `internal` sandbox network and an egress network, an egress proxy container (`bigit-runner egress-proxy`, CONNECT to the allowlist only), a helper container (`bigit-runner agent-helper`) that clones into a work volume and writes the prompt into a context volume, then the sandbox container (uid 10001, read-only root, no capabilities, resource limits, the CLI login mounted read-only, hard timeout). Its `/output` is read back and validated; for write kinds a second helper commits the work tree and pushes the task's `ai/` branch; then the result is submitted. All containers, networks and volumes are removed by label. `fake_agent = true` (tests and development) runs `bigit-runner fake-agent` from the helper image instead of a CLI.
 - **Shell executor:** the same phases run as a dedicated unprivileged user in `builds_dir/<runner>/<project>/<concurrent-id>`, with bash or sh, and with the env cleared except for job variables.
 - **Masking:** a streaming redactor using the Aho-Corasick algorithm over masked values and their base64 and URL-encoded variants, which correctly handles values split across chunk boundaries.
 - **Graceful shutdown:** `SIGTERM` stops taking new jobs and waits for the running ones (configurable timeout). `SIGQUIT` cancels them.
