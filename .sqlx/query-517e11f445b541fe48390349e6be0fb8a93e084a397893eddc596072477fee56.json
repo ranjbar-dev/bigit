@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM labels l WHERE l.id=$1 AND (\n            ($2::bigint IS NOT NULL AND (l.project_id=$2 OR l.group_id=ANY((SELECT ancestor_group_ids(p.namespace_id)\n                FROM projects p WHERE p.id=$2)::bigint[])))\n            OR ($3::bigint IS NOT NULL AND l.group_id=ANY((SELECT ancestor_group_ids(g.namespace_id)\n                FROM groups g WHERE g.id=$3)::bigint[])))) AS \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "517e11f445b541fe48390349e6be0fb8a93e084a397893eddc596072477fee56"
+}

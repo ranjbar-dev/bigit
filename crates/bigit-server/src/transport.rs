@@ -104,9 +104,7 @@ struct Http {
 }
 fn route(parts: &Parts) -> Option<(&str, Service, bool)> {
     let (path, suffix) = parts.uri.path().strip_prefix('/')?.split_once(".git/")?;
-    if content::target(path).is_none() {
-        return None;
-    }
+    content::target(path)?;
     match (&parts.method, suffix, parts.uri.query()) {
         (&Method::GET, "info/refs", Some(query)) => {
             Some((path, Service::parse(query.strip_prefix("service=")?)?, true))
@@ -241,7 +239,6 @@ impl FromRequestParts<()> for Authorized<Http> {
 }
 
 /// Check the request's content type, length and encoding: `(advertise, gzip, v2)`.
-#[allow(clippy::result_large_err)]
 fn request_shape(
     parts: &Parts,
     service: Service,

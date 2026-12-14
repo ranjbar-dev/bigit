@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT effective_level($1,p.namespace_id,p.id) AS \"level!\",p.visibility='internal' AS \"internal!\",\n        p.archived_at IS NOT NULL AS \"archived!\"\n        FROM projects p JOIN users u ON u.id=$1\n        WHERE p.id=$2 AND p.deleted_at IS NULL AND p.wiki_enabled AND u.state='active'\n        AND (u.is_bot OR NOT enrollment_due(u.id))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "internal!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "26c05e6d0e76f1f11012774b8eed82c2c4dffba07f06036f570639ca8a4e8325"
+}

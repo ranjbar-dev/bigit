@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM boards WHERE id=$3 AND (project_id=$1 OR group_id=$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3db76a1ede2fdd01a8134edc26ed5acd3fe1a83dd7d56f715ea9ca1d18574eeb"
+}

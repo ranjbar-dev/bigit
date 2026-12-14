@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x.u AS \"u!\" FROM unnest($2::bigint[]) AS x(u)\n            JOIN users usr ON usr.id=x.u AND usr.state='active'\n            WHERE board_visible(x.u,$1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "u!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f7faeb3362a6ce23c585e50a39fff835f66cdd54b88e52e1b8bd8a0379a08228"
+}

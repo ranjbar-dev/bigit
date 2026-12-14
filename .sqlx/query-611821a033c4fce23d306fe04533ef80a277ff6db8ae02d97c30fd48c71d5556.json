@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE board_lists SET position = CASE\n            WHEN id=$2 THEN $4::int\n            WHEN $4::int<$3::int AND position>=$4::int AND position<$3::int THEN position+1\n            WHEN $4::int>$3::int AND position>$3::int AND position<=$4::int THEN position-1\n            ELSE position END, updated_at=now()\n        WHERE board_id=$1 AND kind='label'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "611821a033c4fce23d306fe04533ef80a277ff6db8ae02d97c30fd48c71d5556"
+}

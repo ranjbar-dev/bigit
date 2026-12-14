@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT head_sha,file_paths FROM snippets WHERE id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "head_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "snippets",
+            "name": "head_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "file_paths",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "snippets",
+            "name": "file_paths"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "ff8133143a258b8d9de757ce746d47634944e0ea0e9bd537421ab23332a51bdf"
+}

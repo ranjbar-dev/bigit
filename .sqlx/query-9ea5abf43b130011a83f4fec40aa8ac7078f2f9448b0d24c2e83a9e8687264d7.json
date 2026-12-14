@@ -1,0 +1,152 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE tree(id) AS (\n                SELECT $1::bigint WHERE $1::bigint IS NOT NULL\n                UNION ALL\n                SELECT n.id FROM tree t JOIN namespaces n ON n.parent_id=t.id\n                JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n            ), gg AS MATERIALIZED (\n                SELECT namespace_id,level FROM group_grants($2)\n            ), v AS MATERIALIZED (\n                SELECT p.id,p.namespace_id,p.visibility,greatest(\n                    coalesce((SELECT max(gg.level) FROM gg WHERE gg.namespace_id=p.namespace_id),0),\n                    coalesce((SELECT max(m.access_level) FROM members m WHERE m.source_type='project'\n                        AND m.source_id=p.id AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())),0)\n                ) AS level\n                FROM projects p WHERE p.deleted_at IS NULL AND p.issues_enabled\n                AND (p.id=$3 OR p.namespace_id IN (SELECT id FROM tree))\n            ), r AS MATERIALIZED (\n                SELECT id,namespace_id,level FROM v WHERE level>=10 OR visibility='internal'\n            )\n            SELECT i.id AS \"id!\",i.iid AS \"iid!\",i.project_id AS \"project_id!\",i.title AS \"title!\",\n        i.state AS \"state!\",i.confidential AS \"confidential!\",i.milestone_id,\n        to_char(i.due_date,'YYYY-MM-DD') AS due_date,\n        to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        to_char(i.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n        i.relative_position\n            FROM r CROSS JOIN LATERAL (\n                SELECT i.* FROM issues i WHERE i.project_id=r.id\n                AND (NOT i.confidential OR r.level>=20 OR i.author_id=$2\n                     OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$2))\n                AND ($4::bool IS NULL OR i.confidential=$4)\n                AND ($5::bigint IS NULL OR i.author_id=$5)\n                AND ($6::text IS NULL OR ($6='none') <> EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id))\n                AND ($7::bigint IS NULL OR EXISTS(SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=$7))\n                AND (cardinality($8::text[])=0 OR i.id IN (SELECT ll.target_id FROM labels l\n                     JOIN labels_links ll ON ll.label_id=l.id AND ll.target_type='issue'\n                     WHERE l.title=ANY($8)\n                       AND (l.project_id=r.id OR l.group_id=ANY((SELECT ancestor_group_ids(r.namespace_id))::bigint[]))\n                     GROUP BY ll.target_id HAVING count(DISTINCT l.title)=cardinality($8::text[])))\n                AND ($9::text IS NULL OR ($9='none') <> EXISTS(SELECT 1 FROM labels_links ll\n                     WHERE ll.target_type='issue' AND ll.target_id=i.id))\n                AND ($10::text IS NULL OR ($10='none')=(i.milestone_id IS NULL))\n                AND ($11::text IS NULL OR i.milestone_id IN (SELECT m.id FROM milestones m WHERE m.title=$11\n                     AND (m.project_id=r.id OR m.group_id=ANY((SELECT ancestor_group_ids(r.namespace_id))::bigint[]))))\n                AND ($12::text IS NULL OR i.title ILIKE $12 OR i.description_md ILIKE $12) AND i.state=$13\n        AND ($14::text<>'label' OR EXISTS(SELECT 1 FROM labels_links ll\n             WHERE ll.target_type='issue' AND ll.target_id=i.id AND ll.label_id=$15))\n        AND ($14::text<>'backlog' OR NOT EXISTS(SELECT 1 FROM labels_links ll\n             JOIN board_lists bl ON bl.label_id=ll.label_id AND bl.board_id=$16\n             WHERE ll.target_type='issue' AND ll.target_id=i.id))\n        AND (NOT $17::bool OR CASE WHEN $18::bigint IS NULL THEN i.relative_position IS NULL AND i.id<$19\n             ELSE i.relative_position>$18 OR (i.relative_position=$18 AND i.id<$19) OR i.relative_position IS NULL END)\n        ORDER BY i.relative_position ASC NULLS LAST,i.id DESC LIMIT $20) i ORDER BY i.relative_position ASC NULLS LAST,i.id DESC LIMIT $20",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "iid!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "iid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "confidential!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "confidential"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "milestone_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "milestone_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "due_date",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "relative_position",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "relative_position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Int8",
+        "Text",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "9ea5abf43b130011a83f4fec40aa8ac7078f2f9448b0d24c2e83a9e8687264d7"
+}

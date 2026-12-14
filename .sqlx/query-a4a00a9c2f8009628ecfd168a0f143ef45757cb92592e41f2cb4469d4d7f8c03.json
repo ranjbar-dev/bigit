@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE issues SET relative_position=50 WHERE project_id=$1 AND iid=3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4a00a9c2f8009628ecfd168a0f143ef45757cb92592e41f2cb4469d4d7f8c03"
+}

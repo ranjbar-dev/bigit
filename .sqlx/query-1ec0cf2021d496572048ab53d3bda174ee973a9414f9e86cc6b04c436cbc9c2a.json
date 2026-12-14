@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,project_id,group_id,name,hide_backlog_list,hide_closed_list FROM boards\n        WHERE id=$3 AND (project_id=$1 OR group_id=$2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "group_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "hide_backlog_list",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "hide_backlog_list"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "hide_closed_list",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "hide_closed_list"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1ec0cf2021d496572048ab53d3bda174ee973a9414f9e86cc6b04c436cbc9c2a"
+}

@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.author_id,s.project_id,\n        coalesce((SELECT effective_level($1,p.namespace_id,p.id) FROM projects p WHERE p.id=s.project_id),0)::smallint AS \"level!\",\n        coalesce((SELECT p.archived_at IS NOT NULL FROM projects p WHERE p.id=s.project_id),false) AS \"archived!\"\n        FROM snippets s JOIN users u ON u.id=$1\n        WHERE s.id=$2 AND snippet_visible($1,s.id) AND (u.is_bot OR NOT enrollment_due(u.id))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "author_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "snippets",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "snippets",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "ffef65481ab8a7a5eb65650bcf7301b341ddacb35837e398054f6bb8cd6f0771"
+}

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO releases(project_id,tag,name,description_md,author_id,commit_sha,released_at)\n        VALUES($1,$2,$3,$4,$5,$6,coalesce($7::text::timestamptz,now()))\n        ON CONFLICT (project_id,tag) DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8812f447cf3a62ae2a406a51493f634805a05716f5ef4c2c78657f2665e321c1"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE snippets SET title=coalesce($2,title),description=coalesce($3,description),\n        visibility=coalesce($4,visibility),updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b131eeac59925cdfaf940de59ad49dda06a990f6cbe93debd708bad727956570"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT relative_position FROM issues WHERE project_id=$1 ORDER BY relative_position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "relative_position",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "relative_position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7aa85554da2bafedb7d9ee30437e07a5d8b1b04da883d33b899cdbfc179ac4d4"
+}

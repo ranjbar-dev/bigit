@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM release_milestones WHERE release_id=$1 AND milestone_id<>ALL($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad41fd83dd611ccf58c871f594af5c397651b4339ba7a35ebc540685c3802c7b"
+}

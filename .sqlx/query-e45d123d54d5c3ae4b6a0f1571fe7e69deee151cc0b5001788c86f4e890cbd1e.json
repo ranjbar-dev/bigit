@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO release_milestones(release_id,milestone_id) SELECT $1,unnest($2::bigint[])\n        ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e45d123d54d5c3ae4b6a0f1571fe7e69deee151cc0b5001788c86f4e890cbd1e"
+}

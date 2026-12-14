@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO board_lists(board_id,kind) VALUES($1,'backlog'),($1,'closed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e4eb58d6c4c642a47718ff90a64eb6c10d62de08d954883866d4afc3f5246ac"
+}
