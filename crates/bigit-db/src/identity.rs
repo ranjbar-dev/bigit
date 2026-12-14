@@ -46,6 +46,7 @@ impl Principal {
             user_id,
             mfa_verified: true,
             sudo: false,
+            sudo_until: None,
             is_admin: false,
             csrf_hash: Vec::new(),
         }
