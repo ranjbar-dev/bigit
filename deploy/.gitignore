@@ -8,3 +8,4 @@
 /.release
 /.release.previous
 /.release.lock/
+/.test/
