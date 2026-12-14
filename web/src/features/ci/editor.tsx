@@ -7,12 +7,10 @@ import { useQuery } from "@tanstack/react-query";
 import {
   CircleAlert,
   CircleCheck,
-  Copy,
   FileCode2,
   LoaderCircle,
   TriangleAlert,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
@@ -21,6 +19,7 @@ import { projectLink, type Project } from "@/features/issues/model";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { decode } from "@/features/repository/file";
 import { link } from "@/features/repository/model";
+import { PipelineCommit } from "@/features/editor/pipeline-commit";
 import { api, ApiFailure, failure, read } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import {
@@ -556,27 +555,14 @@ function EditorBody({
             </p>
           ))}
       </div>
-      <Panel className="grid gap-3">
-        <h2 className="font-semibold">Commit changes</h2>
-        <p className="text-sm text-muted">
-          Commit the configuration from your Git client: copy it, save it as{" "}
-          <code className="font-mono">{path}</code> on{" "}
-          <code className="font-mono">{branch}</code> and push. The push starts
-          a pipeline.
-        </p>
-        <Button
-          variant="outline"
-          className="justify-self-start"
-          onClick={() => {
-            void navigator.clipboard
-              .writeText(content)
-              .then(() => toast.success("Configuration copied."));
-          }}
-        >
-          <Copy />
-          Copy configuration
-        </Button>
-      </Panel>
+      <PipelineCommit
+        project={project}
+        branch={branch}
+        path={path}
+        content={content}
+        exists={saved !== undefined}
+        dirty={dirty}
+      />
     </div>
   );
 }

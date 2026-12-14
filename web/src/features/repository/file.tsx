@@ -9,6 +9,7 @@ import { Download } from "lucide-react";
 import { api, read, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Panel, Retry, Skeleton, Alert } from "@/features/shared/form";
+import { BlobActions, LfsNotice } from "@/features/editor/actions";
 import { link, type Browse } from "./model";
 
 export function DownloadFile({
@@ -89,7 +90,7 @@ export function Source({
   file,
   text,
 }: {
-  file: Models["RepositoryFile"];
+  file: Pick<Models["RepositoryFile"], "id" | "path">;
   text: string;
 }) {
   const dark = useTheme().resolvedTheme === "dark";
@@ -196,9 +197,7 @@ function Contents({
     );
   return (
     <>
-      {text.startsWith("version https://git-lfs.github.com/spec/v1") && (
-        <p className="p-3 text-muted">Git LFS pointer</p>
-      )}
+      <LfsNotice text={text} />
       <Source file={file} text={text} />
     </>
   );
@@ -262,6 +261,7 @@ export function FileView({
               {raw ? "Preview" : "Raw"}
             </Link>
             <DownloadFile {...browse} />
+            <BlobActions browse={browse} file={file.data} />
           </>
         )}
       </div>
