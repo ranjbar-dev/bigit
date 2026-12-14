@@ -231,11 +231,16 @@ test("a change behind typing in progress waits for an accessible notice", async 
   await expect(title).toBeFocused();
   // The same axe rules as a11y.spec.ts, light and dark.
   for (const dark of [false, true]) {
+    await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
     await page.evaluate((on) => {
       document.documentElement.classList.toggle("dark", on);
       document.documentElement.classList.toggle("light", !on);
       document.documentElement.style.colorScheme = on ? "dark" : "light";
     }, dark);
+    // Theme colours transition: scan only once nothing is animating.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((a) => a.playState !== "running"),
+    );
     const { violations } = await new AxeBuilder({ page })
       .withTags([
         "wcag2a",
@@ -248,7 +253,14 @@ test("a change behind typing in progress waits for an accessible notice", async 
       .include("[data-live-notice]")
       .analyze();
     expect(
-      violations.map((v) => v.id),
+      violations.map(
+        (v) =>
+          v.id +
+          ": " +
+          v.nodes
+            .map((n) => n.target.join(" ") + " — " + String(n.failureSummary))
+            .join(" ; "),
+      ),
       dark ? "dark" : "light",
     ).toEqual([]);
   }
