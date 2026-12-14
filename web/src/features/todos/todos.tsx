@@ -23,11 +23,26 @@ import { api, complete, type Models } from "@/lib/api/client";
 type Todo = Models["Todo"];
 type Pages = InfiniteData<{ data: Todo[]; next?: number }>;
 
+/**
+ * What the author did, for every action a to-do can carry (the `todos.action`
+ * check in the database; GitLab's wording). The server creates `assigned`,
+ * `mentioned`, `directly_addressed` and `review_requested` to-dos today.
+ */
 const ACTIONS: Record<string, string> = {
   assigned: "assigned you",
   mentioned: "mentioned you on",
   directly_addressed: "mentioned you on",
+  review_requested: "requested a review of",
+  approval_required: "set you as an approver for",
+  build_failed: "had a failed pipeline on",
+  marked: "added a to-do for",
+  unmergeable: "can’t merge",
 };
+
+/** The verb phrase for a to-do's action ("updated" for an unknown one). */
+export function todoAction(action: string) {
+  return Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : "updated";
+}
 
 /** The page a to-do points at, with the note anchor when there is one. */
 export function todoHref(todo: Todo) {
@@ -156,7 +171,7 @@ export function TodosPage() {
                       <strong className="font-semibold text-zinc-950 dark:text-zinc-50">
                         {todo.author.name}
                       </strong>{" "}
-                      {ACTIONS[todo.action_name] ?? "updated"}{" "}
+                      {todoAction(todo.action_name)}{" "}
                       <span className="font-medium text-zinc-950 dark:text-zinc-50">
                         {todo.project.full_path}
                         {todo.target_type === "issue" ? "#" : "!"}
