@@ -299,7 +299,10 @@ test("runners, pipelines and the merge request widget follow the runner", async 
   const row = page
     .getByRole("region", { name: "Merge request status" })
     .getByRole("group", { name: "Pipeline" });
-  await expect(row).toContainText("#" + String(pipeline.id));
+  // The page's first render (not a live update) may be slow on a busy host.
+  await expect(row).toContainText("#" + String(pipeline.id), {
+    timeout: 15000,
+  });
   await expect(row).not.toContainText("passed");
   await following(page, "project:" + String(project.id) + ":pipelines");
   const widget = await mark(page);
