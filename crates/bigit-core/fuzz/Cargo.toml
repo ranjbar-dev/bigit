@@ -1,0 +1,33 @@
+# cargo-fuzz targets for bigit-core (docs/SECURITY.md §10): repository path and ref name
+# validation. Not a workspace member:
+#   cargo +nightly fuzz run <target>
+# from crates/bigit-core (needs nightly and `cargo install cargo-fuzz`).
+[package]
+name = "bigit-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# `cargo fuzz` builds with default features (links libFuzzer). On toolchains that cannot
+# build libFuzzer (e.g. windows-gnu) `cargo check --no-default-features` still type-checks.
+default = ["libfuzzer"]
+libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
+
+[dependencies]
+libfuzzer-sys = { version = "0.4", default-features = false }
+bigit-core = { path = ".." }
+
+# Keep this crate out of the main workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "repo_paths"
+path = "fuzz_targets/repo_paths.rs"
+test = false
+doc = false
+bench = false
