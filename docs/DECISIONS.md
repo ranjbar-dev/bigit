@@ -621,3 +621,21 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - **SNIP-1 deviation:** project snippets follow the project's visibility, but personal snippets have their own `private`/`internal` visibility (there is no project to follow) and need a signed-in user; BiGit has no public visibility.
   - **Superseded:** the M4 statement "`[ci skip]` / `[skip ci]` create no pipeline (GitLab creates a skipped one)" in "CI server: pipelines, runner protocol, variables and schedules" is superseded by the later bullet in the same entry and by the CI follow-ups: these markers create a `skipped` pipeline, as GitLab does.
 - **Consequences:** one migration (`20261214100000_gaps.sql`). Remaining gaps: group access tokens, registry push webhooks, manual-job variables, allowing named deploy keys on protected branches. The web UI for deploy keys, group settings, TOTP disable, the user picker and multi-line comments is not built.
+
+## 2026-12-14 - Accessibility conventions (FE)
+
+- **Context:** the axe audit on master found 398 WCAG 2.1 AA violations, most of them label-in-name.
+- **Decision:**
+  - Controls are named by their visible text plus `sr-only` text rather than an `aria-label` that differs from it.
+  - Key hints are `aria-hidden` and use `aria-keyshortcuts`.
+  - Code uses the GitHub high-contrast Shiki themes.
+  - Below `md` the sidebar is a Radix modal drawer.
+  - Dropdown menus are not portalled.
+  - Role-gated pages render the same "Page not found" as missing ones.
+- **Consequences:** `e2e/a11y.spec.ts` asserts zero violations with no exclusions. Code colors are slightly less saturated than the default theme. New controls must keep their accessible name starting with the visible text.
+
+## 2026-12-14 - `cve_fix` UI deferred
+
+- **Context:** the `cve_fix` AI task kind needs an image scan id, which no endpoint exposes.
+- **Decision:** the registry "Fix with AI" button waits until the scan id is returned on the tag scan summary or on `Vulnerability`.
+- **Consequences:** AI-assisted CVE fixes can be started through the API only.

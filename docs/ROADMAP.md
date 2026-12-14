@@ -96,6 +96,6 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [ ] OPS: OWASP ZAP baseline in CI, fuzzing run, Trivy on own images, cosign-signed release images, SBOM
 - [x] OPS: backup and restore commands plus a restore test in CI, `bigit admin rotate-key`, the monitoring profile (restore test passed locally; the hosted CI job has not run yet)
 - [ ] BE: performance pass (query plans, indexes, N+1 checks), load test with k6 (50 users, 10 concurrent jobs)
-- [ ] FE: accessibility audit (axe in Playwright), responsive pass, empty and error states, keyboard shortcuts help (`?`)
 - [x] Docs: user guide (`/-/help` rendered from `docs/user/*.md`), admin guide, migration-from-GitLab guide
+- [x] FE: accessibility audit (axe in Playwright), responsive pass, empty and error states, keyboard shortcuts help (`?`)
 - **Gate:** every P0 and P1 requirement in PRD.md is checked off and every security checklist item in SECURITY.md is verified. Tag `v1.0.0`.
