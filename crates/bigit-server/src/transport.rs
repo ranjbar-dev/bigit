@@ -107,6 +107,10 @@ struct Access {
     repo: Repo,
     project: i64,
     user: i64,
+    /// For a push with an AI job token: that agent job (the pre-receive hook then allows
+    /// only the job's own `ai/` branch; the hook runs on Unix only).
+    #[cfg_attr(not(unix), allow(dead_code))]
+    ai_job: Option<i64>,
     service: Service,
     v2: bool,
 }
@@ -194,6 +198,7 @@ impl FromRequestParts<()> for Authorized<Http> {
                     repo,
                     user,
                     project: id,
+                    ai_job: None,
                     service,
                     v2,
                 },
@@ -206,6 +211,14 @@ impl FromRequestParts<()> for Authorized<Http> {
             .map_err(|_| FAIL.into_response())?
             .unwrap_or_default();
         let ip = crate::identity::client_ip(parts).to_string();
+        let ai_job = if write {
+            use secrecy::ExposeSecret;
+            crate::refs::ai_job(pool, password.expose_secret(), project)
+                .await
+                .map_err(IntoResponse::into_response)?
+        } else {
+            None
+        };
         let user = crate::refs::basic(pool, &login, password, &ip, write, project)
             .await
             .map_err(|s| {
@@ -243,6 +256,7 @@ impl FromRequestParts<()> for Authorized<Http> {
                 repo: Repo::Project,
                 user,
                 project,
+                ai_job,
                 service,
                 v2,
             },

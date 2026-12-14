@@ -24,6 +24,9 @@ struct Push {
     kind: Repo,
     project: i64,
     user: i64,
+    /// The agent job whose AI job token authenticated this push (AI-2: the hook allows
+    /// only that job's own branch).
+    ai_job: Option<i64>,
     repo: PathBuf,
     hash: [u8; 32],
     active: AtomicBool,
@@ -136,7 +139,9 @@ async fn pre(
         return Err(HIDDEN);
     }
     let result = match push.kind {
-        Repo::Project => crate::refs::pre_receive(&push.pool, &input, quarantine).await,
+        Repo::Project => {
+            crate::refs::pre_receive_as(&push.pool, &input, quarantine, push.ai_job).await
+        }
         kind => content::pre_receive(&push.pool, kind, push.repo.clone(), &input, quarantine).await,
     };
     if result.allowed {
@@ -226,6 +231,7 @@ mod unix {
             kind: access.repo,
             user: access.user,
             project: access.project,
+            ai_job: access.ai_job,
             repo,
             hash: bigit_crypto::digest(token.expose_secret()),
             active: AtomicBool::new(true),
@@ -269,6 +275,7 @@ mod tests {
             kind: Repo::Project,
             user: 7,
             project: 4,
+            ai_job: None,
             repo: temp.path().into(),
             hash: bigit_crypto::digest(token.expose_secret()),
             active: AtomicBool::new(true),

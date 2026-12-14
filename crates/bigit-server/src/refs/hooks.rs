@@ -231,6 +231,17 @@ pub(crate) async fn check(
     quarantine: Option<PathBuf>,
     policy: &Policy,
 ) -> Result<Vec<db::Rule>> {
+    check_as(pool, input, quarantine, policy, None).await
+}
+
+/// [`check`] for a push authenticated with the AI job token of agent job `ai_job`.
+pub(crate) async fn check_as(
+    pool: &PgPool,
+    input: &HookInput,
+    quarantine: Option<PathBuf>,
+    policy: &Policy,
+    ai_job: Option<i64>,
+) -> Result<Vec<db::Rule>> {
     if !input_valid(input) || (!matches!(policy, Policy::Push) && input.updates.len() != 1) {
         return Err(BAD);
     }
@@ -241,16 +252,24 @@ pub(crate) async fn check(
         .ok_or(HIDDEN)?;
     let ai = db::ai_bot(pool, input.user_id).await.map_err(|_| ERROR)?;
     if ai {
-        // bigit-bot writes only the `ai/` branches of its running tasks (whose AI job
-        // token may write) and never deletes a ref.
-        let allowed = bigit_db::ai::push_branches(pool, id)
+        // bigit-bot writes only through an AI job token, and only the `ai/` branch of
+        // that job's own running write task (docs/AI_AGENTS.md section 4.3): creating or
+        // updating it (the task owns the branch, so a re-run may replace it), never
+        // deleting it, and never another task's branch, a tag or any other ref.
+        let Some(job) = ai_job else {
+            return Err(DENIED);
+        };
+        let Some(own) = bigit_db::ai::push_branch(pool, id, job)
             .await
-            .map_err(|_| ERROR)?;
+            .map_err(|_| ERROR)?
+        else {
+            return Err(DENIED);
+        };
         let permitted = |u: &RefUpdate| {
             u.new_sha != ZERO
                 && u.ref_name
                     .strip_prefix("refs/heads/")
-                    .is_some_and(|b| b.starts_with("ai/") && allowed.iter().any(|a| a == b))
+                    .is_some_and(|b| b.starts_with("ai/") && b == own)
         };
         if !matches!(policy, Policy::Push) || !input.updates.iter().all(permitted) {
             return Err(DENIED);
@@ -295,13 +314,26 @@ pub(crate) async fn check(
     Ok(rules)
 }
 
-#[cfg(any(unix, test))]
+/// The pre-receive check for a push without an AI job identity (tests; the Git
+/// transport always passes the identity it authenticated).
+#[cfg(test)]
 pub(crate) async fn pre_receive(
     pool: &PgPool,
     input: &HookInput,
     quarantine: Option<PathBuf>,
 ) -> HookResult {
-    let outcome = check(pool, input, quarantine, &Policy::Push).await;
+    pre_receive_as(pool, input, quarantine, None).await
+}
+
+/// [`pre_receive`] for a push authenticated with the AI job token of agent job `ai_job`.
+#[cfg(any(unix, test))]
+pub(crate) async fn pre_receive_as(
+    pool: &PgPool,
+    input: &HookInput,
+    quarantine: Option<PathBuf>,
+    ai_job: Option<i64>,
+) -> HookResult {
+    let outcome = check_as(pool, input, quarantine, &Policy::Push, ai_job).await;
     let message = match outcome {
         Ok(_) => "Push allowed",
         Err(Status::PAYLOAD_TOO_LARGE) => {

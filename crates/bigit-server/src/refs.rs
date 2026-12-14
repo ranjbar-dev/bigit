@@ -16,9 +16,11 @@ use serde::{Deserialize, Serialize};
 
 mod hooks;
 pub(crate) mod storage;
-#[cfg(any(unix, test))]
-pub(crate) use hooks::pre_receive;
 pub(crate) use hooks::{Policy, mirrored, post_receive};
+#[cfg(test)]
+pub(crate) use hooks::pre_receive;
+#[cfg(any(unix, test))]
+pub(crate) use hooks::pre_receive_as;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +29,20 @@ const BAD: Status = Status::BAD_REQUEST;
 const ERROR: Status = Status::INTERNAL_SERVER_ERROR;
 const HIDDEN: Status = Status::NOT_FOUND;
 const DENIED: Status = Status::FORBIDDEN;
+
+/// The agent job whose live AI job token `secret` is, when it pushes to `project_id`
+/// (`None` for any other credential). The pre-receive check then allows bigit-bot only
+/// that job's own branch.
+pub(crate) async fn ai_job(pool: &PgPool, secret: &str, project_id: i64) -> Result<Option<i64>> {
+    if !secret.starts_with("bgj_") {
+        return Ok(None);
+    }
+    Ok(bigit_db::ai::job_for_token(pool, &digest(secret))
+        .await
+        .map_err(|_| ERROR)?
+        .filter(|j| j.project_id == project_id && j.live)
+        .map(|j| j.job_id))
+}
 
 pub(crate) async fn basic(
     pool: &PgPool,
@@ -390,6 +406,18 @@ pub(crate) async fn apply(
     update: bigit_git::merge::RefUpdate,
     policy: Policy,
 ) -> Result<()> {
+    apply_as(pool, user, project_id, update, policy, None).await
+}
+
+/// [`apply`] with the caller's AI job identity (see `hooks::check_as`).
+pub(crate) async fn apply_as(
+    pool: &PgPool,
+    user: i64,
+    project_id: i64,
+    update: bigit_git::merge::RefUpdate,
+    policy: Policy,
+    ai_job: Option<i64>,
+) -> Result<()> {
     let input = HookInput {
         project_id,
         user_id: user,
@@ -400,7 +428,7 @@ pub(crate) async fn apply(
         }],
         push_options: Vec::new(),
     };
-    hooks::check(pool, &input, None, &policy).await?;
+    hooks::check_as(pool, &input, None, &policy, ai_job).await?;
     storage::run(move || {
         let root = storage::root(project_id)?;
         bigit_git::merge::update_ref(

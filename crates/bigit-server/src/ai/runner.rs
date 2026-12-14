@@ -166,6 +166,11 @@ async fn payload(
 
 /// Fails a task that has not finished (fixed message), revoking its token's Git access.
 pub(crate) async fn fail(pool: &PgPool, task: &db::Task, message: &str) {
+    fail_with(pool, task, message, None).await;
+}
+
+/// [`fail`] with a machine-readable failure code in the audit event.
+async fn fail_with(pool: &PgPool, task: &db::Task, message: &str, code: Option<&str>) {
     let run = async {
         let mut tx = pool.begin().await?;
         let changed = db::finish(
@@ -195,7 +200,11 @@ pub(crate) async fn fail(pool: &PgPool, task: &db::Task, message: &str) {
                 "ai.task_failed",
                 "project",
                 Some(task.project_id),
-                json!({"task_id": task.id, "kind": task.kind, "error": message}),
+                match code {
+                    Some(code) => json!({"task_id": task.id, "kind": task.kind,
+                        "error": message, "code": code}),
+                    None => json!({"task_id": task.id, "kind": task.kind, "error": message}),
+                },
             )
             .await?;
         }
@@ -226,12 +235,27 @@ pub(crate) async fn pipeline_finished(pool: &PgPool, pipeline: i64) -> bool {
         None => None,
     };
     match outcome {
-        Some((status, _)) if status == "canceled" => cancel_task(pool, &task).await,
-        Some((_, Some(reason))) if reason == "stuck_or_timeout_failure" => {
+        Some(o) if o.status == "canceled" => cancel_task(pool, &task).await,
+        Some(o) if o.failure_reason.as_deref() == Some("stuck_or_timeout_failure") => {
             fail(pool, &task, "The task timed out.").await;
         }
-        Some((status, _)) if status == "success" => {
+        Some(o) if o.status == "success" => {
             fail(pool, &task, "The agent finished without a result.").await;
+        }
+        // The runner found one of its provider credentials in the agent's work tree or
+        // output (docs/AI_AGENTS.md section 4.2) and stopped before pushing or sending.
+        Some(o)
+            if o.status == "failed"
+                && o.exit_code == Some(bigit_core::ai::CREDENTIAL_LEAK_EXIT) =>
+        {
+            fail_with(
+                pool,
+                &task,
+                "The agent's output contained a credential of the AI runner; nothing was \
+pushed or applied.",
+                Some(bigit_core::ai::CREDENTIAL_LEAK_CODE),
+            )
+            .await;
         }
         _ => fail(pool, &task, "The agent job failed.").await,
     }

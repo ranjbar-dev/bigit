@@ -494,18 +494,20 @@ pub async fn job_for_token(pool: &PgPool, hash: &[u8]) -> Result<Option<TokenJob
     .await
 }
 
-/// The `ai/` branches bigit-bot may push to in `project` right now: those of running
-/// write tasks whose token is live.
-pub async fn push_branches(pool: &PgPool, project: i64) -> Result<Vec<String>> {
+/// The `ai/` branch the agent job `job` may push to in `project` right now: the branch
+/// of its own running write task, while the job runs and its write token is live. Other
+/// tasks' branches are never returned (one task cannot write another's branch).
+pub async fn push_branch(pool: &PgPool, project: i64, job: i64) -> Result<Option<String>> {
     sqlx::query_scalar!(
         r#"SELECT a.branch AS "branch!" FROM ai_tasks a
  JOIN ci_jobs j ON j.id=a.ci_job_id AND j.status='running' AND j.cancel_requested_at IS NULL
- WHERE a.project_id=$1 AND a.status='running' AND a.branch IS NOT NULL
+ WHERE a.project_id=$1 AND a.ci_job_id=$2 AND a.status='running' AND a.branch IS NOT NULL
  AND EXISTS(SELECT 1 FROM repository_tokens t WHERE t.job_id=j.id AND t.kind='ai_job'
    AND t.revoked_at IS NULL AND t.expires_at>now() AND 'write_repository'=ANY(t.scopes))"#,
-        project
+        project,
+        job
     )
-    .fetch_all(pool)
+    .fetch_optional(pool)
     .await
 }
 
@@ -848,14 +850,22 @@ pub async fn revoke_git(conn: &mut PgConnection, job: i64) -> Result<()> {
     Ok(())
 }
 
-/// The status and failure reason of a job.
-pub async fn job_outcome(pool: &PgPool, job: i64) -> Result<Option<(String, Option<String>)>> {
-    Ok(
-        sqlx::query!("SELECT status,failure_reason FROM ci_jobs WHERE id=$1", job)
-            .fetch_optional(pool)
-            .await?
-            .map(|r| (r.status, r.failure_reason)),
+/// How a job ended.
+pub struct JobOutcome {
+    pub status: String,
+    pub failure_reason: Option<String>,
+    pub exit_code: Option<i32>,
+}
+
+/// The status, failure reason and exit code of a job.
+pub async fn job_outcome(pool: &PgPool, job: i64) -> Result<Option<JobOutcome>> {
+    sqlx::query_as!(
+        JobOutcome,
+        "SELECT status,failure_reason,exit_code FROM ci_jobs WHERE id=$1",
+        job
     )
+    .fetch_optional(pool)
+    .await
 }
 
 /// The live project with `id` or `path`.

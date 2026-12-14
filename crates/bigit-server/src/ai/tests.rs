@@ -623,6 +623,10 @@ async fn push_as_token(
     ref_name: &str,
     new: &str,
 ) -> Result<(), u16> {
+    // As the Git transport does: the token authenticates bigit-bot, and names the job.
+    let job = crate::refs::ai_job(pool, token, w.id)
+        .await
+        .map_err(|s| s.as_u16())?;
     let user = crate::refs::basic(
         pool,
         "gitlab-ci-token",
@@ -637,7 +641,7 @@ async fn push_as_token(
         .strip_prefix("refs/heads/")
         .and_then(|b| head(&w.root, b))
         .unwrap_or_else(|| ZERO.to_owned());
-    crate::refs::apply(
+    crate::refs::apply_as(
         pool,
         user,
         w.id,
@@ -647,6 +651,7 @@ async fn push_as_token(
             new_sha: new.to_owned(),
         },
         Policy::Push,
+        job,
     )
     .await
     .map_err(|s| s.as_u16())
@@ -1334,6 +1339,18 @@ async fn endpoint_and_trigger_matrix(pool: PgPool) {
         .await,
         400
     );
+    // The lowest role that sees the task (Reporter) reads its log.
+    assert_eq!(
+        code(
+            &pool,
+            "GET",
+            &format!("{tasks}/{id}/log"),
+            Some(&w.reporter),
+            json!(null)
+        )
+        .await,
+        200
+    );
     // Unknown and invalid requests.
     for bad in [
         json!({"kind": "nope", "target_type": "merge_request", "target_id": iid}),
@@ -1710,7 +1727,22 @@ async fn ai_token_guardrails(pool: PgPool) {
         }],
         push_options: Vec::new(),
     };
-    assert!(!crate::refs::pre_receive(&pool, &delete, None).await.allowed);
+    assert!(
+        !crate::refs::pre_receive_as(&pool, &delete, None, Some(c.id))
+            .await
+            .allowed
+    );
+    // Without the job's identity (any credential but the AI job token) the bot writes
+    // nothing, not even the task's own branch.
+    let own = HookInput {
+        updates: vec![HookUpdate {
+            ref_name: format!("refs/heads/{branch}"),
+            old_sha: other.clone(),
+            new_sha: change.clone(),
+        }],
+        ..delete.clone()
+    };
+    assert!(!crate::refs::pre_receive(&pool, &own, None).await.allowed);
     // A push mixing its branch with another ref is refused as a whole.
     let mixed = HookInput {
         updates: vec![
@@ -1729,7 +1761,11 @@ async fn ai_token_guardrails(pool: PgPool) {
         user_id: w.bot,
         push_options: Vec::new(),
     };
-    assert!(!crate::refs::pre_receive(&pool, &mixed, None).await.allowed);
+    assert!(
+        !crate::refs::pre_receive_as(&pool, &mixed, None, Some(c.id))
+            .await
+            .allowed
+    );
     // The bot cannot write through the web paths (merge, commits) either.
     assert!(
         crate::refs::apply(
@@ -1913,10 +1949,10 @@ async fn ai_token_guardrails(pool: PgPool) {
     .await;
     assert_eq!(trace.status, StatusCode::FORBIDDEN);
     assert!(
-        bigit_db::ai::push_branches(&pool, w.id)
+        bigit_db::ai::push_branch(&pool, w.id, c.id)
             .await
             .unwrap()
-            .is_empty()
+            .is_none()
     );
     // Nothing the bot wrote holds a secret.
     for body in bot_notes(&pool, w.bot).await {
@@ -1924,6 +1960,156 @@ async fn ai_token_guardrails(pool: PgPool) {
             assert!(!body.contains(s));
         }
     }
+}
+
+/// Two write tasks run at once: each AI job token pushes its own task's branch only,
+/// never the other's (AI-2), and only while its job runs.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn concurrent_tasks_push_only_their_own_branch(pool: PgPool) {
+    let w = world(&pool, 93021).await;
+    let mut claimed = Vec::new();
+    for title in ["First thing", "Second thing"] {
+        let iid = w.issue(&pool, &w.developer, title, "Please add it.").await;
+        w.start(
+            &pool,
+            &w.developer,
+            json!({"kind": "implement_issue", "target_type": "issue", "target_id": iid}),
+        )
+        .await;
+        claimed.push(claim(&pool, &w).await);
+    }
+    let (a, b) = (&claimed[0], &claimed[1]);
+    let (branch_a, branch_b) = (
+        a.task.branch.clone().unwrap(),
+        b.task.branch.clone().unwrap(),
+    );
+    assert_ne!(branch_a, branch_b);
+    assert_ne!(a.id, b.id);
+    let main = head(&w.root, "main").unwrap();
+    let change_a = add_file(&w.root, &main, "a.txt", "a\n", "A");
+    let change_b = add_file(&w.root, &main, "b.txt", "b\n", "B");
+
+    // Neither may create the other's branch.
+    assert_eq!(
+        push_as_token(
+            &pool,
+            &w,
+            &a.token,
+            &format!("refs/heads/{branch_b}"),
+            &change_a
+        )
+        .await,
+        Err(403)
+    );
+    assert!(head(&w.root, &branch_b).is_none());
+    // Each creates its own.
+    push_as_token(
+        &pool,
+        &w,
+        &a.token,
+        &format!("refs/heads/{branch_a}"),
+        &change_a,
+    )
+    .await
+    .unwrap();
+    push_as_token(
+        &pool,
+        &w,
+        &b.token,
+        &format!("refs/heads/{branch_b}"),
+        &change_b,
+    )
+    .await
+    .unwrap();
+    // Neither may update (or force) the other's existing branch.
+    assert_eq!(
+        push_as_token(
+            &pool,
+            &w,
+            &a.token,
+            &format!("refs/heads/{branch_b}"),
+            &change_a
+        )
+        .await,
+        Err(403)
+    );
+    assert_eq!(
+        push_as_token(
+            &pool,
+            &w,
+            &b.token,
+            &format!("refs/heads/{branch_a}"),
+            &change_b
+        )
+        .await,
+        Err(403)
+    );
+    assert_eq!(head(&w.root, &branch_a).unwrap(), change_a);
+    assert_eq!(head(&w.root, &branch_b).unwrap(), change_b);
+    // The pre-receive hook (Git transport) agrees, for updates and deletes.
+    for (job, ref_name, old, new) in [
+        (a.id, &branch_b, &change_b, &change_a),
+        (b.id, &branch_a, &change_a, &change_b),
+        (a.id, &branch_b, &change_b, &ZERO.to_owned()),
+        (a.id, &branch_a, &change_a, &ZERO.to_owned()),
+    ] {
+        let input = HookInput {
+            project_id: w.id,
+            user_id: w.bot,
+            updates: vec![HookUpdate {
+                ref_name: format!("refs/heads/{ref_name}"),
+                old_sha: old.clone(),
+                new_sha: new.clone(),
+            }],
+            push_options: Vec::new(),
+        };
+        assert!(
+            !crate::refs::pre_receive_as(&pool, &input, None, Some(job))
+                .await
+                .allowed,
+            "job {job} {ref_name} {new}"
+        );
+    }
+    // A job of another project, or a job that is not an agent job, names nothing.
+    assert_eq!(
+        crate::refs::ai_job(&pool, &a.token, w.other).await,
+        Ok(None)
+    );
+    assert_eq!(
+        crate::refs::ai_job(&pool, "bgp_notajobtoken", w.id).await,
+        Ok(None)
+    );
+    assert_eq!(
+        crate::refs::ai_job(&pool, &a.token, w.id).await,
+        Ok(Some(a.id))
+    );
+    // Once A's job ends, its token names no job and A's branch is closed to it; B's
+    // task is unaffected.
+    sqlx::query!("UPDATE ci_jobs SET status='success' WHERE id=$1", a.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(crate::refs::ai_job(&pool, &a.token, w.id).await, Ok(None));
+    assert!(
+        bigit_db::ai::push_branch(&pool, w.id, a.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        bigit_db::ai::push_branch(&pool, w.id, b.id).await.unwrap(),
+        Some(branch_b.clone())
+    );
+    let again = add_file(&w.root, &change_b, "b2.txt", "b2\n", "B2");
+    push_as_token(
+        &pool,
+        &w,
+        &b.token,
+        &format!("refs/heads/{branch_b}"),
+        &again,
+    )
+    .await
+    .unwrap();
 }
 
 fn base64_encode(s: &str) -> String {
@@ -2066,6 +2252,83 @@ async fn prompt_injection_lands_nothing(pool: PgPool) {
         actions
             .iter()
             .any(|a| a == "ai.task_succeeded" || a == "ai.task_failed")
+    );
+}
+
+/// The runner found one of its provider credentials in the agent's output and failed the
+/// job with the leak exit code: the task fails with a fixed reason and an audit code, and
+/// nothing is applied.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn credential_leak_fails_the_task_with_its_code(pool: PgPool) {
+    let w = world(&pool, 93022).await;
+    let iid = w
+        .issue(
+            &pool,
+            &w.developer,
+            "Add a thing",
+            "bigit-fake-agent:steal_credentials",
+        )
+        .await;
+    w.start(
+        &pool,
+        &w.developer,
+        json!({"kind": "implement_issue", "target_type": "issue", "target_id": iid}),
+    )
+    .await;
+    let c = claim(&pool, &w).await;
+    assert_eq!(fake::mode(&c.task.prompt), fake::Hostile::StealCredentials);
+    let log = "credential_leak\n";
+    let r = send(
+        &pool,
+        "PATCH",
+        &format!("/runner/jobs/{}/trace", c.id),
+        None,
+        &[
+            ("job-token", c.token.clone()),
+            ("content-range", format!("bytes 0-{}", log.len() - 1)),
+        ],
+        Body::from(log),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.text());
+    let r = call(
+        &pool,
+        "PUT",
+        &format!("/runner/jobs/{}", c.id),
+        None,
+        json!({"token": c.token, "state": "failed", "failure_reason": "script_failure",
+            "exit_code": bigit_core::ai::CREDENTIAL_LEAK_EXIT,
+            "checksum": format!("crc32:{:08x}", crc32fast::hash(log.as_bytes()))}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let task = w.settled(&pool, c.task.task_id).await;
+    assert_eq!(task["status"], "failed", "{task}");
+    assert_eq!(
+        task["error"],
+        "The agent's output contained a credential of the AI runner; nothing was pushed or applied."
+    );
+    assert!(task["merge_request_iid"].is_null(), "{task}");
+    let details = sqlx::query_scalar!(
+        "SELECT details FROM audit_events WHERE action='ai.task_failed' AND entity_id=$1",
+        w.id
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details.len(), 1);
+    assert_eq!(details[0]["code"], bigit_core::ai::CREDENTIAL_LEAK_CODE);
+    // The token died with the job.
+    assert!(
+        push_as_token(
+            &pool,
+            &w,
+            &c.token,
+            "refs/heads/ai/anything",
+            &head(&w.root, "main").unwrap()
+        )
+        .await
+        .is_err()
     );
 }
 

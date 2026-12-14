@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT status,failure_reason FROM ci_jobs WHERE id=$1",
+  "query": "SELECT status,failure_reason,exit_code FROM ci_jobs WHERE id=$1",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "failure_reason"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "exit_code",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "exit_code"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
+      true,
       true
     ]
   },
-  "hash": "ff20d878d2d8071967a07e71fc4e2bb708f5a8471b6c45e8f6268a44d50fb09d"
+  "hash": "3e6053fba35e30b5df4254f60c40daa0b124f8ab453ac5b960e8d08fd5a9e80d"
 }

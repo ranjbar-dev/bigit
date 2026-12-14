@@ -120,6 +120,7 @@ impl Connection {
             repo,
             project: id,
             user,
+            ai_job: None,
             service,
             v2: self.v2 && service == Service::Fetch,
         }))
