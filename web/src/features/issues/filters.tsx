@@ -50,7 +50,8 @@ export function FilterShell<S extends string>({
   search?: string;
   onSearch: (search: string | undefined) => void;
   sort: S;
-  sorts: Record<S, { label: string }>;
+  /** Without `sorts` the list has no sort menu (issue boards). */
+  sorts?: Record<S, { label: string }>;
   onSort: (sort: S) => void;
   tokens: FilterToken[];
   filtered: boolean;
@@ -115,28 +116,32 @@ export function FilterShell<S extends string>({
             </span>
           )}
         </Button>
-        <label className="flex items-center gap-2">
-          <span className="sr-only sm:not-sr-only sm:text-muted">Sort by</span>
-          <Select
-            aria-label="Sort by"
-            value={sort}
-            className="w-auto"
-            onChange={(event) => {
-              const next = Object.keys(sorts).find(
-                (key) => key === event.target.value,
-              );
-              if (next) onSort(next as S);
-            }}
-          >
-            {(Object.entries(sorts) as [S, { label: string }][]).map(
-              ([value, option]) => (
-                <option key={value} value={value}>
-                  {option.label}
-                </option>
-              ),
-            )}
-          </Select>
-        </label>
+        {sorts && (
+          <label className="flex items-center gap-2">
+            <span className="sr-only sm:not-sr-only sm:text-muted">
+              Sort by
+            </span>
+            <Select
+              aria-label="Sort by"
+              value={sort}
+              className="w-auto"
+              onChange={(event) => {
+                const next = Object.keys(sorts).find(
+                  (key) => key === event.target.value,
+                );
+                if (next) onSort(next as S);
+              }}
+            >
+              {(Object.entries(sorts) as [S, { label: string }][]).map(
+                ([value, option]) => (
+                  <option key={value} value={value}>
+                    {option.label}
+                  </option>
+                ),
+              )}
+            </Select>
+          </label>
+        )}
       </div>
       {open && <div id={id}>{panel(close)}</div>}
       {(tokens.length > 0 || current) && (
@@ -239,10 +244,12 @@ export function FilterBar({
   filters,
   onChange,
   choices,
+  sortable = true,
 }: {
   filters: IssueFilters;
   onChange: (filters: IssueFilters) => void;
   choices: Choices;
+  sortable?: boolean;
 }) {
   const change = (next: Partial<IssueFilters>) => {
     onChange({ ...filters, ...next, cursor: undefined });
@@ -276,7 +283,7 @@ export function FilterBar({
         change({ search });
       }}
       sort={filters.sort}
-      sorts={SORTS}
+      sorts={sortable ? SORTS : undefined}
       onSort={(sort: Sort) => {
         change({ sort });
       }}
