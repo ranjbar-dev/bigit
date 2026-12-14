@@ -132,6 +132,15 @@ pub struct Project {
     pub reset_approvals_on_push: bool,
     /// "Delete source branch" is preselected on new merge requests.
     pub remove_source_branch_after_merge: bool,
+    /// "Pipelines must succeed": the merge check `ci_must_pass` requires the newest
+    /// pipeline of the head commit to have succeeded. Always present in responses
+    /// (optional in the schema only so older client fixtures stay valid).
+    #[serde(default)]
+    pub only_allow_merge_if_pipeline_succeeds: bool,
+    /// With "Pipelines must succeed", a skipped pipeline counts as successful. Always
+    /// present in responses.
+    #[serde(default)]
+    pub allow_merge_on_skipped_pipeline: bool,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1139,6 +1148,8 @@ pub struct UpdateProject {
     pub only_allow_merge_if_all_discussions_are_resolved: Option<bool>,
     pub reset_approvals_on_push: Option<bool>,
     pub remove_source_branch_after_merge: Option<bool>,
+    pub only_allow_merge_if_pipeline_succeeds: Option<bool>,
+    pub allow_merge_on_skipped_pipeline: Option<bool>,
 }
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

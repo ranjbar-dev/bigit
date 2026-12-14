@@ -58,8 +58,28 @@ pub struct MrFilter<'a> {
 // merges the pages. SQL stays a literal.
 macro_rules! issues {
     ($inner:literal, $outer:literal, $f:expr $(, $arg:expr)*) => {
-        sqlx::query_as!(
+        issue_query!(
             Issue,
+            r#"SELECT i.id AS "id!",i.iid AS "iid!",i.project_id AS "project_id!",i.title AS "title!",
+            i.description_md AS "description!",i.state AS "state!",i.confidential AS "confidential!",
+            i.author_id AS "author_id!",i.milestone_id,to_char(i.due_date,'YYYY-MM-DD') AS due_date,
+            to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+            to_char(i.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!",
+            to_char(i.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS closed_at,
+            i.closed_by_id,(extract(epoch FROM i.updated_at)*1000000)::bigint AS "updated_key!""#,
+            $inner,
+            $outer,
+            $f
+            $(, $arg)*
+        )
+    };
+}
+
+// The visible projects and the per-project filtered issues; `$select` reads `i`.
+macro_rules! issue_query {
+    ($ty:ident, $select:literal, $inner:literal, $outer:literal, $f:expr $(, $arg:expr)*) => {
+        sqlx::query_as!(
+            $ty,
             r#"WITH RECURSIVE tree(id) AS (
                 SELECT $1::bigint
                 UNION ALL
@@ -73,13 +93,7 @@ macro_rules! issues {
                      AND (m.expires_at IS NULL OR m.expires_at>now())
                 WHERE greatest(g.level,m.access_level,0)>=10 OR p.visibility='internal'
             )
-            SELECT i.id AS "id!",i.iid AS "iid!",i.project_id AS "project_id!",i.title AS "title!",
-            i.description_md AS "description!",i.state AS "state!",i.confidential AS "confidential!",
-            i.author_id AS "author_id!",i.milestone_id,to_char(i.due_date,'YYYY-MM-DD') AS due_date,
-            to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
-            to_char(i.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!",
-            to_char(i.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS closed_at,
-            i.closed_by_id,(extract(epoch FROM i.updated_at)*1000000)::bigint AS "updated_key!"
+            "# + $select + r#"
             FROM v CROSS JOIN LATERAL (
                 SELECT i.* FROM issues i WHERE i.project_id=v.id
                 AND (NOT i.confidential OR v.level>=20 OR i.author_id=$2
@@ -174,8 +188,35 @@ pub async fn issues(
 
 macro_rules! merge_requests {
     ($inner:literal, $outer:literal, $f:expr $(, $arg:expr)*) => {
-        sqlx::query_as!(
+        mr_query!(
             MergeRequest,
+            r#"SELECT m.id AS "id!",m.iid AS "iid!",m.project_id AS "project_id!",m.title AS "title!",
+            m.description_md AS "description!",m.author_id AS "author_id!",
+            m.source_project_id AS "source_project_id!",m.source_branch AS "source_branch!",
+            m.target_branch AS "target_branch!",m.state AS "state!",m.draft AS "draft!",
+            m.merge_status AS "merge_status!",m.merge_status_target_sha,m.merge_status_head_sha,
+            m.conflict_paths AS "conflict_paths!",m.fast_forward AS "fast_forward!",
+            m.head_sha AS "head_sha!",m.base_sha AS "base_sha!",m.merge_commit_sha,m.squash AS "squash!",
+            m.remove_source_branch AS "remove_source_branch!",m.merge_user_id,
+            to_char(m.merged_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS merged_at,
+            to_char(m.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS closed_at,
+            m.closed_by_id,m.milestone_id,
+            to_char(m.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+            to_char(m.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!",
+            (extract(epoch FROM m.updated_at)*1000000)::bigint AS "updated_key!""#,
+            $inner,
+            $outer,
+            $f
+            $(, $arg)*
+        )
+    };
+}
+
+// The visible projects and the per-project filtered merge requests; `$select` reads `m`.
+macro_rules! mr_query {
+    ($ty:ident, $select:literal, $inner:literal, $outer:literal, $f:expr $(, $arg:expr)*) => {
+        sqlx::query_as!(
+            $ty,
             r#"WITH RECURSIVE tree(id) AS (
                 SELECT $1::bigint
                 UNION ALL
@@ -189,20 +230,7 @@ macro_rules! merge_requests {
                      AND (m.expires_at IS NULL OR m.expires_at>now())
                 WHERE greatest(g.level,m.access_level,0)>=20 OR p.visibility='internal'
             )
-            SELECT m.id AS "id!",m.iid AS "iid!",m.project_id AS "project_id!",m.title AS "title!",
-            m.description_md AS "description!",m.author_id AS "author_id!",
-            m.source_project_id AS "source_project_id!",m.source_branch AS "source_branch!",
-            m.target_branch AS "target_branch!",m.state AS "state!",m.draft AS "draft!",
-            m.merge_status AS "merge_status!",m.merge_status_target_sha,m.merge_status_head_sha,
-            m.conflict_paths AS "conflict_paths!",m.fast_forward AS "fast_forward!",
-            m.head_sha AS "head_sha!",m.base_sha AS "base_sha!",m.merge_commit_sha,m.squash AS "squash!",
-            m.remove_source_branch AS "remove_source_branch!",m.merge_user_id,
-            to_char(m.merged_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS merged_at,
-            to_char(m.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS closed_at,
-            m.closed_by_id,m.milestone_id,
-            to_char(m.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
-            to_char(m.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!",
-            (extract(epoch FROM m.updated_at)*1000000)::bigint AS "updated_key!"
+            "# + $select + r#"
             FROM v CROSS JOIN LATERAL (
                 SELECT m.* FROM merge_requests m WHERE m.project_id=v.id
                 AND ($3::text IS NULL OR m.state=$3 OR ($3='opened' AND m.state='locked'))
@@ -298,6 +326,50 @@ pub async fn merge_requests(
         .fetch_all(pool)
         .await,
     }
+}
+
+pub struct IssueCounts {
+    pub opened: i64,
+    pub closed: i64,
+}
+
+/// Counts for the group issue list tabs under the same filters and visibility (the state
+/// filter is ignored).
+pub async fn issue_statistics(pool: &PgPool, f: &IssueFilter<'_>) -> Result<IssueCounts> {
+    let f = IssueFilter { state: None, ..*f };
+    issue_query!(
+        IssueCounts,
+        r#"SELECT count(*) FILTER (WHERE i.state='opened') AS "opened!",
+        count(*) FILTER (WHERE i.state='closed') AS "closed!""#,
+        "",
+        "",
+        f
+    )
+    .fetch_one(pool)
+    .await
+}
+
+pub struct MrCounts {
+    pub opened: i64,
+    pub merged: i64,
+    pub closed: i64,
+}
+
+/// Counts for the group merge request list tabs (`opened` includes `locked`; the state
+/// filter is ignored).
+pub async fn mr_statistics(pool: &PgPool, f: &MrFilter<'_>) -> Result<MrCounts> {
+    let f = MrFilter { state: None, ..*f };
+    mr_query!(
+        MrCounts,
+        r#"SELECT count(*) FILTER (WHERE m.state IN ('opened','locked')) AS "opened!",
+        count(*) FILTER (WHERE m.state='merged') AS "merged!",
+        count(*) FILTER (WHERE m.state='closed') AS "closed!""#,
+        "",
+        "",
+        f
+    )
+    .fetch_one(pool)
+    .await
 }
 
 pub struct ProjectPath {

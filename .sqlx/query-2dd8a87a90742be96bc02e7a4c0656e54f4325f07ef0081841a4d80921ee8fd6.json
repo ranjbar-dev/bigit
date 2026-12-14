@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT variables_enc FROM ci_pipeline_requests WHERE sha=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "variables_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_pipeline_requests",
+            "name": "variables_enc"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "2dd8a87a90742be96bc02e7a4c0656e54f4325f07ef0081841a4d80921ee8fd6"
+}

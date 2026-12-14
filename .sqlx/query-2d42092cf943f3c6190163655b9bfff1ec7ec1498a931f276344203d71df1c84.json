@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_pipeline_requests SET state=CASE WHEN $3 OR attempts>=5 THEN 'done' ELSE 'queued' END,\n variables_enc=CASE WHEN $3 OR attempts>=5 THEN NULL ELSE variables_enc END,\n pipeline_id=$2,locked_until=CASE WHEN $3 THEN NULL ELSE now()+interval '1 minute' END,updated_at=now() WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d42092cf943f3c6190163655b9bfff1ec7ec1498a931f276344203d71df1c84"
+}

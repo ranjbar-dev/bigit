@@ -66,6 +66,8 @@ Variable precedence, from lowest to highest: predefined, instance, group (from t
    - Triggers: post-receive, an MR being opened or updated (an MR pipeline is created if any rule mentions `$CI_PIPELINE_SOURCE == "merge_request_event"`, otherwise a branch pipeline), the web UI, a schedule, the API, or an AI task.
    - BiGit evaluates `workflow:rules`, then expands `extends`, `include`, `parallel`, and `matrix`, then evaluates each job's `rules`.
    - Jobs whose `when: never` matches are dropped. An empty pipeline is not created.
+   - `[ci skip]` / `[skip ci]` in the commit message, or `git push -o ci.skip`, on push and merge request pipelines of a project that has a CI configuration: a pipeline with status `skipped` and no jobs is created (GitLab). `git push -o ci.variable="KEY=VALUE"` adds run-time variables (pipeline precedence) to every pipeline of the push. Git passes push options to the hooks (`receive.advertisePushOptions`); values are untrusted and capped (32 options, 4 KiB each, 50 variables).
+   - A configuration error creates a `failed` pipeline with `yaml_errors`. Failed-at-creation and skipped pipelines go through the same "pipeline finished" step as any pipeline: BiGit's `bigit-ci` commit status, the pipeline email, merge request widgets (`mr:<id>:pipelines` event) and "merge when pipeline succeeds".
 2. **Persist** the pipeline, its stages, and its jobs in one transaction, with every job in status `created`. Each job's `spec` jsonb holds everything the runner needs except secrets.
 3. **Schedule:**
    - A job becomes `pending` when (a) every job in its `needs` succeeded or allow-failed, or, without `needs`, every job in earlier stages finished, and (b) its `when` condition is satisfied.
@@ -132,7 +134,7 @@ The response is `{"id": 12, "token": "bgr_..."}`, and the runner stores it in `/
 
 ### Job token
 - `bgj_` + 51 characters, stored only as a SHA-256 hash in `repository_tokens` (`kind = 'job'`), never logged.
-- Git: HTTP basic with login `gitlab-ci-token` gives read-only access to the job's project while the job runs. It is revoked when the job finishes, is canceled or times out.
+- Git: HTTP basic with login `gitlab-ci-token` gives read-only access to the job's project while the job runs. It is revoked when the job finishes, is canceled or times out. This holds whoever triggered the job, administrators included: their job token is accepted with the same project-scoped, read-only access and no administrator rights (deploy and project tokens still never belong to an administrator).
 - Runner endpoints (trace, state, artifacts, cache) accept the token while the job is `running`, including the after-script window after a cancel or timeout. Any other job's token, a token of another project, or a finished job's token gets `403`, with `Job-Status: <status>` when the job is known.
 
 ### Update trace
@@ -153,9 +155,9 @@ The response is `{"id": 12, "token": "bgr_..."}`, and the runner stores it in `/
 
 ### Artifacts
 - Upload: `POST /api/v1/runner/jobs/:id/artifacts?artifact_type=archive|junit&artifact_format=zip|gzip&expire_in=1w` (`expire_in=never` keeps them), as streamed multipart with one part named `file` and the `JOB-TOKEN` header.
-  - `archive` must be `zip` (≤1 GiB). Archives with unsafe entry names (absolute, `..`, backslashes, drive letters, control characters) or ZIP64 are refused with `400`.
-  - `junit` (gzip, ≤10 MiB) is accepted and not stored yet (CI-12 is P2).
-  - The default expiry is 30 days.
+  - `archive` must be `zip` (≤1 GiB). Archives with an unsafe entry name anywhere in the central directory (absolute, `..`, backslashes, drive letters, control characters) are refused with `400`. ZIP64 is accepted: the runner's zip writer switches to the ZIP64 end-of-central-directory record past 65 535 entries (the 4 GiB case is beyond the cap); the central directory is capped at 16 MiB and the first 20 000 entries are indexed for browsing.
+  - `junit` (gzip, ≤10 MiB): concatenated gzip members, one XML document each (≤100 files, ≤64 MiB inflated). It is parsed on arrival without DTD processing (only predefined entities and character references are expanded); totals and the failed and errored cases (capped, see API.md "Test reports") are stored, the raw report is not. An unreadable report answers `201` and is stored as invalid; the job's status never depends on its report.
+  - The default expiry is 30 days. Expired archives and reports are deleted; "keep" (API) clears the expiry.
 - Download from a dependency: `GET /api/v1/runner/jobs/:dep_id/artifacts` with the dependent job's own `JOB-TOKEN`. The dependency must be in the caller's pipeline (`404` otherwise). `needs:project` is not supported yet.
 
 ### Cache
@@ -189,6 +191,7 @@ volumes = []                    # never /var/run/docker.sock
 [runners.agent]                 # see AI_AGENTS.md
 backends = ["claude", "codex"]
 ```
+- `register` also writes the Docker settings an isolated daemon needs: `--docker-host` (`[runners.docker] host`, e.g. a rootless daemon's socket), `--helper-server-url` (the URL the helper container uses for git and the runner API when it differs from `--url`; the clone URL's scheme, host and port are replaced by it, the path is kept), `--extra-hosts name:ip,...` (`/etc/hosts` entries of every job container) and, for a new configuration file, `--concurrent`. Plain `http://` is accepted only for loopback and Docker host-gateway names; anything else must be `https://` (with `--tls-ca-file` for a private CA). The development stack uses exactly these (DEPLOYMENT.md, "Local CI runner").
 - **Docker executor steps:**
   1. Create the per-job network and start the services, waiting for their exposed ports with a health timeout.
   2. Start a helper container (`bigit-runner-helper` image: git, git-lfs, zstd, the runner binary) that clones or fetches into a per-job volume, restores the cache, and downloads dependency artifacts.
@@ -205,6 +208,8 @@ backends = ["claude", "codex"]
 - The job page shows a live log through SSE (falling back to polling), an ANSI-to-HTML converter, collapsible sections, line anchors, search, raw view and download, and buttons to retry, cancel, play, and Fix with AI.
 - The CI lint page has a YAML editor (CodeMirror) with live validation through `/ci/lint`, plus the merged YAML view.
 - The pipeline list filters by status, ref, source, and user. The editor offers templates (Rust, Node, Docker build with Kaniko, deploy over SSH).
+- Pipelines expose duration and queued duration, per-stage status, coverage, commit title, triggering user, source and schedule; jobs expose `needs`, runner description and tags, failure reason, `allow_failure`, `playable`/`retryable`/`cancelable`, retried attempts (`include_retried=true`), artifacts (archive and JUnit report, size, expiry), coverage and queued duration. The pipeline page has a Tests tab (`test_report`), and the merge request widget shows the test summary with new failures (`test_report_summary`).
+- Single files of an artifact archive open from the browser (`artifacts/*path`), served as attachments except safe raster images.
 
 ## 8. Example
 ```yaml

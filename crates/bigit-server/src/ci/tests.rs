@@ -572,6 +572,8 @@ where
     panic!("condition never became true");
 }
 
+mod followups;
+
 // ---------------------------------------------------------------------------------------
 // Authorization.
 
@@ -2153,25 +2155,22 @@ async fn interruptible_pipelines_are_superseded(pool: PgPool) {
         f.pipeline(&pool, p2["id"].as_i64().unwrap()).await["status"],
         "pending"
     );
-    // `[ci skip]` creates no pipeline.
+    // `[ci skip]` creates a skipped pipeline without jobs (GitLab), which does not
+    // supersede the running one.
     let skipped = f.change(
         "main",
         &[(".bigit-ci.yml", ci), ("README.md", "3\n")],
         "docs [ci skip]",
     );
     f.push(&pool, &f.developer, "main", &skipped).await;
-    super::create::drain(&pool).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    super::create::drain(&pool).await;
-    let list = ok(
-        &pool,
-        "GET",
-        &format!("{}/pipelines?sha={skipped}", f.base),
-        &f.owner,
-        json!(null),
-    )
-    .await;
-    assert!(list.as_array().unwrap().is_empty());
+    let p3 = f.pipeline_for(&pool, &skipped).await;
+    assert_eq!(p3["status"], "skipped");
+    assert_eq!(p3["commit_title"], "docs [ci skip]");
+    assert!(f.jobs(&pool, p3["id"].as_i64().unwrap()).await.is_empty());
+    assert_eq!(
+        f.pipeline(&pool, p2["id"].as_i64().unwrap()).await["status"],
+        "pending"
+    );
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
@@ -2551,7 +2550,8 @@ async fn artifacts_are_checked_and_caches_isolated(pool: PgPool) {
     )
     .await;
     assert_eq!(tree["entries"][0]["size"], 0xffff_fffeu64);
-    // JUnit reports are accepted and not parsed (an XXE payload is inert).
+    // A report that is not gzip is accepted and kept as unreadable (an XXE payload is
+    // never parsed, let alone resolved).
     let xxe = b"<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><testsuite>&e;</testsuite>";
     assert_eq!(
         upload(
@@ -2564,6 +2564,21 @@ async fn artifacts_are_checked_and_caches_isolated(pool: PgPool) {
         .await
         .status,
         201
+    );
+    let report = ok(
+        &pool,
+        "GET",
+        &format!("{}/jobs/{}/test_report", f.base, a["id"]),
+        &f.reporter,
+        json!(null),
+    )
+    .await;
+    assert_eq!(report["total_count"], 0);
+    assert!(
+        report["suite_error"]
+            .as_str()
+            .unwrap()
+            .contains("not a gzip stream")
     );
     // Caches: the project's own jobs only, protected and unprotected kept apart.
     let path = format!("/runner/cache/{}/deps", f.id);
@@ -3080,6 +3095,33 @@ async fn statuses_badges_lint_and_config_errors(pool: PgPool) {
     let p = f.pipeline_for(&pool, &broken).await;
     assert_eq!(p["status"], "failed");
     assert!(p["yaml_errors"].as_str().unwrap().contains("nowhere"));
+    // It finishes like any pipeline: commit status and the failed pipeline email.
+    let pid = p["id"].as_i64().unwrap();
+    wait_for(|| async {
+        sqlx::query_scalar!(
+            "SELECT status FROM commit_statuses WHERE project_id=$1 AND sha=$2 AND name='bigit-ci'",
+            f.id,
+            broken
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap()
+        .as_deref()
+            == Some("failed")
+    })
+    .await;
+    wait_for(|| async {
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM jobs WHERE kind='send_email' AND payload->>'event'='pipeline'
+            AND payload->>'status'='failed' AND (payload->>'pipeline_id')::bigint=$1"#,
+            pid
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+            == 1
+    })
+    .await;
     // Settings: a custom configuration path.
     let s = ok(
         &pool,

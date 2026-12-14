@@ -220,6 +220,7 @@ async fn ref_policy_and_git_mutations(pool: PgPool) {
             new_sha: first.clone(),
             ref_name: "refs/heads/release/one".into(),
         }],
+        push_options: Vec::new(),
     };
     assert!(!pre_receive(&pool, &input, None).await.allowed);
     input.updates[0].old_sha = first;

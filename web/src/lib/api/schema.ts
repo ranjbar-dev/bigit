@@ -415,6 +415,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{id}/issues_statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_issue_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{id}/labels": {
         parameters: {
             query?: never;
@@ -487,6 +503,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["group_merge_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/merge_requests_statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_merge_request_statistics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1039,6 +1071,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/jobs/artifacts/{ref_name}/raw/{artifact_path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ref_artifact_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1065,6 +1113,22 @@ export interface paths {
         get: operations["job_artifacts"];
         put?: never;
         post?: never;
+        delete: operations["delete_job_artifacts"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/jobs/{job_id}/artifacts/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["keep_job_artifacts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1079,6 +1143,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["job_artifacts_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/jobs/{job_id}/artifacts/{artifact_path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["job_artifact_file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1145,6 +1225,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["retry_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/jobs/{job_id}/test_report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["job_test_report"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1727,6 +1823,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/merge_requests/{iid}/test_report_summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merge_request_test_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/merge_requests/{iid}/unapprove": {
         parameters: {
             query?: never;
@@ -2009,6 +2121,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["retry_pipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/pipelines/{pipeline_id}/test_report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pipeline_test_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/pipelines/{pipeline_id}/test_report_summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pipeline_test_report_summary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3615,7 +3759,12 @@ export interface components {
         };
         Job: {
             allow_failure: boolean;
+            /** @description The job's archive and report artifacts. */
+            artifacts?: components["schemas"]["JobArtifact"][];
+            /** @description When the archive expires (`null`: no archive or kept). */
+            artifacts_expire_at?: string | null;
             artifacts_file?: null | components["schemas"]["ArtifactsFile"];
+            cancelable?: boolean;
             /** Format: double */
             coverage?: number | null;
             created_at: string;
@@ -3632,13 +3781,22 @@ export interface components {
             /** @description `needs` job names (`null`: stage ordering). */
             needs?: string[] | null;
             pipeline: components["schemas"]["JobPipeline"];
+            /** @description A manual or delayed job that can be started now. */
+            playable?: boolean;
             protected: boolean;
             queued_at?: string | null;
+            /**
+             * Format: double
+             * @description Seconds between queueing and starting (so far, while pending).
+             */
+            queued_duration?: number | null;
             ref: string;
             /** @description Replaced by a newer attempt. */
             retried: boolean;
             /** Format: int64 */
             retried_from_id?: number | null;
+            /** @description A finished current attempt that can be retried. */
+            retryable?: boolean;
             runner?: null | components["schemas"]["JobRunner"];
             /** @description When a delayed job starts. */
             scheduled_at?: string | null;
@@ -3655,10 +3813,26 @@ export interface components {
              * @description Bytes of trace received.
              */
             trace_size: number;
+            user?: null | components["schemas"]["CiUser"];
             /** Format: int64 */
             user_id?: number | null;
             /** @description `on_success`, `on_failure`, `always`, `manual` or `delayed` */
             when: string;
+        };
+        /** @description One of a job's artifacts (GitLab's `artifacts` list). */
+        JobArtifact: {
+            /** @description `null`: kept until the job is erased. */
+            expire_at?: string | null;
+            /** @description `zip` or `gzip` */
+            file_format: string;
+            /** @description `archive` or `junit` */
+            file_type: string;
+            filename: string;
+            /**
+             * Format: int64
+             * @description Bytes as uploaded.
+             */
+            size: number;
         };
         JobPipeline: {
             /** Format: int64 */
@@ -3679,6 +3853,8 @@ export interface components {
             description: string;
             /** Format: int64 */
             id: number;
+            /** @description The runner's tags (empty when the runner is gone). */
+            tag_list?: string[];
         };
         /**
          * @description A slice of a job log. `content` holds whole UTF-8 characters only (invalid bytes are
@@ -3909,6 +4085,39 @@ export interface components {
              */
             opened: number;
         };
+        /**
+         * @description The merge request's test results: the head pipeline's totals and the failures that
+         *     the target branch's latest finished pipeline did not have.
+         */
+        MergeRequestTestReport: {
+            /**
+             * Format: int64
+             * @description The target branch pipeline compared with (`null`: none, so every failure is new).
+             */
+            base_pipeline_id?: number | null;
+            /**
+             * Format: int64
+             * @description Failed or errored in both.
+             */
+            existing_failures_count: number;
+            /** Format: int64 */
+            head_pipeline_id?: number | null;
+            /** @description Failed or errored in the head pipeline but not in the base (at most 100). */
+            new_failures: components["schemas"]["TestCase"][];
+            /** Format: int64 */
+            new_failures_count: number;
+            /**
+             * Format: int64
+             * @description Failed or errored in the base but not in the head.
+             */
+            resolved_failures_count: number;
+            /**
+             * @description `parsed`: the head pipeline has test reports; `not_found`: it has none (or there
+             *     is no head pipeline).
+             */
+            status: string;
+            total: components["schemas"]["TestTotals"];
+        };
         /** @description One push to the source branch (and the state at creation). */
         MergeRequestVersion: {
             base_commit_sha: string;
@@ -4032,6 +4241,13 @@ export interface components {
         };
         Pipeline: {
             before_sha?: string | null;
+            /** @description The first line of the commit message. */
+            commit_title?: string | null;
+            /**
+             * Format: double
+             * @description Average `coverage` of the current jobs that report one.
+             */
+            coverage?: number | null;
             created_at: string;
             /**
              * Format: int32
@@ -4050,6 +4266,11 @@ export interface components {
             project_id: number;
             /** @description The ref was protected when the pipeline was created. */
             protected: boolean;
+            /**
+             * Format: int32
+             * @description Seconds from creation until the first job started.
+             */
+            queued_duration?: number | null;
             ref: string;
             /** Format: int64 */
             schedule_id?: number | null;
@@ -4112,6 +4333,11 @@ export interface components {
         Project: {
             /** Format: int32 */
             access_level: number;
+            /**
+             * @description With "Pipelines must succeed", a skipped pipeline counts as successful. Always
+             *     present in responses.
+             */
+            allow_merge_on_skipped_pipeline?: boolean;
             archived: boolean;
             default_branch: string;
             full_path: string;
@@ -4127,6 +4353,12 @@ export interface components {
             namespace_id: number;
             /** @description Merging is blocked while a resolvable thread is unresolved. */
             only_allow_merge_if_all_discussions_are_resolved: boolean;
+            /**
+             * @description "Pipelines must succeed": the merge check `ci_must_pass` requires the newest
+             *     pipeline of the head commit to have succeeded. Always present in responses
+             *     (optional in the schema only so older client fixtures stay valid).
+             */
+            only_allow_merge_if_pipeline_succeeds?: boolean;
             /** @description "Delete source branch" is preselected on new merge requests. */
             remove_source_branch_after_merge: boolean;
             /** @description A push to the source branch removes the merge request's approvals. */
@@ -4357,6 +4589,101 @@ export interface components {
         Subscription: {
             subscribed: boolean;
         };
+        /** @description A failed or errored test case. Passing and skipped cases are counted, not listed. */
+        TestCase: {
+            classname: string;
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            execution_time: number;
+            file?: string | null;
+            /** Format: int64 */
+            job_id: number;
+            /** @description The failure or error message attribute (at most 4 KiB). */
+            message?: string | null;
+            name: string;
+            /** @description `failed` or `error` */
+            status: string;
+            /** @description The `<testsuite>` the case belongs to. */
+            suite_name: string;
+            /** @description The failure text or the case's captured output (at most 16 KiB). */
+            system_output?: string | null;
+        };
+        TestReport: {
+            /** Format: int64 */
+            error_count: number;
+            /** Format: int64 */
+            failed_count: number;
+            /** Format: int64 */
+            skipped_count: number;
+            /** Format: int64 */
+            success_count: number;
+            test_suites: components["schemas"]["TestSuite"][];
+            /** Format: int64 */
+            total_count: number;
+            /** Format: double */
+            total_time: number;
+        };
+        TestReportSummary: {
+            test_suites: components["schemas"]["TestSuiteSummary"][];
+            total: components["schemas"]["TestTotals"];
+        };
+        /** @description The tests of one job, or of the jobs sharing a name (parallel jobs). */
+        TestSuite: {
+            build_ids: number[];
+            /** Format: int64 */
+            error_count: number;
+            /** Format: int64 */
+            failed_count: number;
+            /** @description The job name (parallel `name 1/3` jobs are grouped as `name`). */
+            name: string;
+            /** Format: int64 */
+            skipped_count: number;
+            /** Format: int64 */
+            success_count: number;
+            /** @description Set when a report of the suite could not be read. */
+            suite_error?: string | null;
+            test_cases: components["schemas"]["TestCase"][];
+            /** Format: int64 */
+            total_count: number;
+            /** Format: double */
+            total_time: number;
+            /** @description More failed or errored cases exist than were kept. */
+            truncated: boolean;
+        };
+        TestSuiteSummary: {
+            build_ids: number[];
+            /** Format: int64 */
+            error_count: number;
+            /** Format: int64 */
+            failed_count: number;
+            name: string;
+            /** Format: int64 */
+            skipped_count: number;
+            /** Format: int64 */
+            success_count: number;
+            suite_error?: string | null;
+            /** Format: int64 */
+            total_count: number;
+            /** Format: double */
+            total_time: number;
+        };
+        TestTotals: {
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            error: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            skipped: number;
+            /** Format: int64 */
+            success: number;
+            suite_error?: string | null;
+            /** Format: double */
+            time: number;
+        };
         Todo: {
             /** @description `assigned`, `mentioned`, `directly_addressed`, … */
             action_name: string;
@@ -4519,11 +4846,13 @@ export interface components {
             theme?: string | null;
         };
         UpdateProject: {
+            allow_merge_on_skipped_pipeline?: boolean | null;
             /** @description Maintainer+, as are the other merge request settings: `merge`, `squash` or `ff`. */
             merge_method?: string | null;
             /** @description Owner only, as are `path` and `visibility`. */
             name?: string | null;
             only_allow_merge_if_all_discussions_are_resolved?: boolean | null;
+            only_allow_merge_if_pipeline_succeeds?: boolean | null;
             path?: string | null;
             remove_source_branch_after_merge?: boolean | null;
             reset_approvals_on_push?: boolean | null;
@@ -6291,6 +6620,58 @@ export interface operations {
             };
         };
     };
+    group_issue_statistics: {
+        parameters: {
+            query?: {
+                labels?: string;
+                milestone?: string;
+                assignee_id?: string;
+                assignee_username?: string;
+                author_id?: number;
+                author_username?: string;
+                search?: string;
+                confidential?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts over the issues the caller can read in the group and its subgroups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueStatistics"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     group_labels: {
         parameters: {
             query?: {
@@ -6781,6 +7162,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergeRequest"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_merge_request_statistics: {
+        parameters: {
+            query?: {
+                labels?: string;
+                milestone?: string;
+                author_id?: number;
+                author_username?: string;
+                assignee_id?: string;
+                assignee_username?: string;
+                reviewer_id?: string;
+                reviewer_username?: string;
+                draft?: boolean;
+                source_branch?: string;
+                target_branch?: string;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts over the merge requests the caller can read in the group and its subgroups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestStatistics"];
                 };
             };
             /** @description Invalid input */
@@ -9497,6 +9934,56 @@ export interface operations {
             };
         };
     };
+    ref_artifact_file: {
+        parameters: {
+            query: {
+                /** @description Job name */
+                job: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                /** @description Branch or tag (URL-encoded) */
+                ref_name: string;
+                /** @description A file inside the archive */
+                artifact_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file from the job's archive in the ref's latest successful pipeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Invalid path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The archive or entry cannot be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     job: {
         parameters: {
             query?: never;
@@ -9556,6 +10043,76 @@ export interface operations {
             };
         };
     };
+    delete_job_artifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    keep_job_artifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Developer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     job_artifacts_tree: {
         parameters: {
             query?: {
@@ -9587,6 +10144,52 @@ export interface operations {
                 content?: never;
             };
             /** @description The archive cannot be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    job_artifact_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                job_id: number;
+                /** @description A file inside the archive */
+                artifact_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, streamed from the archive (attachment unless a safe raster image) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Invalid path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The archive or entry cannot be read */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9760,6 +10363,35 @@ export interface operations {
             };
             /** @description The job cannot be retried */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    job_test_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSuite"];
+                };
+            };
+            /** @description Not found, or the job has no test report */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12270,6 +12902,35 @@ export interface operations {
             };
         };
     };
+    merge_request_test_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestTestReport"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     unapprove_merge_request: {
         parameters: {
             query?: never;
@@ -13347,6 +14008,64 @@ export interface operations {
             };
             /** @description Nothing to retry */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pipeline_test_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                pipeline_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestReport"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pipeline_test_report_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                pipeline_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestReportSummary"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -61,7 +61,8 @@ pub async fn access(pool: &PgPool, actor: i64, id: i64, write: bool) -> Result<O
     let row=sqlx::query_as!(Project,r#"SELECT p.id,p.namespace_id,p.name,p.default_branch,
         p.full_path::text AS "full_path!",p.visibility,(p.archived_at IS NOT NULL) AS "archived!",
         effective_level($1,p.namespace_id,p.id) AS "level!",p.merge_method,p.squash_option,
-        p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default
+        p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
+        p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline
         FROM projects p JOIN users u ON u.id=$1
         WHERE p.id=$2 AND p.deleted_at IS NULL AND u.state='active' AND (u.is_bot OR NOT enrollment_due(u.id))"#,actor,id)
         .fetch_optional(pool).await?;

@@ -21,4 +21,5 @@ ssh-key = { version = "=0.7.0-rc.13", features = ["ed25519"] }
 tokio.workspace = true
 
 [dev-dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate"] }
 tempfile = "3"

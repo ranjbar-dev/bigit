@@ -260,6 +260,9 @@ impl Access {
             "transfer.fsckObjects=true",
             "-c",
             "receive.autogc=false",
+            // Hooks see `git push -o` values (CI: `ci.skip`, `ci.variable`).
+            "-c",
+            "receive.advertisePushOptions=true",
         ]);
         let pushing = self.service == Service::Push && mode != Mode::Advertise;
         #[cfg(unix)]

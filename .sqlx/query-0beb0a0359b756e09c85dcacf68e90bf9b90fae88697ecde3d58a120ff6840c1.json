@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE tree(id) AS (\n                SELECT $1::bigint\n                UNION ALL\n                SELECT n.id FROM tree t JOIN namespaces n ON n.parent_id=t.id\n                JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n            ), v AS MATERIALIZED (\n                SELECT p.id,p.namespace_id FROM tree t\n                JOIN projects p ON p.namespace_id=t.id AND p.deleted_at IS NULL AND p.mrs_enabled\n                LEFT JOIN group_grants($2) g ON g.namespace_id=p.namespace_id\n                LEFT JOIN members m ON m.source_type='project' AND m.source_id=p.id AND m.user_id=$2\n                     AND (m.expires_at IS NULL OR m.expires_at>now())\n                WHERE greatest(g.level,m.access_level,0)>=20 OR p.visibility='internal'\n            )\n            SELECT count(*) FILTER (WHERE m.state IN ('opened','locked')) AS \"opened!\",\n        count(*) FILTER (WHERE m.state='merged') AS \"merged!\",\n        count(*) FILTER (WHERE m.state='closed') AS \"closed!\"\n            FROM v CROSS JOIN LATERAL (\n                SELECT m.* FROM merge_requests m WHERE m.project_id=v.id\n                AND ($3::text IS NULL OR m.state=$3 OR ($3='opened' AND m.state='locked'))\n                AND ($4::bigint IS NULL OR m.author_id=$4)\n                AND ($5::text IS NULL OR ($5='none') <> EXISTS(SELECT 1 FROM mr_assignees a WHERE a.mr_id=m.id))\n                AND ($6::bigint IS NULL OR EXISTS(SELECT 1 FROM mr_assignees a WHERE a.mr_id=m.id AND a.user_id=$6))\n                AND ($7::text IS NULL OR ($7='none') <> EXISTS(SELECT 1 FROM mr_reviewers r WHERE r.mr_id=m.id))\n                AND ($8::bigint IS NULL OR EXISTS(SELECT 1 FROM mr_reviewers r WHERE r.mr_id=m.id AND r.user_id=$8))\n                AND (cardinality($9::text[])=0 OR m.id IN (SELECT ll.target_id FROM labels l\n                     JOIN labels_links ll ON ll.label_id=l.id AND ll.target_type='mr'\n                     WHERE l.title=ANY($9)\n                       AND (l.project_id=v.id OR l.group_id=ANY((SELECT ancestor_group_ids(v.namespace_id))::bigint[]))\n                     GROUP BY ll.target_id HAVING count(DISTINCT l.title)=cardinality($9::text[])))\n                AND ($10::text IS NULL OR ($10='none') <> EXISTS(SELECT 1 FROM labels_links ll\n                     WHERE ll.target_type='mr' AND ll.target_id=m.id))\n                AND ($11::text IS NULL OR ($11='none')=(m.milestone_id IS NULL))\n                AND ($12::text IS NULL OR m.milestone_id IN (SELECT ms.id FROM milestones ms WHERE ms.title=$12\n                     AND (ms.project_id=v.id OR ms.group_id=ANY((SELECT ancestor_group_ids(v.namespace_id))::bigint[]))))\n                AND ($13::bool IS NULL OR m.draft=$13)\n                AND ($14::text IS NULL OR m.source_branch=$14)\n                AND ($15::text IS NULL OR m.target_branch=$15)\n                AND ($16::text IS NULL OR m.title ILIKE $16 OR m.description_md ILIKE $16) ) m ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "opened!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "merged!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "closed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Text",
+        "Int8",
+        "Text",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "0beb0a0359b756e09c85dcacf68e90bf9b90fae88697ecde3d58a120ff6840c1"
+}

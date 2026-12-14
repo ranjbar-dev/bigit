@@ -448,6 +448,7 @@ dependencies = [
  "p256",
  "rand",
  "secrecy",
+ "sqlx",
  "ssh-key",
  "tempfile",
  "tokio",
@@ -482,6 +483,7 @@ dependencies = [
  "argon2 0.5.3",
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
+ "crc32fast",
  "hmac 0.12.1",
  "qrcode",
  "rand_core 0.6.4",
@@ -618,16 +620,19 @@ dependencies = [
  "bigit-storage",
  "crc32fast",
  "croner",
+ "flate2",
  "futures-util",
  "http-body-util",
  "jiff 1.1.1",
  "p256",
  "png",
+ "quick-xml",
  "russh",
  "secrecy",
  "serde",
  "serde_cbor_2",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tempfile",
  "time",
@@ -4872,6 +4877,15 @@ name = "qrcode"
 version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "quinn"

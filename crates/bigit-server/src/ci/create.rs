@@ -36,15 +36,17 @@ pub(crate) struct Trigger {
     pub(crate) user: i64,
     pub(crate) mr: Option<i64>,
     pub(crate) schedule: Option<i64>,
-    /// Schedule, trigger or manual-run variables.
+    /// Schedule, trigger, manual-run or `ci.variable` push-option variables.
     pub(crate) variables: Vec<Variable>,
+    /// `git push -o ci.skip`: create a skipped pipeline.
+    pub(crate) skip: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
     /// A pipeline (possibly failed with `yaml_errors`).
     Created(i64),
-    /// No pipeline: CI disabled, no configuration, `[ci skip]`, workflow rules or no jobs.
+    /// No pipeline: CI disabled, no configuration, workflow rules or no jobs.
     Skipped(&'static str),
 }
 
@@ -125,6 +127,33 @@ pub(crate) fn open_pipeline_variables(
 pub(crate) fn skip_requested(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
     lower.contains("[ci skip]") || lower.contains("[skip ci]")
+}
+
+/// `ci.variable` push options per push (GitLab has no documented limit).
+const MAX_PUSH_VARIABLES: usize = 50;
+
+/// CI push options (GitLab): `ci.skip`, and `ci.variable="KEY=VALUE"` (Git hands the
+/// value over without the quotes). Values are untrusted: invalid keys, values over 10 000
+/// bytes and options beyond the limit are ignored; a repeated key keeps its last value.
+pub(crate) fn push_ci_options(options: &[String]) -> (bool, Vec<Variable>) {
+    let mut skip = false;
+    let mut vars: Vec<Variable> = Vec::new();
+    for o in options {
+        if o == "ci.skip" {
+            skip = true;
+        } else if let Some((key, value)) = o
+            .strip_prefix("ci.variable=")
+            .and_then(|kv| kv.split_once('='))
+            && bigit_ci::vars::validate_key(key).is_ok()
+            && value.len() <= 10_000
+        {
+            vars.retain(|v| v.key != key);
+            if vars.len() < MAX_PUSH_VARIABLES {
+                vars.push(Variable::new(key.to_owned(), value.to_owned()));
+            }
+        }
+    }
+    (skip, vars)
 }
 
 /// Resolves `include:local` from the pipeline's commit and `include:project` from another
@@ -283,6 +312,8 @@ struct PlanInput {
     pipeline_vars: Vec<Variable>,
     user: i64,
     mr_only: bool,
+    /// The push asked to skip CI (`ci.skip`).
+    skip: bool,
     pool: PgPool,
 }
 
@@ -296,6 +327,7 @@ fn plan_blocking(input: PlanInput) -> Result<(Planned, PipelineInfo)> {
         pipeline_vars,
         user,
         mr_only,
+        skip,
         pool,
     } = input;
     let root = storage::root(project.id)?;
@@ -310,13 +342,6 @@ fn plan_blocking(input: PlanInput) -> Result<(Planned, PipelineInfo)> {
         timestamp: commit.authored_at.clone(),
     };
     info.commit = commit_info.clone();
-    if matches!(
-        info.source,
-        PipelineSource::Push | PipelineSource::MergeRequestEvent
-    ) && skip_requested(&commit.message)
-    {
-        return Ok((Planned::SkipCi, info));
-    }
     let mut source = None;
     let mut file_name = project.ci_config_path.clone();
     for path in [project.ci_config_path.as_str(), ".gitlab-ci.yml"] {
@@ -344,6 +369,14 @@ fn plan_blocking(input: PlanInput) -> Result<(Planned, PipelineInfo)> {
     let Some(source) = source else {
         return Ok((Planned::NoConfig, info));
     };
+    // GitLab creates a skipped pipeline; projects without CI configuration get none.
+    if matches!(
+        info.source,
+        PipelineSource::Push | PipelineSource::MergeRequestEvent
+    ) && (skip || skip_requested(&commit.message))
+    {
+        return Ok((Planned::SkipCi, info));
+    }
     let includes = Includes {
         reader: &reader,
         sha: sha.clone(),
@@ -468,6 +501,7 @@ pub(crate) async fn create(pool: &PgPool, t: Trigger) -> Result<Outcome> {
         pipeline_vars: t.variables.clone(),
         user: t.user,
         mr_only: t.source == PipelineSource::MergeRequestEvent,
+        skip: t.skip,
         pool: pool.clone(),
     };
     let (planned, mut info) = storage::run(move || plan_blocking(input)).await?;
@@ -486,12 +520,16 @@ pub(crate) async fn create(pool: &PgPool, t: Trigger) -> Result<Outcome> {
     };
     let (plan, _) = match planned {
         Planned::NoConfig => return Ok(Outcome::Skipped("no CI configuration")),
-        Planned::SkipCi => return Ok(Outcome::Skipped("skipped by the commit message")),
         Planned::Outcome(PlanOutcome::Skipped(reason), _) => {
             return Ok(Outcome::Skipped(reason.message()));
         }
+        Planned::SkipCi => {
+            let id = persist_finished(pool, &new, &mut info, "skipped", None).await?;
+            return Ok(Outcome::Created(id));
+        }
         Planned::Invalid(errors) | Planned::Outcome(PlanOutcome::Failed(errors), _) => {
-            let id = persist_failed(pool, &new, &mut info, &errors).await?;
+            let text = yaml_errors(&errors);
+            let id = persist_finished(pool, &new, &mut info, "failed", Some(&text)).await?;
             return Ok(Outcome::Created(id));
         }
         Planned::Outcome(PlanOutcome::Created(plan), c) => (plan, c),
@@ -511,12 +549,7 @@ pub(crate) async fn create(pool: &PgPool, t: Trigger) -> Result<Outcome> {
     Ok(Outcome::Created(id))
 }
 
-async fn persist_failed(
-    pool: &PgPool,
-    new: &db::NewPipeline<'_>,
-    info: &mut PipelineInfo,
-    errors: &[String],
-) -> Result<i64> {
+fn yaml_errors(errors: &[String]) -> String {
     let mut text = errors.join("\n");
     if text.len() > 65_000 {
         let mut cut = 65_000;
@@ -525,14 +558,28 @@ async fn persist_failed(
         }
         text.truncate(cut);
     }
+    text
+}
+
+/// A pipeline that is final from the start: `failed` with configuration errors, or
+/// `skipped` (`[ci skip]`, `ci.skip`). It has no stages or jobs and goes through the same
+/// "pipeline finished" work as any other (commit status, email, merge requests).
+async fn persist_finished(
+    pool: &PgPool,
+    new: &db::NewPipeline<'_>,
+    info: &mut PipelineInfo,
+    status: &str,
+    yaml_errors: Option<&str>,
+) -> Result<i64> {
     let mut tx = pool.begin().await.map_err(internal)?;
-    let created = db::insert_pipeline(&mut tx, new, "failed", Some(&text))
+    let created = db::insert_pipeline(&mut tx, new, status, yaml_errors)
         .await
         .map_err(internal)?;
     info.pipeline_id = Some(created.id);
     info.pipeline_iid = Some(created.iid);
     set_info(&mut tx, created.id, info).await?;
     tx.commit().await.map_err(internal)?;
+    tokio::spawn(super::process::finished_task(pool.clone(), created.id));
     Ok(created.id)
 }
 
@@ -622,8 +669,9 @@ async fn persist(
 }
 
 /// Queues push and merge request pipelines for a push (called from post-receive) and
-/// processes them off the push path.
+/// processes them off the push path. CI push options apply to every pipeline of the push.
 pub(crate) async fn pushed(pool: &PgPool, input: &bigit_server::repository::HookInput) {
+    let (skip, variables) = push_ci_options(&input.push_options);
     let mut requests = Vec::new();
     let mut mrs = Vec::new();
     for u in &input.updates {
@@ -648,6 +696,7 @@ pub(crate) async fn pushed(pool: &PgPool, input: &bigit_server::repository::Hook
             source: "push",
             mr_id: 0,
             user_id: input.user_id,
+            skip,
         });
     }
     for (name, u, id) in &mrs {
@@ -660,21 +709,52 @@ pub(crate) async fn pushed(pool: &PgPool, input: &bigit_server::repository::Hook
             source: "merge_request_event",
             mr_id: *id,
             user_id: input.user_id,
+            skip,
         });
     }
     if requests.is_empty() {
         return;
     }
-    match db::enqueue(pool, &requests).await {
-        Ok(_) => {
+    match enqueue(pool, &requests, &variables).await {
+        Ok(()) => {
             tokio::spawn(drain_task(pool.clone()));
         }
-        Err(e) => tracing::error!(error = %e, "pipeline request not queued"),
+        Err(status) => tracing::error!(status = status.as_u16(), "pipeline request not queued"),
     }
     // A push to an MR's source branch cancels its "merge when pipeline succeeds".
     for (_, _, id) in &mrs {
         super::process::cancel_auto_merge(pool, *id, input.user_id, "canceled_by_push").await;
     }
+}
+
+/// Queues the requests with their sealed push-option variables in one transaction.
+async fn enqueue(pool: &PgPool, requests: &[db::NewRequest<'_>], vars: &[Variable]) -> Result<()> {
+    let mut tx = pool.begin().await.map_err(internal)?;
+    let ids = db::enqueue(&mut tx, requests).await.map_err(internal)?;
+    if !vars.is_empty() {
+        let key = crate::identity::master().await?;
+        let json = serde_json::to_vec(vars).map_err(internal)?;
+        for id in ids {
+            let sealed = key
+                .seal_column("ci_pipeline_requests", "variables_enc", id, &json)
+                .map_err(|_| ERROR)?;
+            db::set_request_variables(&mut tx, id, &sealed)
+                .await
+                .map_err(internal)?;
+        }
+    }
+    tx.commit().await.map_err(internal)
+}
+
+async fn request_variables(id: i64, sealed: Option<&[u8]>) -> Result<Vec<Variable>> {
+    let Some(sealed) = sealed else {
+        return Ok(Vec::new());
+    };
+    let key = crate::identity::master().await?;
+    let plain = key
+        .open_column("ci_pipeline_requests", "variables_enc", id, sealed)
+        .map_err(|_| ERROR)?;
+    serde_json::from_slice(&plain).map_err(internal)
 }
 
 fn drain_task(pool: PgPool) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
@@ -693,6 +773,17 @@ pub(crate) async fn drain(pool: &PgPool) {
             }
         };
         for r in batch {
+            let variables = match request_variables(r.id, r.variables_enc.as_deref()).await {
+                Ok(v) => v,
+                Err(status) => {
+                    tracing::warn!(
+                        request = r.id,
+                        status = status.as_u16(),
+                        "push option variables unreadable"
+                    );
+                    Vec::new()
+                }
+            };
             let trigger = Trigger {
                 project: r.project_id,
                 ref_name: r.ref_name.clone(),
@@ -707,7 +798,8 @@ pub(crate) async fn drain(pool: &PgPool) {
                 user: r.user_id,
                 mr: (r.mr_id > 0).then_some(r.mr_id),
                 schedule: None,
-                variables: Vec::new(),
+                variables,
+                skip: r.skip,
             };
             let (pipeline, done) = match create(pool, trigger).await {
                 Ok(Outcome::Created(id)) => (Some(id), true),

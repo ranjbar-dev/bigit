@@ -7,6 +7,7 @@ use secrecy::ExposeSecret;
 use std::time::Duration;
 
 mod notify;
+mod pipeline;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,8 @@ impl Worker {
             .ok_or_else(|| anyhow::anyhow!("invalid event"))?;
         if event == "notification" {
             self.notification(job).await?;
+        } else if event == "pipeline" {
+            self.pipeline(job).await?;
         } else if event == "confirm_email" {
             let user = data["user_id"]
                 .as_i64()

@@ -33,6 +33,11 @@ pub(crate) fn register(mut app: axum::Router) -> axum::Router {
     app = api::job_trace(app, trace);
     app = api::job_artifacts(app, artifacts);
     app = api::job_artifacts_tree(app, artifacts_tree);
+    app = api::job_artifact_file(app, artifact_file);
+    app = api::ref_artifact_file(app, ref_artifact_file);
+    app = api::keep_job_artifacts(app, keep_artifacts);
+    app = api::delete_job_artifacts(app, delete_artifacts);
+    app = super::reports::register(app);
     app = api::merge_request_pipelines(app, mr_pipelines);
     app = api::merge_when_pipeline_succeeds(app, set_auto_merge);
     api::cancel_merge_when_pipeline_succeeds(app, unset_auto_merge)
@@ -186,6 +191,7 @@ pub(crate) async fn run_pipeline(
             mr: None,
             schedule,
             variables,
+            skip: false,
         },
     )
     .await?;
@@ -477,6 +483,137 @@ async fn artifacts_tree(
         entries,
         truncated: listing.truncated,
     }))
+}
+
+/// A file path inside an archive, as requested.
+fn entry_path(raw: &str) -> Result<&str> {
+    let path = raw.trim_start_matches('/');
+    if path.is_empty() || path.ends_with('/') || !super::zip::safe_name(path) {
+        return Err(BAD);
+    }
+    Ok(path)
+}
+
+/// Streams one file of a job's archive with the upload serving headers: attachment unless
+/// the content sniffs as a safe raster image, `nosniff`, a sandboxing CSP.
+async fn send_entry(project: i64, job: i64, path: &str) -> Result<Response> {
+    use tokio::io::AsyncReadExt;
+    let key = StorageKey::artifact(project, job, StoredFile::Archive).map_err(|_| ERROR)?;
+    let storage = crate::uploads::storage().await?;
+    let unreadable = |s: Status| {
+        if s == BAD {
+            Status::UNPROCESSABLE_ENTITY
+        } else {
+            s
+        }
+    };
+    let entry = super::zip::open_entry(storage, &key, path)
+        .await
+        .map_err(unreadable)?;
+    let mut reader = entry.reader;
+    let mut head = vec![0u8; bigit_storage::upload::SNIFF_LEN];
+    let mut filled = 0;
+    while filled < head.len() {
+        let n = reader
+            .read(&mut head[filled..])
+            .await
+            .map_err(|_| Status::UNPROCESSABLE_ENTITY)?;
+        if n == 0 {
+            break;
+        }
+        filled += n;
+    }
+    head.truncate(filled);
+    let kind = bigit_storage::upload::sniff(&head);
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let body = std::io::Cursor::new(head).chain(reader);
+    let mut resp =
+        axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(body)).into_response();
+    let h = resp.headers_mut();
+    for (k, v) in bigit_storage::upload::serve_headers(kind, name) {
+        h.insert(
+            axum::http::HeaderName::from_static(k),
+            axum::http::HeaderValue::from_str(&v).map_err(|_| ERROR)?,
+        );
+    }
+    h.insert(
+        axum::http::header::CONTENT_LENGTH,
+        axum::http::HeaderValue::from(entry.size),
+    );
+    h.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    Ok(resp)
+}
+
+async fn artifact_file(
+    a: Authorized,
+    Path((id, jid, path)): Path<(String, i64, String)>,
+) -> Result<Response> {
+    let ctx = project(&a, &id, REPORTER).await?;
+    load_job(&a, &ctx, jid).await?;
+    let path = entry_path(&path)?;
+    files::artifact(&a.pool, jid, "archive")
+        .await
+        .map_err(internal)?
+        .ok_or(HIDDEN)?;
+    send_entry(ctx.project.id, jid, path).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RefArtifactQuery {
+    job: String,
+}
+
+async fn ref_artifact_file(
+    a: Authorized,
+    Path((id, ref_name, path)): Path<(String, String, String)>,
+    Query(q): Query<RefArtifactQuery>,
+) -> Result<Response> {
+    let ctx = project(&a, &id, REPORTER).await?;
+    let path = entry_path(&path)?;
+    if ref_name.is_empty() || ref_name.len() > 255 || q.job.is_empty() || q.job.len() > 255 {
+        return Err(BAD);
+    }
+    let jid = files::latest_ref_job(&a.pool, ctx.project.id, &ref_name, &q.job)
+        .await
+        .map_err(internal)?
+        .ok_or(HIDDEN)?;
+    send_entry(ctx.project.id, jid, path).await
+}
+
+async fn keep_artifacts(
+    a: Authorized,
+    Path((id, jid)): Path<(String, i64)>,
+) -> Result<Json<api::Job>> {
+    let ctx = project(&a, &id, DEVELOPER).await?;
+    load_job(&a, &ctx, jid).await?;
+    if !files::keep_artifacts(&a.pool, ctx.project.id, jid, a.viewer)
+        .await
+        .map_err(internal)?
+    {
+        return Err(HIDDEN);
+    }
+    load_job(&a, &ctx, jid).await.map(job_view).map(Json)
+}
+
+async fn delete_artifacts(a: Authorized, Path((id, jid)): Path<(String, i64)>) -> Result<Status> {
+    let ctx = project(&a, &id, MAINTAINER).await?;
+    load_job(&a, &ctx, jid).await?;
+    if !files::delete_artifacts(&a.pool, ctx.project.id, jid, a.viewer)
+        .await
+        .map_err(internal)?
+    {
+        return Err(HIDDEN);
+    }
+    if let Ok(key) = StorageKey::artifact(ctx.project.id, jid, StoredFile::Archive)
+        && let Ok(storage) = crate::uploads::storage().await
+    {
+        let _ = bigit_storage::Storage::delete(storage, &key).await;
+    }
+    Ok(Status::NO_CONTENT)
 }
 
 // ---------------------------------------------------------------------------------------

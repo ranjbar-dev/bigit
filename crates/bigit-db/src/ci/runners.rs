@@ -6,15 +6,17 @@ use sqlx::{PgConnection, PgPool, Result};
 // Registration tokens.
 
 /// Replaces the live registration token of a scope (`scope_id` is `None` for the instance).
+/// `actor` is `None` when the token is minted with `bigit-admin` on the server host.
 pub async fn rotate_registration(
     pool: &PgPool,
     scope_type: &str,
     scope_id: Option<i64>,
     hash: &[u8],
     prefix: &str,
-    actor: i64,
+    actor: impl Into<Option<i64>>,
     ttl_days: i32,
 ) -> Result<String> {
+    let actor: Option<i64> = actor.into();
     let mut tx = pool.begin().await?;
     sqlx::query!(
         "UPDATE ci_runner_registration_tokens SET revoked_at=now() WHERE scope_type=$1 AND scope_id IS NOT DISTINCT FROM $2 AND revoked_at IS NULL",
@@ -249,7 +251,8 @@ pub async fn is_admin(pool: &PgPool, user: i64) -> Result<bool> {
 pub async fn owner(pool: &PgPool, id: i64) -> Result<Option<(String, Option<i64>, Option<i64>)>> {
     Ok(sqlx::query!(
         "SELECT r.runner_type,s.group_id AS \"group_id?\",s.project_id AS \"project_id?\" FROM ci_runners r
- LEFT JOIN ci_runner_scopes s ON s.runner_id=r.id WHERE r.id=$1 ORDER BY s.project_id NULLS LAST LIMIT 1",
+ CROSS JOIN LATERAL (SELECT s.group_id,s.project_id FROM ci_runner_scopes s WHERE s.runner_id=r.id
+  UNION ALL SELECT NULL::bigint,NULL::bigint ORDER BY 2 NULLS LAST,1 NULLS LAST LIMIT 1) s WHERE r.id=$1",
         id
     )
     .fetch_optional(pool)
@@ -481,8 +484,8 @@ pub async fn dependencies(
 ) -> Result<Vec<Dependency>> {
     sqlx::query_as!(
         Dependency,
-        r#"SELECT j.id AS job_id,j.name,a.size AS "size?" FROM ci_jobs j
- LEFT JOIN ci_job_artifacts a ON a.job_id=j.id AND a.kind='archive'
+        r#"SELECT j.id AS job_id,j.name,
+ (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive') AS "size?" FROM ci_jobs j
  WHERE j.pipeline_id=$1 AND NOT j.retried AND j.name=ANY($2) ORDER BY j.stage_position,j.id"#,
         pipeline,
         names

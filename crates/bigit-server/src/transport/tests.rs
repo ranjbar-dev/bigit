@@ -475,6 +475,16 @@ async fn real_git_job_scope_revocation_and_expiry(pool: PgPool) {
     server.read(&auth, Status::OK).await;
     expire(&pool, id).await;
     server.read(&auth, Status::UNAUTHORIZED).await;
+    // A pipeline started by an administrator clones too (SECURITY.md: the job token
+    // carries the triggering user's access, capped; it is still read-only).
+    sqlx::query!("UPDATE users SET is_admin=true WHERE id=$1", server.owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, token) = job(&pool, &server, 4, "read_repository").await;
+    let auth = basic_header("gitlab-ci-token", &token);
+    server.read(&auth, Status::OK).await;
+    server.check_write(&auth, false).await;
 }
 
 fn git_service(args: &[&str]) -> Pack {

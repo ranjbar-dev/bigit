@@ -18,13 +18,34 @@ mod hook {
         project_id: i64,
         user_id: i64,
         updates: Vec<Update<'a>>,
+        #[serde(skip_serializing_if = "<[String]>::is_empty")]
+        push_options: &'a [String],
+    }
+    /// Push options forwarded to the server (Git's own limit is far higher).
+    const MAX_PUSH_OPTIONS: usize = 32;
+    const MAX_PUSH_OPTION_BYTES: usize = 4096;
+    /// `git push -o` values from `GIT_PUSH_OPTION_COUNT`/`GIT_PUSH_OPTION_<n>`. Values that
+    /// are too long or contain control characters are dropped.
+    pub fn push_options(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
+        let count = get("GIT_PUSH_OPTION_COUNT")
+            .and_then(|c| c.parse::<usize>().ok())
+            .unwrap_or(0);
+        (0..count.min(MAX_PUSH_OPTIONS))
+            .filter_map(|i| get(&format!("GIT_PUSH_OPTION_{i}")))
+            .filter(|o| o.len() <= MAX_PUSH_OPTION_BYTES && !o.chars().any(char::is_control))
+            .collect()
     }
     #[derive(Deserialize)]
     pub struct Decision {
         pub allowed: bool,
         pub message: String,
     }
-    fn payload(project_id: i64, user_id: i64, lines: &str) -> Result<Vec<u8>> {
+    fn payload(
+        project_id: i64,
+        user_id: i64,
+        lines: &str,
+        push_options: &[String],
+    ) -> Result<Vec<u8>> {
         ensure!(lines.ends_with('\n') && lines.len() <= 1_048_576);
         let mut updates = Vec::new();
         for line in lines.lines() {
@@ -51,6 +72,7 @@ mod hook {
             project_id,
             user_id,
             updates,
+            push_options,
         })?)
     }
 
@@ -60,11 +82,18 @@ mod hook {
         pub quarantine: Option<String>,
         pub user: i64,
         pub project: i64,
+        /// Sent with post-receive only, where CI reads them.
+        pub push_options: Vec<String>,
     }
     impl Push {
         pub fn send(&self, mut socket: impl Read + Write, lines: &str) -> Result<Decision> {
             ensure!(matches!(self.hook.as_str(), "pre-receive" | "post-receive"));
-            let content = payload(self.project, self.user, lines)?;
+            let options: &[String] = if self.hook == "post-receive" {
+                &self.push_options
+            } else {
+                &[]
+            };
+            let content = payload(self.project, self.user, lines, options)?;
             // The socket never resolves a hostname or connects to a network address.
             write!(
                 socket,
@@ -118,6 +147,7 @@ mod hook {
             user: env::var("BIGIT_USER_ID")?.parse()?,
             project: env::var("BIGIT_PROJECT_ID")?.parse()?,
             quarantine,
+            push_options: push_options(|k| env::var(k).ok()),
         };
         let mut lines = String::new();
         std::io::stdin()
@@ -157,6 +187,7 @@ mod hook {
                 quarantine: Some("incoming-abc123".into()),
                 user: 3,
                 project: 7,
+                push_options: vec!["ci.skip".into()],
             };
             let mut s = Socket(
                 Cursor::new(
@@ -171,11 +202,35 @@ mod hook {
             let wire = String::from_utf8(s.1).unwrap();
             assert!(wire.contains("X-BiGit-Quarantine: incoming-abc123\r\n"));
             assert!(wire.contains("\"user_id\":3"));
-            assert!(payload(7, 3, &line.repeat(1025)).is_err());
-            assert!(payload(7, 3, line.trim_end()).is_err());
-            assert!(payload(7, 3, "a b refs/heads/t\n").is_err());
+            // Push options go with post-receive only.
+            assert!(!wire.contains("push_options"));
+            assert!(payload(7, 3, &line.repeat(1025), &[]).is_err());
+            assert!(payload(7, 3, line.trim_end(), &[]).is_err());
+            assert!(payload(7, 3, "a b refs/heads/t\n", &[]).is_err());
+            let with =
+                String::from_utf8(payload(7, 3, &line, &["ci.skip".into()]).unwrap()).unwrap();
+            assert!(with.contains("\"push_options\":[\"ci.skip\"]"));
             req.hook = "other".into();
             assert!(req.send(Cursor::new(Vec::new()), &line).is_err());
+        }
+        #[test]
+        fn push_options_are_bounded_and_clean() {
+            let env = |k: &str| match k {
+                "GIT_PUSH_OPTION_COUNT" => Some("40".to_owned()),
+                "GIT_PUSH_OPTION_0" => Some("ci.skip".to_owned()),
+                "GIT_PUSH_OPTION_1" => Some("ci.variable=A=1\nB".to_owned()),
+                "GIT_PUSH_OPTION_2" => Some("x".repeat(5000)),
+                k if k.starts_with("GIT_PUSH_OPTION_") => Some("ci.variable=N=1".to_owned()),
+                _ => None,
+            };
+            let got = push_options(env);
+            assert_eq!(got[0], "ci.skip");
+            assert_eq!(got.len(), 30);
+            assert!(got.iter().all(|o| o.len() < 100 && !o.contains('\n')));
+            assert!(push_options(|_| None).is_empty());
+            assert!(
+                push_options(|k| (k == "GIT_PUSH_OPTION_COUNT").then(|| "x".into())).is_empty()
+            );
         }
     }
 }

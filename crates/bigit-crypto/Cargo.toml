@@ -16,6 +16,7 @@ subtle = "2"
 totp-rs = { version = "5", features = ["otpauth","zeroize"] }
 qrcode = {version = "0.14", default-features = false, features = ["svg"]}
 base64 = "0.22"
+crc32fast = "1"
 secrecy.workspace = true
 thiserror = "2"
 tokio = { workspace = true, features = ["sync"] }

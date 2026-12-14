@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_jobs(pipeline_id,project_id,stage_id,stage_position,name,status,when_,spec,allow_failure)\n            VALUES($1,$2,$3,0,$4,'failed','on_success','{}',$5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f1a07e56a3fc8690e0037f436497729fbeb03dd5fbfc09892355f3d44e1d9841"
+}

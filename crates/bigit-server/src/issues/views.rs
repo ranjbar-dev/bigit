@@ -9,6 +9,7 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
     app = api::issues(app, list);
     app = api::issue_statistics(app, statistics);
     app = api::group_issues(app, group_list);
+    app = api::group_issue_statistics(app, group_statistics);
     app = api::create_issue(app, create);
     app = api::bulk_update_issues(app, bulk);
     app = api::issue(app, show);
@@ -285,6 +286,42 @@ async fn group_list(
         |i| keys.get(&i.id).cloned().unwrap_or_default(),
         &uri,
     )
+}
+
+/// Tab counts of the group issue list (GitLab: `GET /groups/:id/issues_statistics`), over
+/// the same issues the group list shows the viewer.
+async fn group_statistics(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(p): Query<Params>,
+) -> Result<Json<api::IssueStatistics>> {
+    if p.state.is_some()
+        || p.order_by.is_some()
+        || p.sort.is_some()
+        || p.cursor.is_some()
+        || p.per_page.is_some()
+    {
+        return Err(BAD);
+    }
+    let group = group(&a, &id).await?;
+    let Some(filters) = build(&a.pool, &p).await? else {
+        return Ok(Json(api::IssueStatistics {
+            all: 0,
+            opened: 0,
+            closed: 0,
+        }));
+    };
+    let stats = bigit_db::group_lists::issue_statistics(
+        &a.pool,
+        &filters.group(group.namespace_id, a.viewer),
+    )
+    .await
+    .map_err(internal)?;
+    Ok(Json(api::IssueStatistics {
+        all: stats.opened + stats.closed,
+        opened: stats.opened,
+        closed: stats.closed,
+    }))
 }
 
 async fn statistics(

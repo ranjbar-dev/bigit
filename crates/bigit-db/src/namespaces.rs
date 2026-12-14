@@ -29,6 +29,10 @@ pub struct Project {
     pub only_merge_if_threads_resolved: bool,
     pub reset_approvals_on_push: bool,
     pub remove_source_branch_default: bool,
+    /// "Pipelines must succeed" (GitLab `only_allow_merge_if_pipeline_succeeds`).
+    pub only_merge_if_pipeline_succeeds: bool,
+    /// "Skipped pipelines are considered successful".
+    pub allow_merge_on_skipped_pipeline: bool,
 }
 
 /// The merge request settings a Maintainer can change; `None` keeps the current value.
@@ -39,6 +43,8 @@ pub struct MergeSettings {
     pub only_merge_if_threads_resolved: Option<bool>,
     pub reset_approvals_on_push: Option<bool>,
     pub remove_source_branch_default: Option<bool>,
+    pub only_merge_if_pipeline_succeeds: Option<bool>,
+    pub allow_merge_on_skipped_pipeline: Option<bool>,
 }
 impl MergeSettings {
     pub fn is_empty(&self) -> bool {
@@ -47,6 +53,8 @@ impl MergeSettings {
             && self.only_merge_if_threads_resolved.is_none()
             && self.reset_approvals_on_push.is_none()
             && self.remove_source_branch_default.is_none()
+            && self.only_merge_if_pipeline_succeeds.is_none()
+            && self.allow_merge_on_skipped_pipeline.is_none()
     }
 }
 pub struct Member {
@@ -80,7 +88,8 @@ pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Res
       (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal' ORDER BY id LIMIT $3)
     )
     SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!",
-    p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default
+    p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
+    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
     GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
@@ -110,7 +119,8 @@ pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Opti
     let (id, path, _) = key.parts();
     sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,default_branch,(archived_at IS NOT NULL) AS "archived!",
         effective_level($1,namespace_id,id) as "level!",
-        merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default
+        merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
+        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline
         FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
 }
 
@@ -201,7 +211,8 @@ pub async fn begin_project(
     let full_path = format!("{}/{path}", parent.full_path);
     let mut tx = pool.begin().await?;
     let row=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5)
-        RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default",
+        RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
+        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline",
         namespace_id,name,path,full_path,visibility).fetch_one(&mut *tx).await?;
     created(&mut tx, viewer, "project", row.id).await?;
     Ok((
@@ -219,6 +230,8 @@ pub async fn begin_project(
             only_merge_if_threads_resolved: row.only_merge_if_threads_resolved,
             reset_approvals_on_push: row.reset_approvals_on_push,
             remove_source_branch_default: row.remove_source_branch_default,
+            only_merge_if_pipeline_succeeds: row.only_merge_if_pipeline_succeeds,
+            allow_merge_on_skipped_pipeline: row.allow_merge_on_skipped_pipeline,
         },
         tx,
     ))

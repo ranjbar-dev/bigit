@@ -60,6 +60,12 @@ pub struct Pipeline {
     pub finished_at: Option<String>,
     /// Sum of the jobs' run time in seconds.
     pub duration: Option<i32>,
+    /// Seconds from creation until the first job started.
+    pub queued_duration: Option<i32>,
+    /// Average `coverage` of the current jobs that report one.
+    pub coverage: Option<f64>,
+    /// The first line of the commit message.
+    pub commit_title: Option<String>,
     /// Stages with their status (single-pipeline responses only).
     pub stages: Option<Vec<Stage>>,
 }
@@ -88,6 +94,9 @@ pub struct CreatePipeline {
 pub struct JobRunner {
     pub id: i64,
     pub description: String,
+    /// The runner's tags (empty when the runner is gone).
+    #[serde(default)]
+    pub tag_list: Vec<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
@@ -105,6 +114,21 @@ pub struct JobPipeline {
 #[serde(deny_unknown_fields)]
 pub struct ArtifactsFile {
     pub size: i64,
+    pub expire_at: Option<String>,
+}
+
+/// One of a job's artifacts (GitLab's `artifacts` list).
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JobArtifact {
+    /// `archive` or `junit`
+    pub file_type: String,
+    /// `zip` or `gzip`
+    pub file_format: String,
+    /// Bytes as uploaded.
+    pub size: i64,
+    pub filename: String,
+    /// `null`: kept until the job is erased.
     pub expire_at: Option<String>,
 }
 
@@ -144,9 +168,26 @@ pub struct Job {
     pub timeout: Option<i32>,
     pub pipeline: JobPipeline,
     pub artifacts_file: Option<ArtifactsFile>,
+    /// The job's archive and report artifacts.
+    #[serde(default)]
+    pub artifacts: Vec<JobArtifact>,
+    /// When the archive expires (`null`: no archive or kept).
+    pub artifacts_expire_at: Option<String>,
     pub erased: bool,
     /// Bytes of trace received.
     pub trace_size: i64,
+    /// Seconds between queueing and starting (so far, while pending).
+    pub queued_duration: Option<f64>,
+    /// Who created, retried or played the job.
+    pub user: Option<CiUser>,
+    /// A manual or delayed job that can be started now.
+    #[serde(default)]
+    pub playable: bool,
+    /// A finished current attempt that can be retried.
+    #[serde(default)]
+    pub retryable: bool,
+    #[serde(default)]
+    pub cancelable: bool,
 }
 
 /// A slice of a job log. `content` holds whole UTF-8 characters only (invalid bytes are
@@ -183,6 +224,115 @@ pub struct ArtifactTree {
     pub entries: Vec<ArtifactEntry>,
     /// The archive has more entries than were indexed.
     pub truncated: bool,
+}
+
+// ---------------------------------------------------------------------------------------
+// Test reports (JUnit).
+
+/// A failed or errored test case. Passing and skipped cases are counted, not listed.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestCase {
+    /// `failed` or `error`
+    pub status: String,
+    pub name: String,
+    pub classname: String,
+    pub file: Option<String>,
+    /// Seconds.
+    pub execution_time: f64,
+    /// The failure or error message attribute (at most 4 KiB).
+    pub message: Option<String>,
+    /// The failure text or the case's captured output (at most 16 KiB).
+    pub system_output: Option<String>,
+    /// The `<testsuite>` the case belongs to.
+    pub suite_name: String,
+    pub job_id: i64,
+}
+
+/// The tests of one job, or of the jobs sharing a name (parallel jobs).
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestSuite {
+    /// The job name (parallel `name 1/3` jobs are grouped as `name`).
+    pub name: String,
+    pub total_time: f64,
+    pub total_count: i64,
+    pub success_count: i64,
+    pub failed_count: i64,
+    pub skipped_count: i64,
+    pub error_count: i64,
+    /// Set when a report of the suite could not be read.
+    pub suite_error: Option<String>,
+    /// More failed or errored cases exist than were kept.
+    pub truncated: bool,
+    pub build_ids: Vec<i64>,
+    pub test_cases: Vec<TestCase>,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestReport {
+    pub total_time: f64,
+    pub total_count: i64,
+    pub success_count: i64,
+    pub failed_count: i64,
+    pub skipped_count: i64,
+    pub error_count: i64,
+    pub test_suites: Vec<TestSuite>,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestTotals {
+    pub time: f64,
+    pub count: i64,
+    pub success: i64,
+    pub failed: i64,
+    pub skipped: i64,
+    pub error: i64,
+    pub suite_error: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestSuiteSummary {
+    pub name: String,
+    pub total_time: f64,
+    pub total_count: i64,
+    pub success_count: i64,
+    pub failed_count: i64,
+    pub skipped_count: i64,
+    pub error_count: i64,
+    pub build_ids: Vec<i64>,
+    pub suite_error: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestReportSummary {
+    pub total: TestTotals,
+    pub test_suites: Vec<TestSuiteSummary>,
+}
+
+/// The merge request's test results: the head pipeline's totals and the failures that
+/// the target branch's latest finished pipeline did not have.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MergeRequestTestReport {
+    /// `parsed`: the head pipeline has test reports; `not_found`: it has none (or there
+    /// is no head pipeline).
+    pub status: String,
+    pub head_pipeline_id: Option<i64>,
+    /// The target branch pipeline compared with (`null`: none, so every failure is new).
+    pub base_pipeline_id: Option<i64>,
+    pub total: TestTotals,
+    /// Failed or errored in the head pipeline but not in the base (at most 100).
+    pub new_failures: Vec<TestCase>,
+    pub new_failures_count: i64,
+    /// Failed or errored in both.
+    pub existing_failures_count: i64,
+    /// Failed or errored in the base but not in the head.
+    pub resolved_failures_count: i64,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -554,6 +704,14 @@ pub struct JobUpdated {
 
 // Bind the documented path and verb to the same Axum registration.
 macro_rules! endpoint {
+    // A trailing wildcard: the document names it `{param}`, the router `{*param}`.
+    ($name:ident,$method:ident,$path:literal,route=$route:literal,$($spec:tt)*)=>{
+        #[utoipa::path($method,path=$path,$($spec)*)]
+        pub fn $name<H,T>(router:Router,handler:H)->Router
+        where H:Handler<T,()>,T:'static {
+            router.route($route,$method(handler))
+        }
+    };
     ($name:ident,$method:ident,$path:literal,$($spec:tt)*)=>{
         #[utoipa::path($method,path=$path,$($spec)*)]
         pub fn $name<H,T>(router:Router,handler:H)->Router
@@ -771,6 +929,134 @@ endpoint!(
         (status = 200, body = ArtifactTree),
         (status = 404, description = "Not found"),
         (status = 422, description = "The archive cannot be read")
+    )
+);
+
+endpoint!(
+    job_artifact_file,
+    get,
+    "/api/v1/projects/{id}/jobs/{job_id}/artifacts/{artifact_path}",
+    route = "/api/v1/projects/{id}/jobs/{job_id}/artifacts/{*artifact_path}",
+    params(
+        ("id" = String, Path),
+        ("job_id" = i64, Path),
+        (
+            "artifact_path" = String,
+            Path,
+            description = "A file inside the archive"
+        )
+    ),
+    responses(
+        (
+            status = 200,
+            description =
+                "The file, streamed from the archive (attachment unless a safe raster image)",
+            content_type = "application/octet-stream"
+        ),
+        (status = 400, description = "Invalid path"),
+        (status = 404, description = "Not found"),
+        (
+            status = 422,
+            description = "The archive or entry cannot be read"
+        )
+    )
+);
+endpoint!(
+    ref_artifact_file,
+    get,
+    "/api/v1/projects/{id}/jobs/artifacts/{ref_name}/raw/{artifact_path}",
+    route = "/api/v1/projects/{id}/jobs/artifacts/{ref_name}/raw/{*artifact_path}",
+    params(
+        ("id" = String, Path),
+        (
+            "ref_name" = String,
+            Path,
+            description = "Branch or tag (URL-encoded)"
+        ),
+        (
+            "artifact_path" = String,
+            Path,
+            description = "A file inside the archive"
+        ),
+        ("job" = String, Query, description = "Job name")
+    ),
+    responses(
+        (
+            status = 200,
+            description = "The file from the job's archive in the ref's latest successful pipeline",
+            content_type = "application/octet-stream"
+        ),
+        (status = 400, description = "Invalid path"),
+        (status = 404, description = "Not found"),
+        (
+            status = 422,
+            description = "The archive or entry cannot be read"
+        )
+    )
+);
+endpoint!(
+    keep_job_artifacts,
+    post,
+    "/api/v1/projects/{id}/jobs/{job_id}/artifacts/keep",
+    params(("id" = String, Path), ("job_id" = i64, Path)),
+    responses(
+        (status = 200, body = Job),
+        (status = 403, description = "Developer role required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    delete_job_artifacts,
+    delete,
+    "/api/v1/projects/{id}/jobs/{job_id}/artifacts",
+    params(("id" = String, Path), ("job_id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 403, description = "Maintainer role required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    pipeline_test_report,
+    get,
+    "/api/v1/projects/{id}/pipelines/{pipeline_id}/test_report",
+    params(("id" = String, Path), ("pipeline_id" = i64, Path)),
+    responses(
+        (status = 200, body = TestReport),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    pipeline_test_report_summary,
+    get,
+    "/api/v1/projects/{id}/pipelines/{pipeline_id}/test_report_summary",
+    params(("id" = String, Path), ("pipeline_id" = i64, Path)),
+    responses(
+        (status = 200, body = TestReportSummary),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    job_test_report,
+    get,
+    "/api/v1/projects/{id}/jobs/{job_id}/test_report",
+    params(("id" = String, Path), ("job_id" = i64, Path)),
+    responses(
+        (status = 200, body = TestSuite),
+        (
+            status = 404,
+            description = "Not found, or the job has no test report"
+        )
+    )
+);
+endpoint!(
+    merge_request_test_report,
+    get,
+    "/api/v1/projects/{id}/merge_requests/{iid}/test_report_summary",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = MergeRequestTestReport),
+        (status = 404, description = "Not found")
     )
 );
 
@@ -1517,6 +1803,14 @@ endpoint!(
         job_trace,
         job_artifacts,
         job_artifacts_tree,
+        job_artifact_file,
+        ref_artifact_file,
+        keep_job_artifacts,
+        delete_job_artifacts,
+        pipeline_test_report,
+        pipeline_test_report_summary,
+        job_test_report,
+        merge_request_test_report,
         merge_request_pipelines,
         merge_when_pipeline_succeeds,
         cancel_merge_when_pipeline_succeeds,
@@ -1579,10 +1873,18 @@ endpoint!(
         JobRunner,
         JobPipeline,
         ArtifactsFile,
+        JobArtifact,
         Job,
         JobTrace,
         ArtifactEntry,
         ArtifactTree,
+        TestCase,
+        TestSuite,
+        TestReport,
+        TestTotals,
+        TestSuiteSummary,
+        TestReportSummary,
+        MergeRequestTestReport,
         Runner,
         UpdateRunner,
         RegistrationToken,

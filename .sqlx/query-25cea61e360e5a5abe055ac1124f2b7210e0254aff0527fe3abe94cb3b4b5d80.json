@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"rows!\", count(*) FILTER (WHERE revoked_at IS NULL) AS \"live!\",\n                count(*) FILTER (WHERE revoked_at IS NULL AND token_prefix = left($1, 8)) AS \"current!\",\n                count(created_by) AS \"creators!\",\n                bool_and(expires_at BETWEEN now() + interval '29 days' AND now() + interval '30 days') AS \"ttl!\"\n             FROM ci_runner_registration_tokens WHERE scope_type = 'instance'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "live!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "current!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "creators!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "ttl!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "25cea61e360e5a5abe055ac1124f2b7210e0254aff0527fe3abe94cb3b4b5d80"
+}

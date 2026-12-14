@@ -39,7 +39,7 @@ projects(id, namespace_id, name, path citext, full_path citext unique (denormali
          repo_storage_path, wiki_enabled, issues_enabled, mrs_enabled, ci_enabled,
          registry_enabled, packages_enabled, snippets_enabled, lfs_enabled,
          merge_method ('merge'|'squash'|'ff'), squash_option, reset_approvals_on_push bool,
-         only_merge_if_pipeline_succeeds bool, only_merge_if_threads_resolved bool,
+         only_merge_if_pipeline_succeeds bool, allow_merge_on_skipped_pipeline bool, only_merge_if_threads_resolved bool,
          remove_source_branch_default bool, ci_config_path default '.bigit-ci.yml',
          ai_backend ('claude'|'codex'|null), ai_auto_review bool,
          require_signed_images bool, archived_at, deleted_at, forked_from_id)
@@ -133,7 +133,9 @@ ci_pipelines(id, project_id, iid, ref, tag, sha, before_sha, source ('push'|'mer
        yaml_errors, variables_enc bytea null, user_id, started_at, finished_at, duration_s, created_at, updated_at,
        unique(project_id,iid))
 ci_pipeline_requests(id, project_id, ref, tag, sha, before_sha, source ('push'|'merge_request_event'), mr_id default 0, user_id,
-       state ('queued'|'done'), attempts, locked_until, pipeline_id, unique(project_id,sha,ref,source,mr_id))  -- creation outbox
+       state ('queued'|'done'), attempts, locked_until, pipeline_id, skip bool (push option ci.skip),
+       variables_enc bytea null (sealed ci.variable push options, AD ci_pipeline_requests:variables_enc:<id>; cleared when done),
+       unique(project_id,sha,ref,source,mr_id))  -- creation outbox
 ci_stages(id, pipeline_id, name, position, status, unique(pipeline_id,position))
 ci_jobs(id, pipeline_id, project_id, stage_id, stage_position, name, status
        ('created'|'pending'|'running'|'success'|'failed'|'canceled'|'skipped'|'manual'|'scheduled'),
@@ -144,7 +146,11 @@ ci_jobs(id, pipeline_id, project_id, stage_id, stage_position, name, status
        trace_size, trace_checksum, erased_at)
 ci_job_trace_chunks(job_id, "offset", data bytea ≤1 MiB, primary key(job_id,"offset"))   -- first 16 MiB of a trace
 ci_job_artifacts(id, job_id, project_id, kind ('archive'|'junit'), file_format ('zip'|'gzip'), size, sha256,
-       report jsonb, expire_at, locked, unique(job_id,kind))     -- file at StorageKey::artifact(project, job)
+       report jsonb, expire_at, locked, unique(job_id,kind))     -- archive file at StorageKey::artifact(project, job);
+       -- junit: no file, report = {valid, total, success, failed, skipped, error, time, truncated} or {valid:false, error}
+ci_test_cases(id, artifact_id → ci_job_artifacts cascade, job_id → ci_jobs cascade, position, status ('failed'|'error'),
+       suite, name, classname, file, execution_time, message ≤4 KiB, system_output ≤16 KiB, unique(job_id,position))
+       -- failed and errored JUnit cases only (≤1000 per job); index (artifact_id)
 ci_cache_entries(id, project_id, protected, key, secret (file name), size, updated_at, unique(project_id,protected,key))
 ci_resource_locks(project_id, name, job_id unique, primary key(project_id,name))
 ci_variables(id, scope_type ('instance'|'group'|'project'), scope_id (0 for instance), key, value_enc, description,

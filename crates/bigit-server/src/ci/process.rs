@@ -342,8 +342,71 @@ pub(crate) async fn finish_job(pool: &PgPool, job: i64, f: Final<'_>) -> Result<
     }
     let done = process_locked(&mut tx, pipeline).await?;
     tx.commit().await.map_err(internal)?;
+    if let Some(pattern) = spec.coverage.filter(|_| status != CiStatus::Canceled) {
+        record_coverage(pool, job, pattern).await;
+    }
     after(pool, pipeline, done).await;
     Ok(status.as_str().to_owned())
+}
+
+/// Removes ANSI escape sequences (colors, cursor moves) from a log.
+fn strip_ansi(log: &str) -> String {
+    let mut out = String::with_capacity(log.len());
+    let mut chars = log.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        if chars.peek() == Some(&'[') {
+            chars.next();
+            for c in chars.by_ref() {
+                if ('@'..='~').contains(&c) {
+                    break;
+                }
+            }
+        } else {
+            chars.next();
+        }
+    }
+    out
+}
+
+/// GitLab's coverage parsing: the last match of the job's `coverage` regex in its log
+/// (ANSI sequences removed); the first number of its first capture group, or of the whole
+/// match. Values outside 0–100 are ignored.
+pub(crate) fn coverage_of(pattern: &str, log: &str) -> Option<f64> {
+    let p = bigit_ci::expr::Pattern::parse_literal(pattern).ok()?;
+    let log = strip_ansi(log);
+    let caps = p.regex().captures_iter(&log).last()?;
+    let text = caps.get(1).or_else(|| caps.get(0))?.as_str();
+    let start = text.find(|c: char| c.is_ascii_digit())?;
+    let number: String = text[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let value: f64 = number.trim_end_matches('.').parse().ok()?;
+    (0.0..=100.0).contains(&value).then_some(value)
+}
+
+async fn record_coverage(pool: &PgPool, job: i64, pattern: String) {
+    let log = match bigit_db::ci::files::trace(pool, job, 0, super::runner::TRACE_CAP).await {
+        Ok(l) => l,
+        Err(e) => {
+            tracing::warn!(error = %e, "coverage: trace unreadable");
+            return;
+        }
+    };
+    let found =
+        tokio::task::spawn_blocking(move || coverage_of(&pattern, &String::from_utf8_lossy(&log)))
+            .await
+            .ok()
+            .flatten();
+    if let Some(value) = found
+        && let Err(e) = db::set_coverage(pool, job, value).await
+    {
+        tracing::warn!(error = %e, "coverage not recorded");
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -351,14 +414,50 @@ pub(crate) async fn finish_job(pool: &PgPool, job: i64, f: Final<'_>) -> Result<
 
 /// Boxed with an explicit `Send` type: merging re-enters push handling, which creates
 /// pipelines, which can finish pipelines.
-fn finished_task(
+pub(crate) fn finished_task(
     pool: PgPool,
     pipeline: i64,
 ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
     Box::pin(async move { finished(&pool, pipeline).await })
 }
 
-async fn finished(pool: &PgPool, pipeline: i64) {
+/// GitLab's pipeline emails: `failed` for every failed pipeline, `fixed` when a pipeline
+/// succeeds after the previous finished pipeline of the same ref (and merge request)
+/// failed. The recipient is the user who started the pipeline; the worker re-checks the
+/// account, access, notification level and pipeline status when it sends.
+async fn pipeline_email(pool: &PgPool, pipeline: i64, row: &db::Basics) -> Result<()> {
+    let Some(user) = row.user_id else {
+        return Ok(());
+    };
+    let status = match row.status.as_str() {
+        "failed" => "failed",
+        "success" => {
+            let previous =
+                db::previous_finished(pool, row.project_id, &row.ref_name, row.mr_id, pipeline)
+                    .await
+                    .map_err(internal)?;
+            if previous.as_deref() != Some("failed") {
+                return Ok(());
+            }
+            "fixed"
+        }
+        _ => return Ok(()),
+    };
+    bigit_db::enqueue(
+        pool,
+        "send_email",
+        serde_json::json!({"event": "pipeline", "status": status, "pipeline_id": pipeline, "user_id": user}),
+    )
+    .await
+    .map_err(internal)?;
+    Ok(())
+}
+
+/// The work done once a pipeline reaches a final status (including a pipeline that failed
+/// at creation because of its configuration, and a skipped one): BiGit's commit status,
+/// the pipeline email and "merge when pipeline succeeds". Merge request widgets learn
+/// about the change from the `mr:<id>:pipelines` event written by the database.
+pub(crate) async fn finished(pool: &PgPool, pipeline: i64) {
     let row = match db::pipeline_basics(pool, pipeline).await {
         Ok(Some(r)) => r,
         Ok(None) => return,
@@ -377,21 +476,11 @@ async fn finished(pool: &PgPool, pipeline: i64) {
         pipeline_id: Some(pipeline),
         user_id: row.user_id,
     };
-    if !matches!(row.status.as_str(), "manual" | "scheduled")
-        && let Err(e) = bigit_db::ci::settings::upsert_status(pool, row.project_id, &status).await
-    {
+    if let Err(e) = bigit_db::ci::settings::upsert_status(pool, row.project_id, &status).await {
         tracing::warn!(error = %e, "commit status not recorded");
     }
-    if row.status == "failed"
-        && let Some(user) = row.user_id
-        && let Err(e) = bigit_db::enqueue(
-            pool,
-            "send_email",
-            serde_json::json!({"event": "pipeline_failed", "user_id": user}),
-        )
-        .await
-    {
-        tracing::warn!(error = %e, "pipeline failure email not queued");
+    if let Err(status) = pipeline_email(pool, pipeline, &row).await {
+        tracing::warn!(status = status.as_u16(), "pipeline email not queued");
     }
     // Merge requests waiting for this commit's pipeline.
     let waiting = match db::auto_merge_waiting(pool, row.project_id, &row.sha).await {
@@ -401,8 +490,19 @@ async fn finished(pool: &PgPool, pipeline: i64) {
             return;
         }
     };
+    if waiting.is_empty() {
+        return;
+    }
+    let allow_skipped = match db::project(pool, row.project_id).await {
+        Ok(p) => p.is_some_and(|p| p.allow_merge_on_skipped_pipeline),
+        Err(e) => {
+            tracing::warn!(error = %e, "auto-merge project lookup failed");
+            return;
+        }
+    };
+    let passes = bigit_core::merge_requests::pipeline_passes(&row.status, allow_skipped);
     for (mr, iid, user) in waiting {
-        if row.status == "success" {
+        if passes {
             match crate::merge_requests::merge::merge_as(pool, user, row.project_id, iid, &row.sha)
                 .await
             {
@@ -484,7 +584,12 @@ pub(crate) async fn merge_facts(
     let latest = db::latest_for_sha(pool, project, head_sha, source_branch, mr)
         .await
         .map_err(internal)?;
-    Ok((true, latest.is_some_and(|(_, s)| s == "success")))
+    Ok((
+        true,
+        latest.is_some_and(|(_, s)| {
+            bigit_core::merge_requests::pipeline_passes(&s, p.allow_merge_on_skipped_pipeline)
+        }),
+    ))
 }
 
 /// Fails a job that no runner picked up (`stuck_or_timeout_failure`).
@@ -525,4 +630,20 @@ pub(crate) async fn fail_pending(pool: &PgPool, job: i64, pipeline: i64) -> Resu
     tx.commit().await.map_err(internal)?;
     after(pool, pipeline, done).await;
     Ok(())
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::coverage_of;
+
+    #[test]
+    fn coverage_is_the_last_match() {
+        let log = "Coverage: 10%\nlines......: \u{1b}[32m87.50%\u{1b}[0m\nTOTAL 1 2 3 91.2%\n";
+        assert_eq!(coverage_of(r"/TOTAL.+ (\d+\.\d+)%/", log), Some(91.2));
+        assert_eq!(coverage_of(r"/lines\.+: (\d+\.\d+)%/", log), Some(87.5));
+        assert_eq!(coverage_of(r"/Coverage: \d+%/", log), Some(10.0));
+        assert_eq!(coverage_of(r"/nothing (\d+)/", log), None);
+        assert_eq!(coverage_of(r"/Coverage: (\d+)/", "Coverage: 250"), None);
+        assert_eq!(coverage_of("not a literal", log), None);
+    }
 }

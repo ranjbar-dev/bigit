@@ -82,9 +82,158 @@ services:
     image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
     networks: [internal, public]
+
+  # --- CI runner, development only (`--profile ci`; docs/DEPLOYMENT.md "Local CI runner").
+  # Jobs run in a dedicated Docker-in-Docker daemon, never on the host's Docker. Production
+  # runs bigit-runner under systemd with a rootless daemon instead (DEPLOYMENT.md §7).
+  runner-init:
+    profiles: [ci]
+    image: docker:29-dind@sha256:ff6bd2b68a433ad63bb88db1db2087d0e6d1a5a913b3ca42dfe3cb3bd6475881
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    user: "0:0"
+    cap_drop: [ALL]
+    # Hands the registration-token volume to UID 10001 (again on later runs).
+    cap_add: [CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/bin/sh", "/runner-init.sh"]
+    volumes:
+      - ./docker/runner-init.sh:/runner-init.sh:ro
+      - runner-tls:/tls
+      - runner-trust:/trust
+      - runner-registration:/registration
+  runner-token:
+    # Mints the instance registration token (bigit-admin) on every start; the runner
+    # needs it only for its first registration.
+    profiles: [ci]
+    build:
+      context: ..
+      dockerfile: deploy/docker/bigit.Dockerfile
+    networks: [internal]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      runner-init: {condition: service_completed_successfully}
+    environment:
+      BIGIT__DATABASE_URL_FILE: /app-secret/url
+    entrypoint: ["/usr/local/bin/bigit-admin", "runner-registration-token", "--output", "/registration/token"]
+    volumes:
+      - app:/app-secret:ro
+      - runner-registration:/registration
+  runner-gateway:
+    # HTTPS endpoint of the server on the `ci` network only (Caddyfile.ci-dev).
+    profiles: [ci]
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/data, /config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      runner-init: {condition: service_completed_successfully}
+      server: {condition: service_started}
+    volumes:
+      - ./Caddyfile.ci-dev:/etc/caddy/Caddyfile:ro
+      - runner-tls:/tls:ro
+    networks:
+      internal: {}
+      ci:
+        ipv4_address: 10.213.250.10
+        aliases: [bigit.ci.internal]
+  runner-docker:
+    # DEVELOPMENT ONLY. Docker-in-Docker must run privileged; it is the job daemon of the
+    # local runner and has its own network, storage and socket. Never use this in the
+    # production Compose file.
+    profiles: [ci]
+    image: docker:29-dind@sha256:ff6bd2b68a433ad63bb88db1db2087d0e6d1a5a913b3ca42dfe3cb3bd6475881
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+      DOCKER_HOST: unix:///run/bigit-dind/docker.sock
+    # Only a Unix socket (group 10001 = the runner), no TCP listener. Job networks use
+    # address pools that cannot collide with the `ci` network.
+    command:
+      - dockerd
+      - --host=unix:///run/bigit-dind/docker.sock
+      - --group=10001
+      - --bip=10.215.0.1/24
+      - --default-address-pool=base=10.214.0.0/16,size=24
+    volumes:
+      - runner-docker-data:/var/lib/docker
+      - runner-docker-socket:/run/bigit-dind
+    networks: [ci, ci_egress]
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 3s
+      retries: 40
+  runner-helper:
+    # Imports the helper image into runner-docker (pull policy `never` in the runner).
+    profiles: [ci]
+    build:
+      context: ..
+      dockerfile: deploy/docker/runner.Dockerfile
+      target: helper-loader
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    user: "0:0"
+    cap_drop: [ALL]
+    # Reads every file of the helper's root file system, whatever its owner.
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      runner-docker: {condition: service_healthy}
+    environment:
+      DOCKER_HOST: unix:///run/bigit-dind/docker.sock
+      HOME: /tmp
+    entrypoint: ["/bin/sh", "/runner-helper-load.sh"]
+    volumes:
+      - ./docker/runner-helper-load.sh:/runner-helper-load.sh:ro
+      - runner-docker-socket:/run/bigit-dind
+  runner:
+    profiles: [ci]
+    build:
+      context: ..
+      dockerfile: deploy/docker/runner.Dockerfile
+      target: runner
+    restart: unless-stopped
+    stop_grace_period: 2m
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      runner-token: {condition: service_completed_successfully}
+      runner-helper: {condition: service_completed_successfully}
+      runner-gateway: {condition: service_started}
+      runner-docker: {condition: service_healthy}
+    environment:
+      BIGIT_RUNNER_GATEWAY_IP: 10.213.250.10
+    entrypoint: ["/bin/sh", "/runner-entrypoint.sh"]
+    volumes:
+      - ./docker/runner-entrypoint.sh:/runner-entrypoint.sh:ro
+      - runner-config:/etc/bigit-runner
+      - runner-registration:/registration:ro
+      - runner-trust:/trust:ro
+      - runner-docker-socket:/run/bigit-dind
+    networks: [ci]
 networks:
   internal: {internal: true}
   public: {}
+  # The runner, its daemon and the gateway; job containers reach the gateway through it.
+  ci:
+    internal: true
+    ipam:
+      config: [{subnet: 10.213.250.0/24}]
+  # Image pulls (and job egress) of runner-docker.
+  ci_egress: {}
 volumes:
   ssh: {}
   repos: {}
@@ -94,3 +243,9 @@ volumes:
   owner: {}
   app: {}
   trivy: {}
+  runner-tls: {}
+  runner-trust: {}
+  runner-registration: {}
+  runner-config: {}
+  runner-docker-data: {}
+  runner-docker-socket: {}

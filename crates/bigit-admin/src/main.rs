@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod init;
+mod runner_token;
 use anyhow::{Context, Result, ensure};
 use bigit_core::config::Config;
 use secrecy::ExposeSecret;
@@ -14,8 +15,21 @@ async fn main() -> Result<()> {
     if matches!(args, [command] if command == "init") {
         return tokio::task::spawn_blocking(init::initialize).await?;
     }
+    if let [command, rest @ ..] = args
+        && command == "runner-registration-token"
+    {
+        let output = runner_token::parse(rest)?;
+        let config = tokio::task::spawn_blocking(Config::load).await??;
+        let pool = bigit_db::connect(&config.database_url)
+            .await
+            .ok()
+            .context("database connection failed")?;
+        return runner_token::run(&pool, output).await;
+    }
     let [command, username_flag, username, email_flag, email] = args else {
-        anyhow::bail!("usage: bigit-admin init | create-admin --username USER --email EMAIL");
+        anyhow::bail!(
+            "usage: bigit-admin init | create-admin --username USER --email EMAIL | runner-registration-token [--output FILE]"
+        );
     };
     ensure!(
         command == "create-admin" && username_flag == "--username" && email_flag == "--email",

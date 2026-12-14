@@ -16,8 +16,10 @@ use bigit_server::pipelines as api;
 
 pub(crate) mod api_handlers;
 pub(crate) mod create;
+pub(crate) mod junit;
 pub(crate) mod manage;
 pub(crate) mod process;
+pub(crate) mod reports;
 pub(crate) mod runner;
 pub(crate) mod schedules;
 pub(crate) mod tasks;
@@ -153,11 +155,38 @@ pub(crate) fn pipeline_view(p: db::Pipeline, stages: Option<Vec<api::Stage>>) ->
         started_at: p.started_at,
         finished_at: p.finished_at,
         duration: p.duration_s,
+        queued_duration: p.queued_duration_s,
+        coverage: p.coverage,
+        commit_title: p.info["commit"]["message"]
+            .as_str()
+            .and_then(|m| m.lines().next())
+            .map(|t| bigit_core::notifications::line(t, 255)),
         stages,
     }
 }
 
 pub(crate) fn job_view(j: db::Job) -> api::Job {
+    let status = bigit_ci::Status::parse(&j.status);
+    let current = !j.retried && !j.erased;
+    let mut artifacts = Vec::new();
+    if let Some(size) = j.artifact_size {
+        artifacts.push(api::JobArtifact {
+            file_type: "archive".into(),
+            file_format: "zip".into(),
+            size,
+            filename: "artifacts.zip".into(),
+            expire_at: j.artifact_expire_at.clone(),
+        });
+    }
+    if let Some(size) = j.junit_size {
+        artifacts.push(api::JobArtifact {
+            file_type: "junit".into(),
+            file_format: "gzip".into(),
+            size,
+            filename: "junit.xml.gz".into(),
+            expire_at: j.junit_expire_at.clone(),
+        });
+    }
     api::Job {
         id: j.id,
         name: j.name,
@@ -175,13 +204,14 @@ pub(crate) fn job_view(j: db::Job) -> api::Job {
         runner: j.runner_id.map(|id| api::JobRunner {
             id,
             description: j.runner_description.unwrap_or_default(),
+            tag_list: j.runner_tags.unwrap_or_default(),
         }),
         user_id: j.user_id,
         failure_reason: j.failure_reason,
         exit_code: j.exit_code,
         coverage: j.coverage,
         created_at: j.created_at,
-        queued_at: j.queued_at,
+        queued_at: j.queued_at.clone(),
         started_at: j.started_at.clone(),
         finished_at: j.finished_at,
         scheduled_at: j.run_at,
@@ -193,12 +223,31 @@ pub(crate) fn job_view(j: db::Job) -> api::Job {
             ref_name: j.ref_name,
             sha: j.sha,
         },
+        artifacts_expire_at: j.artifact_expire_at.clone(),
         artifacts_file: j.artifact_size.map(|size| api::ArtifactsFile {
             size,
             expire_at: j.artifact_expire_at,
         }),
+        artifacts,
         erased: j.erased,
         trace_size: j.trace_size,
+        queued_duration: j.queued_at.and(j.queued_duration_s),
+        user: user(j.user_id, j.username, j.user_name),
+        playable: current
+            && matches!(
+                status,
+                Some(bigit_ci::Status::Manual | bigit_ci::Status::Scheduled)
+            ),
+        retryable: !j.retried
+            && matches!(
+                status,
+                Some(
+                    bigit_ci::Status::Success
+                        | bigit_ci::Status::Failed
+                        | bigit_ci::Status::Canceled
+                )
+            ),
+        cancelable: !j.retried && status.is_some_and(bigit_ci::Status::is_cancelable),
     }
 }
 

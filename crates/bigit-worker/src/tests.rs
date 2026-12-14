@@ -416,3 +416,102 @@ async fn deleted_notes_and_new_mentions(pool: PgPool) {
     assert!(raw[0].contains("mentioned you in issue #1"));
     assert!(raw[0].contains("Steps"));
 }
+
+/// A finished pipeline of `w.project` started by `user`, with one failed job.
+async fn pipeline(pool: &PgPool, w: &World, user: i64, status: &str) -> i64 {
+    let id = sqlx::query_scalar!(
+        r#"INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)
+        VALUES($1,(SELECT coalesce(max(iid),0)+1 FROM ci_pipelines WHERE project_id=$1),'main',
+        '0123456789abcdef0123456789abcdef01234567','push',$3,
+        '{"commit":{"message":"Fix the build\nDetails AWS_SECRET=x"}}',$2) RETURNING id"#,
+        w.project,
+        user,
+        status
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let stage = sqlx::query_scalar!(
+        "INSERT INTO ci_stages(pipeline_id,name,position,status) VALUES($1,'test',0,$2) RETURNING id",
+        id,
+        status
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    for (name, allow) in [("rspec", false), ("flaky", true)] {
+        sqlx::query!(
+            "INSERT INTO ci_jobs(pipeline_id,project_id,stage_id,stage_position,name,status,when_,spec,allow_failure)
+            VALUES($1,$2,$3,0,$4,'failed','on_success','{}',$5)",
+            id,
+            w.project,
+            stage,
+            name,
+            allow
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    id
+}
+
+async fn pipeline_email(pool: &PgPool, pipeline: i64, user: i64, status: &str) {
+    bigit_db::enqueue(
+        pool,
+        "send_email",
+        serde_json::json!({"event":"pipeline","status":status,"pipeline_id":pipeline,"user_id":user}),
+    )
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn pipeline_emails_reach_the_author_when_allowed(pool: PgPool) {
+    let w = world(&pool).await;
+    let w_ = worker(&pool);
+    let dev = member(&pool, &w, "dev", 30).await;
+    let failed = pipeline(&pool, &w, dev, "failed").await;
+    pipeline_email(&pool, failed, dev, "failed").await;
+    drain(&w_).await;
+    let (names, raw) = inbox(&w_).await;
+    assert_eq!(names, set(&["dev"]));
+    let mail = raw[0].replace("=\r\n", "");
+    assert!(mail.contains("Failed pipeline for main | 01234567"));
+    assert!(mail.contains("Commit title: Fix the build"));
+    assert!(!mail.contains("AWS_SECRET"));
+    assert!(mail.contains("test / rspec ("));
+    assert!(!mail.contains("flaky"));
+    assert!(mail.contains(&format!("/top/sub/app/-/pipelines/{failed}")));
+    assert!(mail.contains("Triggered by: Dev (@dev)"));
+
+    // A fixed email for a pipeline that is no longer successful is dropped.
+    pipeline_email(&pool, failed, dev, "fixed").await;
+    // `mention` and `disabled` levels get no pipeline email.
+    level(&pool, dev, Some(("project", w.project)), "mention").await;
+    pipeline_email(&pool, failed, dev, "failed").await;
+    drain(&w_).await;
+    assert_eq!(inbox(&w_).await.1.len(), 1);
+
+    // Access is checked when sending: a removed member gets nothing.
+    sqlx::query!(
+        "UPDATE notification_settings SET level='watch' WHERE user_id=$1",
+        dev
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let fixed = pipeline(&pool, &w, dev, "success").await;
+    pipeline_email(&pool, fixed, dev, "fixed").await;
+    drain(&w_).await;
+    let (_, raw) = inbox(&w_).await;
+    assert_eq!(raw.len(), 2);
+    assert!(raw[1].contains("Fixed pipeline for main"));
+    sqlx::query!("DELETE FROM members WHERE user_id=$1", dev)
+        .execute(&pool)
+        .await
+        .unwrap();
+    pipeline_email(&pool, failed, dev, "failed").await;
+    drain(&w_).await;
+    assert_eq!(inbox(&w_).await.1.len(), 2);
+}

@@ -23,7 +23,7 @@ use bigit_ci::{
     vars::{JobVariableLayers, VariableSet, assemble_job_variables, expand},
 };
 use bigit_crypto::digest;
-use bigit_db::ci::{files, runners as rdb};
+use bigit_db::ci::{files, reports, runners as rdb};
 use bigit_storage::{
     ArtifactFile as StoredFile, PutOptions, Storage, StorageError, StorageKey, UploadSecret,
 };
@@ -933,15 +933,15 @@ async fn upload_artifacts(
         let boundary = boundary(&headers).ok_or(BAD)?;
         let mut reader = file_part(body, &boundary).await?;
         if kind == "junit" {
-            // Test reports (CI-12, P2) are not parsed yet: the upload is accepted and
-            // discarded so jobs with `reports:junit` keep working (DECISIONS.md).
+            let mut data = Vec::new();
             let mut limited = tokio::io::AsyncReadExt::take(&mut reader, JUNIT_CAP + 1);
-            let n = tokio::io::copy(&mut limited, &mut tokio::io::sink())
+            tokio::io::AsyncReadExt::read_to_end(&mut limited, &mut data)
                 .await
                 .map_err(|_| BAD)?;
-            if n > JUNIT_CAP {
+            if data.len() as u64 > JUNIT_CAP {
                 return Err(Status::PAYLOAD_TOO_LARGE);
             }
+            store_junit(&r.pool, job.project_id, id, data, expire).await?;
             return Ok(Status::CREATED);
         }
         let storage = crate::uploads::storage().await?;
@@ -976,6 +976,60 @@ async fn upload_artifacts(
     match run.await {
         Ok(s) | Err(s) => s.into_response(),
     }
+}
+
+/// Parses a JUnit upload off the runtime and stores its summary and failed cases. An
+/// unreadable report is stored as invalid; the upload still succeeds.
+async fn store_junit(
+    pool: &PgPool,
+    project: i64,
+    job: i64,
+    data: Vec<u8>,
+    expire: Option<i64>,
+) -> Result<()> {
+    let (parsed, size, sha256) = tokio::task::spawn_blocking(move || {
+        use sha2::Digest;
+        let sha = bigit_storage::Sha256Digest(sha2::Sha256::digest(&data).into()).to_hex();
+        (super::junit::parse(&data), data.len(), sha)
+    })
+    .await
+    .map_err(internal)?;
+    let size = i64::try_from(size).unwrap_or(i64::MAX);
+    let (summary, report) = match parsed {
+        Ok(r) => (r.summary(), Some(r)),
+        Err(reason) => {
+            tracing::info!(job, reason, "unreadable JUnit report");
+            (super::junit::invalid(reason), None)
+        }
+    };
+    let cases: Vec<reports::NewCase<'_>> = report
+        .iter()
+        .flat_map(|r| &r.cases)
+        .map(|c| reports::NewCase {
+            status: c.status.as_str(),
+            suite: &c.suite,
+            name: &c.name,
+            classname: &c.classname,
+            file: c.file.as_deref(),
+            execution_time: c.execution_time,
+            message: c.message.as_deref(),
+            system_output: c.system_output.as_deref(),
+        })
+        .collect();
+    reports::save_junit(
+        pool,
+        &reports::NewReport {
+            job_id: job,
+            project_id: project,
+            size,
+            sha256: &sha256,
+            report: &summary,
+            expire_in_s: expire,
+            cases: &cases,
+        },
+    )
+    .await
+    .map_err(internal)
 }
 
 /// Streams a stored object as an attachment.

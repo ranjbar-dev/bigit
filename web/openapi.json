@@ -1454,6 +1454,108 @@
         }
       }
     },
+    "/api/v1/groups/{id}/issues_statistics": {
+      "get": {
+        "tags": [],
+        "operationId": "group_issue_statistics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confidential",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts over the issues the caller can read in the group and its subgroups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueStatistics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/groups/{id}/labels": {
       "get": {
         "tags": [],
@@ -2069,6 +2171,140 @@
                   "items": {
                     "$ref": "#/components/schemas/MergeRequest"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/merge_requests_statistics": {
+      "get": {
+        "tags": [],
+        "operationId": "group_merge_request_statistics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewer_username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "source_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts over the merge requests the caller can read in the group and its subgroups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequestStatistics"
                 }
               }
             }
@@ -5016,6 +5252,66 @@
         }
       }
     },
+    "/api/v1/projects/{id}/jobs/artifacts/{ref_name}/raw/{artifact_path}": {
+      "get": {
+        "tags": [],
+        "operationId": "ref_artifact_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ref_name",
+            "in": "path",
+            "description": "Branch or tag (URL-encoded)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifact_path",
+            "in": "path",
+            "description": "A file inside the archive",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job",
+            "in": "query",
+            "description": "Job name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file from the job's archive in the ref's latest successful pipeline",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "Invalid path"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "The archive or entry cannot be read"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/jobs/{job_id}": {
       "get": {
         "tags": [],
@@ -5090,6 +5386,83 @@
             "description": "Not found"
           }
         }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_job_artifacts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/jobs/{job_id}/artifacts/keep": {
+      "post": {
+        "tags": [],
+        "operationId": "keep_job_artifacts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
       }
     },
     "/api/v1/projects/{id}/jobs/{job_id}/artifacts/tree": {
@@ -5140,6 +5513,57 @@
           },
           "422": {
             "description": "The archive cannot be read"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/jobs/{job_id}/artifacts/{artifact_path}": {
+      "get": {
+        "tags": [],
+        "operationId": "job_artifact_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "artifact_path",
+            "in": "path",
+            "description": "A file inside the archive",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, streamed from the archive (attachment unless a safe raster image)",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "Invalid path"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "The archive or entry cannot be read"
           }
         }
       }
@@ -5324,6 +5748,46 @@
           },
           "409": {
             "description": "The job cannot be retried"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/jobs/{job_id}/test_report": {
+      "get": {
+        "tags": [],
+        "operationId": "job_test_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSuite"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the job has no test report"
           }
         }
       }
@@ -8234,6 +8698,46 @@
         }
       }
     },
+    "/api/v1/projects/{id}/merge_requests/{iid}/test_report_summary": {
+      "get": {
+        "tags": [],
+        "operationId": "merge_request_test_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequestTestReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/merge_requests/{iid}/unapprove": {
       "post": {
         "tags": [],
@@ -9554,6 +10058,86 @@
           },
           "409": {
             "description": "Nothing to retry"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/pipelines/{pipeline_id}/test_report": {
+      "get": {
+        "tags": [],
+        "operationId": "pipeline_test_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pipeline_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/pipelines/{pipeline_id}/test_report_summary": {
+      "get": {
+        "tags": [],
+        "operationId": "pipeline_test_report_summary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pipeline_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestReportSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -15639,6 +16223,20 @@
           "allow_failure": {
             "type": "boolean"
           },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobArtifact"
+            },
+            "description": "The job's archive and report artifacts."
+          },
+          "artifacts_expire_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the archive expires (`null`: no archive or kept)."
+          },
           "artifacts_file": {
             "oneOf": [
               {
@@ -15648,6 +16246,9 @@
                 "$ref": "#/components/schemas/ArtifactsFile"
               }
             ]
+          },
+          "cancelable": {
+            "type": "boolean"
           },
           "coverage": {
             "type": [
@@ -15708,6 +16309,10 @@
           "pipeline": {
             "$ref": "#/components/schemas/JobPipeline"
           },
+          "playable": {
+            "type": "boolean",
+            "description": "A manual or delayed job that can be started now."
+          },
           "protected": {
             "type": "boolean"
           },
@@ -15716,6 +16321,14 @@
               "string",
               "null"
             ]
+          },
+          "queued_duration": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Seconds between queueing and starting (so far, while pending)."
           },
           "ref": {
             "type": "string"
@@ -15730,6 +16343,10 @@
               "null"
             ],
             "format": "int64"
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "A finished current attempt that can be retried."
           },
           "runner": {
             "oneOf": [
@@ -15782,6 +16399,17 @@
             "format": "int64",
             "description": "Bytes of trace received."
           },
+          "user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CiUser",
+                "description": "Who created, retried or played the job."
+              }
+            ]
+          },
           "user_id": {
             "type": [
               "integer",
@@ -15792,6 +16420,42 @@
           "when": {
             "type": "string",
             "description": "`on_success`, `on_failure`, `always`, `manual` or `delayed`"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JobArtifact": {
+        "type": "object",
+        "description": "One of a job's artifacts (GitLab's `artifacts` list).",
+        "required": [
+          "file_type",
+          "file_format",
+          "size",
+          "filename"
+        ],
+        "properties": {
+          "expire_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null`: kept until the job is erased."
+          },
+          "file_format": {
+            "type": "string",
+            "description": "`zip` or `gzip`"
+          },
+          "file_type": {
+            "type": "string",
+            "description": "`archive` or `junit`"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes as uploaded."
           }
         },
         "additionalProperties": false
@@ -15866,6 +16530,13 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "tag_list": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The runner's tags (empty when the runner is gone)."
           }
         },
         "additionalProperties": false
@@ -16657,6 +17328,64 @@
         },
         "additionalProperties": false
       },
+      "MergeRequestTestReport": {
+        "type": "object",
+        "description": "The merge request's test results: the head pipeline's totals and the failures that\nthe target branch's latest finished pipeline did not have.",
+        "required": [
+          "status",
+          "total",
+          "new_failures",
+          "new_failures_count",
+          "existing_failures_count",
+          "resolved_failures_count"
+        ],
+        "properties": {
+          "base_pipeline_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The target branch pipeline compared with (`null`: none, so every failure is new)."
+          },
+          "existing_failures_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failed or errored in both."
+          },
+          "head_pipeline_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "new_failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestCase"
+            },
+            "description": "Failed or errored in the head pipeline but not in the base (at most 100)."
+          },
+          "new_failures_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolved_failures_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failed or errored in the base but not in the head."
+          },
+          "status": {
+            "type": "string",
+            "description": "`parsed`: the head pipeline has test reports; `not_found`: it has none (or there\nis no head pipeline)."
+          },
+          "total": {
+            "$ref": "#/components/schemas/TestTotals"
+          }
+        },
+        "additionalProperties": false
+      },
       "MergeRequestVersion": {
         "type": "object",
         "description": "One push to the source branch (and the state at creation).",
@@ -17084,6 +17813,21 @@
               "null"
             ]
           },
+          "commit_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first line of the commit message."
+          },
+          "coverage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Average `coverage` of the current jobs that report one."
+          },
           "created_at": {
             "type": "string"
           },
@@ -17129,6 +17873,14 @@
           "protected": {
             "type": "boolean",
             "description": "The ref was protected when the pipeline was created."
+          },
+          "queued_duration": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds from creation until the first job started."
           },
           "ref": {
             "type": "string"
@@ -17376,6 +18128,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "allow_merge_on_skipped_pipeline": {
+            "type": "boolean",
+            "description": "With \"Pipelines must succeed\", a skipped pipeline counts as successful. Always\npresent in responses."
+          },
           "archived": {
             "type": "boolean"
           },
@@ -17403,6 +18159,10 @@
           "only_allow_merge_if_all_discussions_are_resolved": {
             "type": "boolean",
             "description": "Merging is blocked while a resolvable thread is unresolved."
+          },
+          "only_allow_merge_if_pipeline_succeeds": {
+            "type": "boolean",
+            "description": "\"Pipelines must succeed\": the merge check `ci_must_pass` requires the newest\npipeline of the head commit to have succeeded. Always present in responses\n(optional in the schema only so older client fixtures stay valid)."
           },
           "remove_source_branch_after_merge": {
             "type": "boolean",
@@ -18241,6 +19001,299 @@
         },
         "additionalProperties": false
       },
+      "TestCase": {
+        "type": "object",
+        "description": "A failed or errored test case. Passing and skipped cases are counted, not listed.",
+        "required": [
+          "status",
+          "name",
+          "classname",
+          "execution_time",
+          "suite_name",
+          "job_id"
+        ],
+        "properties": {
+          "classname": {
+            "type": "string"
+          },
+          "execution_time": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds."
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The failure or error message attribute (at most 4 KiB)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`failed` or `error`"
+          },
+          "suite_name": {
+            "type": "string",
+            "description": "The `<testsuite>` the case belongs to."
+          },
+          "system_output": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The failure text or the case's captured output (at most 16 KiB)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TestReport": {
+        "type": "object",
+        "required": [
+          "total_time",
+          "total_count",
+          "success_count",
+          "failed_count",
+          "skipped_count",
+          "error_count",
+          "test_suites"
+        ],
+        "properties": {
+          "error_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "success_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "test_suites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSuite"
+            }
+          },
+          "total_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_time": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TestReportSummary": {
+        "type": "object",
+        "required": [
+          "total",
+          "test_suites"
+        ],
+        "properties": {
+          "test_suites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSuiteSummary"
+            }
+          },
+          "total": {
+            "$ref": "#/components/schemas/TestTotals"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TestSuite": {
+        "type": "object",
+        "description": "The tests of one job, or of the jobs sharing a name (parallel jobs).",
+        "required": [
+          "name",
+          "total_time",
+          "total_count",
+          "success_count",
+          "failed_count",
+          "skipped_count",
+          "error_count",
+          "truncated",
+          "build_ids",
+          "test_cases"
+        ],
+        "properties": {
+          "build_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "error_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "description": "The job name (parallel `name 1/3` jobs are grouped as `name`)."
+          },
+          "skipped_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "success_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "suite_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when a report of the suite could not be read."
+          },
+          "test_cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestCase"
+            }
+          },
+          "total_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_time": {
+            "type": "number",
+            "format": "double"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More failed or errored cases exist than were kept."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TestSuiteSummary": {
+        "type": "object",
+        "required": [
+          "name",
+          "total_time",
+          "total_count",
+          "success_count",
+          "failed_count",
+          "skipped_count",
+          "error_count",
+          "build_ids"
+        ],
+        "properties": {
+          "build_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "error_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "success_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "suite_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_time": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TestTotals": {
+        "type": "object",
+        "required": [
+          "time",
+          "count",
+          "success",
+          "failed",
+          "skipped",
+          "error"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "success": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "suite_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
       "Todo": {
         "type": "object",
         "required": [
@@ -18866,6 +19919,12 @@
       "UpdateProject": {
         "type": "object",
         "properties": {
+          "allow_merge_on_skipped_pipeline": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "merge_method": {
             "type": [
               "string",
@@ -18881,6 +19940,12 @@
             "description": "Owner only, as are `path` and `visibility`."
           },
           "only_allow_merge_if_all_discussions_are_resolved": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "only_allow_merge_if_pipeline_succeeds": {
             "type": [
               "boolean",
               "null"

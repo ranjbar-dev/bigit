@@ -478,4 +478,61 @@ async fn group_lists_cover_subgroups_and_respect_visibility(pool: PgPool) {
     )
     .await;
     assert_eq!(merged, json!([]));
+
+    // Group statistics count what the same viewer's group list shows.
+    let stats = "/groups/team/issues_statistics";
+    let mr_stats = "/groups/team/merge_requests_statistics";
+    for path in [stats, mr_stats] {
+        for s in [None, Some(&f.outsider)] {
+            assert_eq!(
+                status(&pool, "GET", path, s, Value::Null).await,
+                404,
+                "{path}"
+            );
+        }
+        assert_eq!(
+            status(
+                &pool,
+                "GET",
+                &format!("{path}?state=opened"),
+                Some(&f.reporter),
+                Value::Null
+            )
+            .await,
+            400,
+            "{path}"
+        );
+    }
+    let guest = ok(&pool, "GET", stats, &f.guest, Value::Null).await;
+    assert_eq!(guest, json!({"all": 2, "opened": 2, "closed": 0}));
+    let reporter = ok(&pool, "GET", stats, &f.reporter, Value::Null).await;
+    assert_eq!(reporter, json!({"all": 3, "opened": 3, "closed": 0}));
+    let filtered = ok(
+        &pool,
+        "GET",
+        &format!("{stats}?search=nested"),
+        &f.reporter,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(filtered["all"], 1);
+    let nested_stats = ok(
+        &pool,
+        "GET",
+        "/groups/team%2Fsub/issues_statistics",
+        &f.reporter,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(nested_stats["all"], 1);
+    let guest_mrs = ok(&pool, "GET", mr_stats, &f.guest, Value::Null).await;
+    assert_eq!(
+        guest_mrs,
+        json!({"all": 0, "opened": 0, "merged": 0, "closed": 0})
+    );
+    let reporter_mrs = ok(&pool, "GET", mr_stats, &f.reporter, Value::Null).await;
+    assert_eq!(
+        reporter_mrs,
+        json!({"all": 1, "opened": 1, "merged": 0, "closed": 0})
+    );
 }

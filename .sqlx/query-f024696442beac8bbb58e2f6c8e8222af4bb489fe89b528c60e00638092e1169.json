@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.name AS job_name,c.classname,c.name FROM ci_test_cases c JOIN ci_jobs j ON j.id=c.job_id\n WHERE j.pipeline_id=$1 AND NOT j.retried",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "job_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "classname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "classname"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f024696442beac8bbb58e2f6c8e8222af4bb489fe89b528c60e00638092e1169"
+}

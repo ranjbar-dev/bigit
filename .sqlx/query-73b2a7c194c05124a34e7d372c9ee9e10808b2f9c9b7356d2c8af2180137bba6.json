@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_job_artifacts(job_id,project_id,kind,file_format,size,sha256,report,expire_at)\n VALUES($1,$2,'junit','gzip',$3,$4,$5,CASE WHEN $6::bigint IS NULL THEN NULL ELSE now()+make_interval(secs=>$6::bigint) END)\n ON CONFLICT (job_id,kind) DO UPDATE SET size=EXCLUDED.size,sha256=EXCLUDED.sha256,report=EXCLUDED.report,\n expire_at=EXCLUDED.expire_at,created_at=now() RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_job_artifacts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "73b2a7c194c05124a34e7d372c9ee9e10808b2f9c9b7356d2c8af2180137bba6"
+}

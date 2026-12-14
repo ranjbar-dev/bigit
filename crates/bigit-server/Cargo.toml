@@ -34,7 +34,10 @@ russh = {version="0.66.1",default-features=false,features=["ring","key-rsa","key
 tokio-util = {version="0.7",features=["io"]}
 futures-util = "0.3"
 http-body-util = "0.1"
-async-compression = { version="0.4",features=["tokio","gzip"] }
+async-compression = { version="0.4",features=["tokio","gzip","deflate"] }
+flate2 = "1"
+quick-xml = "0.42"
+sha2 = "0.10"
 tempfile = "3"
 bigit-markdown = {version="=0.1.0",path="../bigit-markdown"}
 bigit-storage = {version="=0.1.0",path="../bigit-storage"}

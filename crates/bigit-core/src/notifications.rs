@@ -295,6 +295,8 @@ pub enum Change {
     Jobs,
     /// A job's log grew.
     Trace,
+    /// A pipeline of the merge request's head commit was created or changed status.
+    Pipelines,
 }
 
 impl Change {
@@ -308,6 +310,7 @@ impl Change {
             Self::Count => "count",
             Self::Jobs => "jobs",
             Self::Trace => "trace",
+            Self::Pipelines => "pipelines",
         }
     }
 }
@@ -358,10 +361,12 @@ pub fn change(payload: &str) -> Option<(Channel, Change)> {
         "count" => Change::Count,
         "jobs" => Change::Jobs,
         "trace" => Change::Trace,
+        "pipelines" => Change::Pipelines,
         _ => return None,
     };
     let channel = match (kind, change) {
         ("issue", Change::Updated | Change::Notes | Change::Reactions) => Channel::Issue(id),
+        // Only merge request channels carry `pipelines`.
         ("mr", c) if !matches!(c, Change::Count | Change::Jobs | Change::Trace) => {
             Channel::MergeRequest(id)
         }
@@ -585,6 +590,8 @@ mod tests {
             "job:1:jobs",
             "mr:1:trace",
             "mr:1:count",
+            "issue:1:pipelines",
+            "pipeline:1:pipelines",
         ] {
             assert_eq!(change(bad), None, "{bad}");
         }
@@ -595,6 +602,10 @@ mod tests {
         assert_eq!(
             change("job:5:trace"),
             Some((Channel::Job(5), Change::Trace))
+        );
+        assert_eq!(
+            change("mr:6:pipelines"),
+            Some((Channel::MergeRequest(6), Change::Pipelines))
         );
         assert_eq!(Channel::of(Topic::Todos, 8), Channel::Todos(8));
         assert_eq!(Channel::Todos(8).topic(), Topic::Todos);

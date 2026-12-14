@@ -1,0 +1,413 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id,j.pipeline_id,j.project_id,j.name,s.name AS stage,j.stage_position,j.status,j.when_,j.allow_failure,\n j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,\n (SELECT r.description FROM ci_runners r WHERE r.id=j.runner_id) AS \"runner_description?\",\n (SELECT r.tags FROM ci_runners r WHERE r.id=j.runner_id) AS \"runner_tags?\",j.user_id,\n (SELECT u.username::text FROM users u WHERE u.id=j.user_id) AS \"username?\",\n (SELECT u.name FROM users u WHERE u.id=j.user_id) AS \"user_name?\",\n j.failure_reason,j.exit_code,j.coverage::float8 AS coverage,j.trace_size,(j.erased_at IS NOT NULL) AS \"erased!\",\n to_char(j.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(j.queued_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS queued_at,\n to_char(j.started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS started_at,\n to_char(j.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS finished_at,\n to_char(j.run_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS run_at,\n extract(epoch FROM coalesce(j.finished_at,now())-j.started_at)::float8 AS duration_s,\n p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,\n (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive') AS \"artifact_size?\",\n (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM ci_job_artifacts a\n  WHERE a.job_id=j.id AND a.kind='archive') AS artifact_expire_at,j.timeout_s,\n extract(epoch FROM coalesce(j.started_at,now())-j.queued_at)::float8 AS queued_duration_s,\n (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='junit') AS \"junit_size?\",\n (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM ci_job_artifacts a\n  WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at\n FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id\n WHERE j.project_id=$1 AND j.pipeline_id=$2 AND ($3 OR NOT j.retried) ORDER BY j.stage_position,j.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "pipeline_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "stage",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_stages",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "stage_position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "stage_position"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "when_",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "when_"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "allow_failure",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "allow_failure"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "retried",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "retried"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "retried_from_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "retried_from_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "needs",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "needs"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "tags",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "tags"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "protected",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "protected"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "runner_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "runner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "runner_description?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "runner_tags?",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "user_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "failure_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "failure_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "exit_code",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "exit_code"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "coverage",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 23,
+        "name": "trace_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "trace_size"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "erased!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 25,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 26,
+        "name": "queued_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 27,
+        "name": "started_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 28,
+        "name": "finished_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 29,
+        "name": "run_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 30,
+        "name": "duration_s",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 31,
+        "name": "ref_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "ref"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "sha"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "pipeline_iid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "iid"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "artifact_size?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 35,
+        "name": "artifact_expire_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 36,
+        "name": "timeout_s",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "timeout_s"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "queued_duration_s",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 38,
+        "name": "junit_size?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 39,
+        "name": "junit_expire_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      null,
+      null,
+      true,
+      null,
+      null,
+      true,
+      true,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "6679aee214ae66f4d0b6a624e23f9a8075b331f28b64581f6d7fd70321dd26e7"
+}

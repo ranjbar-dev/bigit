@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_job_artifacts SET expire_at=NULL WHERE project_id=$1 AND job_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "974d33cb8c458f0c12d211a43b54a3a634c3c6f816968b0bceec964382c4f93a"
+}

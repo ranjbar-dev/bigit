@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM audit_events WHERE action='project.merge_settings'\n        AND details->'merge_settings' ? 'only_merge_if_pipeline_succeeds'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e4f32fdfabe6c153ae11c80a33c5c3d8691969d37174043262aa306eb4451cb4"
+}

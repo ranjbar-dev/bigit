@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT job_id,status,suite,name,classname,file,execution_time,message,system_output\n FROM ci_test_cases WHERE job_id=ANY($1) ORDER BY job_id,position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "job_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "job_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "suite",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "suite"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "classname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "classname"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "file",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "file"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "execution_time",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "execution_time"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "message",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "message"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "system_output",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_test_cases",
+            "name": "system_output"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "ddc9095ec4dbd3ae3853175c12934b06cf319ecce71e0feca164728152fec5be"
+}

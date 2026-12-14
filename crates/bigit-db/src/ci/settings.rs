@@ -47,12 +47,13 @@ pub async fn effective(pool: &PgPool, project: i64, namespace: i64) -> Result<Ve
     sqlx::query_as!(
         VariableRow,
         r#"SELECT v.id,v.scope_type,v.scope_id,v.key,v.value_enc,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope
- FROM ci_variables v LEFT JOIN groups g ON v.scope_type='group' AND g.id=v.scope_id
- LEFT JOIN namespaces n ON n.id=g.namespace_id
+ FROM ci_variables v
  WHERE (v.scope_type='instance' AND v.scope_id=0)
     OR (v.scope_type='group' AND v.scope_id=ANY(ancestor_group_ids($2)))
     OR (v.scope_type='project' AND v.scope_id=$1)
- ORDER BY CASE v.scope_type WHEN 'instance' THEN 0 WHEN 'group' THEN 1 ELSE 2 END,n.depth,v.id"#,
+ ORDER BY CASE v.scope_type WHEN 'instance' THEN 0 WHEN 'group' THEN 1 ELSE 2 END,
+  (SELECT n.depth FROM groups g JOIN namespaces n ON n.id=g.namespace_id
+   WHERE v.scope_type='group' AND g.id=v.scope_id),v.id"#,
         project,
         namespace
     )
@@ -190,10 +191,11 @@ pub async fn schedules(
         Schedule,
         r#"SELECT s.id,s.project_id,s.description,s.ref AS ref_name,s.cron,s.cron_timezone,s.active,
  to_char(s.next_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS next_run_at,s.owner_id,
- u.username::text AS "owner_username?",s.last_pipeline_id,p.status AS "last_pipeline_status?",s.deactivated_reason,
+ (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS "owner_username?",s.last_pipeline_id,
+ (SELECT p.status FROM ci_pipelines p WHERE p.id=s.last_pipeline_id) AS "last_pipeline_status?",s.deactivated_reason,
  to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!"
- FROM ci_pipeline_schedules s LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN ci_pipelines p ON p.id=s.last_pipeline_id
+ FROM ci_pipeline_schedules s
  WHERE s.project_id=$1 AND s.id>$2 ORDER BY s.id LIMIT $3"#,
         project,
         after,
@@ -208,10 +210,11 @@ pub async fn schedule(pool: &PgPool, project: i64, id: i64) -> Result<Option<Sch
         Schedule,
         r#"SELECT s.id,s.project_id,s.description,s.ref AS ref_name,s.cron,s.cron_timezone,s.active,
  to_char(s.next_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS next_run_at,s.owner_id,
- u.username::text AS "owner_username?",s.last_pipeline_id,p.status AS "last_pipeline_status?",s.deactivated_reason,
+ (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS "owner_username?",s.last_pipeline_id,
+ (SELECT p.status FROM ci_pipelines p WHERE p.id=s.last_pipeline_id) AS "last_pipeline_status?",s.deactivated_reason,
  to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!"
- FROM ci_pipeline_schedules s LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN ci_pipelines p ON p.id=s.last_pipeline_id
+ FROM ci_pipeline_schedules s
  WHERE s.project_id=$1 AND s.id=$2"#,
         project,
         id
@@ -603,10 +606,10 @@ pub async fn statuses(
     sqlx::query_as!(
         CommitStatus,
         r#"SELECT c.id,c.sha,c.ref AS ref_name,c.name,c.status,c.description,c.target_url,c.pipeline_id,
- u.username::text AS "author_username?",
+ (SELECT u.username::text FROM users u WHERE u.id=c.user_id) AS "author_username?",
  to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(c.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!"
- FROM commit_statuses c LEFT JOIN users u ON u.id=c.user_id WHERE c.project_id=$1 AND c.sha=$2 AND c.id>$3
+ FROM commit_statuses c WHERE c.project_id=$1 AND c.sha=$2 AND c.id>$3
  ORDER BY c.id LIMIT $4"#,
         project,
         sha,

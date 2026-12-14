@@ -133,6 +133,10 @@ pub struct HookInput {
     pub project_id: i64,
     pub user_id: i64,
     pub updates: Vec<RefUpdate>,
+    /// `git push -o` values as Git passed them to the hook (untrusted; CI reads
+    /// `ci.skip` and `ci.variable=KEY=VALUE`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub push_options: Vec<String>,
 }
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

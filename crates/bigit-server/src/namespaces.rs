@@ -299,6 +299,8 @@ fn project_json(p: db::Project) -> Project {
         only_allow_merge_if_all_discussions_are_resolved: p.only_merge_if_threads_resolved,
         reset_approvals_on_push: p.reset_approvals_on_push,
         remove_source_branch_after_merge: p.remove_source_branch_default,
+        only_allow_merge_if_pipeline_succeeds: p.only_merge_if_pipeline_succeeds,
+        allow_merge_on_skipped_pipeline: p.allow_merge_on_skipped_pipeline,
     }
 }
 fn member_json(m: db::Member) -> Member {

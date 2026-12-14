@@ -160,6 +160,83 @@ pub async fn pipeline_artifacts(pool: &PgPool, pipeline: i64) -> Result<Vec<Arti
     .await
 }
 
+/// GitLab's "keep": the job's artifacts no longer expire. False if it has none.
+pub async fn keep_artifacts(pool: &PgPool, project: i64, job: i64, actor: i64) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let kept = sqlx::query!(
+        "UPDATE ci_job_artifacts SET expire_at=NULL WHERE project_id=$1 AND job_id=$2",
+        project,
+        job
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if kept {
+        super::audit(
+            &mut tx,
+            actor,
+            "job.artifacts_keep",
+            "project",
+            project,
+            serde_json::json!({"job_id": job}),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(kept)
+}
+
+/// Deletes the job's artifacts (archive and reports; the log stays). False if it has none.
+pub async fn delete_artifacts(pool: &PgPool, project: i64, job: i64, actor: i64) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let gone = sqlx::query!(
+        "DELETE FROM ci_job_artifacts WHERE project_id=$1 AND job_id=$2",
+        project,
+        job
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if gone {
+        super::audit(
+            &mut tx,
+            actor,
+            "job.artifacts_delete",
+            "project",
+            project,
+            serde_json::json!({"job_id": job}),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(gone)
+}
+
+/// The job named `name` with an archive in the newest successful pipeline of `ref_name`
+/// (GitLab's "latest artifacts for a ref").
+pub async fn latest_ref_job(
+    pool: &PgPool,
+    project: i64,
+    ref_name: &str,
+    name: &str,
+) -> Result<Option<i64>> {
+    sqlx::query_scalar!(
+        "SELECT j.id FROM ci_pipelines p
+ JOIN ci_jobs j ON j.pipeline_id=p.id AND j.name=$3 AND NOT j.retried AND j.status='success'
+ JOIN ci_job_artifacts a ON a.job_id=j.id AND a.kind='archive'
+ WHERE p.project_id=$1 AND p.ref=$2 AND p.status='success'
+ AND p.id=(SELECT max(id) FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND status='success')
+ LIMIT 1",
+        project,
+        ref_name,
+        name
+    )
+    .fetch_optional(pool)
+    .await
+}
+
 /// Deletes expired artifacts; returns `(project_id, job_id, kind)` of the removed rows so
 /// their files can be deleted.
 pub async fn expire_artifacts(pool: &PgPool, limit: i64) -> Result<Vec<(i64, i64, String)>> {

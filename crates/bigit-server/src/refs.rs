@@ -360,6 +360,7 @@ async fn edit(a: &Authorized, project_id: i64, update: RefUpdate) -> Result<Vec<
         project_id,
         user_id: a.viewer,
         updates: vec![update.clone()],
+        push_options: Vec::new(),
     };
     let rules = hooks::check(&a.pool, &input, None, &Policy::Push).await?;
     storage::run(move || storage::write(project_id, update)).await?;
@@ -388,6 +389,7 @@ pub(crate) async fn apply(
             old_sha: update.old_sha.clone(),
             new_sha: update.new_sha.clone(),
         }],
+        push_options: Vec::new(),
     };
     hooks::check(pool, &input, None, &policy).await?;
     storage::run(move || {
@@ -430,6 +432,7 @@ pub(crate) async fn delete_branch(
         project_id,
         user_id: user,
         updates: vec![update.clone()],
+        push_options: Vec::new(),
     };
     hooks::check(pool, &input, None, &Policy::Push).await?;
     storage::run(move || storage::write(project_id, update)).await?;

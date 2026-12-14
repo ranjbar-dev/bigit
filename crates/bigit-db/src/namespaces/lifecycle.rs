@@ -51,7 +51,8 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
     let Some(before) = sqlx::query!(
         r#"SELECT namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",visibility,default_branch,
         (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
-        reset_approvals_on_push,remove_source_branch_default FROM projects WHERE id=$1 AND
+        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,
+        allow_merge_on_skipped_pipeline FROM projects WHERE id=$1 AND
         (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)
         FOR UPDATE"#,
         id,restoring
@@ -94,6 +95,8 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         only_merge_if_threads_resolved: before.only_merge_if_threads_resolved,
         reset_approvals_on_push: before.reset_approvals_on_push,
         remove_source_branch_default: before.remove_source_branch_default,
+        only_merge_if_pipeline_succeeds: before.only_merge_if_pipeline_succeeds,
+        allow_merge_on_skipped_pipeline: before.allow_merge_on_skipped_pipeline,
     };
     let mut merge_changes = None;
     let mut segment = before.path;
@@ -156,10 +159,12 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
          archived_at=CASE WHEN $7 THEN coalesce(archived_at,now()) END,
          deleted_at=CASE WHEN $8 THEN now() END,merge_method=$9,squash_option=$10,
          only_merge_if_threads_resolved=$11,reset_approvals_on_push=$12,remove_source_branch_default=$13,
+         only_merge_if_pipeline_succeeds=$14,allow_merge_on_skipped_pipeline=$15,
          updated_at=now() WHERE id=$1",
          id,destination,&next.name,&segment,&next.full_path,&next.visibility,next.archived,deleting,
          &next.merge_method,&next.squash_option,next.only_merge_if_threads_resolved,
-         next.reset_approvals_on_push,next.remove_source_branch_default)
+         next.reset_approvals_on_push,next.remove_source_branch_default,
+         next.only_merge_if_pipeline_succeeds,next.allow_merge_on_skipped_pipeline)
          .execute(&mut *tx).await?;
     let mut details = serde_json::json!({
         "old_path":before.full_path,"new_path":next.full_path,
@@ -217,6 +222,20 @@ fn merge_details(current: &Project, change: &MergeSettings) -> serde_json::Value
             v.into(),
         );
     }
+    if let Some(v) = change.only_merge_if_pipeline_succeeds {
+        put(
+            "only_merge_if_pipeline_succeeds",
+            current.only_merge_if_pipeline_succeeds.into(),
+            v.into(),
+        );
+    }
+    if let Some(v) = change.allow_merge_on_skipped_pipeline {
+        put(
+            "allow_merge_on_skipped_pipeline",
+            current.allow_merge_on_skipped_pipeline.into(),
+            v.into(),
+        );
+    }
     serde_json::Value::Object(details)
 }
 
@@ -236,6 +255,12 @@ fn apply_merge(project: &mut Project, change: MergeSettings) {
     if let Some(v) = change.remove_source_branch_default {
         project.remove_source_branch_default = v;
     }
+    if let Some(v) = change.only_merge_if_pipeline_succeeds {
+        project.only_merge_if_pipeline_succeeds = v;
+    }
+    if let Some(v) = change.allow_merge_on_skipped_pipeline {
+        project.allow_merge_on_skipped_pipeline = v;
+    }
 }
 
 /// Change only the merge request settings, as a Maintainer or Owner (rechecked under the
@@ -250,7 +275,8 @@ pub async fn merge_settings(
     let Some(row) = sqlx::query!(
         r#"SELECT namespace_id,name,full_path::text AS "full_path!",visibility,default_branch,
         (archived_at IS NOT NULL) AS "archived!",merge_method,squash_option,only_merge_if_threads_resolved,
-        reset_approvals_on_push,remove_source_branch_default,effective_level($2,namespace_id,id) AS "level!"
+        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,
+        allow_merge_on_skipped_pipeline,effective_level($2,namespace_id,id) AS "level!"
         FROM projects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE"#,
         id,
         viewer
@@ -280,18 +306,23 @@ pub async fn merge_settings(
         only_merge_if_threads_resolved: row.only_merge_if_threads_resolved,
         reset_approvals_on_push: row.reset_approvals_on_push,
         remove_source_branch_default: row.remove_source_branch_default,
+        only_merge_if_pipeline_succeeds: row.only_merge_if_pipeline_succeeds,
+        allow_merge_on_skipped_pipeline: row.allow_merge_on_skipped_pipeline,
     };
     let details = serde_json::json!({ "merge_settings": merge_details(&next, &change) });
     apply_merge(&mut next, change);
     sqlx::query!(
         "UPDATE projects SET merge_method=$2,squash_option=$3,only_merge_if_threads_resolved=$4,
-        reset_approvals_on_push=$5,remove_source_branch_default=$6,updated_at=now() WHERE id=$1",
+        reset_approvals_on_push=$5,remove_source_branch_default=$6,only_merge_if_pipeline_succeeds=$7,
+        allow_merge_on_skipped_pipeline=$8,updated_at=now() WHERE id=$1",
         id,
         &next.merge_method,
         &next.squash_option,
         next.only_merge_if_threads_resolved,
         next.reset_approvals_on_push,
-        next.remove_source_branch_default
+        next.remove_source_branch_default,
+        next.only_merge_if_pipeline_succeeds,
+        next.allow_merge_on_skipped_pipeline
     )
     .execute(&mut *tx)
     .await?;

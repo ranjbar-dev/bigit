@@ -305,3 +305,18 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - Cron uses `croner` (MIT) with `jiff`'s bundled time-zone database.
 - **Consequences:** cross-project `needs:project` artifacts, JUnit reports, single-file artifact download, the failed-pipeline email body (generic text) and webhooks for pipelines remain open. Caches need a volume shared by all server processes (the uploads volume).
 
+
+## 2026-12-14 - Real runner in the dev stack and CI follow-ups
+
+- **Context:** the M4 gate needs a real runner, and the first CI server build left gaps (test reports, artifact files, skipped pipelines, pipeline emails).
+- **Decision:**
+  - The dev stack gets an optional `ci` Compose profile: `bigit-runner` with its own Docker-in-Docker daemon on an internal network. The daemon container is privileged in the dev stack only and listens on a Unix socket; jobs never touch the host's Docker socket. Jobs reach the server through a TLS gateway with a throw-away private CA, so certificate verification stays on. Production uses a rootless daemon under a dedicated user and has no runner in its Compose file.
+  - The helper image is imported into the runner's daemon instead of being pulled from a registry. The runner image is based on wolfi-base so its entrypoint script has a shell.
+  - `bigit-admin runner-registration-token` mints an instance registration token on the server host; the audit event has no actor.
+  - A job token is accepted for `git clone` even when the job's user is an administrator. It stays read-only and scoped to the job's project. Deploy and project tokens still exclude administrators.
+  - Only failed and errored JUnit cases are stored (totals for all), capped at 1000 cases and 64 MiB inflated; DTDs are never processed. The merge request summary compares the head pipeline with the newest finished pipeline of the target branch.
+  - `[ci skip]`, `[skip ci]` and `git push -o ci.skip` create a `skipped` pipeline. `ci.variable=KEY=VALUE` push options are capped (32 options, 4 KiB each, 50 variables) and sealed while queued. A skipped pipeline blocks merging unless `allow_merge_on_skipped_pipeline` is set.
+  - Config-error and skipped pipelines run the same finish step as any pipeline (commit status, email, merge request refresh).
+  - CI queries use scalar subqueries instead of outer joins, because SQLx derived outer-join nullability from the query plan and the offline metadata changed with table statistics.
+  - Single files are streamed out of artifact archives with the same response headers as uploads; archives are never extracted on the server.
+- **Consequences:** push options are not yet tested end to end with a real Git client. The hosted workflow job that runs the real-runner gate is unverified until it runs on GitHub.

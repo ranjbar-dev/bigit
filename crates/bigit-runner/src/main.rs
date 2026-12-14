@@ -84,6 +84,20 @@ struct RegisterArgs {
     /// Docker: helper image.
     #[arg(long)]
     helper_image: Option<String>,
+    /// Docker: daemon address, e.g. unix:///run/user/1001/docker.sock (default:
+    /// DOCKER_HOST or the platform socket).
+    #[arg(long)]
+    docker_host: Option<String>,
+    /// Docker: URL the helper container uses to reach BiGit when it differs from --url.
+    #[arg(long)]
+    helper_server_url: Option<String>,
+    /// Docker: comma-separated extra /etc/hosts entries for job containers (name:ip).
+    #[arg(long, value_delimiter = ',')]
+    extra_hosts: Vec<String>,
+    /// Maximum number of jobs the runner process runs at once (`concurrent`); only
+    /// set when the configuration file is created.
+    #[arg(long)]
+    concurrent: Option<u32>,
     /// Shell executor: confirm that only trusted projects will use this runner.
     #[arg(long)]
     trusted_projects_only: bool,
@@ -242,10 +256,19 @@ fn read_registration_token(args: &RegisterArgs) -> anyhow::Result<Secret> {
 
 async fn register(config_path: &Path, args: RegisterArgs) -> anyhow::Result<()> {
     let mut cfg = if config_path.exists() {
+        if args.concurrent.is_some() {
+            bail!(
+                "--concurrent only applies to a new configuration file; edit `concurrent` instead"
+            );
+        }
         Config::load(config_path)?
     } else {
-        Config::default()
+        Config {
+            concurrent: args.concurrent.unwrap_or(Config::default().concurrent),
+            ..Config::default()
+        }
     };
+    cfg.validate()?;
     config::validate_server_url(&args.url)?;
     let description = args
         .description
@@ -306,7 +329,26 @@ async fn register(config_path: &Path, args: RegisterArgs) -> anyhow::Result<()> 
             if let Some(i) = &args.helper_image {
                 d.helper_image = i.clone();
             }
+            d.host = args.docker_host.clone();
+            d.helper_server_url = args
+                .helper_server_url
+                .as_deref()
+                .map(|u| u.trim_end_matches('/').to_owned());
+            d.extra_hosts = args
+                .extra_hosts
+                .iter()
+                .map(|h| h.trim().to_owned())
+                .filter(|h| !h.is_empty())
+                .collect();
             entry.docker = Some(d);
+        }
+        _ if args.docker_host.is_some()
+            || args.helper_server_url.is_some()
+            || !args.extra_hosts.is_empty() =>
+        {
+            bail!(
+                "--docker-host, --helper-server-url and --extra-hosts apply to the docker executor only"
+            );
         }
         ExecutorKind::Shell => {
             entry.shell = Some(ShellConfig {

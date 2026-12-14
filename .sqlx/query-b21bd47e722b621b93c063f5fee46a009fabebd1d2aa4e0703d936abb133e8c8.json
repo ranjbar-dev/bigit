@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_test_cases(artifact_id,job_id,position,status,suite,name,classname,file,\n execution_time,message,system_output)\n SELECT $1,$2,* FROM UNNEST($3::int[],$4::text[],$5::text[],$6::text[],$7::text[],$8::text[],\n $9::float8[],$10::text[],$11::text[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Float8Array",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b21bd47e722b621b93c063f5fee46a009fabebd1d2aa4e0703d936abb133e8c8"
+}

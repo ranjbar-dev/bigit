@@ -1,0 +1,15 @@
+# Development only (deploy/docker-compose.dev.yml, profile `ci`): the HTTPS endpoint of the
+# BiGit server for the runner and its job containers. It is reachable only on the `ci`
+# network; deploy/docker/runner-pki.sh issues its certificate.
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+https://bigit.ci.internal {
+	tls /tls/server.crt /tls/server.key
+	reverse_proxy server:8080 {
+		flush_interval -1
+	}
+}

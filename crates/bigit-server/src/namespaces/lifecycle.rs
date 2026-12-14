@@ -64,6 +64,8 @@ fn merge_settings(input: &api::UpdateProject) -> Result<db::MergeSettings> {
         only_merge_if_threads_resolved: input.only_allow_merge_if_all_discussions_are_resolved,
         reset_approvals_on_push: input.reset_approvals_on_push,
         remove_source_branch_default: input.remove_source_branch_after_merge,
+        only_merge_if_pipeline_succeeds: input.only_allow_merge_if_pipeline_succeeds,
+        allow_merge_on_skipped_pipeline: input.allow_merge_on_skipped_pipeline,
     })
 }
 

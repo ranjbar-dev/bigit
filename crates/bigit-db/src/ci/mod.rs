@@ -6,6 +6,8 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Result};
 
 pub mod files;
+pub mod mail;
+pub mod reports;
 pub mod runners;
 pub mod settings;
 
@@ -25,6 +27,7 @@ pub struct ProjectCi {
     pub auto_cancel: bool,
     pub archived: bool,
     pub only_merge_if_pipeline_succeeds: bool,
+    pub allow_merge_on_skipped_pipeline: bool,
 }
 
 pub async fn project(pool: &PgPool, id: i64) -> Result<Option<ProjectCi>> {
@@ -33,7 +36,7 @@ pub async fn project(pool: &PgPool, id: i64) -> Result<Option<ProjectCi>> {
         r#"SELECT id,namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",
  default_branch,visibility,ci_enabled,ci_config_path,ci_default_timeout_s AS timeout_s,
  ci_auto_cancel_pending AS auto_cancel,(archived_at IS NOT NULL) AS "archived!",
- only_merge_if_pipeline_succeeds
+ only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline
  FROM projects WHERE id=$1 AND deleted_at IS NULL"#,
         id
     )
@@ -71,14 +74,17 @@ pub async fn update_settings(
     tx.commit().await
 }
 
+/// Records an audit event. `actor` is `None` for actions taken on the server host
+/// (the `bigit-admin` CLI), which have no signed-in user.
 pub async fn audit(
     conn: &mut PgConnection,
-    actor: i64,
+    actor: impl Into<Option<i64>>,
     action: &str,
     entity_type: &str,
     entity_id: i64,
     details: Value,
 ) -> Result<()> {
+    let actor: Option<i64> = actor.into();
     sqlx::query!(
         "INSERT INTO audit_events(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,$3,$4,$5)",
         actor,
@@ -568,13 +574,35 @@ pub struct Basics {
     pub ref_name: String,
     pub status: String,
     pub user_id: Option<i64>,
+    pub mr_id: Option<i64>,
 }
 
 pub async fn pipeline_basics(pool: &PgPool, id: i64) -> Result<Option<Basics>> {
     sqlx::query_as!(
         Basics,
-        "SELECT project_id,sha,ref AS ref_name,status,user_id FROM ci_pipelines WHERE id=$1",
+        "SELECT project_id,sha,ref AS ref_name,status,user_id,mr_id FROM ci_pipelines WHERE id=$1",
         id
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// The status of the newest pipeline before `before` that ended `success` or `failed` on
+/// the same ref and merge request (GitLab's per-ref status, for "fixed pipeline").
+pub async fn previous_finished(
+    pool: &PgPool,
+    project: i64,
+    ref_name: &str,
+    mr_id: Option<i64>,
+    before: i64,
+) -> Result<Option<String>> {
+    sqlx::query_scalar!(
+        "SELECT status FROM ci_pipelines WHERE project_id=$1 AND ref=$2 AND mr_id IS NOT DISTINCT FROM $3
+ AND id<$4 AND status IN ('success','failed') ORDER BY id DESC LIMIT 1",
+        project,
+        ref_name,
+        mr_id,
+        before
     )
     .fetch_optional(pool)
     .await
@@ -633,6 +661,10 @@ pub struct Pipeline {
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub duration_s: Option<i32>,
+    /// Seconds from creation to the first job starting.
+    pub queued_duration_s: Option<i32>,
+    /// Average coverage of the current jobs that report one.
+    pub coverage: Option<f64>,
     pub info: Value,
     pub variables_enc: Option<Vec<u8>>,
 }
@@ -641,14 +673,17 @@ pub async fn pipeline(pool: &PgPool, project: i64, id: i64) -> Result<Option<Pip
     sqlx::query_as!(
         Pipeline,
         r#"SELECT p.id,p.iid,p.project_id,p.ref AS ref_name,p.tag,p.sha,p.before_sha,p.source,p.status,p.warnings,
- p.protected,p.name,p.yaml_errors,p.mr_id,m.iid AS "mr_iid?",p.schedule_id,p.user_id,u.username::text AS "username?",
- u.name AS "user_name?",
+ p.protected,p.name,p.yaml_errors,p.mr_id,(SELECT m.iid FROM merge_requests m WHERE m.id=p.mr_id) AS "mr_iid?",
+ p.schedule_id,p.user_id,(SELECT u.username::text FROM users u WHERE u.id=p.user_id) AS "username?",
+ (SELECT u.name FROM users u WHERE u.id=p.user_id) AS "user_name?",
  to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!",
  to_char(p.started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS started_at,
  to_char(p.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at,
- p.duration_s,p.info,p.variables_enc
- FROM ci_pipelines p LEFT JOIN users u ON u.id=p.user_id LEFT JOIN merge_requests m ON m.id=p.mr_id
+ p.duration_s,extract(epoch FROM p.started_at-p.created_at)::int AS queued_duration_s,
+ (SELECT avg(c.coverage)::float8 FROM ci_jobs c WHERE c.pipeline_id=p.id AND NOT c.retried AND c.coverage IS NOT NULL) AS coverage,
+ p.info,p.variables_enc
+ FROM ci_pipelines p
  WHERE p.project_id=$1 AND p.id=$2"#,
         project,
         id
@@ -676,14 +711,17 @@ pub async fn pipelines(
     sqlx::query_as!(
         Pipeline,
         r#"SELECT p.id,p.iid,p.project_id,p.ref AS ref_name,p.tag,p.sha,p.before_sha,p.source,p.status,p.warnings,
- p.protected,p.name,p.yaml_errors,p.mr_id,m.iid AS "mr_iid?",p.schedule_id,p.user_id,u.username::text AS "username?",
- u.name AS "user_name?",
+ p.protected,p.name,p.yaml_errors,p.mr_id,(SELECT m.iid FROM merge_requests m WHERE m.id=p.mr_id) AS "mr_iid?",
+ p.schedule_id,p.user_id,(SELECT u.username::text FROM users u WHERE u.id=p.user_id) AS "username?",
+ (SELECT u.name FROM users u WHERE u.id=p.user_id) AS "user_name?",
  to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!",
  to_char(p.started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS started_at,
  to_char(p.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at,
- p.duration_s,p.info,NULL::bytea AS variables_enc
- FROM ci_pipelines p LEFT JOIN users u ON u.id=p.user_id LEFT JOIN merge_requests m ON m.id=p.mr_id
+ p.duration_s,extract(epoch FROM p.started_at-p.created_at)::int AS queued_duration_s,
+ (SELECT avg(c.coverage)::float8 FROM ci_jobs c WHERE c.pipeline_id=p.id AND NOT c.retried AND c.coverage IS NOT NULL) AS coverage,
+ p.info,NULL::bytea AS variables_enc
+ FROM ci_pipelines p
  WHERE p.project_id=$1 AND p.id<$2 AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.ref=$4)
  AND ($5::text IS NULL OR p.sha=$5) AND ($6::text IS NULL OR p.source=$6) AND ($7::bigint IS NULL OR p.mr_id=$7)
  ORDER BY p.id DESC LIMIT $8"#,
@@ -797,7 +835,10 @@ pub struct Job {
     pub protected: bool,
     pub runner_id: Option<i64>,
     pub runner_description: Option<String>,
+    pub runner_tags: Option<Vec<String>>,
     pub user_id: Option<i64>,
+    pub username: Option<String>,
+    pub user_name: Option<String>,
     pub failure_reason: Option<String>,
     pub exit_code: Option<i32>,
     pub coverage: Option<f64>,
@@ -815,6 +856,11 @@ pub struct Job {
     pub artifact_size: Option<i64>,
     pub artifact_expire_at: Option<String>,
     pub timeout_s: Option<i32>,
+    /// Seconds between queueing and starting.
+    pub queued_duration_s: Option<f64>,
+    /// Size and expiry of the job's JUnit report artifact.
+    pub junit_size: Option<i64>,
+    pub junit_expire_at: Option<String>,
 }
 
 pub async fn jobs(
@@ -826,7 +872,11 @@ pub async fn jobs(
     sqlx::query_as!(
         Job,
         r#"SELECT j.id,j.pipeline_id,j.project_id,j.name,s.name AS stage,j.stage_position,j.status,j.when_,j.allow_failure,
- j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,r.description AS "runner_description?",j.user_id,
+ j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,
+ (SELECT r.description FROM ci_runners r WHERE r.id=j.runner_id) AS "runner_description?",
+ (SELECT r.tags FROM ci_runners r WHERE r.id=j.runner_id) AS "runner_tags?",j.user_id,
+ (SELECT u.username::text FROM users u WHERE u.id=j.user_id) AS "username?",
+ (SELECT u.name FROM users u WHERE u.id=j.user_id) AS "user_name?",
  j.failure_reason,j.exit_code,j.coverage::float8 AS coverage,j.trace_size,(j.erased_at IS NOT NULL) AS "erased!",
  to_char(j.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(j.queued_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS queued_at,
@@ -834,10 +884,15 @@ pub async fn jobs(
  to_char(j.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at,
  to_char(j.run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS run_at,
  extract(epoch FROM coalesce(j.finished_at,now())-j.started_at)::float8 AS duration_s,
- p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,a.size AS "artifact_size?",
- to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS artifact_expire_at,j.timeout_s
+ p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,
+ (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive') AS "artifact_size?",
+ (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
+  WHERE a.job_id=j.id AND a.kind='archive') AS artifact_expire_at,j.timeout_s,
+ extract(epoch FROM coalesce(j.started_at,now())-j.queued_at)::float8 AS queued_duration_s,
+ (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='junit') AS "junit_size?",
+ (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
+  WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at
  FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id
- LEFT JOIN ci_runners r ON r.id=j.runner_id LEFT JOIN ci_job_artifacts a ON a.job_id=j.id AND a.kind='archive'
  WHERE j.project_id=$1 AND j.pipeline_id=$2 AND ($3 OR NOT j.retried) ORDER BY j.stage_position,j.id"#,
         project,
         pipeline,
@@ -851,7 +906,11 @@ pub async fn job(pool: &PgPool, project: i64, id: i64) -> Result<Option<Job>> {
     sqlx::query_as!(
         Job,
         r#"SELECT j.id,j.pipeline_id,j.project_id,j.name,s.name AS stage,j.stage_position,j.status,j.when_,j.allow_failure,
- j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,r.description AS "runner_description?",j.user_id,
+ j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,
+ (SELECT r.description FROM ci_runners r WHERE r.id=j.runner_id) AS "runner_description?",
+ (SELECT r.tags FROM ci_runners r WHERE r.id=j.runner_id) AS "runner_tags?",j.user_id,
+ (SELECT u.username::text FROM users u WHERE u.id=j.user_id) AS "username?",
+ (SELECT u.name FROM users u WHERE u.id=j.user_id) AS "user_name?",
  j.failure_reason,j.exit_code,j.coverage::float8 AS coverage,j.trace_size,(j.erased_at IS NOT NULL) AS "erased!",
  to_char(j.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(j.queued_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS queued_at,
@@ -859,16 +918,33 @@ pub async fn job(pool: &PgPool, project: i64, id: i64) -> Result<Option<Job>> {
  to_char(j.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at,
  to_char(j.run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS run_at,
  extract(epoch FROM coalesce(j.finished_at,now())-j.started_at)::float8 AS duration_s,
- p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,a.size AS "artifact_size?",
- to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS artifact_expire_at,j.timeout_s
+ p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,
+ (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive') AS "artifact_size?",
+ (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
+  WHERE a.job_id=j.id AND a.kind='archive') AS artifact_expire_at,j.timeout_s,
+ extract(epoch FROM coalesce(j.started_at,now())-j.queued_at)::float8 AS queued_duration_s,
+ (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='junit') AS "junit_size?",
+ (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM ci_job_artifacts a
+  WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at
  FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id
- LEFT JOIN ci_runners r ON r.id=j.runner_id LEFT JOIN ci_job_artifacts a ON a.job_id=j.id AND a.kind='archive'
  WHERE j.project_id=$1 AND j.id=$2"#,
         project,
         id
     )
     .fetch_optional(pool)
     .await
+}
+
+/// Stores the coverage parsed from a finished job's log (0–100).
+pub async fn set_coverage(pool: &PgPool, job: i64, value: f64) -> Result<()> {
+    sqlx::query!(
+        "UPDATE ci_jobs SET coverage=round($2::float8::numeric,2) WHERE id=$1",
+        job,
+        value
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Erase a finished job's trace and artifacts. Returns false if the job is not finished.
@@ -917,6 +993,10 @@ pub struct Request {
     pub source: String,
     pub mr_id: i64,
     pub user_id: i64,
+    /// `git push -o ci.skip`.
+    pub skip: bool,
+    /// Sealed `ci.variable` push options.
+    pub variables_enc: Option<Vec<u8>>,
 }
 
 pub struct NewRequest<'a> {
@@ -928,15 +1008,18 @@ pub struct NewRequest<'a> {
     pub source: &'a str,
     pub mr_id: i64,
     pub user_id: i64,
+    pub skip: bool,
 }
 
 /// Queues creation requests; duplicates of (project, sha, ref, source, mr) are ignored.
-pub async fn enqueue(pool: &PgPool, reqs: &[NewRequest<'_>]) -> Result<u64> {
-    let mut queued = 0;
+/// Returns the ids of the requests queued now. Run it in a transaction when the requests
+/// get variables ([`set_request_variables`]) so none is claimed without them.
+pub async fn enqueue(conn: &mut PgConnection, reqs: &[NewRequest<'_>]) -> Result<Vec<i64>> {
+    let mut queued = Vec::new();
     for r in reqs {
-        queued += sqlx::query!(
-            "INSERT INTO ci_pipeline_requests(project_id,ref,tag,sha,before_sha,source,mr_id,user_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING",
+        if let Some(id) = sqlx::query_scalar!(
+            "INSERT INTO ci_pipeline_requests(project_id,ref,tag,sha,before_sha,source,mr_id,user_id,skip)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING id",
             r.project_id,
             r.ref_name,
             r.tag,
@@ -944,13 +1027,28 @@ pub async fn enqueue(pool: &PgPool, reqs: &[NewRequest<'_>]) -> Result<u64> {
             r.before_sha,
             r.source,
             r.mr_id,
-            r.user_id
+            r.user_id,
+            r.skip
         )
-        .execute(pool)
+        .fetch_optional(&mut *conn)
         .await?
-        .rows_affected();
+        {
+            queued.push(id);
+        }
     }
     Ok(queued)
+}
+
+/// Stores the sealed `ci.variable` push options of a queued request.
+pub async fn set_request_variables(conn: &mut PgConnection, id: i64, sealed: &[u8]) -> Result<()> {
+    sqlx::query!(
+        "UPDATE ci_pipeline_requests SET variables_enc=$2 WHERE id=$1 AND state='queued'",
+        id,
+        sealed
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Claims due requests for five minutes.
@@ -960,7 +1058,7 @@ pub async fn claim_requests(pool: &PgPool, limit: i64) -> Result<Vec<Request>> {
         r#"UPDATE ci_pipeline_requests r SET locked_until=now()+interval '5 minutes',attempts=attempts+1,updated_at=now()
  WHERE r.id IN (SELECT id FROM ci_pipeline_requests WHERE state='queued' AND (locked_until IS NULL OR locked_until<now())
  ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
- RETURNING r.id,r.project_id,r.ref AS ref_name,r.tag,r.sha,r.before_sha,r.source,r.mr_id,r.user_id"#,
+ RETURNING r.id,r.project_id,r.ref AS ref_name,r.tag,r.sha,r.before_sha,r.source,r.mr_id,r.user_id,r.skip,r.variables_enc"#,
         limit
     )
     .fetch_all(pool)
@@ -976,6 +1074,7 @@ pub async fn finish_request(
 ) -> Result<()> {
     sqlx::query!(
         "UPDATE ci_pipeline_requests SET state=CASE WHEN $3 OR attempts>=5 THEN 'done' ELSE 'queued' END,
+ variables_enc=CASE WHEN $3 OR attempts>=5 THEN NULL ELSE variables_enc END,
  pipeline_id=$2,locked_until=CASE WHEN $3 THEN NULL ELSE now()+interval '1 minute' END,updated_at=now() WHERE id=$1",
         id,
         pipeline,

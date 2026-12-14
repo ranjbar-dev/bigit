@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)\n        VALUES($1,(SELECT coalesce(max(iid),0)+1 FROM ci_pipelines WHERE project_id=$1),'main',\n        '0123456789abcdef0123456789abcdef01234567','push',$3,\n        '{\"commit\":{\"message\":\"Fix the build\\nDetails AWS_SECRET=x\"}}',$2) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7e47dad8e08332b0e313b1cb10bec50bae7640b5a2ed0f160d5d6e3755d9b994"
+}

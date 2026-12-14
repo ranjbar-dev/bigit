@@ -50,6 +50,34 @@ text_header! {
     MergeRequestId => "X-BiGit-MergeRequest-ID",
     MergeRequestIid => "X-BiGit-MergeRequest-IID",
     NotificationReason => "X-BiGit-NotificationReason",
+    PipelineId => "X-BiGit-Pipeline-Id",
+    PipelineRef => "X-BiGit-Pipeline-Ref",
+    PipelineStatus => "X-BiGit-Pipeline-Status",
+}
+
+/// A failed or fixed pipeline email (GitLab's `pipeline_failed_email` /
+/// `pipeline_fixed_email`), resolved for the user who started the pipeline.
+pub struct PipelineEmail<'a> {
+    /// `failed` or `fixed`.
+    pub status: &'a str,
+    pub pipeline_id: i64,
+    pub pipeline_iid: i64,
+    pub project_id: i64,
+    pub project_name: &'a str,
+    /// Validated namespace path segments (`[a-z0-9_-]`, `/`-separated).
+    pub project_path: &'a str,
+    pub ref_name: &'a str,
+    pub tag: bool,
+    pub mr_iid: Option<i64>,
+    /// Full 40-hex commit SHA.
+    pub sha: &'a str,
+    pub commit_title: &'a str,
+    /// `(name, username)` of the user who started it.
+    pub triggered_by: Option<(&'a str, &'a str)>,
+    /// `(job id, stage, name)` of the failed jobs shown (already capped).
+    pub failed_jobs: &'a [(i64, &'a str, &'a str)],
+    /// How many failed jobs there are in all.
+    pub failed_total: usize,
 }
 
 /// One notification email, fully resolved for its recipient.
@@ -230,6 +258,104 @@ impl Mailer {
     }
 }
 
+impl Mailer {
+    /// Render a pipeline email for `to`. Only names, the commit title and links: no job
+    /// log, variable or other content of the pipeline.
+    pub fn pipeline(&self, to: &str, p: &PipelineEmail<'_>) -> Result<Message, MailError> {
+        let (headline, word) = match p.status {
+            "failed" => ("Your pipeline has failed.", "Failed"),
+            "fixed" => ("Your pipeline has been fixed!", "Fixed"),
+            _ => return Err(MailError::Configuration),
+        };
+        if !path_ok(p.project_path)
+            || !crate::valid_email(to)
+            || p.sha.len() != 40
+            || !p.sha.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(MailError::Configuration);
+        }
+        let host = host();
+        let base = origin();
+        let project = line(p.project_name, 128);
+        let ref_name = line(p.ref_name, 255);
+        let short = &p.sha[..8];
+        let path = p.project_path;
+        let subject = format!("{project} | {word} pipeline for {ref_name} | {short}");
+        let mut body = format!("{headline}\n\nProject: {project} ({base}/{path})\n");
+        match p.mr_iid {
+            Some(iid) => body.push_str(&format!(
+                "Merge request: !{iid} ({base}/{path}/-/merge_requests/{iid})\n"
+            )),
+            None if p.tag => body.push_str(&format!("Tag: {ref_name}\n")),
+            None => body.push_str(&format!("Branch: {ref_name}\n")),
+        }
+        body.push_str(&format!(
+            "Commit: {short} ({base}/{path}/-/commit/{})\nCommit title: {}\n",
+            p.sha,
+            line(p.commit_title, 255)
+        ));
+        if let Some((name, username)) = p.triggered_by {
+            body.push_str(&format!(
+                "Triggered by: {} (@{})\n",
+                line(name, 128),
+                line(username, 63)
+            ));
+        }
+        body.push_str(&format!(
+            "\nPipeline #{} ({base}/{path}/-/pipelines/{})\n",
+            p.pipeline_id, p.pipeline_id
+        ));
+        if p.status == "failed" && p.failed_total > 0 {
+            body.push_str(&format!(
+                "\n{} failed job{}:\n",
+                p.failed_total,
+                if p.failed_total == 1 { "" } else { "s" }
+            ));
+            for (id, stage, name) in p.failed_jobs {
+                body.push_str(&format!(
+                    "  {} / {} ({base}/{path}/-/jobs/{id})\n",
+                    line(stage, 255),
+                    line(name, 255)
+                ));
+            }
+            if p.failed_total > p.failed_jobs.len() {
+                body.push_str(&format!(
+                    "  and {} more\n",
+                    p.failed_total - p.failed_jobs.len()
+                ));
+            }
+        }
+        body.push_str(&format!(
+            "\n-- \nYou are receiving this email because you started this pipeline.\n\
+             Notification settings: {base}/-/profile/notifications\n"
+        ));
+        Message::builder()
+            .from(self.from.clone())
+            .to(to.parse().map_err(|_| MailError::Configuration)?)
+            .subject(subject)
+            .message_id(Some(format!(
+                "<pipeline_{}_{}@{host}>",
+                p.pipeline_id, p.status
+            )))
+            .header(ListId(format!(
+                "<{}.{}.{host}>",
+                path.replace('/', "."),
+                p.project_id
+            )))
+            .header(AutoSubmitted("auto-generated".into()))
+            .header(Precedence("bulk".into()))
+            .header(AutoResponseSuppress("All".into()))
+            .header(Project(project))
+            .header(ProjectId(p.project_id.to_string()))
+            .header(ProjectPath(path.to_owned()))
+            .header(PipelineId(p.pipeline_id.to_string()))
+            .header(PipelineRef(ref_name))
+            .header(PipelineStatus(p.status.to_owned()))
+            .body(body)
+            .map_err(|_| MailError::Configuration)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,5 +475,86 @@ mod tests {
                 .notification("dev@example.test\r\nBcc: x@y", &n)
                 .is_err()
         );
+    }
+
+    fn pipeline_email<'a>(jobs: &'a [(i64, &'a str, &'a str)]) -> PipelineEmail<'a> {
+        PipelineEmail {
+            status: "failed",
+            pipeline_id: 41,
+            pipeline_iid: 3,
+            project_id: 9,
+            project_name: "App\r\nBcc: victim@example.test",
+            project_path: "team/app",
+            ref_name: "main",
+            tag: false,
+            mr_iid: None,
+            sha: "0123456789abcdef0123456789abcdef01234567",
+            commit_title: "Fix\r\nX-Evil: 1",
+            triggered_by: Some(("Ada", "ada")),
+            failed_jobs: jobs,
+            failed_total: 3,
+        }
+    }
+
+    #[test]
+    fn pipeline_emails_list_failed_jobs_and_links() {
+        let jobs = [(7, "test", "rspec 1/2"), (8, "lint", "eslint")];
+        let message = mailer()
+            .pipeline("dev@example.test", &pipeline_email(&jobs))
+            .unwrap();
+        // Quoted-printable soft line breaks.
+        let raw = String::from_utf8(message.formatted())
+            .unwrap()
+            .replace("=\r\n", "");
+        for h in headers(&raw) {
+            assert!(!h.starts_with("Bcc:") && !h.starts_with("X-Evil:"), "{h}");
+        }
+        assert!(raw.contains(
+            "Subject: App  Bcc: victim@example.test | Failed pipeline for main | 01234567"
+        ));
+        assert!(raw.contains("X-BiGit-Pipeline-Id: 41"));
+        assert!(raw.contains("X-BiGit-Pipeline-Status: failed"));
+        assert!(raw.contains("Message-ID: <pipeline_41_failed@"));
+        assert!(raw.contains("Your pipeline has failed."));
+        assert!(raw.contains("Branch: main"));
+        assert!(raw.contains("/team/app/-/pipelines/41"));
+        assert!(raw.contains("test / rspec 1/2 ("));
+        assert!(raw.contains("/team/app/-/jobs/8"));
+        assert!(raw.contains("and 1 more"));
+        assert!(raw.contains("Triggered by: Ada (@ada)"));
+        assert!(raw.contains("/team/app/-/commit/0123456789abcdef0123456789abcdef01234567"));
+        let fixed = PipelineEmail {
+            status: "fixed",
+            mr_iid: Some(5),
+            failed_jobs: &[],
+            failed_total: 0,
+            ..pipeline_email(&jobs)
+        };
+        let raw = String::from_utf8(
+            mailer()
+                .pipeline("dev@example.test", &fixed)
+                .unwrap()
+                .formatted(),
+        )
+        .unwrap();
+        assert!(raw.contains("Fixed pipeline for main"));
+        assert!(raw.contains("Merge request: !5"));
+        assert!(!raw.contains("failed job"));
+        for bad in [
+            PipelineEmail {
+                status: "running",
+                ..pipeline_email(&jobs)
+            },
+            PipelineEmail {
+                project_path: "../x",
+                ..pipeline_email(&jobs)
+            },
+            PipelineEmail {
+                sha: "abc",
+                ..pipeline_email(&jobs)
+            },
+        ] {
+            assert!(mailer().pipeline("dev@example.test", &bad).is_err());
+        }
     }
 }

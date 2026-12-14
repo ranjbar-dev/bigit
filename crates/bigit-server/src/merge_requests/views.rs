@@ -15,6 +15,7 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
     app = api::merge_requests(app, list);
     app = api::merge_request_statistics(app, statistics);
     app = api::group_merge_requests(app, group_list);
+    app = api::group_merge_request_statistics(app, group_statistics);
     app = api::create_merge_request(app, create);
     app = api::merge_request(app, show);
     api::update_merge_request(app, update)
@@ -339,6 +340,43 @@ async fn group_list(
         |m| keys.get(&m.id).cloned().unwrap_or_default(),
         &uri,
     )
+}
+
+/// Tab counts of the group merge request list (GitLab:
+/// `GET /groups/:id/merge_requests_statistics`), over the merge requests the group list
+/// shows the viewer.
+async fn group_statistics(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(p): Query<Params>,
+) -> Result<Json<api::MergeRequestStatistics>> {
+    if p.state.is_some()
+        || p.order_by.is_some()
+        || p.sort.is_some()
+        || p.cursor.is_some()
+        || p.per_page.is_some()
+    {
+        return Err(BAD);
+    }
+    let group = crate::issues::group(&a, &id).await?;
+    let Some(filters) = build(&a.pool, &p).await? else {
+        return Ok(Json(api::MergeRequestStatistics {
+            all: 0,
+            opened: 0,
+            merged: 0,
+            closed: 0,
+        }));
+    };
+    let stats =
+        bigit_db::group_lists::mr_statistics(&a.pool, &filters.group(group.namespace_id, a.viewer))
+            .await
+            .map_err(internal)?;
+    Ok(Json(api::MergeRequestStatistics {
+        all: stats.opened + stats.merged + stats.closed,
+        opened: stats.opened,
+        merged: stats.merged,
+        closed: stats.closed,
+    }))
 }
 
 /// Tab counts under the list's filters (GitLab: `merge_requests_statistics`), for the

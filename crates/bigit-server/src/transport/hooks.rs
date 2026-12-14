@@ -56,6 +56,8 @@ impl Push {
         if input.user_id != self.user
             || input.project_id != self.project
             || !(1..=1024).contains(&input.updates.len())
+            || input.push_options.len() > 32
+            || input.push_options.iter().any(|o| o.len() > 4096)
         {
             return Err(HIDDEN);
         }
@@ -270,6 +272,7 @@ mod tests {
                 new_sha: "a".repeat(40),
                 ref_name: "refs/heads/main".into(),
             }],
+            push_options: Vec::new(),
         };
         let request = |phase: &str, token: Option<&str>, body: &HookInput| {
             let mut req = Request::post(format!("/internal/hooks/{phase}-receive"))
@@ -317,6 +320,16 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), HIDDEN); // New objects require a quarantine.
         assert_eq!(push.transition(&input, true), Err(HIDDEN)); // No replay.
+        // Push options are bounded like the hook binary bounds them.
+        let mut options = HookInput {
+            push_options: vec!["ci.skip".into(); 32],
+            ..input.clone()
+        };
+        assert!(push.verify(&options).is_ok());
+        options.push_options.push("ci.skip".into());
+        assert_eq!(push.verify(&options), Err(HIDDEN));
+        options.push_options = vec!["x".repeat(4097)];
+        assert_eq!(push.verify(&options), Err(HIDDEN));
         *push.phase.lock().unwrap() = Phase::Approved(input.updates.clone());
         input.updates[0].ref_name = "refs/heads/other".into();
         assert_eq!(push.transition(&input, false), Err(HIDDEN));

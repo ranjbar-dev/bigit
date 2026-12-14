@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_job_artifacts WHERE project_id=$1 AND job_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a3442b55499ca37250c9dfdffb1e8a9497fc3f91ed70661a7c496bddaf23383e"
+}

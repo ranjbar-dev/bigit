@@ -2,14 +2,21 @@
 use sqlx::{PgPool, Result};
 
 pub async fn resolve(pool: &PgPool, project: i64, hash: &[u8], write: bool) -> Result<Option<i64>> {
-    let actor=sqlx::query!("UPDATE repository_tokens t SET last_used_at=now() FROM users u,projects p
+    let actor = sqlx::query!(
+        "UPDATE repository_tokens t SET last_used_at=now() FROM users u,projects p
  WHERE t.token_hash=$1 AND t.project_id=$2 AND p.id=t.project_id AND p.deleted_at IS NULL
- AND t.user_id=u.id AND u.state='active' AND NOT u.is_admin AND t.revoked_at IS NULL AND t.expires_at>now()
- AND ((t.kind IN ('deploy','project') AND u.is_bot) OR
+ AND t.user_id=u.id AND u.state='active' AND t.revoked_at IS NULL AND t.expires_at>now()
+ AND ((t.kind IN ('deploy','project') AND u.is_bot AND NOT u.is_admin) OR
       (t.kind='job' AND NOT $3 AND NOT u.is_bot AND NOT enrollment_due(u.id)))
  AND (NOT $3 OR p.archived_at IS NULL)
  AND (CASE WHEN $3 THEN 'write_repository' ELSE 'read_repository' END)=ANY(t.scopes)
- RETURNING t.user_id",hash,project,write).fetch_optional(pool).await?;
+ RETURNING t.user_id",
+        hash,
+        project,
+        write
+    )
+    .fetch_optional(pool)
+    .await?;
     Ok(actor.map(|r| r.user_id))
 }
 

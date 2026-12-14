@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM jobs WHERE kind='send_email' AND payload->>'event'='pipeline'\n            AND payload->>'status'='failed' AND (payload->>'pipeline_id')::bigint=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0b729f9a149dac0ea48795dce95c597d0abd80eb476fd28e3534fd610bc92424"
+}

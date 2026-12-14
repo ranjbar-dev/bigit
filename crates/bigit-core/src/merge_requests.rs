@@ -235,6 +235,14 @@ pub fn checks(f: &Facts) -> Vec<Check> {
     ]
 }
 
+/// Whether a head pipeline in `status` satisfies "Pipelines must succeed" (GitLab's
+/// `mergeable_ci_state?`): it succeeded (warnings included), or it was skipped and the
+/// project counts skipped pipelines as successful. "Merge when pipeline succeeds" merges
+/// on the same condition.
+pub fn pipeline_passes(status: &str, allow_skipped: bool) -> bool {
+    status == "success" || (allow_skipped && status == "skipped")
+}
+
 pub fn mergeable(checks: &[Check]) -> bool {
     checks.iter().all(|c| c.status != "failed")
 }
@@ -346,6 +354,16 @@ pub fn closed_via_note(path: Option<&str>, iid: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skipped_pipelines_pass_only_when_allowed() {
+        assert!(pipeline_passes("success", false));
+        assert!(!pipeline_passes("skipped", false));
+        assert!(pipeline_passes("skipped", true));
+        for status in ["failed", "canceled", "running", "manual", "pending"] {
+            assert!(!pipeline_passes(status, true), "{status}");
+        }
+    }
 
     #[test]
     fn permission_matrix() {

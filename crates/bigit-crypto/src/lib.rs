@@ -48,6 +48,32 @@ pub fn token() -> Result<SecretString, Error> {
     Ok(URL_SAFE_NO_PAD.encode(random::<32>()?).into())
 }
 
+/// Prefixes of the typed secrets BiGit issues (personal, project and deploy tokens, CI job,
+/// runner and runner registration tokens, trigger tokens).
+pub const TOKEN_PREFIXES: [&str; 7] = ["bgt_", "bgp_", "bgd_", "bgj_", "bgr_", "bgrt_", "bgtt_"];
+
+/// A typed secret: `prefix`, 43 base62 characters (256 bits of entropy) and the CRC32 of
+/// those characters as 8 hex digits, so leaked tokens are easy to detect and scan for.
+pub fn prefixed_token(prefix: &str) -> Result<SecretString, Error> {
+    if !TOKEN_PREFIXES.contains(&prefix) {
+        return Err(Error::Crypto);
+    }
+    const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let mut bytes = digest(token()?.expose_secret());
+    let mut chars = [0u8; 43];
+    for digit in chars.iter_mut().rev() {
+        let mut carry = 0u16;
+        for byte in &mut bytes {
+            let current = (carry << 8) | u16::from(*byte);
+            *byte = (current / 62) as u8;
+            carry = current % 62;
+        }
+        *digit = ALPHABET[carry as usize];
+    }
+    let payload = std::str::from_utf8(&chars).map_err(|_| Error::Crypto)?;
+    Ok(format!("{prefix}{payload}{:08x}", crc32fast::hash(&chars)).into())
+}
+
 pub fn recovery_codes() -> Result<Vec<String>, Error> {
     (0..10)
         .map(|_| Ok(URL_SAFE_NO_PAD.encode(random::<16>()?)))
@@ -354,6 +380,22 @@ pub struct Enrollment {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prefixed_tokens_are_typed_and_checksummed() {
+        let a = prefixed_token("bgrt_").unwrap();
+        let b = prefixed_token("bgrt_").unwrap();
+        let (a, b) = (a.expose_secret(), b.expose_secret());
+        assert_eq!(a.len(), 56);
+        assert_ne!(a, b);
+        let body = &a[5..48];
+        assert!(body.bytes().all(|c| c.is_ascii_alphanumeric()));
+        assert_eq!(
+            &a[48..],
+            format!("{:08x}", crc32fast::hash(body.as_bytes()))
+        );
+        assert_eq!(prefixed_token("bgj_").unwrap().expose_secret().len(), 55);
+        assert!(prefixed_token("xyz_").is_err());
+    }
     #[test]
     fn column_seal_is_bound_to_its_row() {
         let key = MasterKey::generate().unwrap();

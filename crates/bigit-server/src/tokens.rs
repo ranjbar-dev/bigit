@@ -5,7 +5,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode as Status, header},
     response::{IntoResponse, Response},
 };
-use bigit_crypto::{digest, token};
+use bigit_crypto::digest;
 use bigit_db::{PgPool, tokens as db};
 use bigit_server::contract::{self as api, CreateToken, IssuedToken, TokenInfo};
 use secrecy::{ExposeSecret, SecretString};
@@ -32,26 +32,7 @@ pub fn register(router: Router) -> Router {
 }
 
 pub(crate) fn issue_secret(prefix: &str) -> Result<SecretString> {
-    if !matches!(
-        prefix,
-        "bgt_" | "bgp_" | "bgd_" | "bgj_" | "bgr_" | "bgrt_" | "bgtt_"
-    ) {
-        return Err(ERROR);
-    }
-    const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    let mut bytes = digest(token().map_err(|_| ERROR)?.expose_secret());
-    let mut chars = [0u8; 43];
-    for digit in chars.iter_mut().rev() {
-        let mut carry = 0u16;
-        for byte in &mut bytes {
-            let current = (carry << 8) | u16::from(*byte);
-            *byte = (current / 62) as u8;
-            carry = current % 62;
-        }
-        *digit = ALPHABET[carry as usize];
-    }
-    let payload = std::str::from_utf8(&chars).map_err(|_| ERROR)?;
-    Ok(format!("{prefix}{payload}{:08x}", crc32fast::hash(&chars)).into())
+    bigit_crypto::prefixed_token(prefix).map_err(|_| ERROR)
 }
 
 pub enum RequireScope {
