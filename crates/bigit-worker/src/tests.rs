@@ -518,3 +518,19 @@ async fn pipeline_emails_reach_the_author_when_allowed(pool: PgPool) {
     drain(&w_).await;
     assert_eq!(inbox(&w_).await.1.len(), 2);
 }
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn audit_chain_is_verified_once_per_interval(pool: PgPool) {
+    let w = worker(&pool);
+    user(&pool, "chain").await;
+    let first = w
+        .verify_audit_chain()
+        .await
+        .unwrap()
+        .expect("due on first run");
+    assert!(first.intact(), "{first:?}");
+    let status = bigit_db::audit_chain::status(&pool).await.unwrap().unwrap();
+    assert_eq!(status.result, first);
+    // Not due again within the interval.
+    assert!(w.verify_audit_chain().await.unwrap().is_none());
+}

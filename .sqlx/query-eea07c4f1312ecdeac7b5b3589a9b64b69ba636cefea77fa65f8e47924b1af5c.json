@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE audit_events SET details='{\"n\":1}' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eea07c4f1312ecdeac7b5b3589a9b64b69ba636cefea77fa65f8e47924b1af5c"
+}

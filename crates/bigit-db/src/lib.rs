@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod admin;
 pub mod ai;
+pub mod audit_chain;
 pub mod boards;
 pub mod ci;
 pub mod events;

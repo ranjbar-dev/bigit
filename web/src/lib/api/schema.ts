@@ -143,6 +143,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/registry/gc": {
         parameters: {
             query?: never;
@@ -4612,6 +4628,9 @@ export interface components {
             public_key: string;
             title: string;
         };
+        AdminHealth: {
+            audit_chain: components["schemas"]["AuditChainHealth"];
+        };
         AdminUser: {
             email: string;
             /** Format: int64 */
@@ -4875,6 +4894,28 @@ export interface components {
             expire_at?: string | null;
             /** Format: int64 */
             size: number;
+        };
+        /** @description The last `audit_chain_verify` run (SECURITY.md §9). */
+        AuditChainHealth: {
+            /**
+             * Format: int64
+             * @description Events whose hash or link does not verify.
+             */
+            broken_events: number;
+            /** @description When the last verification ran (RFC 3339, UTC). */
+            checked_at?: string | null;
+            /**
+             * Format: int64
+             * @description Events checked by the last verification.
+             */
+            events_checked: number;
+            /**
+             * Format: int64
+             * @description The first event that does not verify.
+             */
+            first_broken_id?: number | null;
+            /** @description `ok`, `broken`, or `unknown` when no verification has run yet. */
+            status: string;
         };
         AuditEvent: {
             action: string;
@@ -8275,6 +8316,53 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    admin_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminHealth"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

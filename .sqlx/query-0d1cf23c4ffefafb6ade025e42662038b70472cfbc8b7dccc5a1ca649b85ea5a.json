@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM audit_events WHERE $1::bigint IS NULL OR id < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0d1cf23c4ffefafb6ade025e42662038b70472cfbc8b7dccc5a1ca649b85ea5a"
+}

@@ -520,6 +520,36 @@
         }
       }
     },
+    "/api/v1/admin/health": {
+      "get": {
+        "tags": [],
+        "operationId": "admin_health",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHealth"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/admin/registry/gc": {
       "post": {
         "tags": [],
@@ -21460,6 +21490,18 @@
         },
         "additionalProperties": false
       },
+      "AdminHealth": {
+        "type": "object",
+        "required": [
+          "audit_chain"
+        ],
+        "properties": {
+          "audit_chain": {
+            "$ref": "#/components/schemas/AuditChainHealth"
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminUser": {
         "type": "object",
         "required": [
@@ -22212,6 +22254,47 @@
           "size": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuditChainHealth": {
+        "type": "object",
+        "description": "The last `audit_chain_verify` run (SECURITY.md §9).",
+        "required": [
+          "status",
+          "events_checked",
+          "broken_events"
+        ],
+        "properties": {
+          "broken_events": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Events whose hash or link does not verify."
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the last verification ran (RFC 3339, UTC)."
+          },
+          "events_checked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Events checked by the last verification."
+          },
+          "first_broken_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The first event that does not verify."
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`, `broken`, or `unknown` when no verification has run yet."
           }
         },
         "additionalProperties": false

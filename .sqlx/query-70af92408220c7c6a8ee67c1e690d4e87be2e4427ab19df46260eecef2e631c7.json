@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(action,entity_type) VALUES($1,'test')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70af92408220c7c6a8ee67c1e690d4e87be2e4427ab19df46260eecef2e631c7"
+}

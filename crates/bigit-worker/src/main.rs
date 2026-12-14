@@ -18,6 +18,11 @@ const KINDS: [&str; 2] = ["send_email", "notify"];
 const HOOK_KINDS: [&str; 2] = ["webhook_event", "deliver_webhook"];
 /// Concurrent webhook loops.
 const HOOK_LOOPS: usize = 4;
+/// The audit hash chain is verified when the last check is older than this (nightly; the
+/// hourly housekeeping tick picks it up). SECURITY.md §9.
+const AUDIT_CHAIN_INTERVAL_SECS: f64 = 23.0 * 3600.0;
+/// Audit events per verification query.
+const AUDIT_CHAIN_BATCH: i64 = 5000;
 
 struct Worker {
     pool: PgPool,
@@ -139,13 +144,41 @@ impl Worker {
         }
     }
 
-    /// Hourly housekeeping: the webhook delivery log retention.
+    /// The `audit_chain_verify` job: recomputes the audit log's hash chain when the last
+    /// check is due and records the result for the admin health page. `None` when not due.
+    async fn verify_audit_chain(
+        &self,
+    ) -> anyhow::Result<Option<bigit_db::audit_chain::Verification>> {
+        use bigit_db::audit_chain;
+        if !audit_chain::due(&self.pool, AUDIT_CHAIN_INTERVAL_SECS).await? {
+            return Ok(None);
+        }
+        let result = audit_chain::verify(&self.pool, AUDIT_CHAIN_BATCH).await?;
+        audit_chain::record(&self.pool, &result).await?;
+        Ok(Some(result))
+    }
+
+    /// Hourly housekeeping: the webhook delivery log retention and the nightly audit chain
+    /// verification.
     async fn housekeeping(&self) -> anyhow::Result<()> {
         loop {
             match self.prune_deliveries().await {
                 Ok(n) if n > 0 => tracing::info!(deleted = n, "webhook delivery log pruned"),
                 Ok(_) => {}
                 Err(_) => tracing::warn!("webhook delivery log pruning failed"),
+            }
+            match self.verify_audit_chain().await {
+                Ok(Some(r)) if r.intact() => {
+                    tracing::info!(events = r.events, "audit chain verified");
+                }
+                Ok(Some(r)) => tracing::error!(
+                    events = r.events,
+                    broken = r.broken,
+                    first_broken_id = r.first_broken_id,
+                    "audit chain BROKEN"
+                ),
+                Ok(None) => {}
+                Err(_) => tracing::warn!("audit chain verification failed"),
             }
             tokio::select! {
                 _=tokio::signal::ctrl_c()=>return Ok(()),

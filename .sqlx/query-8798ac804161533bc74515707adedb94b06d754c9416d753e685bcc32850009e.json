@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "ALTER TABLE audit_events DISABLE TRIGGER audit_guard",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "8798ac804161533bc74515707adedb94b06d754c9416d753e685bcc32850009e"
+}

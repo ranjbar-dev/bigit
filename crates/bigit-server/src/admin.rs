@@ -6,7 +6,9 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bigit_db::{admin as db, namespaces};
-use bigit_server::contract::{self as api, AdminUser, AuditEvent, GroupSecurity, Settings};
+use bigit_server::contract::{
+    self as api, AdminHealth, AdminUser, AuditChainHealth, AuditEvent, GroupSecurity, Settings,
+};
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -22,6 +24,7 @@ pub fn register(app: Router) -> Router {
     let app = api::settings(app, settings);
     let app = api::save_settings(app, save);
     let app = api::audit_events(app, events);
+    let app = api::admin_health(app, health);
     api::group_security(app, group)
 }
 #[derive(Deserialize)]
@@ -105,6 +108,30 @@ async fn unblock(auth: Admin, Path(id): Path<i64>) -> Result<Status> {
 }
 async fn reset(auth: Admin, Path(id): Path<i64>) -> Result<Status> {
     change(auth, id, db::Change::Reset).await
+}
+/// The admin health page: the last audit hash-chain verification (worker job
+/// `audit_chain_verify`, or `bigit-admin audit-verify`).
+async fn health(auth: Admin) -> Result<Json<AdminHealth>> {
+    let status = bigit_db::audit_chain::status(&auth.pool)
+        .await
+        .map_err(|_| ERROR)?;
+    let audit_chain = match status {
+        None => AuditChainHealth {
+            status: "unknown".into(),
+            checked_at: None,
+            events_checked: 0,
+            broken_events: 0,
+            first_broken_id: None,
+        },
+        Some(s) => AuditChainHealth {
+            status: if s.result.intact() { "ok" } else { "broken" }.into(),
+            checked_at: Some(s.checked_at),
+            events_checked: s.result.events,
+            broken_events: s.result.broken,
+            first_broken_id: s.result.first_broken_id,
+        },
+    };
+    Ok(Json(AdminHealth { audit_chain }))
 }
 async fn settings(auth: Admin) -> Result<Json<Settings>> {
     let mut value=db::settings(&auth.pool).await.map_err(|_|ERROR)?.unwrap_or_else(||serde_json::json!({"require_2fa":false,"grace_days":7,"default_visibility":"private"}));

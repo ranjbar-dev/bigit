@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,prev_hash,row_hash,\n public.digest(prev_hash || convert_to((to_jsonb(a) - 'prev_hash' - 'row_hash')::text,'UTF8'),'sha256') AS \"computed!\"\n FROM audit_events a WHERE id>$1 ORDER BY id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "audit_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "prev_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit_events",
+            "name": "prev_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "row_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit_events",
+            "name": "row_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "computed!",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "4d6a59711327bbf0ea34f97ce2abbceb31e906af4431fdd69aaa222da439ad1f"
+}

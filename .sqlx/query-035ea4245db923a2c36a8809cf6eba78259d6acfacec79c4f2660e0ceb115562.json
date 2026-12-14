@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_set(jsonb_set(to_jsonb(a),'{prev_hash}',to_jsonb(encode(prev_hash,'hex'))),\n '{row_hash}',to_jsonb(encode(row_hash,'hex'))) AS \"event!\"\n FROM audit_events a WHERE id>$1 AND occurred_at<to_timestamp($2) ORDER BY id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "035ea4245db923a2c36a8809cf6eba78259d6acfacec79c4f2660e0ceb115562"
+}

@@ -1008,6 +1008,38 @@ endpoint!(
         (status = 429, description = "Rate limited")
     )
 );
+/// The last `audit_chain_verify` run (SECURITY.md §9).
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AuditChainHealth {
+    /// `ok`, `broken`, or `unknown` when no verification has run yet.
+    pub status: String,
+    /// When the last verification ran (RFC 3339, UTC).
+    pub checked_at: Option<String>,
+    /// Events checked by the last verification.
+    pub events_checked: i64,
+    /// Events whose hash or link does not verify.
+    pub broken_events: i64,
+    /// The first event that does not verify.
+    pub first_broken_id: Option<i64>,
+}
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdminHealth {
+    pub audit_chain: AuditChainHealth,
+}
+endpoint!(
+    admin_health,
+    get,
+    "/api/v1/admin/health",
+    responses(
+        (status = 200, body = AdminHealth),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
 endpoint!(audit_events,get,"/api/v1/admin/audit_events",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100),("actor"=Option<i64>,Query),("action"=Option<String>,Query),("from"=Option<String>,Query),("to"=Option<String>,Query),("format"=Option<String>,Query)),responses((status=200,body=[AuditEvent]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
 endpoint!(
     group_security,
@@ -1047,6 +1079,7 @@ endpoint!(
         settings,
         save_settings,
         audit_events,
+        admin_health,
         group_security,
         forgot_password,
         reset_password,
@@ -1109,6 +1142,8 @@ endpoint!(
         Settings,
         GroupSecurity,
         AuditEvent,
+        AuditChainHealth,
+        AdminHealth,
         ForgotPassword,
         ResetPassword,
         AddSshKey,

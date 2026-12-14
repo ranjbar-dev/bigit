@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(action,entity_type,details)\n VALUES('audit.pruned','audit_event',jsonb_build_object('deleted',$1::bigint,'first_kept',$2::bigint,'anchor',$3::text,'before',to_timestamp($4)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab877bad2c5a6410afbc40993af0c2f4662378fbc6739b25f5188c16ca2208e3"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT decode(details->>'anchor','hex') AS \"anchor!\" FROM audit_events\n WHERE action='audit.pruned' AND details->>'anchor' ~ '^[0-9a-f]{64}$' ORDER BY id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "anchor!",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "df635d721e9d29f561db9a5879610d4546e4a989627491e139c44120c750df8a"
+}

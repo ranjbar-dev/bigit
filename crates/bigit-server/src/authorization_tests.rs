@@ -488,3 +488,47 @@ async fn membership_changes(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn admin_health_reports_the_audit_chain(pool: PgPool) {
+    let admin = signed_in(&pool, true, true).await;
+    let ordinary = signed_in(&pool, false, true).await;
+    let stale = signed_in(&pool, true, false).await;
+    for (session, expected) in [(None, 404), (Some(&ordinary), 404), (Some(&stale), 403)] {
+        assert_eq!(
+            request(&pool, "GET", "/admin/health", session, None, Value::Null)
+                .await
+                .status(),
+            expected
+        );
+    }
+    let get = || {
+        request(
+            &pool,
+            "GET",
+            "/admin/health",
+            Some(&admin),
+            None,
+            Value::Null,
+        )
+    };
+    let health = ok(get().await).await;
+    assert_eq!(health["audit_chain"]["status"], "unknown");
+    assert_eq!(health["audit_chain"]["checked_at"], Value::Null);
+    let result = bigit_db::audit_chain::verify(&pool, 100).await.unwrap();
+    bigit_db::audit_chain::record(&pool, &result).await.unwrap();
+    let health = ok(get().await).await;
+    assert_eq!(health["audit_chain"]["status"], "ok");
+    assert_eq!(health["audit_chain"]["events_checked"], result.events);
+    let broken = bigit_db::audit_chain::Verification {
+        events: 9,
+        broken: 2,
+        first_broken_id: Some(4),
+        last_id: Some(9),
+    };
+    bigit_db::audit_chain::record(&pool, &broken).await.unwrap();
+    let health = ok(get().await).await;
+    assert_eq!(health["audit_chain"]["status"], "broken");
+    assert_eq!(health["audit_chain"]["broken_events"], 2);
+    assert_eq!(health["audit_chain"]["first_broken_id"], 4);
+}

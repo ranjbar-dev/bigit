@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod audit;
 mod backup;
 mod init;
 mod rotate;
@@ -11,7 +12,8 @@ const USAGE: &str = "usage: bigit-admin init | init-monitoring [--dir DIR] \
 | create-admin --username USER --email EMAIL | runner-registration-token [--output FILE] \
 | search-reindex [--project ID] | generate-key --output FILE \
 | rotate-key --old FILE --new FILE [--check] | backup-keygen --identity FILE --recipient FILE \
-| backup-encrypt --recipient AGE_RECIPIENT | backup-decrypt";
+| backup-encrypt --recipient AGE_RECIPIENT | backup-decrypt | audit-verify \
+| audit-export --before YYYY-MM-DD | audit-prune --before YYYY-MM-DD";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -103,6 +105,35 @@ async fn main() -> Result<()> {
             .await?
         }
         "create-admin" => create_admin(rest).await,
+        "audit-verify" if rest.is_empty() => {
+            if !audit::verify(&pool().await?).await? {
+                std::process::exit(audit::EXIT_BROKEN);
+            }
+            Ok(())
+        }
+        "audit-export" => {
+            let before = audit::parse_before(rest, "bigit-admin audit-export --before YYYY-MM-DD")?;
+            let n = audit::export(
+                &pool().await?,
+                before,
+                std::io::BufWriter::with_capacity(1 << 20, std::io::stdout().lock()),
+            )
+            .await?;
+            eprintln!("exported {n} audit events");
+            Ok(())
+        }
+        "audit-prune" => {
+            let before = audit::parse_before(rest, "bigit-admin audit-prune --before YYYY-MM-DD")?;
+            let url = tokio::task::spawn_blocking(Config::migration_url)
+                .await?
+                .ok()
+                .context("audit-prune needs the owner role (BIGIT__OWNER_URL_FILE)")?;
+            let owner = bigit_db::connect(&url)
+                .await
+                .ok()
+                .context("database connection failed")?;
+            audit::prune(&owner, before).await
+        }
         _ => anyhow::bail!(USAGE),
     }
 }
