@@ -77,6 +77,9 @@ impl MergeSettings {
 pub struct Member {
     pub user_id: i64,
     pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    pub is_bot: bool,
     pub access_level: i16,
 }
 pub fn is_conflict(e: &sqlx::Error) -> bool {
@@ -266,7 +269,7 @@ pub async fn members(
     after: i64,
     limit: i64,
 ) -> Result<Vec<Member>> {
-    sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text as "username!",m.access_level
+    sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text as "username!",u.name,u.avatar_path,u.is_bot,m.access_level
         FROM members m JOIN users u ON u.id=m.user_id
         WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id>$3 AND (m.expires_at IS NULL OR m.expires_at>now())
         ORDER BY m.user_id LIMIT $4"#,kind,id,after,limit).fetch_all(pool).await
@@ -283,7 +286,7 @@ pub async fn add_member(
     if !lock_owner(&mut tx, actor, kind, id).await? {
         return Ok(None);
     }
-    let Some(row)=sqlx::query!(r#"SELECT username::text as "username!" FROM users WHERE id=$1 AND state='active' AND NOT is_bot FOR SHARE"#,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
+    let Some(row)=sqlx::query!(r#"SELECT username::text as "username!",name,avatar_path,is_bot FROM users WHERE id=$1 AND state='active' AND NOT is_bot FOR SHARE"#,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
     sqlx::query!(
         "INSERT INTO members(user_id,source_type,source_id,access_level) VALUES($1,$2,$3,$4)",
         user,
@@ -297,6 +300,9 @@ pub async fn add_member(
     tx.commit().await?;
     Ok(Some(Member {
         username: row.username,
+        name: row.name,
+        avatar_path: row.avatar_path,
+        is_bot: row.is_bot,
         user_id: user,
         access_level: level,
     }))
@@ -319,7 +325,7 @@ pub async fn change_member(
         return Ok(None);
     }
     // Scoped bot grants belong to the credential lifecycle, never the members API.
-    let Some(old)=sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text AS "username!",m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 AND NOT u.is_bot FOR UPDATE OF m"#,kind,id,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
+    let Some(old)=sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text AS "username!",u.name,u.avatar_path,u.is_bot,m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 AND NOT u.is_bot FOR UPDATE OF m"#,kind,id,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
     let action = if let Some(new) = level {
         sqlx::query!("UPDATE members SET access_level=$4,updated_at=now() WHERE source_type=$1 AND source_id=$2 AND user_id=$3",kind,id,user,new).execute(&mut *tx).await?;
         "member.update"

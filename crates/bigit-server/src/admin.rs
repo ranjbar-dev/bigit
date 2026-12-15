@@ -462,22 +462,32 @@ async fn events(auth: Admin, uri: OriginalUri, Query(q): Query<Filters>) -> Resu
             )
                 .into_response()
         }
-        "json" => Json(
-            rows.into_iter()
-                .map(|r| AuditEvent {
-                    id: r.id,
-                    occurred_at: r.occurred_at,
-                    actor_id: r.actor_id,
-                    action: r.action,
-                    entity_type: r.entity_type,
-                    entity_id: r.entity_id,
-                    details: r.details,
-                    prev_hash: r.prev_hash,
-                    row_hash: r.row_hash,
-                })
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
+        "json" => {
+            // One batched lookup for the page's actors (deleted accounts stay `null`).
+            let actors = crate::issues::Users::load(
+                &auth.pool,
+                rows.iter().filter_map(|r| r.actor_id).collect(),
+            )
+            .await
+            .map_err(|_| ERROR)?;
+            Json(
+                rows.into_iter()
+                    .map(|r| AuditEvent {
+                        id: r.id,
+                        occurred_at: r.occurred_at,
+                        actor: r.actor_id.and_then(|id| actors.get(id).ok()),
+                        actor_id: r.actor_id,
+                        action: r.action,
+                        entity_type: r.entity_type,
+                        entity_id: r.entity_id,
+                        details: r.details,
+                        prev_hash: r.prev_hash,
+                        row_hash: r.row_hash,
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .into_response()
+        }
         _ => return Err(BAD),
     };
     paged(response, uri, cursor)

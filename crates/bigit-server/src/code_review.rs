@@ -180,6 +180,13 @@ pub struct MergeRequestCommit {
     pub committer_name: String,
     pub committer_email: String,
     pub committed_date: String,
+    /// The active account owning `author_email` as a verified address; `null` when none
+    /// matches and always `null` for anonymous viewers.
+    #[serde(default)]
+    pub author_user: Option<UserRef>,
+    /// The active account owning `committer_email` as a verified address (as `author_user`).
+    #[serde(default)]
+    pub committer_user: Option<UserRef>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

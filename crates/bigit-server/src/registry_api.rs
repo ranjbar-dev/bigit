@@ -35,6 +35,8 @@ pub struct RegistryUser {
     pub id: i64,
     pub username: String,
     pub name: String,
+    #[serde(default)]
+    pub avatar_path: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]

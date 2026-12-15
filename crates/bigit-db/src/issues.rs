@@ -291,6 +291,46 @@ pub struct UserRef {
     pub is_bot: bool,
 }
 
+/// A Git identity matched to an account.
+pub struct EmailUser {
+    /// The matched address, lowercased.
+    pub email: String,
+    pub user: UserRef,
+}
+
+/// Active users owning one of `emails` as a **verified** address (primary or secondary),
+/// for showing commit authors and committers. One statement for a whole page of commits;
+/// served by the unique index on `user_emails.email`. Unverified addresses never match,
+/// so nobody can claim another person's commits by adding their address.
+pub async fn by_verified_emails(pool: &PgPool, emails: &[String]) -> Result<Vec<EmailUser>> {
+    if emails.is_empty() {
+        return Ok(vec![]);
+    }
+    let rows = sqlx::query!(
+        r#"SELECT lower(e.email::text) AS "email!",u.id,u.username::text AS "username!",u.name,
+        u.avatar_path,u.is_bot
+        FROM user_emails e JOIN users u ON u.id=e.user_id
+        WHERE e.email=ANY($1::text[]::citext[]) AND e.verified_at IS NOT NULL
+        AND u.state='active'"#,
+        emails
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| EmailUser {
+            email: r.email,
+            user: UserRef {
+                id: r.id,
+                username: r.username,
+                name: r.name,
+                avatar_path: r.avatar_path,
+                is_bot: r.is_bot,
+            },
+        })
+        .collect())
+}
+
 /// Leave the direct members of this group or project out of a lookup.
 #[derive(Clone, Copy)]
 pub struct Exclude<'a> {

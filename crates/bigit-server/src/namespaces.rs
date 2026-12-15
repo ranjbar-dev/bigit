@@ -349,6 +349,9 @@ fn member_json(m: db::Member) -> Member {
     Member {
         user_id: m.user_id,
         username: m.username,
+        name: m.name,
+        avatar_path: m.avatar_path,
+        is_bot: m.is_bot,
         access_level: m.access_level,
     }
 }

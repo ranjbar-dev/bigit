@@ -431,6 +431,7 @@ fn tag_json(path: &str, t: &db::Tag, b: &Badges) -> RegistryTag {
                 id,
                 username: username.clone(),
                 name: t.pushed_by_name.clone().unwrap_or_default(),
+                avatar_path: t.pushed_by_avatar_path.clone(),
             }),
             _ => None,
         },
@@ -1157,6 +1158,7 @@ mod tests {
             pushed_by: None,
             pushed_by_username: None,
             pushed_by_name: None,
+            pushed_by_avatar_path: None,
             last_pulled_at: None,
             signatures_checked: true,
         }

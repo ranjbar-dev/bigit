@@ -75,7 +75,12 @@ pub(crate) fn file_json(f: db::File) -> PackageFile {
 
 fn package_json(p: db::Package) -> Package {
     let creator = match (p.creator_id, p.creator_username, p.creator_name) {
-        (Some(id), Some(username), Some(name)) => Some(PackageUser { id, username, name }),
+        (Some(id), Some(username), Some(name)) => Some(PackageUser {
+            id,
+            username,
+            name,
+            avatar_path: p.creator_avatar_path,
+        }),
         _ => None,
     };
     let pipeline = match (

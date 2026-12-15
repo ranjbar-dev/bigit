@@ -398,6 +398,7 @@ pub struct IssueHit {
     pub author_id: i64,
     pub author_username: String,
     pub author_name: String,
+    pub author_avatar_path: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -407,7 +408,7 @@ pub async fn visible_issues(pool: &PgPool, viewer: i64, ids: &[i64]) -> Result<V
     sqlx::query_as!(
         IssueHit,
         r#"SELECT i.id,i.iid,i.project_id,p.full_path::text AS "project_path!",i.title,i.state,i.confidential,
-        i.author_id,u.username::text AS "author_username!",u.name AS author_name,
+        i.author_id,u.username::text AS "author_username!",u.name AS author_name,u.avatar_path AS author_avatar_path,
         utc_time(i.created_at) AS "created_at!",utc_time(i.updated_at) AS "updated_at!"
         FROM issues i JOIN projects p ON p.id=i.project_id JOIN users u ON u.id=i.author_id
         WHERE i.id=ANY($2) AND issue_visible($1,i.id)"#,
@@ -431,6 +432,7 @@ pub struct MrHit {
     pub author_id: i64,
     pub author_username: String,
     pub author_name: String,
+    pub author_avatar_path: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -439,7 +441,7 @@ pub async fn visible_mrs(pool: &PgPool, viewer: i64, ids: &[i64]) -> Result<Vec<
     sqlx::query_as!(
         MrHit,
         r#"SELECT m.id,m.iid,m.project_id,p.full_path::text AS "project_path!",m.title,m.state,m.draft,
-        m.source_branch,m.target_branch,m.author_id,u.username::text AS "author_username!",u.name AS author_name,
+        m.source_branch,m.target_branch,m.author_id,u.username::text AS "author_username!",u.name AS author_name,u.avatar_path AS author_avatar_path,
         utc_time(m.created_at) AS "created_at!",utc_time(m.updated_at) AS "updated_at!"
         FROM merge_requests m JOIN projects p ON p.id=m.project_id JOIN users u ON u.id=m.author_id
         WHERE m.id=ANY($2) AND mr_visible($1,m.id)"#,

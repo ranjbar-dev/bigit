@@ -225,6 +225,11 @@ pub struct AddMember {
 pub struct Member {
     pub user_id: i64,
     pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    /// A bot account (project/deploy token users appear in project member lists).
+    #[serde(default)]
+    pub is_bot: bool,
     pub access_level: i16,
 }
 
@@ -321,7 +326,14 @@ pub struct UpdateProfile {
     pub name: Option<String>,
     pub theme: Option<String>,
     pub locale: Option<String>,
+    /// Base64 PNG still: at most 512 KiB and 512 px per side, not animated.
     pub avatar_png: Option<String>,
+    /// Base64 GIF, may be animated: at most 2 MiB (413 above), a canvas of at most 512 px
+    /// per side, 120 frames, 64 × 512 × 512 frame pixels in total and 60 s per loop. Frame
+    /// delays under 20 ms are raised to 20 ms. The server decodes every frame and writes a
+    /// new GIF (and a PNG of the first frame); a single frame is stored as a PNG. At most one
+    /// of `avatar_png`, `avatar_gif` and `remove_avatar`.
+    pub avatar_gif: Option<String>,
     pub remove_avatar: Option<bool>,
 }
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -352,10 +364,11 @@ endpoint!(
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
+        (status = 413, description = "Avatar upload too large"),
         (status = 429, description = "Rate limited")
     )
 );
-endpoint!(avatar,get,"/-/avatars/{id}",params(("id"=i64,Path)),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(avatar,get,"/-/avatars/{id}",params(("id"=i64,Path),("still"=Option<String>,Query,description="`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)")),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=304,description="Not modified"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
 endpoint!(
     change_email,
     post,
@@ -1215,6 +1228,9 @@ pub struct AuditEvent {
     pub id: i64,
     pub occurred_at: String,
     pub actor_id: Option<i64>,
+    /// The acting account, when it still exists.
+    #[serde(default)]
+    pub actor: Option<crate::planning::UserRef>,
     pub action: String,
     pub entity_type: String,
     pub entity_id: Option<i64>,

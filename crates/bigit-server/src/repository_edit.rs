@@ -175,6 +175,8 @@ async fn commit(
             committer_name: c.committer_name,
             committer_email: c.committer_email,
             committed_at: c.committed_at,
+            author_user: None,
+            committer_user: None,
         })
     })
     .await

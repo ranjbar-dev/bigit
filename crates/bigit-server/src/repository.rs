@@ -39,6 +39,13 @@ pub struct Commit {
     pub committer_name: String,
     pub committer_email: String,
     pub committed_at: String,
+    /// The active account owning `author_email` as a verified address; `null` when none
+    /// matches and always `null` for anonymous viewers.
+    #[serde(default)]
+    pub author_user: Option<crate::planning::UserRef>,
+    /// The active account owning `committer_email` as a verified address (as `author_user`).
+    #[serde(default)]
+    pub committer_user: Option<crate::planning::UserRef>,
 }
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

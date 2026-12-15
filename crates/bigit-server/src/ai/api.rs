@@ -198,6 +198,7 @@ fn view(task: db::Task, users: &HashMap<i64, api::AiUser>) -> api::AiTask {
             id: task.requested_by,
             username: String::new(),
             name: String::new(),
+            avatar_path: None,
         });
     api::AiTask {
         id: task.id,
@@ -242,6 +243,7 @@ async fn views(pool: &PgPool, tasks: Vec<db::Task>) -> Result<Vec<api::AiTask>> 
                     id: u.id,
                     username: u.username,
                     name: u.name,
+                    avatar_path: u.avatar_path,
                 },
             )
         })

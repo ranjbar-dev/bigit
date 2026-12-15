@@ -174,6 +174,8 @@ pub struct Schedule {
     pub next_run_at: Option<String>,
     pub owner_id: Option<i64>,
     pub owner_username: Option<String>,
+    pub owner_name: Option<String>,
+    pub owner_avatar_path: Option<String>,
     pub last_pipeline_id: Option<i64>,
     pub last_pipeline_status: Option<String>,
     pub deactivated_reason: Option<String>,
@@ -191,7 +193,8 @@ pub async fn schedules(
         Schedule,
         r#"SELECT s.id,s.project_id,s.description,s.ref AS ref_name,s.cron,s.cron_timezone,s.active,
  to_char(s.next_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS next_run_at,s.owner_id,
- (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS "owner_username?",s.last_pipeline_id,
+ (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS "owner_username?",
+ (SELECT u.name FROM users u WHERE u.id=s.owner_id) AS "owner_name?",(SELECT u.avatar_path FROM users u WHERE u.id=s.owner_id) AS "owner_avatar_path?",s.last_pipeline_id,
  (SELECT p.status FROM ci_pipelines p WHERE p.id=s.last_pipeline_id) AS "last_pipeline_status?",s.deactivated_reason,
  to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!"
@@ -210,7 +213,8 @@ pub async fn schedule(pool: &PgPool, project: i64, id: i64) -> Result<Option<Sch
         Schedule,
         r#"SELECT s.id,s.project_id,s.description,s.ref AS ref_name,s.cron,s.cron_timezone,s.active,
  to_char(s.next_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS next_run_at,s.owner_id,
- (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS "owner_username?",s.last_pipeline_id,
+ (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS "owner_username?",
+ (SELECT u.name FROM users u WHERE u.id=s.owner_id) AS "owner_name?",(SELECT u.avatar_path FROM users u WHERE u.id=s.owner_id) AS "owner_avatar_path?",s.last_pipeline_id,
  (SELECT p.status FROM ci_pipelines p WHERE p.id=s.last_pipeline_id) AS "last_pipeline_status?",s.deactivated_reason,
  to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
  to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!"
@@ -489,6 +493,8 @@ pub struct Trigger {
     pub token_prefix: String,
     pub owner_id: i64,
     pub owner_username: String,
+    pub owner_name: String,
+    pub owner_avatar_path: Option<String>,
     pub last_used_at: Option<String>,
     pub created_at: String,
 }
@@ -496,7 +502,7 @@ pub struct Trigger {
 pub async fn triggers(pool: &PgPool, project: i64, after: i64, limit: i64) -> Result<Vec<Trigger>> {
     sqlx::query_as!(
         Trigger,
-        r#"SELECT t.id,t.description,t.token_prefix,t.owner_id,u.username::text AS "owner_username!",
+        r#"SELECT t.id,t.description,t.token_prefix,t.owner_id,u.username::text AS "owner_username!",u.name AS owner_name,u.avatar_path AS owner_avatar_path,
  to_char(t.last_used_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_used_at,
  to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!"
  FROM ci_trigger_tokens t JOIN users u ON u.id=t.owner_id WHERE t.project_id=$1 AND t.id>$2 ORDER BY t.id LIMIT $3"#,

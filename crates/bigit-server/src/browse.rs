@@ -124,6 +124,8 @@ fn commit_info(row: read::Commit) -> Commit {
         committer_name: row.committer_name,
         committer_email: row.committer_email,
         committed_at: row.committed_at,
+        author_user: None,
+        committer_user: None,
     }
 }
 async fn tree(
@@ -287,13 +289,17 @@ fn download(cmd: std::process::Command, file_name: &str) -> Result<Response> {
 
 async fn commit(auth: Authorized, Path((id, sha)): Path<(String, String)>) -> Result<Json<Commit>> {
     let p = auth.repository(&id, 20).await?;
-    storage::run(move || {
+    let mut row = storage::run(move || {
         let root = storage::root(p.id)?;
         let reader = Reader::open(&root).map_err(error)?;
         let target = reader.resolve(&sha).map_err(error)?;
-        Ok(Json(commit_info(reader.commit(target).map_err(error)?)))
+        Ok(commit_info(reader.commit(target).map_err(error)?))
     })
-    .await
+    .await?;
+    crate::commit_users::attach(&auth.pool, auth.viewer, &mut [&mut row])
+        .await
+        .map_err(|_| ERROR)?;
+    Ok(Json(row))
 }
 async fn signature(
     auth: Authorized,
@@ -322,7 +328,7 @@ async fn commits(
 ) -> Result<Response> {
     let p = auth.repository(&id, 20).await?;
     let page = opt.page()?;
-    let rows = storage::run(move || {
+    let mut rows: Vec<Commit> = storage::run(move || {
         let root = storage::root(p.id)?;
         let reader = Reader::open(&root).map_err(error)?;
         let name = opt.reference.as_deref().unwrap_or(&p.default_branch);
@@ -343,6 +349,14 @@ async fn commits(
         Ok(commits.into_iter().map(commit_info).collect())
     })
     .await?;
+    rows.truncate(page.count + 1);
+    crate::commit_users::attach(
+        &auth.pool,
+        auth.viewer,
+        &mut rows.iter_mut().collect::<Vec<_>>(),
+    )
+    .await
+    .map_err(|_| ERROR)?;
     page.respond(rows, uri)
 }
 async fn languages(

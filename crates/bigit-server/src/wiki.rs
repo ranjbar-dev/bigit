@@ -444,10 +444,20 @@ async fn history(
                     committer_name: c.committer_name,
                     committer_email: c.committer_email,
                     committed_at: c.committed_at,
+                    author_user: None,
+                    committer_user: None,
                 },
             )
         })
         .collect();
+    let mut commits = commits;
+    crate::commit_users::attach(
+        &a.pool,
+        a.viewer,
+        &mut commits.iter_mut().map(|(_, c)| c).collect::<Vec<_>>(),
+    )
+    .await
+    .map_err(|_| ERROR)?;
     let keys: Vec<(String, usize)> = commits.iter().map(|(n, c)| (c.id.clone(), *n)).collect();
     crate::issues::paged(
         commits.into_iter().map(|(_, c)| c).collect(),

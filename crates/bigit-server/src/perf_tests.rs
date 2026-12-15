@@ -214,5 +214,8 @@ async fn hot_endpoints_stay_within_statement_budgets(
     within(&pool, &s, &format!("{p}/issues/{last}/discussions"), 8).await;
     within(&pool, &s, &format!("/groups/{gid}/issues?per_page=20"), 12).await;
     within(&pool, &s, &format!("{p}/labels"), 3).await;
+    // Authentication, project, and the rows: members carry name and avatar in the row
+    // query itself, so showing avatars adds no statement.
+    within(&pool, &s, &format!("{p}/members"), 3).await;
     pool.close().await;
 }

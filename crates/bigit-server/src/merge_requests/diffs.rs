@@ -83,10 +83,21 @@ async fn commits(
         .map_err(git_error)
     })
     .await?;
+    let found = crate::commit_users::resolve(
+        &a.pool,
+        a.viewer,
+        page.commits
+            .iter()
+            .flat_map(|c| [c.author_email.as_str(), c.committer_email.as_str()]),
+    )
+    .await
+    .map_err(internal)?;
     let items: Vec<api::MergeRequestCommit> = page
         .commits
         .into_iter()
         .map(|c| api::MergeRequestCommit {
+            author_user: found.get(&c.author_email),
+            committer_user: found.get(&c.committer_email),
             short_id: c.id.chars().take(8).collect(),
             id: c.id,
             title: c.title,

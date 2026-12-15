@@ -113,6 +113,7 @@ pub struct Tag {
     pub pushed_by: Option<i64>,
     pub pushed_by_username: Option<String>,
     pub pushed_by_name: Option<String>,
+    pub pushed_by_avatar_path: Option<String>,
     pub last_pulled_at: Option<String>,
     pub signatures_checked: bool,
 }
@@ -129,6 +130,7 @@ pub async fn tags(pool: &PgPool, repository: i64, after: &str, limit: i64) -> Re
  m.artifact_type,m.subject_digest,m.config,m.annotations,registry_time(t.pushed_at) AS "pushed_at!",t.pushed_by,
  (SELECT u.username::text FROM users u WHERE u.id=t.pushed_by) AS "pushed_by_username?",
  (SELECT u.name FROM users u WHERE u.id=t.pushed_by) AS "pushed_by_name?",
+ (SELECT u.avatar_path FROM users u WHERE u.id=t.pushed_by) AS "pushed_by_avatar_path?",
  registry_time(t.last_pulled_at) AS "last_pulled_at?",(m.signatures_checked_at IS NOT NULL) AS "signatures_checked!"
  FROM registry_tags t JOIN registry_manifests m ON m.repository_id=t.repository_id AND m.digest=t.manifest_digest
  WHERE t.repository_id=$1 AND t.name>$2::text COLLATE "C" ORDER BY t.name COLLATE "C" LIMIT $3"#,
@@ -152,6 +154,7 @@ pub async fn tag(pool: &PgPool, repository: i64, name: &str) -> Result<Option<Ta
  m.artifact_type,m.subject_digest,m.config,m.annotations,registry_time(t.pushed_at) AS "pushed_at!",t.pushed_by,
  (SELECT u.username::text FROM users u WHERE u.id=t.pushed_by) AS "pushed_by_username?",
  (SELECT u.name FROM users u WHERE u.id=t.pushed_by) AS "pushed_by_name?",
+ (SELECT u.avatar_path FROM users u WHERE u.id=t.pushed_by) AS "pushed_by_avatar_path?",
  registry_time(t.last_pulled_at) AS "last_pulled_at?",(m.signatures_checked_at IS NOT NULL) AS "signatures_checked!"
  FROM registry_tags t JOIN registry_manifests m ON m.repository_id=t.repository_id AND m.digest=t.manifest_digest
  WHERE t.repository_id=$1 AND t.name=$2"#,

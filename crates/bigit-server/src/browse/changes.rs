@@ -19,7 +19,7 @@ pub(super) async fn compare(
     Query(range): Query<Range>,
 ) -> Result<Json<Comparison>> {
     let p = auth.repository(&id, 20).await?;
-    storage::run(move || {
+    let Json(mut comparison) = storage::run(move || {
         let root = storage::root(p.id)?;
         let reader = Reader::open(&root).map_err(error)?;
         let from = reader.resolve(&range.from).map_err(error)?;
@@ -50,7 +50,15 @@ pub(super) async fn compare(
             merge_base_sha: merge_base,
         }))
     })
+    .await?;
+    crate::commit_users::attach(
+        &auth.pool,
+        auth.viewer,
+        &mut comparison.commits.iter_mut().collect::<Vec<_>>(),
+    )
     .await
+    .map_err(|_| ERROR)?;
+    Ok(Json(comparison))
 }
 pub(super) async fn diff(
     auth: Authorized,
@@ -222,5 +230,14 @@ pub(super) async fn blame(
         Ok(rows)
     })
     .await?;
+    let mut rows: Vec<BlameRange> = rows;
+    rows.truncate(page.count + 1);
+    crate::commit_users::attach(
+        &auth.pool,
+        auth.viewer,
+        &mut rows.iter_mut().map(|r| &mut r.commit).collect::<Vec<_>>(),
+    )
+    .await
+    .map_err(|_| ERROR)?;
     page.respond(rows, uri)
 }
