@@ -559,8 +559,14 @@ mod tests {
                 .iter()
                 .all(|u| u.get("email").is_none())
         );
-        // A project-only member is no member of the group.
-        assert_eq!(get(&pool, Some(&guest), groups.clone()).await.0, 404);
+        // A project-only member is no member of the group but sees it limited (GitLab's
+        // members autocomplete answers with `read_group`): the group's people only, never
+        // the project-only members.
+        let (status, _, found) = get(&pool, Some(&guest), groups.clone()).await;
+        assert_eq!(status, 200);
+        let names = usernames(&found);
+        assert_eq!(names[0], "alice");
+        assert_eq!(names.len(), 2, "alice and the owner: {names:?}");
         let (status, _, found) = get(&pool, Some(&me), groups.clone()).await;
         assert_eq!(status, 200);
         let names = usernames(&found);

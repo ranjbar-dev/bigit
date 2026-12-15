@@ -102,6 +102,13 @@ pub struct Group {
     /// Always present in responses.
     #[serde(default)]
     pub description: String,
+    /// True when the caller has no role in the group (`access_level` 0) and sees it only
+    /// because they are a direct member of a project or subgroup inside it: the overview,
+    /// the subgroups and projects they can see, members, and the group's issues, merge
+    /// requests, labels, milestones and boards, read-only. Settings, CI/CD, webhooks,
+    /// registry and every change stay hidden. Always present in responses.
+    #[serde(default)]
+    pub limited: bool,
 }
 
 /// `PATCH /groups/{id}` (Owner). Name, path, description and visibility are group

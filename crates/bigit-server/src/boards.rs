@@ -827,7 +827,7 @@ async fn move_issue(
             .await
             .map_err(internal)?
             .ok_or(HIDDEN)?;
-        if g.level < 10 {
+        if !bigit_core::policy::GroupView::of(g.level, g.limited).can_read() {
             return Err(HIDDEN);
         }
     }

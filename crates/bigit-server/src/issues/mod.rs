@@ -10,6 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bigit_core::issues as rules;
+use bigit_core::policy::GroupView;
 use bigit_db::{
     PgPool,
     issues::{self as db, Scope},
@@ -84,13 +85,17 @@ pub(crate) async fn project(
     Ok(scope)
 }
 
-/// Resolve a group the viewer can read (groups are private: Guest+).
+/// Resolve a group the viewer can see: Guest+, or limited visibility through a direct
+/// membership inside it (GitLab `read_group`, which brings `read_label`,
+/// `read_milestone`, `read_issue_board` and `read_group_member`). Callers that change
+/// anything check `group.level` (0 for limited viewers, so 403); the issue, merge request,
+/// board and milestone progress queries filter every row by the viewer's project access.
 pub(crate) async fn group(a: &Authorized, id: &str) -> Result<ns::Group> {
     let group = ns::group(&a.pool, a.viewer, lookup(id)?)
         .await
         .map_err(internal)?
         .ok_or(HIDDEN)?;
-    if group.level < 10 {
+    if !GroupView::of(group.level, group.limited).can_read() {
         return Err(HIDDEN);
     }
     Ok(group)
