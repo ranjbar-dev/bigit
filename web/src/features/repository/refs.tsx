@@ -19,6 +19,7 @@ import { api, read, complete, type Models } from "@/lib/api/client";
 import { TagRelease } from "@/features/releases/tag";
 import { useGitPages, useRefs } from "./pages";
 import { link, type Project } from "./model";
+import { RefField } from "./ref-selector";
 
 export const refName = z
   .string()
@@ -46,6 +47,7 @@ export function Refs({ project, tags }: { project: Project; tags: boolean }) {
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState("");
+  const [from, setFrom] = useState(project.default_branch);
   const label = tags ? "tag" : "branch";
   const id = String(project.id);
   async function refresh() {
@@ -93,13 +95,14 @@ export function Refs({ project, tags }: { project: Project; tags: boolean }) {
             <Field label={tags ? "Tag name" : "Branch name"}>
               <Input name="name" required />
             </Field>
-            <Field label="Create from">
-              <Input
-                name="ref_name"
-                defaultValue={project.default_branch}
-                required
-              />
-            </Field>
+            <RefField
+              project={project}
+              label="Create from"
+              name="ref_name"
+              commits
+              value={from}
+              onSelect={setFrom}
+            />
           </Form>
         </Panel>
       )}
