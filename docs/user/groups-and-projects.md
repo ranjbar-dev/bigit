@@ -72,8 +72,8 @@ To see the members, select **Manage > Members** in the project or group sidebar.
 Only Owners can manage members.
 
 1. Open **Manage > Members**.
-2. Enter the person's **User ID** and choose an **Access level**.
-3. Select **Add member**.
+2. Select the **User** field. A list of users opens right away, sorted by username; type part of a username or name to narrow it, then choose the person with the mouse or the arrow keys and Enter. People who are already direct members are not listed. Members who only inherit access from a parent group are listed, so you can give them a role on this project or subgroup directly.
+3. Choose an **Access level** and select **Add member**.
 
 To change a role, select **Edit role**, choose the new role and select **Save role**. To remove a member, select **Remove** and then **Confirm removal**. Removing a direct member doesn't remove access they inherit from a parent group.
 

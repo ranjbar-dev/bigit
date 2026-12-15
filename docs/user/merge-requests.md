@@ -41,7 +41,7 @@ The header shows the state, the source and target branches, and the merge widget
 
 The sidebar shows **Assignees**, **Reviewers** (with their review state), **Labels**, **Milestone**, the **Notifications** switch, the participants, the reference with **Copy reference**, and **Copy source branch name**.
 
-The author, and members with the Developer role or higher, can edit the title and description and close or reopen the merge request. Assignees, reviewers, labels and the milestone need the Developer role. Up to 20 assignees and 20 reviewers can be set; reviewers need at least the Reporter role.
+The author, and members with the Developer role or higher, can edit the title and description and close or reopen the merge request. Assignees, reviewers, labels and the milestone need the Developer role. Up to 20 assignees and 20 reviewers can be set; assignees and reviewers need at least the Reporter role. Both editors open a searchable list of the project's members (as for [issue assignees](issues.md#edit-an-issue)); Guests are shown but can't be chosen.
 
 ## Review changes
 
@@ -177,7 +177,7 @@ Select **Save changes** to apply them.
 
 ## Find merge requests
 
-The list at `/<group>/<project>/-/merge_requests` has **Open**, **Merged**, **Closed** and **All** tabs with counts. Search titles and descriptions, or select **Filters** to filter by **Author**, **Assignee**, **Reviewer**, **Milestone**, **Labels**, **Draft** (drafts only or ready only) and **Target branch**. Sorting works as in the issue list. Filters are kept in the URL, using the same parameter names as the issue list plus `reviewer_username`, `draft=yes|no` and `target_branch`. See [Find issues](issues.md#find-issues).
+The list at `/<group>/<project>/-/merge_requests` has **Open**, **Merged**, **Closed** and **All** tabs with counts. Search titles and descriptions, or select **Filters** to filter by **Author**, **Assignee**, **Reviewer** (each a searchable list of members, with **Any** and **No** choices for assignee and reviewer), **Milestone**, **Labels**, **Draft** (drafts only or ready only) and **Target branch**. Sorting works as in the issue list. Filters are kept in the URL, using the same parameter names as the issue list plus `reviewer_username`, `draft=yes|no` and `target_branch`. See [Find issues](issues.md#find-issues).
 
 ### Group merge request lists
 

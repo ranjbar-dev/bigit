@@ -278,7 +278,7 @@ Each runner in the list shows its status (**Online**, **Offline**, **Stale** or 
 
 Open **Pipelines** in the left sidebar. The list shows each pipeline's status, number, ref, commit, source, who started it, stages and duration, newest first.
 
-- Filter by **Status**, **Source** and **Branch or tag**.
+- Filter by **Status**, **Source**, **Branch or tag** and **Trigger author** (a searchable list of the project's members; the `username` URL parameter).
 - **Retry** or **Cancel** a pipeline from its row.
 - **Run pipeline** starts a pipeline: choose a branch or tag in **Run for branch name or tag**, optionally add **Variables** (a variable or a file), then select **Run pipeline**.
 - **CI lint** opens the [lint tool](#pipeline-editor-and-ci-lint).

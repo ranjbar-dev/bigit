@@ -38,6 +38,7 @@ Open the issue to see its description, the activity timeline with comments and s
 - Select **Edit** to change the title and description, then **Save changes**.
 - Select **Close issue** or **Reopen issue**.
 - In the sidebar, select **Edit** next to **Assignees**, **Labels**, **Milestone**, **Due date** or **Confidentiality**. Changes apply immediately. With no assignee, select **assign yourself**.
+- The **Assignees** list opens with the people who can be assigned: members of the project and of its parent groups. Current assignees come first, then you, then everyone else by username, with each person's role. Type to search by username or name, and select a person (or press Enter) to add or remove them; the list stays open so you can pick several. More people load when you scroll to the end or select **Load more users**. Press Escape to close the editor.
 - Use **Copy reference** to copy the issue's reference.
 
 The author, assignees and members with the Reporter role or higher can edit the title and description and close or reopen the issue. Labels, assignees, the milestone and the due date need the Reporter role. An issue can have up to 20 assignees.
@@ -102,7 +103,7 @@ Set a due date from the **Due date** section of the sidebar. Open issues past th
 The issue list at `/<group>/<project>/-/issues` has **Open**, **Closed** and **All** tabs with counts.
 
 - Type in **Search or filter results…** and press Enter to search titles and descriptions.
-- Select **Filters** to filter by **Author**, **Assignee** (a username, **Any assignee** or **No assignee**), **Milestone** (a milestone, **Any milestone** or **No milestone**), **Confidentiality**, and **Labels** (issues with all the selected labels, with any label, or without labels). Select **Apply filters**.
+- Select **Filters** to filter by **Author**, **Assignee** (a person, **Any assignee** or **No assignee**; both fields open a searchable list of the project's or group's members), **Milestone** (a milestone, **Any milestone** or **No milestone**), **Confidentiality**, and **Labels** (issues with all the selected labels, with any label, or without labels). Select **Apply filters**.
 - Active filters appear as tokens. Remove one with its close button, or select **Clear all**.
 - Choose an order under **Sort by**: **Created date**, **Created date, oldest first**, **Updated date** or **Updated date, oldest first**.
 
@@ -132,7 +133,7 @@ Members with the Reporter role or higher can change many issues at once.
 
 1. On the issue list, select **Bulk edit**.
 2. Select issues with their checkboxes, or select **Select all on this page**.
-3. Choose any of: **State**, **Add label**, **Remove label**, **Milestone** and **Assignee**. Leave the others at **No change**.
+3. Choose any of: **State**, **Add label**, **Remove label**, **Milestone** and **Assignee** (pick a member from the list, or **Unassigned**). Leave the others at **No change**.
 4. Select **Update selected**.
 
 Up to 100 issues can be updated in one go.
