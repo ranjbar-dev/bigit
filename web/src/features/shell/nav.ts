@@ -376,6 +376,16 @@ function groupSections(group: Group): NavSection[] {
       icon: Settings,
       routes: /^settings\/(?!members$)/,
       items: [
+        ...(group.access_level >= 50
+          ? [
+              {
+                label: "General",
+                command: "Group settings",
+                href: to("settings", "general"),
+                icon: Settings,
+              },
+            ]
+          : []),
         ...settings.filter((item) => item.label === "Webhooks"),
         ...(group.access_level >= 40
           ? [

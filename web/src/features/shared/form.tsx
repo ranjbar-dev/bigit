@@ -71,11 +71,17 @@ export function Form({
   submit,
   onSave,
   className,
+  describe,
+  label,
 }: {
   children?: ReactNode;
   submit: string;
   onSave: (values: Record<string, FormDataEntryValue>) => Promise<void>;
   className?: string;
+  /** A message for a failure this form knows more about (e.g. a 409), else the default. */
+  describe?: (failure: unknown) => string | undefined;
+  /** The form's accessible name. */
+  label?: string;
 }) {
   const readOnly = useContext(ReadOnlySession);
   const hydrated = useHydrated();
@@ -84,6 +90,7 @@ export function Form({
   return (
     <form
       method="post"
+      aria-label={label}
       onSubmit={(e) => {
         e.preventDefault();
         if (saving || readOnly) return;
@@ -100,7 +107,7 @@ export function Form({
               });
           })
           .catch((failure: unknown) => {
-            setError(describeFailure(failure));
+            setError(describe?.(failure) ?? describeFailure(failure));
           })
           .finally(() => {
             setSaving(false);

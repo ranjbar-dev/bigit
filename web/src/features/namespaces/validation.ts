@@ -1,5 +1,5 @@
 import { z } from "zod";
-const slug = z
+export const slug = z
   .string()
   .regex(
     /^[a-z0-9][a-z0-9_-]{0,62}$/,

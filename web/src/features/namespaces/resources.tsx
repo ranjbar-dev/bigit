@@ -104,6 +104,11 @@ const MergeRequestSettings = dynamic(
     ),
   { loading: () => <Skeleton /> },
 );
+const GroupGeneralSettings = dynamic(
+  () =>
+    import("./group_settings").then((module) => module.GroupGeneralSettings),
+  { loading: () => <Skeleton /> },
+);
 const ContentPages = dynamic(
   () =>
     import("@/features/content/pages").then((module) => module.ContentPages),
@@ -632,6 +637,8 @@ export function Overview({
   const tokens = route[0] === "settings" && route[1] === "access_tokens";
   const mergeSettings =
     route[0] === "settings" && route[1] === "merge_requests";
+  if (settings && !("visibility" in item))
+    return <GroupGeneralSettings key={item.id} group={item} />;
   if (route.length && !members && !("visibility" in item))
     return <NotFound what="page" />;
   if (
@@ -697,7 +704,7 @@ export function Overview({
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            {"visibility" in item && !settings && item.access_level === 50 && (
+            {!settings && item.access_level === 50 && (
               <Button variant="outline" asChild>
                 <Link href={full + "/-/settings/general"}>Settings</Link>
               </Button>
