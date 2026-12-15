@@ -17,12 +17,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Alert, Field, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import { projectLink, type Project } from "@/features/issues/model";
 import { UserAvatar } from "@/features/profile/avatar";
-import { useRefs } from "@/features/repository/pages";
+import { RefField } from "@/features/repository/ref-selector";
 import { link } from "@/features/repository/model";
 import { api, read } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -509,55 +509,6 @@ export function PipelineList({ project }: { project: Project }) {
   );
 }
 
-/** A branch and tag `<select>` (first 100 of each). */
-export function RefSelect({
-  project,
-  value,
-  onChange,
-  id,
-  tags = true,
-  ...props
-}: {
-  project: Project;
-  value: string;
-  onChange: (value: string) => void;
-  id?: string;
-  tags?: boolean;
-  "aria-describedby"?: string;
-}) {
-  const branches = useRefs(project, false);
-  const tagList = useRefs(project, true);
-  const names = branches.items.map((item) => item.name);
-  return (
-    <Select
-      id={id}
-      value={value}
-      aria-describedby={props["aria-describedby"]}
-      onChange={(event) => {
-        onChange(event.target.value);
-      }}
-    >
-      {!names.includes(value) && <option value={value}>{value}</option>}
-      <optgroup label="Branches">
-        {names.map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </optgroup>
-      {tags && tagList.items.length > 0 && (
-        <optgroup label="Tags">
-          {tagList.items.map((item) => (
-            <option key={"tag:" + item.name} value={item.name}>
-              {item.name}
-            </option>
-          ))}
-        </optgroup>
-      )}
-    </Select>
-  );
-}
-
 export type VariableRow = {
   key: string;
   value: string;
@@ -732,12 +683,13 @@ export function NewPipeline({ project }: { project: Project }) {
               });
           }}
         >
-          <Field
+          <RefField
+            project={project}
             label="Run for branch name or tag"
             hint="Pipelines run with the configuration of the selected ref."
-          >
-            <RefSelect project={project} value={ref} onChange={setRef} />
-          </Field>
+            value={ref}
+            onSelect={setRef}
+          />
           <VariableRows rows={rows} onChange={setRows} />
           <p className="text-xs text-muted">
             Specify variable values to be used in this run. Values are stored

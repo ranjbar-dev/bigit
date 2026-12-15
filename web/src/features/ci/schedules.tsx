@@ -41,12 +41,8 @@ import {
   statusKind,
   type Schedule,
 } from "./model";
-import {
-  RefSelect,
-  variableInput,
-  VariableRows,
-  type VariableRow,
-} from "./pipelines";
+import { RefField } from "@/features/repository/ref-selector";
+import { variableInput, VariableRows, type VariableRow } from "./pipelines";
 import { StatusIcon } from "./status";
 
 const schedulesKey = (project: number) => ["ci", project, "schedules"] as const;
@@ -646,16 +642,14 @@ function ScheduleEditor({
             ))}
           </Select>
         </label>
-        <label className="grid gap-1.5">
-          <span className="font-medium">Select target branch or tag</span>
-          <RefSelect
-            project={project}
-            value={draft.ref}
-            onChange={(value) => {
-              set("ref", value);
-            }}
-          />
-        </label>
+        <RefField
+          project={project}
+          label="Select target branch or tag"
+          value={draft.ref}
+          onSelect={(value) => {
+            set("ref", value);
+          }}
+        />
         {kept.length > 0 && (
           <div className="grid gap-2">
             <p className="font-medium">Saved variables</p>

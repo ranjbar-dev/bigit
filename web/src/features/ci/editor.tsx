@@ -32,7 +32,7 @@ import {
   type LintResult,
 } from "./lint";
 import { ciPermissions } from "./model";
-import { RefSelect } from "./pipelines";
+import { RefSelector } from "@/features/repository/ref-selector";
 import type { YamlEditorHandle } from "./yaml-editor";
 
 import { CiConvertDialog } from "@/features/ai/ci";
@@ -343,21 +343,20 @@ export function PipelineEditor({ project }: { project: Project }) {
         <h1 className="text-2xl font-semibold tracking-tight">
           Pipeline editor
         </h1>
-        <label className="flex items-center gap-2 text-sm">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
           <span className="font-medium">Branch</span>
-          <span className="w-56">
-            <RefSelect
-              project={project}
-              tags={false}
-              value={branch}
-              onChange={(value) => {
-                router.push(
-                  pathname + "?branch_name=" + encodeURIComponent(value),
-                );
-              }}
-            />
-          </span>
-        </label>
+          <RefSelector
+            project={project}
+            tags={false}
+            label="Branch"
+            value={branch}
+            onSelect={(value) => {
+              router.push(
+                pathname + "?branch_name=" + encodeURIComponent(value),
+              );
+            }}
+          />
+        </div>
       </div>
       {file.isPending ? (
         <Skeleton />

@@ -28,7 +28,7 @@ import { Breadcrumbs, NotFound, Person } from "@/features/issues/components";
 import { isNotFound, type Project } from "@/features/issues/model";
 import { useActiveMilestones } from "@/features/issues/queries";
 import { ReleaseNotesGenerator } from "@/features/ai/release";
-import { RefSelect } from "@/features/ci/pipelines";
+import { RefField } from "@/features/repository/ref-selector";
 import { MarkdownEditor } from "@/features/markdown/editor";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
@@ -710,20 +710,14 @@ export function ReleaseEditor({
                 </span>
               </div>
               {!exists && tag.trim() && (
-                <div className="grid gap-1.5">
-                  <label className="grid gap-1.5">
-                    <span className="font-medium">Create from</span>
-                    <RefSelect
-                      project={project}
-                      value={ref}
-                      onChange={setRef}
-                      tags={false}
-                    />
-                  </label>
-                  <span className="text-xs text-muted">
-                    The branch the new tag points to (its latest commit).
-                  </span>
-                </div>
+                <RefField
+                  project={project}
+                  label="Create from"
+                  hint="The branch the new tag points to (its latest commit)."
+                  value={ref}
+                  onSelect={setRef}
+                  tags={false}
+                />
               )}
             </div>
             <label className="grid gap-1.5">
