@@ -13,6 +13,8 @@ import { api, type Models } from "@/lib/api/client";
 import { makeUser } from "@/features/profile/testing";
 import type { Project } from "@/features/issues/model";
 import { MergeWidget } from "@/features/merge_requests/widget";
+import { ciKeys } from "./api";
+import { CommitPipeline } from "./commit";
 import { describeCron } from "./cron";
 import {
   linkPath,
@@ -147,6 +149,27 @@ describe("status mapping", () => {
       expect(badge.textContent).toBe(STATUSES[kind].label);
     },
   );
+
+  it("links a commit's newest pipeline by its status, and shows nothing without one", () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData(ciKeys.sha(project.id, "ab"), [
+      { id: 12, status: "success", warnings: true },
+    ]);
+    client.setQueryData(ciKeys.sha(project.id, "cd"), []);
+    render(
+      <QueryClientProvider client={client}>
+        <CommitPipeline project={project} sha="ab" />
+        <CommitPipeline project={project} sha="cd" />
+      </QueryClientProvider>,
+    );
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("aria-label")).toBe("Pipeline: warning");
+    expect(links[0].getAttribute("href")).toBe("/eng/web/-/pipelines/12");
+    expect(links[0].querySelector("[data-status=warning]")).not.toBeNull();
+  });
 
   it("formats durations like GitLab", () => {
     expect(formatDuration(5)).toBe("00:05");

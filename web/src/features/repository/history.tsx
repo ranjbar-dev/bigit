@@ -9,6 +9,7 @@ import { api, read, type Models } from "@/lib/api/client";
 import { Form, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
+import { CommitPipeline } from "@/features/ci/commit";
 import { GitAuthor } from "@/features/shared/avatar";
 import { useGitPages } from "./pages";
 import { RefField } from "./ref-selector";
@@ -79,6 +80,7 @@ function CommitRow({
           </time>
         </p>
       </div>
+      {signature && <CommitPipeline project={project} sha={commit.id} />}
       {signature && <Signature project={project} sha={commit.id} />}
       <Link
         className="rounded-md border border-line px-2 py-1 font-mono text-xs hover:text-accent"
@@ -233,7 +235,10 @@ export function CommitView({
       <Panel className="grid gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold wrap-anywhere">{data.title}</h2>
-          <Signature project={project} sha={data.id} />
+          <span className="flex items-center gap-3">
+            <CommitPipeline project={project} sha={data.id} />
+            <Signature project={project} sha={data.id} />
+          </span>
         </div>
         <span className="flex min-w-0 flex-wrap items-center gap-x-1 wrap-anywhere">
           <GitAuthor
