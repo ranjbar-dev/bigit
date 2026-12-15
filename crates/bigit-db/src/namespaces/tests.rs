@@ -57,3 +57,96 @@ async fn inherited_access_and_audit(pool: PgPool) -> Result<()> {
     );
     Ok(())
 }
+
+/// A pool whose connections run as the application role, as the server and worker do in
+/// production (the test database owner may do anything).
+async fn app_pool(pool: &PgPool) -> Result<PgPool> {
+    sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::Executor::execute(conn, "SET ROLE bigit_app").await?;
+                Ok(())
+            })
+        })
+        .connect_with((*pool.connect_options()).clone())
+        .await
+}
+
+/// Every group and project lifecycle operation works with the application role's grants:
+/// renames and transfers (which drop and record redirect routes), archive, delete and
+/// restore. A missing grant fails here as "permission denied", not in production.
+#[sqlx::test]
+async fn lifecycle_runs_as_the_application_role(pool: PgPool) -> Result<()> {
+    use groups::{GroupChange, GroupOutcome};
+    use lifecycle::{Change, Outcome};
+    let owner = user(&pool, "owner").await?;
+    let app = app_pool(&pool).await?;
+    let root = create_group(&app, owner, None, "Root".into(), "root").await?;
+    let root_id = root.id;
+    let other = create_group(&app, owner, None, "Other".into(), "other").await?;
+    let other_ns = other.namespace_id;
+    let child = create_group(&app, owner, Some(root), "Child".into(), "child").await?;
+    let child_id = child.id;
+    let p = create_project(&app, owner, child, "App".into(), "app", "private".into()).await?;
+    let rename = |path: &str| GroupChange::Update {
+        name: None,
+        path: Some(path.into()),
+        description: None,
+        visibility: None,
+    };
+    let applied = |o: GroupOutcome| matches!(o, GroupOutcome::Applied(_));
+    // Rename, then take the old path back: the alias it left is dropped (DELETE).
+    assert!(applied(
+        groups::apply(&app, owner, root_id, rename("moved")).await?
+    ));
+    assert_eq!(groups::redirect(&app, "root").await?, Some(root_id));
+    assert!(applied(
+        groups::apply(&app, owner, root_id, rename("root")).await?
+    ));
+    assert_eq!(groups::redirect(&app, "root").await?, None);
+    assert_eq!(groups::redirect(&app, "moved").await?, Some(root_id));
+    // Transfer under another group and back to the top level.
+    let to = Some(other_ns);
+    assert!(applied(
+        groups::apply(&app, owner, child_id, GroupChange::Transfer(to)).await?
+    ));
+    assert!(applied(
+        groups::apply(&app, owner, child_id, GroupChange::Transfer(None)).await?
+    ));
+    assert!(applied(
+        groups::apply(&app, owner, child_id, GroupChange::Delete).await?
+    ));
+    assert!(applied(
+        groups::apply(&app, owner, child_id, GroupChange::Restore).await?
+    ));
+    // The project: rename, transfer, archive, delete and restore.
+    let project_ok = |o: Outcome| matches!(o, Outcome::Applied(_));
+    let update = Change::Update {
+        name: None,
+        path: Some("renamed".into()),
+        visibility: None,
+        merge: MergeSettings::default(),
+    };
+    assert!(project_ok(
+        lifecycle::apply(&app, owner, p.id, update).await?
+    ));
+    assert_eq!(lifecycle::redirect(&app, "child/app").await?, Some(p.id));
+    assert!(project_ok(
+        lifecycle::apply(&app, owner, p.id, Change::Transfer(other_ns)).await?
+    ));
+    assert!(project_ok(
+        lifecycle::apply(&app, owner, p.id, Change::Archive(true)).await?
+    ));
+    assert!(project_ok(
+        lifecycle::apply(&app, owner, p.id, Change::Archive(false)).await?
+    ));
+    assert!(project_ok(
+        lifecycle::apply(&app, owner, p.id, Change::Delete).await?
+    ));
+    assert!(project_ok(
+        lifecycle::apply(&app, owner, p.id, Change::Restore).await?
+    ));
+    app.close().await;
+    Ok(())
+}
