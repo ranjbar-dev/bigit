@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import {
   Skeleton,
 } from "@/features/shared/form";
 import { useHydrated } from "@/features/shared/hydrated";
+import { SettingsBlock } from "@/features/shared/settings";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import {
   projectLink,
@@ -25,55 +26,6 @@ import { api, complete, read, type Models } from "@/lib/api/client";
 import { MAINTAINER, OWNER } from "./model";
 import { Runners } from "./runners";
 import { Variables } from "./variables";
-
-/** A GitLab settings block: a title, a one-line description and an Expand toggle. */
-export function SettingsBlock({
-  id,
-  title,
-  description,
-  children,
-  open: initial = false,
-}: {
-  id: string;
-  title: string;
-  description: string;
-  children: ReactNode;
-  open?: boolean;
-}) {
-  const [open, setOpen] = useState(initial);
-  useEffect(() => {
-    if (location.hash === "#" + id) setOpen(true);
-  }, [id]);
-  return (
-    <section
-      id={id}
-      aria-labelledby={id + "-title"}
-      className="grid grid-cols-[minmax(0,1fr)] gap-4 border-b border-line pb-6"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid min-w-0 gap-1">
-          <h2 id={id + "-title"} className="text-lg font-semibold">
-            {title}
-          </h2>
-          <p className="text-sm text-muted">{description}</p>
-        </div>
-        <Button
-          variant="outline"
-          aria-expanded={open}
-          aria-controls={id + "-content"}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          {open ? "Collapse" : "Expand"}
-        </Button>
-      </div>
-      <div id={id + "-content"} hidden={!open}>
-        {open && children}
-      </div>
-    </section>
-  );
-}
 
 export const generalSchema = z.object({
   ci_config_path: z

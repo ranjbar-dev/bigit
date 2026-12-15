@@ -17,7 +17,7 @@ import { useHydrated } from "@/features/shared/hydrated";
 import { useFormat } from "@/features/shared/format";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import type { Group, Project } from "@/features/issues/model";
-import { SettingsBlock } from "@/features/ci/settings";
+import { SettingsBlock } from "@/features/shared/settings";
 import { formatBytes } from "@/features/ci/model";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { registryKeys } from "./api";
