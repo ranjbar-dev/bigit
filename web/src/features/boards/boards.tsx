@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -75,7 +76,8 @@ import {
   type Owner,
 } from "@/features/issues/queries";
 import { UserAvatar } from "@/features/profile/avatar";
-import { Alert, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { useHydrated } from "@/features/shared/hydrated";
 import { useLiveUpdates } from "@/features/shared/events";
@@ -157,7 +159,7 @@ export function BoardsPage({ owner, id }: { owner: Owner; id?: number }) {
       <Breadcrumbs path={owner.item.full_path} trail={trail} />
       <h1 className="text-2xl font-semibold tracking-tight">Issue boards</h1>
       {boards.isPending || first !== undefined ? (
-        <Skeleton />
+        <Loading />
       ) : boards.isError ? (
         isNotFound(boards.error) ? (
           <NotFound what="page" />
@@ -242,8 +244,8 @@ function CreateBoardForm({
         />
       </label>
       {error && <Alert>{error}</Alert>}
-      <Button type="submit" disabled={busy || !hydrated}>
-        {busy ? "Please wait…" : "Create board"}
+      <Button type="submit" disabled={!hydrated} pending={busy}>
+        Create board
       </Button>
     </form>
   );
@@ -262,7 +264,7 @@ function BoardLoader({
     queryKey: boardKeys.board(owner, id),
     queryFn: () => getBoard(owner, id),
   });
-  if (board.isPending) return <Skeleton />;
+  if (board.isPending) return <Loading variant="page" />;
   if (board.isError)
     return isNotFound(board.error) ? (
       <div className="grid gap-5">
@@ -474,7 +476,7 @@ function BoardView({
         {announcement}
       </p>
       {lists.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : lists.isError ? (
         <Retry error={lists.error} refetch={lists.refetch} />
       ) : (
@@ -736,8 +738,8 @@ function EditBoard({ owner, board }: { owner: Owner; board: Board }) {
               </label>
             </fieldset>
             {error && <Alert>{error}</Alert>}
-            <Button type="submit" disabled={busy || !hydrated}>
-              {busy ? "Please wait…" : "Save changes"}
+            <Button type="submit" disabled={!hydrated} pending={busy}>
+              Save changes
             </Button>
           </form>
           <div className="grid gap-2 border-t border-line pt-4">
@@ -891,6 +893,8 @@ function Column({
   const format = useFormat();
   const query = useInfiniteQuery({
     queryKey: boardKeys.issues(owner, board.id, list.id, filters),
+    // A filter change keeps the cards until the new ones arrive.
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       listIssues(owner, board.id, list.id, filters, pageParam),
@@ -1063,10 +1067,8 @@ function Column({
           className="grid min-h-24 flex-1 content-start gap-2 overflow-y-auto p-2"
         >
           {query.isPending ? (
-            <li className="grid gap-2" role="status">
-              <span className="sr-only">Loading issues</span>
-              <span className="h-20 rounded-lg bg-zinc-200 motion-safe:animate-pulse dark:bg-zinc-800" />
-              <span className="h-20 rounded-lg bg-zinc-200 motion-safe:animate-pulse dark:bg-zinc-800" />
+            <li className="grid">
+              <Loading label="Loading issues" className="min-h-42" />
             </li>
           ) : query.isError ? (
             <li>
@@ -1096,12 +1098,12 @@ function Column({
           <Button
             variant="outline"
             className="h-8 w-full"
-            disabled={query.isFetchingNextPage}
+            pending={query.isFetchingNextPage}
             onClick={() => {
               void query.fetchNextPage();
             }}
           >
-            {query.isFetchingNextPage ? "Loading…" : "Load more issues"}
+            Load more issues
           </Button>
         </div>
       )}
