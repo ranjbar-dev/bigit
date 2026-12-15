@@ -36,12 +36,9 @@ import { LiveUpdates } from "@/features/live/live";
 import { useAccount } from "@/features/auth/account";
 import { Logo } from "@/components/brand/logo";
 import { isPublicEntry } from "@/lib/public-entry";
-import {
-  Alert,
-  Retry,
-  Skeleton,
-  ReadOnlySession,
-} from "@/features/shared/form";
+import { Alert, Retry, ReadOnlySession } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
+import { RouteFade } from "@/components/ui/route-fade";
 import { cn } from "@/lib/utils";
 import { useFormat } from "@/features/shared/format";
 import { keys } from "@/features/issues/queries";
@@ -141,6 +138,9 @@ function Workspace({ children }: { children: ReactNode }) {
     });
   }
   const impersonating = user?.impersonator_id != null;
+  // While the account is loading, the header keeps the signed-in layout's
+  // slots (empty), so its controls do not move when it arrives.
+  const reserving = !user && !isEntry && account.isPending;
   const needsEnrollment =
     !impersonating &&
     user?.enrollment_required &&
@@ -366,7 +366,7 @@ function Workspace({ children }: { children: ReactNode }) {
           {failed && <Alert>Sign out failed. Try again.</Alert>}
         </section>
       )}
-      <header className="flex h-16 items-center gap-2 border-b border-line bg-panel px-3 sm:gap-3 sm:px-4">
+      <header className="shell-header flex h-16 items-center gap-2 border-b border-line bg-panel px-3 sm:gap-3 sm:px-4">
         <Button
           variant="ghost"
           size="icon"
@@ -379,6 +379,9 @@ function Workspace({ children }: { children: ReactNode }) {
         >
           <PanelLeft />
         </Button>
+        {reserving && (
+          <span aria-hidden className="size-10 shrink-0 md:hidden" />
+        )}
         {user && (
           // Narrow screens: the sidebar opens as a drawer (a modal dialog, so
           // focus stays inside, Escape closes it and focus returns here).
@@ -425,13 +428,22 @@ function Workspace({ children }: { children: ReactNode }) {
           <Logo variant="lockup" />
         </Link>
         {user && <feA.HeaderSearch project={project} group={group} />}
+        {reserving && (
+          <span
+            aria-hidden
+            className="hidden w-64 md:ml-auto md:block lg:w-80"
+          />
+        )}
         <Button
           variant="outline"
           // Named by its content, "Commands: open command palette", which
           // starts with the visible text (WCAG 2.5.3 label in name); the key
           // hint is announced through aria-keyshortcuts.
           aria-keyshortcuts="Control+K Meta+K"
-          className={cn("ml-auto px-3 text-muted", user && "md:ml-0")}
+          className={cn(
+            "ml-auto px-3 text-muted",
+            (user || reserving) && "md:ml-0",
+          )}
           onClick={() => {
             setCreating(false);
             setOpen(true);
@@ -482,11 +494,17 @@ function Workspace({ children }: { children: ReactNode }) {
             </Link>
           </Button>
         )}
+        {reserving && (
+          <>
+            <span aria-hidden className="size-10 shrink-0" />
+            <span aria-hidden className="size-10 shrink-0" />
+          </>
+        )}
         <Button
           size="icon"
           variant="ghost"
           aria-label="Toggle theme"
-          className={cn(user && "hidden sm:flex")}
+          className={cn((user || reserving) && "hidden sm:flex")}
           onClick={() => {
             chooseTheme(resolvedTheme === "dark" ? "light" : "dark");
           }}
@@ -494,6 +512,7 @@ function Workspace({ children }: { children: ReactNode }) {
           <Sun className="hidden dark:block" />
           <Moon className="dark:hidden" />
         </Button>
+        {reserving && <span aria-hidden className="size-10 shrink-0" />}
         {user && (
           <UserMenu user={user} onSignOut={signOut} onShortcuts={openHelp} />
         )}
@@ -501,7 +520,7 @@ function Workspace({ children }: { children: ReactNode }) {
       <div className="flex flex-1">
         <aside
           className={cn(
-            "hidden shrink-0 border-r border-line bg-panel p-2 md:block",
+            "shell-sidebar hidden shrink-0 border-r border-line bg-panel p-2 md:block",
             compact ? "w-16" : "w-56",
           )}
         >
@@ -536,15 +555,17 @@ function Workspace({ children }: { children: ReactNode }) {
                       : undefined
                 }
               />
-              {user && !needsEnrollment ? (
-                <ReadOnlySession.Provider value={impersonating}>
-                  {children}
-                </ReadOnlySession.Provider>
-              ) : account.error && !unauthorized ? (
-                <Retry error={account.error} refetch={account.refetch} />
-              ) : (
-                <Skeleton />
-              )}
+              <RouteFade>
+                {user && !needsEnrollment ? (
+                  <ReadOnlySession.Provider value={impersonating}>
+                    {children}
+                  </ReadOnlySession.Provider>
+                ) : account.error && !unauthorized ? (
+                  <Retry error={account.error} refetch={account.refetch} />
+                ) : (
+                  <Loading variant="page" />
+                )}
+              </RouteFade>
             </div>
           )}
         </main>
