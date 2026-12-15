@@ -104,7 +104,7 @@ function Label({ item }: { item: NavLink }) {
       </span>
       {item.count !== undefined && " "}
       {item.count !== undefined && (
-        <span className="rounded-full bg-zinc-100 px-1.5 text-xs leading-5 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+        <span className="min-w-6 rounded-full bg-zinc-100 px-1.5 text-center text-xs leading-5 text-zinc-700 tabular-nums dark:bg-zinc-800 dark:text-zinc-300">
           {item.count} <span className="sr-only">open</span>
         </span>
       )}
