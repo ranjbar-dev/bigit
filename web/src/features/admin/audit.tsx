@@ -4,7 +4,8 @@ import { useState } from "react";
 import { z } from "zod";
 import { api, read, type Models } from "@/lib/api/client";
 import { Input, Select } from "@/components/ui/input";
-import { Form, Field, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Form, Field, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
 
 const date = z.union([
@@ -40,14 +41,15 @@ function Events({ filters }: { filters: Filters }) {
       api.GET("/api/v1/admin/audit_events", {
         params: { query: { ...query, ...filters } },
       }),
+    { scope: 2 },
   );
   if (events.error)
     return <Retry error={events.error} refetch={events.refetch} />;
-  if (events.isPending) return <Skeleton />;
+  if (events.isPending) return <Loading variant="page" />;
   return (
     <Panel className="grid gap-4">
       {!events.items.length && <p>No matching audit events.</p>}
-      <ul className="divide-y divide-line">
+      <ul aria-busy={events.isPlaceholderData} className="divide-y divide-line">
         {events.items.map((event) => (
           <li key={event.id} className="grid gap-1 py-3 wrap-anywhere">
             <div className="flex flex-wrap justify-between gap-2">

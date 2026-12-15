@@ -1,6 +1,6 @@
 "use client";
 import { Suspense } from "react";
-import { Skeleton } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { NotFound } from "@/features/issues/components";
 import type { Project } from "@/features/issues/model";
 import { ProjectAiSettingsPage } from "./settings";
@@ -26,5 +26,5 @@ export function AiPages({
     ) : (
       <AiTaskList project={project} />
     );
-  return <Suspense fallback={<Skeleton />}>{page}</Suspense>;
+  return <Suspense fallback={<Loading variant="page" />}>{page}</Suspense>;
 }

@@ -8,14 +8,8 @@ import { useAccount } from "@/features/auth/account";
 import { CurrentPassword, sudo, useElevated } from "@/features/auth/sudo";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import {
-  Form,
-  Field,
-  Panel,
-  Section,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Form, Field, Panel, Section, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
 
 export function AdminArea({
@@ -69,7 +63,7 @@ export function Directory() {
   const [confirm, setConfirm] = useState<{ id: number; action: Action }>();
   const [message, setMessage] = useState("");
   if (users.error) return <Retry error={users.error} refetch={users.refetch} />;
-  if (users.isPending) return <Skeleton />;
+  if (users.isPending) return <Loading variant="page" />;
   return (
     <Panel>
       {message && <p role="status">{message}</p>}
@@ -222,7 +216,7 @@ export function InstanceSettings() {
   const [saved, setSaved] = useState(false);
   if (settings.error)
     return <Retry error={settings.error} refetch={settings.refetch} />;
-  if (!settings.data) return <Skeleton />;
+  if (!settings.data) return <Loading variant="page" />;
   return (
     <Panel className="max-w-xl">
       <Form

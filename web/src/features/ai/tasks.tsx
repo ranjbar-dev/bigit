@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CircleSlash, RotateCw, Settings, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import {
   Breadcrumbs,
   CountTabs,
@@ -133,7 +134,7 @@ export function AiTaskList({ project }: { project: Project }) {
         }
       />
       {list.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : list.items.length === 0 ? (
@@ -175,10 +176,10 @@ export function AiTaskList({ project }: { project: Project }) {
               type="button"
               variant="outline"
               className="justify-self-start"
-              disabled={list.isFetchingNextPage}
+              pending={list.isFetchingNextPage}
               onClick={() => void list.fetchNextPage()}
             >
-              {list.isFetchingNextPage ? "Loading…" : "Load more"}
+              Load more
             </Button>
           )}
         </>
@@ -382,7 +383,7 @@ export function AiTaskDetail({
     return (
       <div className="grid gap-5">
         <Breadcrumbs path={project.full_path} trail={trail} />
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (task.isError)
@@ -521,7 +522,7 @@ export function AiTaskDetail({
                 </button>
               </Alert>
             ) : !log.loaded ? (
-              <Skeleton />
+              <Loading />
             ) : log.bytes === 0 && !active ? (
               <p className="text-sm text-muted">This task has no log.</p>
             ) : log.bytes === 0 ? (

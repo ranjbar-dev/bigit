@@ -7,12 +7,8 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { api, read } from "@/lib/api/client";
-import {
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Breadcrumbs } from "@/features/issues/components";
 import type { Project } from "@/features/issues/model";
@@ -112,7 +108,7 @@ export function ProjectAiSettingsPage({ project }: { project: Project }) {
         </p>
       </div>
       {settings.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : settings.isError ? (
         <Retry error={settings.error} refetch={settings.refetch} />
       ) : (

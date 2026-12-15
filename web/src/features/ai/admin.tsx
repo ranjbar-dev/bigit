@@ -7,12 +7,8 @@ import { CircleCheck, CircleSlash, CircleX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { api, read, type Models } from "@/lib/api/client";
-import {
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { TimeAgo } from "@/features/issues/components";
 import { useFormat } from "@/features/shared/format";
@@ -92,7 +88,7 @@ export function AdminAi() {
   return (
     <div className="grid min-w-0 gap-6">
       {settings.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : settings.isError ? (
         <Retry error={settings.error} refetch={settings.refetch} />
       ) : (
@@ -376,7 +372,7 @@ function Usage() {
         </label>
       </div>
       {usage.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : usage.isError ? (
         <Retry error={usage.error} refetch={usage.refetch} />
       ) : (
