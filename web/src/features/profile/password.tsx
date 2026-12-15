@@ -15,9 +15,9 @@ import {
   Panel,
   ReadOnlySession,
   Section,
-  Skeleton,
   describeFailure,
 } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, ApiFailure, complete, type Models } from "@/lib/api/client";
 import { useHydrated } from "@/features/shared/hydrated";
 
@@ -50,7 +50,7 @@ const EMPTY: Values = { current_password: "", new_password: "", confirm: "" };
 /** GitLab's "User settings → Password" page. */
 export function PasswordSettings() {
   const user = useAccount().data;
-  if (!user) return <Skeleton />;
+  if (!user) return <Loading variant="page" />;
   return (
     <Section
       title="Password"

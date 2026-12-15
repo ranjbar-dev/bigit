@@ -5,14 +5,8 @@ import Link from "next/link";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Field,
-  Form,
-  Panel,
-  Retry,
-  Section,
-  Skeleton,
-} from "@/features/shared/form";
+import { Field, Form, Panel, Retry, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { CurrentPassword, sudo } from "./sudo";
@@ -331,7 +325,7 @@ export function Credentials({ kind }: { kind: Kind }) {
         />
       )}
       {entries.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : entries.isError ? (
         <Retry error={entries.error} refetch={entries.refetch} />
       ) : entries.items.length ? (

@@ -5,14 +5,8 @@ import { toast } from "sonner";
 import { ShieldCheck } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/ui/input";
-import {
-  Field,
-  Form,
-  Panel,
-  Retry,
-  Section,
-  Skeleton,
-} from "@/features/shared/form";
+import { Field, Form, Panel, Retry, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { api, read, type Models } from "@/lib/api/client";
 
@@ -85,7 +79,7 @@ export function NotificationSettings() {
           </p>
         </div>
         {global.isPending ? (
-          <Skeleton />
+          <Loading />
         ) : global.isError ? (
           <Retry error={global.error} refetch={global.refetch} />
         ) : (
@@ -168,7 +162,7 @@ function Overrides() {
         </p>
       </div>
       {groups.isPending || projects.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : groups.isError ? (
         <Retry error={groups.error} refetch={groups.refetch} />
       ) : projects.isError ? (
@@ -238,7 +232,7 @@ function SourceLevel({ source, name }: { source: Source; name: string }) {
         }),
       ),
   });
-  if (setting.isPending) return <Skeleton />;
+  if (setting.isPending) return <Loading />;
   if (setting.isError)
     return <Retry error={setting.error} refetch={setting.refetch} />;
   return (

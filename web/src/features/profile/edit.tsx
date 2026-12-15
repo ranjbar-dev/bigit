@@ -15,9 +15,9 @@ import {
   Panel,
   ReadOnlySession,
   Section,
-  Skeleton,
   describeFailure,
 } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, read, type Models } from "@/lib/api/client";
 import { UserAvatar, bumpAvatarRevision } from "./avatar";
 import { AvatarError, checkAvatarFile, encodeAvatar } from "./avatar-image";
@@ -35,7 +35,7 @@ const readOnlyInput = "bg-zinc-100 text-muted dark:bg-zinc-900";
 export function EditProfile() {
   const account = useAccount();
   const user = account.data;
-  if (!user) return <Skeleton />;
+  if (!user) return <Loading variant="page" />;
   return (
     <Section
       title="Edit profile"
@@ -226,12 +226,13 @@ function AvatarSettings({ user }: { user: Models["User"] }) {
           {pending && (
             <>
               <Button
-                disabled={busy || readOnly}
+                disabled={readOnly}
+                pending={busy}
                 onClick={() => {
                   void save({ avatar_png: pending.base64 }, "Avatar updated");
                 }}
               >
-                {busy ? "Please wait…" : "Save avatar"}
+                Save avatar
               </Button>
               <Button variant="outline" disabled={busy} onClick={reset}>
                 Cancel

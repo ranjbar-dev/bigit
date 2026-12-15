@@ -13,8 +13,8 @@ import {
   Form,
   Panel,
   Retry,
-  Skeleton,
 } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { CurrentPassword, sudo } from "./sudo";
 
@@ -111,7 +111,7 @@ export function Passkeys() {
       {keys.error ? (
         <Retry error={keys.error} refetch={keys.refetch} />
       ) : keys.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : keys.items.length === 0 ? (
         <p>No passkeys registered.</p>
       ) : (

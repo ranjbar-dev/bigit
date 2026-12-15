@@ -7,7 +7,8 @@ import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/ui/input";
 import { useAccount } from "@/features/auth/account";
-import { Field, Form, Panel, Section, Skeleton } from "@/features/shared/form";
+import { Field, Form, Panel, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import {
   LOCALES,
   formatDateTime,
@@ -37,7 +38,7 @@ const SAMPLE_NUMBER = 1234567.89;
 
 export function Appearance() {
   const user = useAccount().data;
-  if (!user) return <Skeleton />;
+  if (!user) return <Loading variant="page" />;
   return (
     <Section
       title="Preferences"

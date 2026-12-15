@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccount } from "@/features/auth/account";
 import { CurrentPassword, sudo } from "@/features/auth/sudo";
-import { Field, Form, Panel, Section, Skeleton } from "@/features/shared/form";
+import { Field, Form, Panel, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, ApiFailure, complete } from "@/lib/api/client";
 
 const FRAGMENT = /^#confirm_email=([A-Za-z0-9_-]{16,256})$/;
@@ -70,7 +71,7 @@ export function AccountSettings() {
     };
   }, [client]);
   const user = account.data;
-  if (!user) return <Skeleton />;
+  if (!user) return <Loading variant="page" />;
   return (
     <Section
       title="Account"

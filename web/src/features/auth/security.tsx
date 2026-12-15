@@ -10,14 +10,8 @@ import Image from "next/image";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Field,
-  Form,
-  Panel,
-  Section,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Field, Form, Panel, Section, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { AdminArea, Directory } from "@/features/admin/area";
 import { useAccount } from "./account";
 import { CurrentPassword, sudo } from "./sudo";
@@ -30,7 +24,7 @@ export function Security() {
   const [codes, setCodes] = useState<string[]>();
   const client = useQueryClient();
   const user = account.data;
-  if (!user) return <Skeleton />;
+  if (!user) return <Loading variant="page" />;
   return (
     <Section
       title="Security"
@@ -245,7 +239,7 @@ export function Sessions() {
       description="Sign out devices you no longer use or recognize."
     >
       {sessions.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : sessions.isError ? (
         <Retry error={sessions.error} refetch={sessions.refetch} />
       ) : !sessions.items.length ? (

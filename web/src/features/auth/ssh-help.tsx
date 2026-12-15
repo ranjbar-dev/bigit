@@ -6,7 +6,8 @@ import { z } from "zod";
 import { api, read } from "@/lib/api/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Field, Panel, Skeleton } from "@/features/shared/form";
+import { Field, Panel } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 
 const sha256 = z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/);
 
@@ -86,7 +87,7 @@ export function SshHelp() {
           this server’s fingerprint.
         </p>
         {result.isFetching ? (
-          <Skeleton />
+          <Loading />
         ) : result.error || !result.data ? (
           <div className="grid gap-3">
             <p role="alert">
