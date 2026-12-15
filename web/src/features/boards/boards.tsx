@@ -70,11 +70,7 @@ import {
   readAll,
   type IssueFilters,
 } from "@/features/issues/model";
-import {
-  useAssignable,
-  useLabels,
-  type Owner,
-} from "@/features/issues/queries";
+import { useLabels, type Owner } from "@/features/issues/queries";
 import { UserAvatar } from "@/features/profile/avatar";
 import { Alert, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
@@ -341,12 +337,7 @@ function BoardView({
     queryFn: () => getLists(owner, board.id, filters),
   });
   const labels = useLabels(owner);
-  const project = owner.kind === "project" ? owner.item : undefined;
   const milestones = useBoardMilestones(owner);
-  const people = useAssignable(
-    project ?? ({ id: 0 } as Models["Project"]),
-    !!project,
-  );
   const shown = useMemo(
     () => orderLists(lists.data ?? [], board),
     [lists.data, board],
@@ -469,7 +460,10 @@ function BoardView({
         choices={{
           labels: labels.data ?? [],
           milestones: (milestones.data ?? []).map((m) => m.title),
-          people: (people.data ?? []).map((p) => p.username),
+          people: {
+            source: { kind: owner.kind, id: owner.item.id },
+            pinMe: owner.item.access_level >= 10,
+          },
         }}
       />
       <p aria-live="polite" role="status" className="sr-only">

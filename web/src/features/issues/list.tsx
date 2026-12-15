@@ -45,13 +45,7 @@ import {
   type IssueState,
   type Project,
 } from "./model";
-import {
-  keys,
-  useActiveMilestones,
-  useAssignable,
-  useLabels,
-  useStatistics,
-} from "./queries";
+import { keys, useActiveMilestones, useLabels, useStatistics } from "./queries";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -85,7 +79,10 @@ export function IssueList({ project }: { project: Project }) {
   const totals = useStatistics(project);
   const labels = useLabels({ kind: "project", item: project });
   const milestones = useActiveMilestones(project);
-  const people = useAssignable(project);
+  const people = {
+    source: { kind: "project", id: project.id },
+    pinMe: project.access_level >= 10,
+  } as const;
   const counts = statistics.data;
   const tabs: { value: IssueState; label: string; count?: number }[] = [
     { value: "opened", label: "Open", count: counts?.opened },
@@ -161,7 +158,7 @@ export function IssueList({ project }: { project: Project }) {
             choices={{
               labels: labels.data ?? [],
               milestones: (milestones.data ?? []).map((m) => m.title),
-              people: (people.data ?? []).map((p) => p.username),
+              people,
             }}
           />
           {list.isPending ? (
@@ -176,7 +173,6 @@ export function IssueList({ project }: { project: Project }) {
                   selected={selected}
                   labels={labels.data ?? []}
                   milestones={milestones.data ?? []}
-                  people={people.data ?? []}
                   onDone={() => {
                     setBulk(false);
                     setSelected([]);

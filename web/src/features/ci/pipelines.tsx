@@ -21,6 +21,7 @@ import { Alert, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
+import { PersonFilter } from "@/features/issues/filters";
 import { projectLink, type Project } from "@/features/issues/model";
 import { UserAvatar } from "@/features/profile/avatar";
 import { RefField } from "@/features/repository/ref-selector";
@@ -285,9 +286,11 @@ export function PipelineRow({
 }
 
 function Filters({
+  project,
   filters,
   apply,
 }: {
+  project: Project;
   filters: PipelineFilters;
   apply: (filters: PipelineFilters) => void;
 }) {
@@ -348,10 +351,30 @@ function Filters({
           }}
         />
       </label>
+      <div className="w-full sm:w-64">
+        <PersonFilter
+          label="Trigger author"
+          value={filters.username ?? ""}
+          onChange={(username) => {
+            apply({
+              ...filters,
+              ref: ref.trim() || undefined,
+              username: username || undefined,
+            });
+          }}
+          people={{
+            source: { kind: "project", id: project.id },
+            pinMe: project.access_level >= 10,
+          }}
+        />
+      </div>
       <Button type="submit" variant="outline">
         Filter
       </Button>
-      {(filters.status || filters.source || filters.ref) && (
+      {(filters.status ||
+        filters.source ||
+        filters.ref ||
+        filters.username) && (
         <Button
           type="button"
           variant="ghost"
@@ -375,7 +398,12 @@ export function PipelineList({ project }: { project: Project }) {
   const filters = parsePipelineFilters(new URLSearchParams(params.toString()));
   const list = usePipelines(project, filters);
   const can = ciPermissions(project);
-  const filtered = !!(filters.status || filters.source || filters.ref);
+  const filtered = !!(
+    filters.status ||
+    filters.source ||
+    filters.ref ||
+    filters.username
+  );
   const config = useCiConfig(project);
   useLivePipelines(
     project,
@@ -407,6 +435,7 @@ export function PipelineList({ project }: { project: Project }) {
       </div>
       <Filters
         key={pipelineFilterSearch(filters)}
+        project={project}
         filters={filters}
         apply={(next) => {
           router.push(pathname + pipelineFilterSearch(next));

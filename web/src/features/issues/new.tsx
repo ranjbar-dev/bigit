@@ -22,7 +22,8 @@ import {
   LabelPicker,
   MilestonePicker,
 } from "./pickers";
-import { keys, useActiveMilestones, useAssignable, useLabels } from "./queries";
+import { keys, useActiveMilestones, useLabels } from "./queries";
+import type { PickerUser } from "@/features/users/user-picker";
 
 const schema = z.object({
   title: z
@@ -45,7 +46,7 @@ export function NewIssue({ project }: { project: Project }) {
   const [description, setDescription] = useState("");
   const [confidential, setConfidential] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
-  const [assignees, setAssignees] = useState<number[]>([]);
+  const [assignees, setAssignees] = useState<PickerUser[]>([]);
   const [milestone, setMilestone] = useState<number>();
   const [due, setDue] = useState("");
   const [error, setError] = useState("");
@@ -53,7 +54,6 @@ export function NewIssue({ project }: { project: Project }) {
   const owner = { kind: "project", item: project } as const;
   const labelList = useLabels(owner);
   const milestones = useActiveMilestones(project);
-  const candidates = useAssignable(project, can.metadata);
   const dirty = !saving && Boolean(title || description);
   useUnsavedChanges(dirty);
   const trail = [
@@ -88,7 +88,7 @@ export function NewIssue({ project }: { project: Project }) {
     };
     if (can.metadata) {
       if (labels.length) body.labels = labels;
-      if (assignees.length) body.assignee_ids = assignees;
+      if (assignees.length) body.assignee_ids = assignees.map((p) => p.id);
       if (milestone) body.milestone_id = milestone;
       if (due) body.due_date = due;
     }
@@ -182,28 +182,18 @@ export function NewIssue({ project }: { project: Project }) {
             <Editable
               title="Assignees"
               canEdit
-              editor={() =>
-                candidates.isError ? (
-                  <Retry
-                    error={candidates.error}
-                    refetch={candidates.refetch}
-                  />
-                ) : (
-                  <AssigneePicker
-                    project={project}
-                    candidates={candidates.data ?? []}
-                    selected={assignees}
-                    onChange={setAssignees}
-                  />
-                )
-              }
+              editor={() => (
+                <AssigneePicker
+                  project={project}
+                  selected={assignees}
+                  onChange={setAssignees}
+                />
+              )}
             >
               {assignees.length ? (
                 <ul className="grid gap-1">
-                  {assignees.map((id) => (
-                    <li key={id}>
-                      @{candidates.data?.find((p) => p.id === id)?.username}
-                    </li>
+                  {assignees.map((person) => (
+                    <li key={person.id}>@{person.username}</li>
                   ))}
                 </ul>
               ) : (

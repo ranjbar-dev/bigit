@@ -13,7 +13,9 @@ import { aiRoute } from "@/features/ai/model";
 import { registryRoute } from "@/features/registry/model";
 import { webhooksRoute } from "@/features/webhooks/model";
 import { contentRoute } from "@/features/content/routes";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { pickerInvalidations, type PickerUser } from "@/features/users/queries";
+import { UserPicker } from "@/features/users/user-picker";
 import {
   BookMarked,
   ChevronRight,
@@ -134,7 +136,10 @@ const groupSchema = projectSchema.pick({ name: true, path: true }).extend({
   parent_id: z.union([z.literal("").transform(() => null), id]),
 });
 const membership = z.object({
-  user_id: id,
+  user_id: z
+    .string()
+    .min(1, "Select a user to add.")
+    .pipe(z.coerce.number<string>().int().positive()),
   access_level: z.coerce.number().pipe(z.literal([10, 20, 30, 40, 50])),
 });
 const roles = new Map([
@@ -411,6 +416,14 @@ function Members({ item }: { item: Resource }) {
   const user = useAccount();
   const [edit, setEdit] = useState<{ id: number; remove: boolean }>();
   const [added, setAdded] = useState<Models["Member"]>();
+  const [chosen, setChosen] = useState<PickerUser[]>([]);
+  const client = useQueryClient();
+  const refresh = async () => {
+    await Promise.all(
+      pickerInvalidations().map((filter) => client.invalidateQueries(filter)),
+    );
+    await list.refetch();
+  };
   if (list.isPending) return <Loading variant="page" />;
   if (list.isError) return <Retry error={list.error} refetch={list.refetch} />;
   const canAdd =
@@ -435,7 +448,7 @@ function Members({ item }: { item: Resource }) {
         <Panel>
           <Form
             submit="Add member"
-            className="items-end sm:grid-cols-[1fr_1fr_auto]"
+            className="items-start sm:grid-cols-2 [&>button]:justify-self-start"
             onSave={async (fields) => {
               const body = membership
                 .refine(
@@ -445,11 +458,25 @@ function Members({ item }: { item: Resource }) {
                 .parse(fields);
               const member = await read(api.POST(endpoint, { params, body }));
               setAdded(member);
-              await list.refetch();
+              setChosen([]);
+              await refresh();
             }}
           >
-            <Field label="User ID">
-              <Input name="user_id" required type="number" min={1} step={1} />
+            <Field
+              label="User"
+              hint="Users who are already direct members are not listed."
+            >
+              <UserPicker
+                label="User"
+                name="user_id"
+                source={
+                  isGroup
+                    ? { kind: "instance", excludeGroup: item.id }
+                    : { kind: "instance", excludeProject: item.id }
+                }
+                value={chosen}
+                onChange={setChosen}
+              />
             </Field>
             <Field label="Access level">
               <Select name="access_level" defaultValue="10">
@@ -526,7 +553,7 @@ function Members({ item }: { item: Resource }) {
                           );
                         setAdded(undefined);
                         setEdit(undefined);
-                        await list.refetch();
+                        await refresh();
                       }}
                     >
                       {edit.remove ? (

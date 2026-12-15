@@ -28,13 +28,10 @@ import {
   LabelPicker,
   MilestonePicker,
 } from "@/features/issues/pickers";
-import {
-  useActiveMilestones,
-  useAssignable,
-  useLabels,
-} from "@/features/issues/queries";
+import { useActiveMilestones, useLabels } from "@/features/issues/queries";
 import { link } from "@/features/repository/model";
 import { RefField } from "@/features/repository/ref-selector";
+import type { PickerUser } from "@/features/users/user-picker";
 import { mrKeys } from "./api";
 import { mrFailure } from "./failures";
 import { DEVELOPER, diffStats, mrLink, titleFromBranch } from "./model";
@@ -82,15 +79,14 @@ export function NewMergeRequest({ project }: { project: Project }) {
     forcedSquash || project.squash_option === "default_on",
   );
   const [labels, setLabels] = useState<string[]>([]);
-  const [assignees, setAssignees] = useState<number[]>([]);
-  const [reviewers, setReviewers] = useState<number[]>([]);
+  const [assignees, setAssignees] = useState<PickerUser[]>([]);
+  const [reviewers, setReviewers] = useState<PickerUser[]>([]);
   const [milestone, setMilestone] = useState<number>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const owner = { kind: "project", item: project } as const;
   const labelList = useLabels(owner);
   const milestones = useActiveMilestones(project);
-  const candidates = useAssignable(project);
   const ready = !!source && !!target && source !== target;
   const compare = useQuery({
     queryKey: ["compare", project.id, target, source],
@@ -151,8 +147,8 @@ export function NewMergeRequest({ project }: { project: Project }) {
         forcedSquash || project.squash_option === "never" ? undefined : squash,
     };
     if (labels.length) body.labels = labels;
-    if (assignees.length) body.assignee_ids = assignees;
-    if (reviewers.length) body.reviewer_ids = reviewers;
+    if (assignees.length) body.assignee_ids = assignees.map((p) => p.id);
+    if (reviewers.length) body.reviewer_ids = reviewers.map((p) => p.id);
     if (milestone) body.milestone_id = milestone;
     try {
       const mr = await read(
@@ -173,8 +169,6 @@ export function NewMergeRequest({ project }: { project: Project }) {
     labels.includes(l.name),
   );
   const chosenMilestone = milestones.data?.find((m) => m.id === milestone);
-  const person = (id: number) =>
-    candidates.data?.find((p) => p.id === id)?.username ?? String(id);
   const totals = (compare.data?.diffs ?? []).reduce(
     (sum, file) => {
       const stats = diffStats(file.diff);
@@ -441,27 +435,20 @@ export function NewMergeRequest({ project }: { project: Project }) {
                 key={name}
                 title={name}
                 canEdit
-                editor={() =>
-                  candidates.isError ? (
-                    <Retry
-                      error={candidates.error}
-                      refetch={candidates.refetch}
-                    />
-                  ) : (
-                    <AssigneePicker
-                      project={project}
-                      label={name}
-                      candidates={candidates.data ?? []}
-                      selected={value}
-                      onChange={set}
-                    />
-                  )
-                }
+                editor={() => (
+                  <AssigneePicker
+                    project={project}
+                    label={name}
+                    minimumRole={20}
+                    selected={value}
+                    onChange={set}
+                  />
+                )}
               >
                 {value.length ? (
                   <ul className="grid gap-1">
-                    {value.map((id) => (
-                      <li key={id}>@{person(id)}</li>
+                    {value.map((person) => (
+                      <li key={person.id}>@{person.username}</li>
                     ))}
                   </ul>
                 ) : (

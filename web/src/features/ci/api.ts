@@ -49,6 +49,7 @@ export function usePipelines(project: ProjectRef, filters: PipelineFilters) {
               status: filters.status,
               ref: filters.ref,
               source: filters.source,
+              username: filters.username,
               before: pageParam || undefined,
               per_page: PIPELINES_PER_PAGE,
             },

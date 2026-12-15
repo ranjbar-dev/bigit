@@ -33,6 +33,7 @@ import {
   MilestonePicker,
 } from "./pickers";
 import { useActiveMilestones, useAssignable, useLabels } from "./queries";
+import type { PickerUser } from "@/features/users/user-picker";
 import { NotificationsToggle } from "./subscription";
 import { AiTriage } from "@/features/ai/issue";
 
@@ -80,24 +81,17 @@ export function IssueSidebar({
   const overdue =
     issue.state === "opened" && !!issue.due_date && issue.due_date < today();
   const assigneeIds = issue.assignees.map((a) => a.id);
-  const assign = (ids: number[]) => {
-    const known = new Map<number, UserRef>(
-      issue.assignees.map((a) => [a.id, a]),
-    );
-    for (const person of candidates.data ?? [])
-      if (!known.has(person.id))
-        known.set(person.id, {
+  const assign = (people: PickerUser[]) => {
+    update.mutate({
+      body: { assignee_ids: people.map((person) => person.id) },
+      optimistic: {
+        assignees: people.map((person): UserRef => ({
           id: person.id,
           username: person.username,
-          name: person.username,
-        });
-    update.mutate({
-      body: { assignee_ids: ids },
-      optimistic: {
-        assignees: ids.flatMap((id) => {
-          const person = known.get(id);
-          return person ? [person] : [];
-        }),
+          name: person.name,
+          avatar_path: person.avatar_path ?? null,
+          is_bot: false,
+        })),
       },
     });
   };
@@ -113,18 +107,13 @@ export function IssueSidebar({
       <Editable
         title="Assignees"
         canEdit={can.metadata}
-        editor={() =>
-          candidates.isError ? (
-            <Retry error={candidates.error} refetch={candidates.refetch} />
-          ) : (
-            <AssigneePicker
-              project={project}
-              candidates={candidates.data ?? []}
-              selected={assigneeIds}
-              onChange={assign}
-            />
-          )
-        }
+        editor={() => (
+          <AssigneePicker
+            project={project}
+            selected={issue.assignees}
+            onChange={assign}
+          />
+        )}
       >
         {issue.assignees.length ? (
           <ul className="grid gap-2">
@@ -144,7 +133,8 @@ export function IssueSidebar({
                   type="button"
                   className="cursor-pointer text-accent hover:underline"
                   onClick={() => {
-                    assign([me.id]);
+                    const self = candidates.data?.find((p) => p.id === me.id);
+                    if (self) assign([self]);
                   }}
                 >
                   assign yourself

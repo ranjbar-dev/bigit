@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { api, failure, read, type Models } from "@/lib/api/client";
+import { api, failure, type Models } from "@/lib/api/client";
 import { Breadcrumbs, CountTabs } from "@/features/issues/components";
 import { FilterBar } from "@/features/issues/filters";
 import { IssueRow } from "@/features/issues/list";
@@ -44,7 +44,7 @@ const MR_TABS: { value: MrState; label: string }[] = [
   { value: "all", label: "All" },
 ];
 
-/** Active milestones and direct members of the group, for the filter choices. */
+/** Labels, active milestones and the group's people, for the filter choices. */
 function useGroupChoices(group: Group) {
   const labels = useLabels({ kind: "group", item: group });
   const milestones = useQuery({
@@ -59,20 +59,13 @@ function useGroupChoices(group: Group) {
         }),
       ),
   });
-  const people = useQuery({
-    queryKey: ["members", "/api/v1/groups/{id}/members", group.id, "choices"],
-    staleTime: 60000,
-    queryFn: () =>
-      read(
-        api.GET("/api/v1/groups/{id}/members", {
-          params: { path: { id: String(group.id) }, query: { per_page: 100 } },
-        }),
-      ),
-  });
   return {
     labels: labels.data ?? [],
     milestones: (milestones.data ?? []).map((m) => m.title),
-    people: (people.data ?? []).map((m) => ({ username: m.username })),
+    people: {
+      source: { kind: "group", id: group.id },
+      pinMe: group.access_level >= 10,
+    } as const,
   };
 }
 
@@ -212,7 +205,7 @@ export function GroupIssueList({ group }: { group: Group }) {
         choices={{
           labels: choices.labels,
           milestones: choices.milestones,
-          people: choices.people.map((p) => p.username),
+          people: choices.people,
         }}
       />
       {list.isPending ? (

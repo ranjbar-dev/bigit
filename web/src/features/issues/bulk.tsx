@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,15 @@ import { Alert, Panel } from "@/features/shared/form";
 import { api, read, type Models } from "@/lib/api/client";
 import type { Label, Milestone, Project } from "./model";
 import { updateFailure } from "./mutations";
-import type { Candidate } from "./queries";
 import { keys } from "./queries";
+import { UserPicker, type PickerUser } from "@/features/users/user-picker";
+
+const UNASSIGNED: PickerUser = {
+  id: 0,
+  username: "Unassigned",
+  name: "Unassigned",
+  special: true,
+};
 
 /**
  * GitLab's bulk edit: change the state, labels, milestone or assignee of the
@@ -20,14 +27,12 @@ export function BulkEdit({
   selected,
   labels,
   milestones,
-  people,
   onDone,
 }: {
   project: Project;
   selected: number[];
   labels: Label[];
   milestones: Milestone[];
-  people: Candidate[];
   onDone: () => void;
 }) {
   const client = useQueryClient();
@@ -35,7 +40,8 @@ export function BulkEdit({
   const [add, setAdd] = useState("");
   const [remove, setRemove] = useState("");
   const [milestone, setMilestone] = useState("");
-  const [assignee, setAssignee] = useState("");
+  const [assignee, setAssignee] = useState<PickerUser[]>([]);
+  const assigneeId = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const body: Models["BulkUpdateIssues"] = { iids: selected };
@@ -43,7 +49,8 @@ export function BulkEdit({
   if (add) body.add_labels = [add];
   if (remove) body.remove_labels = [remove];
   if (milestone) body.milestone_id = Number(milestone);
-  if (assignee) body.assignee_ids = assignee === "0" ? [] : [Number(assignee)];
+  const chosen = assignee.at(0);
+  if (chosen) body.assignee_ids = chosen.special ? [] : [chosen.id];
   const changed = Object.keys(body).length > 1;
   async function apply() {
     setSaving(true);
@@ -130,13 +137,21 @@ export function BulkEdit({
             ["0", "No milestone"],
             ...milestones.map((m): [string, string] => [String(m.id), m.title]),
           ])}
-          {field("Assignee", assignee, setAssignee, [
-            ["0", "Unassigned"],
-            ...people.map((p): [string, string] => [
-              String(p.id),
-              "@" + p.username,
-            ]),
-          ])}
+          <div className="grid min-w-0 content-start gap-1.5">
+            <label htmlFor={assigneeId} className="font-medium">
+              Assignee
+            </label>
+            <UserPicker
+              id={assigneeId}
+              label="Assignee"
+              placeholder="No change"
+              source={{ kind: "project", id: project.id }}
+              pinMe={project.access_level >= 10}
+              specials={[UNASSIGNED]}
+              value={assignee}
+              onChange={setAssignee}
+            />
+          </div>
         </fieldset>
         {error && <Alert>{error}</Alert>}
         <div className="flex flex-wrap gap-2">

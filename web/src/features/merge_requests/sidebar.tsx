@@ -19,11 +19,7 @@ import {
   LabelPicker,
   MilestonePicker,
 } from "@/features/issues/pickers";
-import {
-  useActiveMilestones,
-  useAssignable,
-  useLabels,
-} from "@/features/issues/queries";
+import { useActiveMilestones, useLabels } from "@/features/issues/queries";
 import { milestoneHref } from "@/features/issues/sidebar";
 import { NotificationsToggle } from "@/features/issues/subscription";
 import { mrKeys, useApprovals } from "./api";
@@ -92,7 +88,6 @@ export function MrSidebar({
   const owner = { kind: "project", item: project } as const;
   const labels = useLabels(owner);
   const milestones = useActiveMilestones(project);
-  const candidates = useAssignable(project, can.metadata);
   const approvals = useApprovals(project, mr.iid);
   const approved = new Set(
     approvals.data?.approved_by.map((a) => a.user.id) ?? [],
@@ -105,21 +100,17 @@ export function MrSidebar({
     <Editable
       title={title}
       canEdit={can.metadata}
-      editor={() =>
-        candidates.isError ? (
-          <Retry error={candidates.error} refetch={candidates.refetch} />
-        ) : (
-          <AssigneePicker
-            project={project}
-            label={title}
-            candidates={candidates.data ?? []}
-            selected={users.map((u) => u.id)}
-            onChange={(ids) => {
-              update.mutate({ [field]: ids });
-            }}
-          />
-        )
-      }
+      editor={() => (
+        <AssigneePicker
+          project={project}
+          label={title}
+          minimumRole={20}
+          selected={users}
+          onChange={(people) => {
+            update.mutate({ [field]: people.map((person) => person.id) });
+          }}
+        />
+      )}
     >
       {users.length ? (
         <ul className="grid gap-2">

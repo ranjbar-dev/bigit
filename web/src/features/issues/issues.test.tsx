@@ -100,6 +100,10 @@ function mockApi() {
         return Promise.resolve(ok({ all: 3, opened: 2, closed: 1 }));
       case "/api/v1/projects/{id}/labels":
         return Promise.resolve(ok(labels));
+      case "/api/v1/projects/{id}/users":
+        return Promise.resolve(
+          ok([{ ...ada, avatar_path: null, access_level: 50 }]),
+        );
       case "/api/v1/projects/{id}/members":
         return Promise.resolve(
           ok([{ user_id: 4, username: "ada", access_level: 50 }]),
@@ -170,19 +174,33 @@ it("syncs the issue list with the address bar", async () => {
   );
 });
 
-it("applies filters from the panel and resets pagination", () => {
+it("applies filters from the panel and resets pagination", async () => {
+  const get = mockApi();
   const change = vi.fn();
-  render(
+  mount(
     <FilterBar
       filters={parseFilters(new URLSearchParams("cursor=xyz&search=old"))}
       onChange={change}
-      choices={{ labels, milestones: ["v1.0"], people: ["ada"] }}
+      choices={{
+        labels,
+        milestones: ["v1.0"],
+        people: { source: { kind: "project", id: 7 } },
+      }}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-  fireEvent.change(screen.getByLabelText("Author"), {
-    target: { value: "@ada" },
+  // The author list shows the project's people before anything is typed.
+  fireEvent.focus(screen.getByRole("combobox", { name: "Author" }));
+  const author = await screen.findByRole("option", { name: /@ada/ });
+  expect(get).toHaveBeenCalledWith("/api/v1/projects/{id}/users", {
+    params: {
+      path: { id: "7" },
+      query: { search: undefined, cursor: undefined, per_page: 20 },
+    },
   });
+  fireEvent.click(author);
+  fireEvent.focus(screen.getByRole("combobox", { name: "Assignee" }));
+  fireEvent.click(await screen.findByRole("option", { name: "No assignee" }));
   fireEvent.change(screen.getByLabelText("Milestone"), {
     target: { value: "None" },
   });
@@ -196,7 +214,7 @@ it("applies filters from the panel and resets pagination", () => {
     sort: "created_date",
     search: "old",
     author: "ada",
-    assignee: undefined,
+    assignee: "None",
     labels: ["priority::high"],
     milestone: "None",
     confidential: false,
@@ -288,4 +306,38 @@ it("offers sidebar editors only to roles that may use them and rolls back refusa
     cache.getQueryData<Issue>(["issue", 7, 1])?.labels.map((l) => l.name),
   ).toEqual(["bug", "priority::high"]);
   expect(screen.queryByText(/only members with at least/i)).toBeNull();
+});
+
+it("assigns people from the picker in the issue sidebar", async () => {
+  mockApi();
+  const patch = vi.spyOn(api, "PATCH").mockResolvedValue({
+    response: new Response(null, { status: 200 }),
+    data: { ...issue, assignees: [ada] },
+  });
+  const cache = mount(
+    <IssueSidebar
+      project={project}
+      issue={issue}
+      me={{ id: 4, username: "ada" }}
+      participants={[ada]}
+    />,
+  );
+  cache.setQueryData(["issue", 7, 1], issue);
+  fireEvent.click(screen.getByRole("button", { name: "Edit assignees" }));
+  const field = screen.getByRole("combobox", { name: "Search assignees" });
+  expect(document.activeElement).toBe(field);
+  const option = await screen.findByRole("option", { name: /@ada/ });
+  expect(option.textContent).toContain("You");
+  fireEvent.keyDown(field, { key: "Enter" });
+  await waitFor(() => {
+    expect(patch).toHaveBeenCalledWith("/api/v1/projects/{id}/issues/{iid}", {
+      params: { path: { id: "7", iid: 1 } },
+      body: { assignee_ids: [4] },
+    });
+  });
+  expect(
+    cache
+      .getQueryData<Issue>(["issue", 7, 1])
+      ?.assignees.map((a) => a.username),
+  ).toEqual(["ada"]);
 });

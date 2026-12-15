@@ -214,6 +214,53 @@ it.each([false, true])(
     );
   },
 );
+it.each([false, true])(
+  "adds a member chosen from the user list for group=%s",
+  async (group) => {
+    const get = vi.spyOn(api, "GET").mockResolvedValue({
+      response: new Response(null, { status: 200 }),
+      data: [
+        { id: 9, username: "grace", name: "Grace Hopper", is_bot: false },
+        { id: 10, username: "linus", name: "Linus T", is_bot: false },
+      ],
+    });
+    const post = vi.spyOn(api, "POST").mockResolvedValue({
+      response: new Response(null, { status: 200 }),
+      data: { user_id: 9, username: "grace", access_level: 30 },
+    });
+    setup({ group, members: true });
+    // Nothing chosen yet: the form says so instead of sending a request.
+    click("Add member");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Select a user to add.",
+    );
+    fireEvent.focus(screen.getByRole("combobox", { name: "User" }));
+    const grace = await screen.findByRole("option", { name: /@grace/ });
+    expect(get).toHaveBeenCalledWith("/api/v1/users", {
+      params: {
+        query: {
+          search: undefined,
+          cursor: undefined,
+          per_page: 20,
+          exclude_project_id: group ? undefined : 7,
+          exclude_group_id: group ? 7 : undefined,
+        },
+      },
+    });
+    fireEvent.click(grace);
+    fill("Access level", "30");
+    click("Add member");
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith(
+        group ? "/api/v1/groups/{id}/members" : "/api/v1/projects/{id}/members",
+        {
+          params: { path: { id: "7" } },
+          body: { user_id: 9, access_level: 30 },
+        },
+      );
+    });
+  },
+);
 it("protects the last direct owner even for an inherited owner", () => {
   setup({ own: 3, members: true });
   expect(
