@@ -77,6 +77,17 @@ Pages use familiar paths, so you can type or share them directly:
 - A project: `https://bigit.example.com/<group>/<project>`
 - Project pages after `/-/`, for example `/<group>/<project>/-/issues/12`, `/<group>/<project>/-/merge_requests/3` and `/<group>/<project>/-/tree/main`.
 
+## Your profile and avatar
+
+Open the avatar menu and select **Edit profile** to change your name and your **Public avatar**. Your avatar appears wherever BiGit shows you: comments, member lists, commits, issues, merge requests and pipelines. People without an avatar are shown with their initials on a colour.
+
+1. Under **Public avatar**, choose a file: PNG, JPEG, WebP or GIF.
+2. Check the preview and select **Save avatar**. To go back to your initials, select **Remove avatar**.
+
+Still images are cropped to a square and resized to at most 512 × 512 pixels in your browser; the result must fit in 512 KB. An animated GIF stays animated if it is at most 2 MB, at most 512 × 512 pixels, has at most 120 frames and plays for at most 60 seconds per loop. Frames shorter than 20 ms are slowed to 20 ms. BiGit redraws every frame and saves a new copy, so nothing but the pictures is kept. A GIF with a single frame is saved as a still image.
+
+Animated avatars play in comments, the avatar menu and other larger places. Small avatars in lists show the first frame, and nothing animates if your system is set to reduce motion.
+
 ## Create a group
 
 Projects live in groups, so start with a group.

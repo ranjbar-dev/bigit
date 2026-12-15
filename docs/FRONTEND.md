@@ -245,8 +245,20 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 - **Realtime:** one shared `EventSource('/-/events/stream?topics=')` per tab (`features/live/connection.ts`). The shell's `LiveUpdates` follows the areas of the current route (`routeTopics` in `features/live/topics.ts`) and invalidates the matching queries through the topic→query-key registry there; a feature whose page shows an area the route does not imply calls `useLive(topics)`, and item topics (`issue:`, `mr:`, `pipeline:`, `job:`, `board:`, `todos`) use `useLiveUpdates(topics, handler)` on the same stream. A new query key prefix must be added to the registry to be live. While a write request is in flight refetches wait; while the page has unsaved input (`useUnsavedChanges`, or focus in an editable field) they are held and a "This page changed" notice offers to show the changes (or to reload when a draft would be lost). Refetches go through an observer that can load the query, never through a `skipToken` reader. No page polls for changes that have an event; the runners lists alone refresh every 5 minutes, because a runner going offline is the absence of an event.
 - CSP nonce: Next.js middleware generates a nonce and sets the CSP header, and the root layout passes it to scripts. Inline scripts other than Next's own are not allowed.
 
+## Showing users
+
+Every place that shows another person shows their avatar (GitLab does the same), through the shared component in `web/src/features/shared/avatar.tsx`; feature code never builds its own avatar markup.
+- `UserAvatar` (image or fallback), `UserLink` (avatar and name, a link only when given `href`: BiGit has no user profile page yet), `UserHandle` (avatar and `@username` for "by @user" lines), `AvatarStack` (overlapping avatars with "+N" for assignees, reviewers and participants) and `GitAuthor` (a commit's Git name with the matched account's avatar, or initials).
+- Sizes: 16 inline in text ("by …", system notes, search hits), 20 in list rows and tables, 24 in stacks and sidebars, 32 for comment authors, members and to-dos, 40 in the avatar menu, 96 on the profile page. Only 16, 20, 24, 32, 40, 64 and 96 are allowed.
+- Images come only from `/-/avatars/:id` on this origin (`avatarSource` drops anything else). No Gravatar or other third-party avatar host, ever (SECURITY.md, CSP `img-src 'self'`). Without an image, or when it fails to load (anonymous viewers get 401), initials render on a colour derived from the user ID (or the Git name), with no request. Deleted users show a ghost, bots a small bot badge.
+- Animated avatars play at 32 px and above; at 24 px and below, and for `prefers-reduced-motion: reduce` (a `<picture>` source, no script), the server's PNG still (`?still=1`) is shown.
+- Accessibility: next to a visible name the avatar is hidden from assistive technology (`alt=""` inside an `aria-hidden` wrapper); standing alone (`alone`) it is named by `sr-only` text, never by an `aria-label` that differs from visible text. Fixed width and height, lazy loading.
+- Lists get user data with the rows (`UserRef` or a shape with `avatar_path`), never one request per row.
+
 ## Performance budgets
 
 - First load JS on project pages is under 200 KB gzipped. Shiki, CodeMirror, and the diff virtualizer are dynamically imported.
 - Route transitions use RSC streaming and a `loading.tsx` spinner (see "Loading and transitions").
 - Images use `next/image` with avatars served from `/-/avatars/` (Caddy → bigit-server).
+- Route transitions use RSC streaming and `loading.tsx` skeletons.
+- Avatars are plain fixed-size `<img>` elements (no image optimizer) served from `/-/avatars/` (Caddy → bigit-server); other images use `next/image`.
