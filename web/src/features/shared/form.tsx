@@ -11,7 +11,6 @@ import {
 import { z } from "zod";
 import { ApiFailure } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
-import { Loading } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { useHydrated } from "./hydrated";
 
@@ -200,10 +199,6 @@ export function Panel({
       {children}
     </div>
   );
-}
-/** @deprecated Use `Loading` from `@/components/ui/spinner`. */
-export function Skeleton() {
-  return <Loading />;
 }
 export function Retry({
   error,
