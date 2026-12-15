@@ -130,6 +130,30 @@ describe("LiveConnection", () => {
     expect(sources.length).toBeGreaterThan(20);
   });
 
+  it("breaks before making when a replacement stream is refused", () => {
+    const live = connection();
+    const seen: LiveUpdate[] = [];
+    const off = live.subscribe(["project:1"], (u) => seen.push(u));
+    vi.advanceTimersByTime(100);
+    sources[0].emit("ready");
+    live.subscribe(["project:2"], (u) => seen.push(u));
+    off();
+    vi.advanceTimersByTime(100);
+    // The tab's second stream is refused (stream caps): close the old one
+    // and open the new topics at once, without waiting for a backoff.
+    sources[1].fail(2);
+    expect(sources[0].closed).toBe(true);
+    expect(sources).toHaveLength(3);
+    expect(sources[2].topics).toEqual(["project:2"]);
+    sources[2].emit("ready");
+    expect(seen).toEqual([{ topic: "project:2", change: "resync" }]);
+    // Refused again: the usual backoff, not a loop.
+    sources[2].fail(2);
+    expect(sources).toHaveLength(3);
+    vi.advanceTimersByTime(1000);
+    expect(sources).toHaveLength(4);
+  });
+
   it("goes online immediately instead of waiting for the backoff", () => {
     const live = connection();
     live.subscribe(["project:1"], () => {});

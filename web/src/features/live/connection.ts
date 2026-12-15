@@ -57,6 +57,8 @@ type Stream = {
   ready: boolean;
   /** Report a resync for every topic when this stream becomes ready. */
   resync: boolean;
+  /** Opened while another stream still delivered (make before break). */
+  replacing: boolean;
 };
 
 export class LiveConnection {
@@ -200,6 +202,7 @@ export class LiveConnection {
       topics,
       ready: false,
       resync: this.gap,
+      replacing: this.current !== undefined,
     };
     this.gap = false;
     this.next = stream;
@@ -245,8 +248,15 @@ export class LiveConnection {
         this.gap = true;
         this.options.onReady?.([]);
       }
-      // A replacement that failed leaves the old stream delivering meanwhile.
-      if (!this.next) this.backoff();
+      if (this.next) return;
+      if (stream.replacing && this.current && !stream.ready) {
+        // The server may refuse a second stream for this tab (stream caps):
+        // break before make instead, once, then back off as usual.
+        this.closeAll();
+        this.reopen();
+        return;
+      }
+      this.backoff();
     });
   }
 
