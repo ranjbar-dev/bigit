@@ -681,3 +681,15 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context** The header and account entry cards used different stock icons. Installed icons and email must work without the app's styles or fonts.
 - **Decision** Use the two-node B with themed colors in the app, a fixed indigo tile for icons, and plain BiGit text in mail. Generate raster files with the existing Sharp package. Serve only the named public assets through the login middleware.
 - **Consequences** The manifest uses the dark canvas for browsers sending the dark color scheme client hint and defaults to the light canvas otherwise. Browser theme metadata follows the system light or dark preference. The maskable icon has an opaque background and keeps both nodes inside the safe circle.
+
+## 2026-12-15 - Ref selector dropdown instead of the revision modal (FE)
+
+- **Context:** the product owner asked for the repository branch button to open a dropdown "like GitLab" instead of a modal. Other pages chose refs through a `<select>` of the first 100 branches and tags, a select of every branch, or a plain text field.
+- **Decision:**
+  - One component, `RefSelector`/`RefField` in `web/src/features/repository/ref-selector.tsx`, modelled on GitLab CE's `ref_selector.vue`. It replaces the revision modal and the `RefSelect` select, and is used on the repository pages, Compare revisions, new merge request, "Create from" (new branch or tag, new release), Run pipeline, pipeline schedules and the pipeline editor. Details are in `docs/FRONTEND.md` → "Ref selector".
+  - The dropdown is not portalled (it stays in the trigger's landmark) and uses a combobox search box with `aria-activedescendant` over a grouped listbox, so focus never leaves the search box while arrowing.
+  - `GET /repository/branches` and `/tags` have no name filter, so no endpoint was invented: the search matches the refs loaded so far and keeps loading pages (100 refs each) until 20 match or the list ends. A typed SHA is resolved with the existing `GET /repository/commits/:sha` where commits make sense (repository pages, compare, "Create from").
+  - On the repository pages, picking a ref keeps the view (tree, blob, blame, raw, commits) and the path, as GitLab does; the modal used to open the root of the new ref. If the path does not exist on that ref, the page shows its usual not-found or empty state, with the selector still there to go back.
+  - Tab from the search box moves to the "View all" links and the dropdown closes when focus leaves it; Shift+Tab and Escape close it and return focus to the button.
+  - Left as they are: the pipeline list "Branch or tag" filter and the merge request list "Target branch" filter (filters with an "any" state), protected ref and webhook branch patterns (wildcards), and the web editor's new branch name (a new name, not a choice).
+- **Consequences:** every ref choice pages and searches all refs instead of the first 100. A search in a repository with thousands of branches can take several page requests; a `search` parameter on the two list endpoints would make it one request, and the component would switch to it without changing its props.

@@ -41,7 +41,7 @@ Select **Code > Repository** in the project sidebar. The repository pages have t
 
 ### Files
 
-- Use the branch switcher to view another branch or tag. It has a search box and **Branches** and **Tags** buttons.
+- Use the branch switcher (the button with the current branch, next to the path) to view another branch, tag or commit. It opens a list below the button with **Branches** and **Tags** sections; the default branch comes first, and **default** and **protected** badges mark refs. Type to search, or paste a commit SHA to find the commit. Use the arrow keys and Enter, or select a ref; Escape closes the list. You stay on the same page and path (file, folder, blame or history) on the new ref. **View all branches** and **View all tags** open the full lists.
 - Select a folder to open it, or a file to view it with syntax highlighting. Markdown files are rendered, and images are shown.
 - The README of each folder is shown below the file list.
 - Select **Last commit** next to an entry to see the latest commit that changed it.
@@ -61,7 +61,7 @@ Press `t` on a repository page, or select **Find file**, to search all file name
 
 **Branches** and **Tags** list every ref with its latest commit. Developers can:
 
-- select **New branch** or **New tag**, enter a name and the ref to **Create from**, and select **Create branch** or **Create tag**
+- select **New branch** or **New tag**, enter a name, choose the branch, tag or commit to **Create from**, and select **Create branch** or **Create tag**
 - select **Delete** next to a branch or tag that is not the default branch
 - select **Merge request** next to a branch to start a merge request from it
 
@@ -70,7 +70,7 @@ Press `t` on a repository page, or select **Find file**, to search all file name
 ### Compare revisions
 
 1. Select **Compare revisions**.
-2. Enter a branch, tag or commit in **From** and **To**.
+2. Choose a branch or tag in **From** and **To**. To compare a commit, type its SHA in the search box of the list.
 3. Select **Compare**.
 
 The page lists the commits in **To** that are not in **From**, and the file changes since the two refs diverged, like a merge request would show. You can also open a comparison by URL: `/<group>/<project>/-/compare/main...my-feature`. Very large comparisons are truncated.
