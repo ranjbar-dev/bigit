@@ -840,21 +840,95 @@ endpoint!(
     "/api/v1/users",
     params(
         (
-            "search" = String,
+            "search" = Option<String>,
             Query,
-            description = "Prefix of the username or name (1-64 characters, case-insensitive)"
+            description = "Prefix of the username or name (at most 64 characters, case-insensitive); empty or absent lists everyone"
         ),
-        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 20)
+        (
+            "cursor" = Option<String>,
+            Query,
+            description = "X-Next-Cursor of the previous page (the last lowercased username)"
+        ),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 20),
+        (
+            "exclude_project_id" = Option<i64>,
+            Query,
+            description = "Leave out the direct members of this project (the caller must be able to read it)"
+        ),
+        (
+            "exclude_group_id" = Option<i64>,
+            Query,
+            description = "Leave out the direct members of this group (the caller must be able to read it)"
+        )
     ),
     responses(
         (
             status = 200,
             body = [UserRef],
-            description = "Active, non-bot users for pickers (signed-in callers only), by username"
+            description = "Active, non-bot users for pickers (signed-in callers only), by username; X-Next-Cursor and Link rel=next when there are more"
         ),
         (status = 400, description = "Invalid input"),
-        (status = 404, description = "Not signed in"),
+        (status = 401, description = "Rejected access token"),
+        (status = 404, description = "Not signed in, or the excluded project or group is hidden"),
         (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    project_users,
+    get,
+    "/api/v1/projects/{id}/users",
+    params(
+        ("id" = String, Path),
+        (
+            "search" = Option<String>,
+            Query,
+            description = "Case-insensitive substring of the username or name (1-255 characters)"
+        ),
+        (
+            "cursor" = Option<String>,
+            Query,
+            description = "X-Next-Cursor of the previous page (the last lowercased username)"
+        ),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (
+            status = 200,
+            body = [ProjectMember],
+            description = "Active human members of the project and its ancestor groups, by username"
+        ),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    group_users,
+    get,
+    "/api/v1/groups/{id}/users",
+    params(
+        ("id" = String, Path),
+        (
+            "search" = Option<String>,
+            Query,
+            description = "Case-insensitive substring of the username or name (1-255 characters)"
+        ),
+        (
+            "cursor" = Option<String>,
+            Query,
+            description = "X-Next-Cursor of the previous page (the last lowercased username)"
+        ),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (
+            status = 200,
+            body = [ProjectMember],
+            description = "Active human members of the group and its ancestor groups, by username"
+        ),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
     )
 );
 endpoint!(todos,get,"/api/v1/todos",params(("state"=Option<String>,Query,description="pending (default) or done"),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Todo]),(status=400,description="Invalid input"),(status=401,description="Authentication required")));
@@ -911,7 +985,7 @@ pub struct TodoCount {
     pub pending: i64,
 }
 
-/// A user who can be assigned or mentioned in a project.
+/// A user who can be assigned or mentioned in a project (or picked in a group).
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectMember {
@@ -1038,6 +1112,8 @@ endpoint!(
         update_group_milestone,
         delete_group_milestone,
         users_lookup,
+        project_users,
+        group_users,
         todos,
         todo_done,
         todos_done

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,username::text AS \"username!\",name,avatar_path,is_bot FROM users\n        WHERE state='active' AND NOT is_bot\n        AND ((lower(username::text) ~>=~ $1 AND lower(username::text) ~<~ ($1 || chr(1114111)))\n          OR (lower(name) ~>=~ $1 AND lower(name) ~<~ ($1 || chr(1114111))))\n        ORDER BY lower(username::text) LIMIT $2",
+  "query": "SELECT u.id,u.username::text AS \"username!\",u.name,u.avatar_path,u.is_bot FROM users u\n        WHERE u.state='active' AND NOT u.is_bot\n        AND ((lower(u.username::text) ~>=~ $1 AND lower(u.username::text) ~<~ ($1 || chr(1114111)))\n          OR (lower(u.name) ~>=~ $1 AND lower(u.name) ~<~ ($1 || chr(1114111))))\n        AND lower(u.username::text) ~>~ coalesce($2::text,'')\n        AND ($3::text IS NULL OR NOT EXISTS (SELECT FROM members m\n            WHERE m.source_type=$3 AND m.source_id=$4 AND m.user_id=u.id))\n        ORDER BY lower(u.username::text) USING ~<~ LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,9 @@
     "parameters": {
       "Left": [
         "Text",
+        "Text",
+        "Text",
+        "Int8",
         "Int8"
       ]
     },
@@ -68,5 +71,5 @@
       false
     ]
   },
-  "hash": "23267aa56c88f1ccac75849eb9d77b17f459b0914fbda1029b20599fcbac5727"
+  "hash": "e8ed94609f864a97012f4c897d2a0120d0e2bd20fda9f892830e5124ebf6ccc8"
 }

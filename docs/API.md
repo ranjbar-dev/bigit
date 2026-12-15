@@ -32,7 +32,9 @@ User includes `default_visibility` and `enrollment_required`. While true, only s
 
 `DELETE /user/totp` (sudo) turns the authenticator app off: the secret and every recovery code are deleted, the user's other sessions are revoked, the current session is rotated (read `GET /csrf` again), a `totp_disabled` security email is queued and `totp.disabled` is audited. 404 when TOTP is not enabled; 409 when the instance or a group above one of the user's memberships requires 2FA (grace period or not) and no passkey remains. `POST /user/totp/recovery_codes` (sudo) replaces all recovery codes with ten new ones shown once (`{recovery_codes}`; audited `totp.recovery_codes`, security email). Removing the last passkey under the same enforcement, with no TOTP, is 409 too.
 
-`GET /users?search=&per_page=` (signed-in users only, 404 otherwise; 1800 lookups per hour per user) is the user picker: case-insensitive prefix of the username or name (1–64 characters), active non-bot users only, ordered by username, at most 20 (`per_page` ≤ 20). Items are `UserRef` (`id, username, name, avatar_path, is_bot`); no e-mail, state or admin flag.
+`GET /users?search=&cursor=&per_page=&exclude_project_id=&exclude_group_id=` (signed-in users only, 404 otherwise; a personal access token with `read_api` works; 1800 lookups per hour per user, 429 after that) is the instance user picker ("Add member"). Active non-bot users only (never blocked or pending accounts), ordered by lowercased username in byte order, `per_page` 1–20 (default 20), keyset paged: `cursor` is the `X-Next-Cursor` of the previous page (the last lowercased username; `Link: rel="next"` keeps the other parameters). `search` (optional, at most 64 characters, case-insensitive) keeps users whose username or name starts with it; empty or absent lists everyone from the start. `exclude_project_id` or `exclude_group_id` (at most one, positive) leaves out the direct members of that project or group; the caller must be able to read it (404 otherwise, so the filter cannot probe a hidden membership). Items are `UserRef` (`id, username, name, avatar_path, is_bot`); no e-mail, state or admin flag. Invalid parameters (an unknown one, a malformed cursor, both exclusions) answer 400.
+
+`GET /projects/:id/users` and `GET /groups/:id/users` (`search`, `cursor`, `per_page` 1–100, default 20) list the people who can be picked there (assignees, reviewers, author/assignee/reviewer filters; GitLab's project users and group users with parents): active non-bot members of the project or group and of every ancestor group, each once with the highest `access_level`, as `[ProjectMember]` (`id, username, name, avatar_path, access_level`), ordered and keyset paged by lowercased username like `GET /users`. `search` is a case-insensitive substring of the username or name (1–255 characters; `%` and `_` are literal). Any reader of the project (Guest+, or any signed-in user on an internal project) or group (Guest+, inherited counts); otherwise, and for anonymous callers, 404. A personal access token with `read_api` works. Merge requests accept Reporter+ assignees and reviewers, so the picker shows Guests disabled there.
 
 Admin list and audit operations require admin sudo. Admin user actions return 204. POST /admin/users/:id/impersonate exchanges an administrator session for a short-lived read-only session for an active non-admin user. `User` and `Session` include `impersonator_id` during impersonation. Logout ends the session and returning to the original account requires signing in again. Instance settings use `{require_2fa,grace_days,default_visibility}`, and group PATCH takes `{require_2fa,grace_days}` together with the group settings below. Grace periods range from 0 through 30 days. Audit events list newest first and accept actor ID, exact action, RFC 3339 from/to filters and csv or json format.
 SSH key creation takes `{title,public_key,expires_at?}` and GPG key creation takes `{public_key}`. Token creation takes `{name,scopes,expires_at}` and returns `{token,info}` once. All timestamps use RFC 3339. These lists accept cursor and per_page. Deletion returns 204. All credential management mutations require sudo.
@@ -60,7 +62,7 @@ GET|PUT  /user/notification_settings ; GET /user/notification_settings/overrides
 GET /projects/:id/issues/:iid/subscription ; POST .../subscribe|unsubscribe (same for merge_requests)
 POST   /notifications/unsubscribe/:token   (one-click unsubscribe from a notification email)
 GET    /todos ; POST /todos/:id/done ; POST /todos/mark_all_done
-GET    /users?search= ; GET /users/:username
+GET    /users?search=&cursor=&per_page=&exclude_project_id=|exclude_group_id= ; GET /users/:username
 ```
 
 ### Groups and projects
@@ -76,11 +78,11 @@ A group's projects and subgroups (GitLab: the group overview's "Subgroups and pr
 - `GET /groups/:id/subgroups` returns the direct, non-deleted subgroups the caller can read as `[Group]` (with `parent_id` and the caller's `access_level`), ordered by name, then ID. Parameters: `search` (as above, on name or path), `cursor`, `per_page`.
 ```
 GET|POST /groups ; GET|PATCH|DELETE /groups/:id ; POST /groups/:id/transfer
-GET    /groups/:id/subgroups|projects|members|labels|milestones|boards
+GET    /groups/:id/subgroups|projects|members|users|labels|milestones|boards
 POST|PATCH|DELETE /groups/:id/members[/:user_id]
 POST /groups/:id/restore
 GET|POST /projects ; GET|PATCH|DELETE /projects/:id ; POST /projects/:id/restore|archive|unarchive|transfer
-GET|POST|PATCH|DELETE /projects/:id/members[/:user_id]
+GET|POST|PATCH|DELETE /projects/:id/members[/:user_id] ; GET /projects/:id/users
 GET|POST|DELETE /projects/:id/deploy_keys ; /deploy_tokens ; /access_tokens
 POST   /projects/import                  (see "Import, mirroring and LFS (M7)")
 ```

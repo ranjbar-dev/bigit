@@ -148,7 +148,7 @@ async fn session_of(pool: &PgPool, user: i64) -> TestSession {
 
 /// Issues a token of `user` straight into the table: `state` is `live`, `expired` or
 /// `revoked`.
-pub(super) async fn token_of(pool: &PgPool, user: i64, scopes: &[&str], state: &str) -> String {
+pub(crate) async fn token_of(pool: &PgPool, user: i64, scopes: &[&str], state: &str) -> String {
     let raw = crate::tokens::issue_secret("bgt_").unwrap();
     let raw = raw.expose_secret();
     let scopes: Vec<String> = scopes.iter().map(|s| s.to_string()).collect();

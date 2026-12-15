@@ -1023,6 +1023,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{id}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{id}/variables": {
         parameters: {
             query?: never;
@@ -3945,6 +3961,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["create_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_users"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7133,7 +7165,7 @@ export interface components {
              */
             user_daily_limit?: number | null;
         };
-        /** @description A user who can be assigned or mentioned in a project. */
+        /** @description A user who can be assigned or mentioned in a project (or picked in a group). */
         ProjectMember: {
             /**
              * Format: int32
@@ -12842,6 +12874,55 @@ export interface operations {
             };
             /** @description Same parent, own subgroup, depth over 10, path taken, or a visibility conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_users: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the username or name (1-255 characters) */
+                search?: string;
+                /** @description X-Next-Cursor of the previous page (the last lowercased username) */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active human members of the group and its ancestor groups, by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMember"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25725,6 +25806,55 @@ export interface operations {
             };
         };
     };
+    project_users: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the username or name (1-255 characters) */
+                search?: string;
+                /** @description X-Next-Cursor of the previous page (the last lowercased username) */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active human members of the project and its ancestor groups, by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMember"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     project_variables: {
         parameters: {
             query?: {
@@ -29067,10 +29197,16 @@ export interface operations {
     };
     users_lookup: {
         parameters: {
-            query: {
-                /** @description Prefix of the username or name (1-64 characters, case-insensitive) */
-                search: string;
+            query?: {
+                /** @description Prefix of the username or name (at most 64 characters, case-insensitive); empty or absent lists everyone */
+                search?: string;
+                /** @description X-Next-Cursor of the previous page (the last lowercased username) */
+                cursor?: string;
                 per_page?: number;
+                /** @description Leave out the direct members of this project (the caller must be able to read it) */
+                exclude_project_id?: number;
+                /** @description Leave out the direct members of this group (the caller must be able to read it) */
+                exclude_group_id?: number;
             };
             header?: never;
             path?: never;
@@ -29078,7 +29214,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active, non-bot users for pickers (signed-in callers only), by username */
+            /** @description Active, non-bot users for pickers (signed-in callers only), by username; X-Next-Cursor and Link rel=next when there are more */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29094,7 +29230,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not signed in */
+            /** @description Rejected access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or the excluded project or group is hidden */
             404: {
                 headers: {
                     [name: string]: unknown;

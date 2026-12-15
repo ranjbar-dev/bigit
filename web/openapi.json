@@ -4933,6 +4933,75 @@
         }
       }
     },
+    "/api/v1/groups/{id}/users": {
+      "get": {
+        "tags": [],
+        "operationId": "group_users",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring of the username or name (1-255 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (the last lowercased username)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active human members of the group and its ancestor groups, by username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/groups/{id}/variables": {
       "get": {
         "tags": [],
@@ -19284,6 +19353,75 @@
         }
       }
     },
+    "/api/v1/projects/{id}/users": {
+      "get": {
+        "tags": [],
+        "operationId": "project_users",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring of the username or name (1-255 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (the last lowercased username)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active human members of the project and its ancestor groups, by username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/variables": {
       "get": {
         "tags": [],
@@ -22394,8 +22532,17 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Prefix of the username or name (1-64 characters, case-insensitive)",
-            "required": true,
+            "description": "Prefix of the username or name (at most 64 characters, case-insensitive); empty or absent lists everyone",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (the last lowercased username)",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -22410,11 +22557,31 @@
               "maximum": 20,
               "minimum": 1
             }
+          },
+          {
+            "name": "exclude_project_id",
+            "in": "query",
+            "description": "Leave out the direct members of this project (the caller must be able to read it)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "exclude_group_id",
+            "in": "query",
+            "description": "Leave out the direct members of this group (the caller must be able to read it)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Active, non-bot users for pickers (signed-in callers only), by username",
+            "description": "Active, non-bot users for pickers (signed-in callers only), by username; X-Next-Cursor and Link rel=next when there are more",
             "content": {
               "application/json": {
                 "schema": {
@@ -22429,8 +22596,11 @@
           "400": {
             "description": "Invalid input"
           },
+          "401": {
+            "description": "Rejected access token"
+          },
           "404": {
-            "description": "Not signed in"
+            "description": "Not signed in, or the excluded project or group is hidden"
           },
           "429": {
             "description": "Rate limited"
@@ -29808,7 +29978,7 @@
       },
       "ProjectMember": {
         "type": "object",
-        "description": "A user who can be assigned or mentioned in a project.",
+        "description": "A user who can be assigned or mentioned in a project (or picked in a group).",
         "required": [
           "id",
           "username",
