@@ -50,7 +50,11 @@ export function useTree(
       }),
   );
 }
-export function useRefs(project: Project, tags: boolean) {
+export function useRefs(
+  project: Pick<Project, "id">,
+  tags: boolean,
+  enabled = true,
+) {
   return useGitPages<Models["RepositoryRef"]>(
     ["refs", project.id, tags],
     (query) =>
@@ -60,5 +64,6 @@ export function useRefs(project: Project, tags: boolean) {
           : "/api/v1/projects/{id}/repository/branches",
         { params: { path: { id: String(project.id) }, query } },
       ),
+    enabled,
   );
 }
