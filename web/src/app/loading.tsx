@@ -1,10 +1,6 @@
-export default function Loading() {
-  return (
-    <div
-      role="status"
-      className="h-96 w-full max-w-sm animate-pulse rounded-xl bg-panel motion-reduce:animate-none"
-    >
-      <span className="sr-only">Loading</span>
-    </div>
-  );
+import { Loading } from "@/components/ui/spinner";
+
+/** A route's server component is still on its way: the shell stays. */
+export default function RouteLoading() {
+  return <Loading variant="page" />;
 }

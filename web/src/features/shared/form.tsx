@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import { ApiFailure } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { useHydrated } from "./hydrated";
 
@@ -120,8 +121,8 @@ export function Form({
       >
         {children}
         {error && <Alert>{error}</Alert>}
-        <Button disabled={saving || !hydrated} type="submit">
-          {saving ? "Please wait…" : submit}
+        <Button disabled={!hydrated} pending={saving} type="submit">
+          {submit}
         </Button>
       </fieldset>
     </form>
@@ -200,14 +201,9 @@ export function Panel({
     </div>
   );
 }
+/** @deprecated Use `Loading` from `@/components/ui/spinner`. */
 export function Skeleton() {
-  return (
-    <div role="status" className="grid gap-3 motion-safe:animate-pulse">
-      <span className="sr-only">Loading</span>
-      <div className="h-7 w-44 rounded-md bg-zinc-200 dark:bg-zinc-800" />
-      <div className="h-44 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
-    </div>
-  );
+  return <Loading />;
 }
 export function Retry({
   error,

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 @theme inline {
-  --font-sans: "Inter Variable", sans-serif;
-  --font-mono: "JetBrains Mono Variable", monospace;
+  --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono Fallback", monospace;
   --color-panel: var(--panel);
   --color-line: var(--line);
   --color-muted: var(--muted);
@@ -19,6 +19,68 @@
   --line: #3f3f46;
   --muted: #a1a1aa;
   --accent: #a3a2ff;
+}
+/* Loading and transitions (docs/FRONTEND.md). The web fonts swap in late
+   (font-display: swap); these metric-matched local fallbacks take the same
+   space, so the swap does not move text. Values from Next.js's capsize
+   metrics, computed the way next/font's adjustFontFallback does. Liberation
+   Sans and Mono are metric-compatible with Arial and Courier New. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Courier New"), local("Liberation Mono");
+  size-adjust: 99.98%;
+  ascent-override: 102.02%;
+  descent-override: 30.01%;
+  line-gap-override: 0%;
+}
+/* The vertical scrollbar appearing when content arrives does not shift the
+   page sideways. */
+html {
+  scrollbar-gutter: stable;
+}
+/* With the gutter always reserved, a modal's scroll lock (Radix, cmdk) must
+   not add the scrollbar's width again as a margin. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+}
+/* Full page loads cross-fade (same-origin, where supported); client-side
+   route changes fade the content region (components/ui/route-fade.tsx).
+   The shell keeps its place and does not fade. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 150ms;
+    animation-timing-function: ease-out;
+  }
+  ::view-transition-old(shell-header),
+  ::view-transition-old(shell-sidebar) {
+    display: none;
+  }
+  ::view-transition-new(shell-header),
+  ::view-transition-new(shell-sidebar) {
+    animation: none;
+  }
+  ::view-transition-group(shell-header),
+  ::view-transition-group(shell-sidebar) {
+    animation: none;
+  }
+}
+.shell-header {
+  view-transition-name: shell-header;
+}
+.shell-sidebar {
+  view-transition-name: shell-sidebar;
 }
 /* Sidebar section opening (skipped under prefers-reduced-motion). */
 @keyframes nav-open {

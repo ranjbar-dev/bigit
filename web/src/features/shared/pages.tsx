@@ -49,12 +49,12 @@ export function LoadMore({
     <Button
       type="button"
       variant="outline"
-      disabled={list.isFetchingNextPage}
+      pending={list.isFetchingNextPage}
       onClick={() => {
         void list.fetchNextPage();
       }}
     >
-      {list.isFetchingNextPage ? "Loading…" : "Load more"}
+      Load more
     </Button>
   );
 }
