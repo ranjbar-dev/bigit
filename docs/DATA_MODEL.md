@@ -13,8 +13,9 @@ Conventions:
 ```
 users(id, username citext unique, email citext unique, name, avatar_path,
       password_hash, is_admin bool, state ('active'|'blocked'|'pending'),
-      is_bot bool default false, email_verified_at, totp_secret_enc, totp_enabled_at,
-      two_factor_required_since, last_login_at, locale, theme)
+      is_bot bool default false, is_ghost bool default false, email_verified_at,
+      totp_secret_enc, totp_enabled_at, two_factor_required_since, last_login_at, locale, theme)
+      -- one ghost row (users_one_ghost); see "Admin user management" below
 user_emails(id, user_id, email citext unique, verified_at)
 recovery_codes(id, user_id, code_hash, used_at)
 webauthn_credentials(id, user_id, name, credential_id bytea unique, passkey jsonb, last_used_at)
@@ -299,6 +300,41 @@ jobs(id, kind, payload jsonb, run_at, attempts, max_attempts, locked_by, locked_
          dedup_key null unique)  -- kinds: send_email, notify (notification fan-out)
 rate_limit_buckets(key primary key, tokens real, updated_at)  -- or in-memory (governor) for single-node
 ```
+
+## Admin user management
+Migration `20261215090000_admin_users.sql`.
+```
+users + is_ghost bool default false: one system row, the Ghost User (`ghost`, or the first free
+        `ghostN`; is_bot, state 'blocked', no password or factors, e-mail <name>@bots.invalid,
+        CHECK users_ghost_inert) with a user namespace that reserves the path; trigger ghost_guard
+        keeps it from being renamed, re-addressed, activated or deleted and keeps other rows from
+        becoming the ghost; members_ghost_guard keeps it out of members.
+audit_events: the actor_id foreign key is dropped, so deleting a user never touches the
+        append-only, hash-chained log; rows keep the numeric id.
+grants: DELETE on users and namespaces, UPDATE (actor_id) on events, to bigit_app.
+indexes: users_admin_username/_name/_email (lower(..) text_pattern_ops, every state) for the
+        admin search; users_admins (id) WHERE is_admin; an index on every user column the
+        deletion moves or checks (see below).
+```
+**Deleting a user** (`DELETE /admin/users/:id`, one transaction; GitLab's `Users::DestroyService` and `Users::MigrateRecordsToGhostUserService` are the reference). The active administrator rows and the user row are locked first. Refused (409) for yourself, the last active administrator, bots, or when the user is the only active Owner of a group (directly or through an ancestor) or has projects in the personal namespace. Every foreign key to `users(id)`:
+
+| Column | Action |
+|---|---|
+| issues.author_id, issues.closed_by_id, merge_requests.author_id/closed_by_id/merge_user_id, notes.author_id, discussions.resolved_by_id, snippets.author_id, releases.author_id, events.actor_id, todos.author_id, uploads.uploader_id, reactions.user_id | moved to the ghost (reactions the ghost already has on the same target and emoji are dropped first) |
+| ci_pipelines.user_id, ci_jobs.user_id, commit_statuses.user_id, mirrors.created_by, imports.created_by, ai_tasks.requested_by | moved to the ghost; the ghost is blocked and a member of nothing, so nothing runs as it |
+| repository_tokens.user_id (CI job tokens) | moved to the ghost and revoked |
+| ci_pipeline_requests.user_id, ci_trigger_tokens.owner_id, lfs_locks.user_id, commit_signatures.user_id (cached verifications) | deleted |
+| ci_pipeline_schedules.owner_id | NULL; the schedule is deactivated ("The owner was deleted") |
+| ci_runners.created_by, ci_runner_registration_tokens.created_by, webhooks.created_by, instance_settings.updated_by, invitations.invited_by | NULL |
+| invitations of the account (target_type 'user') | expired |
+| sessions.impersonator_id | revoked and NULL |
+| ssh_keys.user_id, gpg_keys.user_id, members.user_id, namespaces.owner_user_id (the personal namespace) | deleted |
+| sessions.user_id, personal_access_tokens, password_resets, recovery_codes, webauthn_credentials, user_emails, user_avatars, email_changes, notification_settings, subscriptions, todos.user_id, issue_assignees, mr_assignees, mr_reviewers, mr_approvals, mr_file_views | ON DELETE CASCADE |
+| packages.creator_id, package_files.creator_id, registry_manifests.pushed_by, registry_tags.pushed_by, registry_uploads.created_by, registry_cleanup_policies.updated_by, trusted_signing_keys.created_by | ON DELETE SET NULL |
+| ssh_keys.deploy_user_id | bots only; bots are never deleted here |
+| audit_events.actor_id | no foreign key any more; rows are never changed |
+
+The search index entry of the user is re-queued (`search_enqueue('user', id)`) and dropped by the indexer.
 
 ## AI assist
 Migration `20261214080000_ai.sql`.

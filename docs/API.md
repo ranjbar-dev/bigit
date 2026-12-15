@@ -240,13 +240,24 @@ GET|POST /projects/:id/hooks ; GET|PATCH|DELETE /projects/:id/hooks/:hid   (same
 POST .../hooks/:hid/test/:trigger ; GET .../hooks/:hid/deliveries[/:did] ; POST .../deliveries/:did/redeliver
 GET  /search?scope=projects|issues|merge_requests|users|blobs&search=&project_id=&group_id=&page=&per_page=
 GET|PUT /admin/settings/outbound_requests
-GET|POST|PATCH /admin/users ; POST /admin/users/:id/block|unblock|reset_2fa|impersonate
+GET|POST /admin/users ; GET|PATCH|DELETE /admin/users/:id ; POST /admin/users/:id/block|unblock|reset_2fa|impersonate|resend_invite
 GET|PUT /admin/settings ; GET /admin/audit_events?actor=&action=&from=&to=&format=csv|json
 GET  /admin/health ; GET /admin/jobs ; POST /admin/jobs/:id/retry
 POST /admin/registry/gc ; GET /admin/runners
 ```
 
 `GET /admin/health` (admin + sudo) → `{audit_chain:{status,checked_at,events_checked,broken_events,first_broken_id}}`, where `status` is `ok`, `broken` or `unknown`: the last audit chain verification (worker, at most every 23 h, or `bigit-admin audit-verify`). `GET /admin/jobs` and `POST /admin/jobs/:id/retry` are not built yet.
+
+**Admin user management** (ADM-1; administrator in sudo mode, session only; anonymous and signed-in non-administrators get 404, an administrator outside the sudo window 403, a read-only impersonation session 404 on reads and 403 on writes; GitLab CE `lib/api/users.rb` and `Users::DestroyService` are the reference):
+
+- `GET /admin/users` → `[AdminUser]` `{id, username, email, name, is_admin, state, totp_enabled, two_factor_enabled, is_bot, avatar_path, created_at, last_sign_in_at}`. Query: `search` (1–64 characters, case-insensitive prefix of the username, name or email), `username` (exact, case-insensitive), `state` (`active`, `blocked`, `pending`), `admins=true`, `two_factor` (`enabled`: an authenticator app or a passkey; `disabled`), `bots=true` (bot accounts only; people otherwise), `order_by=id` (creation order, the only keyset order), `sort` (`desc` default, `asc`), `cursor` (id of the last row), `per_page` (1–100, default 20). Unknown parameters and other values → 400. Next page in `Link`/`X-Next-Cursor`.
+- `GET /admin/users/:id` → `AdminUserDetail`: the `AdminUser` profile fields plus `is_ghost`, `last_activity_at` (last request of the user's own sessions), `passkeys`, `ssh_keys`, `gpg_keys`, `personal_access_tokens` (active; counts only), `invitation_expires_at` (pending accounts), `memberships` (direct group and project memberships `{source_type, source_id, full_path, name, access_level, expires_at}` by path, at most 100, `memberships_truncated`), and `deletion_blockers` (`{kind: group|project, id, full_path}`: groups the user is the only active Owner of, directly or through an ancestor, and projects in the personal namespace).
+- `PATCH /admin/users/:id` `{name?, username?, email?, is_admin?}` → 200 `AdminUserDetail`. Unknown fields → 422 (as on every JSON body); nothing to change or an invalid value → 400; the username follows the invitation rules (reserved names include `ghost` and `new`) and renames the personal namespace; an email set here counts as confirmed (GitLab's skip-confirmation): every session ends, open password-reset, email-change and invitation links stop working, the previous primary stays a verified secondary address, and the previous and new addresses are notified. 409: an administrator removing their own administrator access, the last active administrator, a bot account (bots, `bigit-bot` and the ghost are never edited or made administrators), a username or email in use, or a personal namespace that holds projects. Granting or removing administrator access is audited `user.admin_granted`/`user.admin_revoked` and emailed to the user; removing it ends the user's sudo window and every impersonation session they started. Other changes are audited `user.updated` with `{fields: [...]}` (names only).
+- `DELETE /admin/users/:id` `{confirm: "<username>"}` → 204. 400 when `confirm` differs from the username (422 for other fields); 409 for yourself, the last active administrator, a bot account, or when `deletion_blockers` is not empty. Contributions move to the Ghost User and credentials go (DATA_MODEL.md, "Deleting a user"); audited `user.deleted` `{username}`; the username and email become free.
+- `POST /admin/users/:id/resend_invite` → 204: a new single-use invitation for a pending account; earlier links expire. 404 when the account is not pending.
+- `POST /admin/users/:id/block` answers 409 for the last active administrator (and 400 for yourself, as before).
+- The last-administrator rule locks the active administrator rows in one transaction with the write, so two administrators demoting, blocking or deleting each other at the same moment cannot both succeed. Account writes (edit, delete, resend, block, unblock, reset 2FA) are limited to 300 per hour per administrator and address.
+- Not offered: GitLab's `deactivate`/`activate` (BiGit has no deactivated state), projects limit and can-create-group (no such columns), and the EE Auditor and External access levels.
 
 ### AI assist (see AI_AGENTS.md; "AI assist (M8)" below)
 ```

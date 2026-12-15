@@ -40,6 +40,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 - Confidential issues are visible only to Reporter+ users and the issue's author and assignees.
 - `CI_JOB_TOKEN` is scoped to the job's project. Its permissions are those of the user who triggered the job, capped at Developer with no admin actions, and it is valid only while the job is running.
 - Admin impersonation needs sudo mode. It is written to the audit log and shown to the user in their sessions list.
+- Admin user management (`/admin/users/:id`): an administrator can't remove their own administrator access, block or delete themself; the last active administrator is never demoted, blocked or deleted (the check and the write run in one transaction that locks the active administrator rows); bot accounts and the Ghost User are never edited, made administrators or deleted. Removing administrator access ends the user's sudo window and every impersonation they started. Access-level changes are audited and emailed to the user; an email address set by an administrator signs the user out everywhere, spends pending reset and invitation links and notifies both addresses. Deleting a user keeps the audit log untouched (the actor id stays; the foreign key was dropped so no audit row is ever rewritten).
 
 ## 4. Web security
 - **Headers:**
