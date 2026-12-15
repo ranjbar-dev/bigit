@@ -5,6 +5,7 @@ import { LfsSettings } from "@/features/mirrors/lfs";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { link, type Project } from "./model";
 import { ProtectedRefs } from "./refs";
+import { DeployKeys } from "./deploy_keys";
 
 /**
  * `/<project>/-/settings/repository` (GitLab: Settings > Repository), for
@@ -43,6 +44,13 @@ export function RepositorySettings({ project }: { project: Project }) {
         description="Limit access to creating and updating tags."
       >
         <ProtectedRefs project={project} kind="tag" />
+      </SettingsBlock>
+      <SettingsBlock
+        id="deploy-keys"
+        title="Deploy keys"
+        description="Add deploy keys to grant read or read-write access to this repository over SSH."
+      >
+        <DeployKeys project={project} />
       </SettingsBlock>
       <SettingsBlock
         id="lfs"

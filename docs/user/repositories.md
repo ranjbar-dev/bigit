@@ -81,6 +81,7 @@ Maintainers and Owners open **Settings > Repository** (`/<group>/<project>/-/set
 
 - **Mirroring repositories**: a link to the mirroring page. See [Mirroring](#mirroring).
 - **Protected branches** and **Protected tags**: see below.
+- **Deploy keys**: SSH keys that give a server access to this repository. See [Deploy keys](#deploy-keys).
 - **Git Large File Storage (LFS)**: turn LFS on or off and see the storage used. See [Git LFS](#git-lfs).
 
 ## Protected branches and tags
@@ -108,6 +109,22 @@ How the rules work:
 To change a rule, select **Edit**, change it and select **Save changes**. To remove it, select **Unprotect** and then **Confirm unprotect**.
 
 Pushes are also limited in size: a push may not exceed 2 GiB or contain a file over 100 MiB. Use [Git LFS](#git-lfs) for large files.
+
+## Deploy keys
+
+A deploy key is an SSH key that gives a server or script access to one repository, without a user account. It works only for Git over SSH (and Git LFS through SSH): never for the API, the web UI, wikis or snippets. A deploy key is read-only unless you grant it write permissions, and it can never push to a protected branch or tag.
+
+Maintainers manage deploy keys under **Settings > Repository > Deploy keys**:
+
+1. Select **Add new key**.
+2. Enter a **Title** and paste the public **Key** (Ed25519, ECDSA, or RSA with 3072 bits or more). Never paste a private key.
+3. To let the key push, select **Grant write permissions to this key**.
+4. Optionally choose an **Expiration date (optional)**.
+5. Enter your current password and select **Add key**.
+
+The list shows each key's title, type and fingerprint, whether it is read-only or read-write, its expiry and when it was last used. A key that is already registered anywhere, as someone's SSH key or another deploy key, can't be added again.
+
+To remove a key, select **Remove**, enter your current password and select **Remove deploy key**. Anything using it loses access at once.
 
 ## Edit files in the browser
 

@@ -99,6 +99,7 @@ describe("Repository settings", () => {
       "Mirroring repositories",
       "Protected branches",
       "Protected tags",
+      "Deploy keys",
       "Git Large File Storage (LFS)",
     ]);
     expand("Mirroring repositories");
