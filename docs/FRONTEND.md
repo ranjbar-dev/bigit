@@ -33,6 +33,7 @@
   - Below `md` the sidebar is a modal drawer (Radix Dialog): it traps focus, closes on Escape and returns focus to its trigger. Dropdown menus are not portalled, so they stay inside the landmark of their trigger.
   - Keyboard: "Skip to content" is the first Tab stop and moves focus to `<main>`. Every overlay closes on Escape and returns focus. In CodeMirror, Esc then Tab leaves the editor (no trap). A board card moves with its "Move issue" menu.
   - A page a user may not see renders the same "Page not found" as a missing one. A page whose data fails to load shows its title as the `h1`, the error and "Try again".
+  - Settings pages use `SettingsPage` and `SettingsBlock` (`features/shared/settings.tsx`): breadcrumbs ending in "Settings › <page>", the `h1` "<page> settings" and collapsed Expand blocks, each with a one-line description; an Expand button's name carries its block title in `sr-only` text ("Expand Protected tags").
   - `RenderedMarkdown` passes a memoized `{ __html }`: Next.js's bundled React replaces inner HTML when the object changes, which dropped the task boxes' names and state on every re-render.
 
 ## Brand
@@ -61,8 +62,8 @@ The sidebar is defined in `web/src/features/shell/nav.ts` (`buildNav`: pure, uni
 
 | Context | Pinned | Sections → pages (each only for roles that can open it) |
 |---|---|---|
-| Project | Project overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones, Wiki · **Code**: Merge requests, Repository, Branches, Commits, Tags, Compare revisions, Snippets · **Build**: Pipelines, Pipeline editor, Pipeline schedules, AI tasks · **Deploy**: Releases, Container registry, Package registry · **Settings**: General, Webhooks, Access tokens, Repository, Merge requests, CI/CD, Packages and registries, Mirroring repositories, AI · then **Your work** and, for administrators, **Admin area** |
-| Group | Group overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones · **Code**: Merge requests · **Settings**: Webhooks, CI/CD, Packages and registries · Your work · Admin area |
+| Project | Project overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones, Wiki · **Code**: Merge requests, Repository, Branches, Commits, Tags, Compare revisions, Snippets · **Build**: Pipelines, Pipeline editor, Pipeline schedules, AI tasks · **Deploy**: Releases, Container registry, Package registry · **Settings**: General, Webhooks, Access tokens, Repository, Merge requests, CI/CD, Packages and registries, Mirroring repositories, AI · then **Your work** and, for administrators, **Admin area**. Wiki and Snippets are left out while the project turns them off. |
+| Group | Group overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones · **Code**: Merge requests · **Settings**: General (Owner), Webhooks, CI/CD, Packages and registries · Your work · Admin area |
 | Admin area (`/-/admin`) | – | **Overview**: Users · **CI/CD**: Runners, CI/CD variables · **Monitoring**: Audit events · **Settings**: General, Network, Registry, AI · Your work |
 | User settings (`/-/profile`) | – | **Profile**: Profile, Account, Preferences, Notifications · **Access**: Password, Access tokens, SSH keys, GPG keys, Security, Active sessions · Your work · Admin area. Below `md` the page also shows its own "User settings" strip. |
 | Everything else | Projects, Groups, To-Do List | Admin area |
@@ -108,6 +109,7 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 /-/admin/registry                   → garbage collection and instance signing keys (sudo)
 /-/admin/settings/network           → Outbound requests allowlist for webhooks (sudo)
 /groups/new ; /projects/new (blank | template | import)
+/groups/restore[?id=] ; /projects/restore[?id=]   → restore a deleted group or project by ID (Owner, 7 days)
 /groups/new ; /projects/new (Create blank project) ; /projects/import (Import project tab: repository by URL, or
                                     GitLab instance URL + project + token; then /<proj>/-/import shows the status)
 /-/snippets[/new|/<id>[/edit]]      → personal snippets ("Your snippets"); /explore/snippets lists internal ones
@@ -115,6 +117,8 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
   group subroutes: /<group>/-/labels   /<group>/-/milestones[/new|/<id>[/edit]]
                    /<group>/-/issues   /<group>/-/merge_requests   (lists across the group and its subgroups,
                    same query parameters as the project lists, full references such as group/project#1)
+                   /<group>/-/settings/general (Owner: Naming; Permissions and group features (2FA policy, sudo);
+                   Advanced: group URL, transfer, delete with the typed path and sudo)
                    /<group>/-/settings/ci_cd (group variables for Maintainers, group runners for Owners)
                    /<group>/-/settings/registry (group signing keys, Maintainer+)
                    /<group>/-/settings/webhooks[/<id>[/hook_logs/<delivery id>]] (Owner)
@@ -164,7 +168,12 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
   /<proj>/-/packages[/<package id>][?type=&search=]               (Deploy > Package registry)
   /<proj>/-/ai/tasks[/<id>]
   /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
-    repository: protected refs and Git LFS (switch, usage against the limit, client setup); mirroring: push and pull
+    general (Maintainer+): Naming (name for Owners, ID, read-only description); Visibility, project features,
+    permissions (visibility for Owners; Wiki, Snippets, Container registry, Package registry, Git LFS switches);
+    Advanced (Owner: change path, archive/unarchive, transfer, delete). A turned-off wiki or snippets reads Page not found.
+    repository (Maintainer+): Mirroring repositories (link), Protected branches, Protected tags, Deploy keys,
+    Deploy tokens (Owner, sudo), Git LFS (switch, usage against the limit, client setup)
+    access_tokens: project access tokens only (Owner, sudo); mirroring: push and pull
     mirrors with write-only credentials, "Update now" (rate limited) and the last status and error
     merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
     with an explanation below Maintainer)

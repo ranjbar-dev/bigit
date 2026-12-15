@@ -103,15 +103,15 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 Audit of every project and group settings page against GitLab Community Edition. Paid-only GitLab features and recorded omissions (public visibility, forks, Service Desk, Pages, OAuth applications) stay out.
 
 Frontend on existing endpoints:
-- [ ] FE-S1: group Settings → General page (`/<group>/-/settings/general`, 404 today): name, path with redirect warning, description; sidebar entry and header button
-- [ ] FE-S2: group General → Permissions: two-factor policy moved from the group overview (sudo kept)
-- [ ] FE-S3: group General → Advanced: transfer, delete (type the path, password), restore page `/groups/restore`
-- [ ] FE-S4: project General restructure: open to Maintainers with Owner-only blocks, Expand sections, path under Advanced, danger zone, stay on page with a toast, delete for archived projects
-- [ ] FE-S5: project features block: wiki and snippets switches, registry/packages/LFS switches; sidebar hides disabled features
-- [ ] FE-S6: Repository settings as its own page (out of the code browser): protected branches and protected tags split, dead "Require Code Owner approval" control removed
-- [ ] FE-S7: deploy keys UI (AUTH-8)
-- [ ] FE-S8: deploy tokens moved from Access tokens to Repository settings
-- [ ] FE-S9: quick fixes: registry quota meter, clone URLs from the API, mirroring cross-link, uniform role gating and headings on settings pages
+- [x] FE-S1: group Settings → General page (`/<group>/-/settings/general`, 404 today): name, path with redirect warning, description; sidebar entry and header button
+- [x] FE-S2: group General → Permissions: two-factor policy moved from the group overview (sudo kept)
+- [x] FE-S3: group General → Advanced: transfer, delete (type the path, password), restore page `/groups/restore`
+- [x] FE-S4: project General restructure: open to Maintainers with Owner-only blocks, Expand sections, path under Advanced, danger zone, stay on page with a toast, delete for archived projects
+- [x] FE-S5: project features block: wiki and snippets switches, registry/packages/LFS switches; sidebar hides disabled features
+- [x] FE-S6: Repository settings as its own page (out of the code browser): protected branches and protected tags split, dead "Require Code Owner approval" control removed
+- [x] FE-S7: deploy keys UI (AUTH-8)
+- [x] FE-S8: deploy tokens moved from Access tokens to Repository settings
+- [x] FE-S9: quick fixes: registry quota meter, clone URLs from the API, mirroring cross-link, uniform role gating and headings on settings pages
 
 Backend contracts, then UI:
 - [ ] BE-S10 + FE-S11: project `description`, `default_branch`, `issues_enabled`, `merge_requests_enabled`, `jobs_enabled` on PATCH and in responses; UI for each
