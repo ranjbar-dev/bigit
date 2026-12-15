@@ -14,7 +14,7 @@ To create a subgroup:
 2. Select **New subgroup**.
 3. Enter a **Group name** and **Group path**, then select **Create group**.
 
-The **Groups** link in the sidebar lists the groups you can see. A group page shows your access level and, for Maintainers and Owners, the **New project** and **New subgroup** buttons.
+The **Groups** link in the sidebar lists the groups you are a member of. A group page shows your access level and, for Maintainers and Owners, the **New project** and **New subgroup** buttons.
 
 ### Subgroups and projects
 
@@ -27,6 +27,17 @@ Below that, the group's overview lists what is inside the group under **Subgroup
 The list only shows what you can see. Projects of subgroups appear on each subgroup's own page. If the group has nothing in it yet, Maintainers and Owners see a **New project** button.
 
 Scripts can read the same lists with `GET /api/v1/groups/:id/projects` and `GET /api/v1/groups/:id/subgroups` (a personal access token with the `read_api` scope is enough).
+
+### Groups you see through a project
+
+If you are a member of a project or subgroup but not of the group above it, you can still open that group, and every group on the way to your project, for example from the breadcrumb on the project page. The group page then says that you are not a member of the group, and shows:
+
+- the group's name and description;
+- under **Subgroups and projects**, only the projects and subgroups you have access to (and internal projects, which every signed-in user can see);
+- the group's members, without the controls to change them;
+- the group's issues, merge requests, labels, milestones and issue boards, with only the issues and merge requests of projects you can see. Counts and milestone progress count only those.
+
+You don't get a role in the group: you can't see its other projects or subgroups, its settings, CI/CD variables, runners or webhooks, and you can't create projects or subgroups in it. Such groups don't appear in your **Groups** list, which lists the groups you are a member of. When you are removed from your last project or subgroup inside the group, the group is hidden from you again.
 
 ### Group settings
 
