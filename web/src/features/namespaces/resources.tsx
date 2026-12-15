@@ -28,14 +28,8 @@ import { z } from "zod";
 import { api, ApiFailure, read, complete, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Select, Input } from "@/components/ui/input";
-import {
-  Field,
-  Form,
-  Section,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Field, Form, Section, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
 import { SettingsPage } from "@/features/shared/settings";
 
@@ -44,65 +38,65 @@ const Repository = dynamic(
     import("@/features/repository/repository").then(
       (module) => module.Repository,
     ),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const Planning = dynamic(
   () => import("@/features/issues/planning").then((module) => module.Planning),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const MergeRequests = dynamic(
   () =>
     import("@/features/merge_requests/pages").then(
       (module) => module.MergeRequests,
     ),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const ProjectTokens = dynamic(
   () =>
     import("@/features/repository/tokens").then(
       (module) => module.ProjectTokens,
     ),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const GroupMergeRequestList = dynamic(
   () => import("./group_lists").then((module) => module.GroupMergeRequestList),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const CiPages = dynamic(
   () => import("@/features/ci/pages").then((module) => module.CiPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const GroupCiPages = dynamic(
   () => import("@/features/ci/pages").then((module) => module.GroupCiPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const AiPages = dynamic(
   () => import("@/features/ai/pages").then((module) => module.AiPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const RegistryPages = dynamic(
   () =>
     import("@/features/registry/pages").then((module) => module.RegistryPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const GroupRegistryPages = dynamic(
   () =>
     import("@/features/registry/pages").then(
       (module) => module.GroupRegistryPages,
     ),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const WebhookPages = dynamic(
   () =>
     import("@/features/webhooks/pages").then((module) => module.WebhookPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const MergeRequestSettings = dynamic(
   () =>
     import("@/features/merge_requests/settings").then(
       (module) => module.MergeRequestSettings,
     ),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const RepositorySettings = dynamic(
   () =>
@@ -119,7 +113,7 @@ const GroupGeneralSettings = dynamic(
 const ContentPages = dynamic(
   () =>
     import("@/features/content/pages").then((module) => module.ContentPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 type Resource = Models["Project"] | Models["Group"];
 type Kind = "project" | "group";
@@ -227,7 +221,7 @@ export function Dashboard({ kind }: { kind: Kind }) {
       }
     >
       {data.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : data.isError ? (
         <Retry error={data.error} refetch={data.refetch} />
       ) : data.items.length ? (
@@ -275,7 +269,7 @@ export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
       }
     >
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : !isGroup && !available.length ? (
@@ -417,7 +411,7 @@ function Members({ item }: { item: Resource }) {
   const user = useAccount();
   const [edit, setEdit] = useState<{ id: number; remove: boolean }>();
   const [added, setAdded] = useState<Models["Member"]>();
-  if (list.isPending) return <Skeleton />;
+  if (list.isPending) return <Loading variant="page" />;
   if (list.isError) return <Retry error={list.error} refetch={list.refetch} />;
   const canAdd =
     item.access_level === 50 && !("archived" in item && item.archived);
@@ -601,7 +595,7 @@ export function Overview({
     if (canonical && canonical !== path)
       location.replace("/" + canonical + suffix);
   }, [canonical, path, suffix]);
-  if (result.isPending) return <Skeleton />;
+  if (result.isPending) return <Loading variant="page" />;
   if (result.isError)
     // A project or group the user may not see reads like a missing one.
     return result.error instanceof ApiFailure && result.error.status === 404 ? (
@@ -618,7 +612,7 @@ export function Overview({
     return <MergeRequests project={item} route={route} />;
   if (mergeRequestRoute(route) && route.length === 1 && !("visibility" in item))
     return (
-      <Suspense fallback={<Skeleton />}>
+      <Suspense fallback={<Loading variant="page" />}>
         <GroupMergeRequestList group={item} />
       </Suspense>
     );

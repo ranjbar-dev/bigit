@@ -7,14 +7,8 @@ import { toast } from "sonner";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  Form,
-  Panel,
-  Section,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Field, Form, Panel, Section, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { CurrentPassword, sudo } from "@/features/auth/sudo";
 import { usePages, LoadMore } from "@/features/shared/pages";
 import { navigate } from "@/features/shared/navigate";
@@ -301,7 +295,7 @@ function Transfer({ project }: { project: Project }) {
   );
   if (groups.error)
     return <Retry error={groups.error} refetch={groups.refetch} />;
-  if (groups.isPending) return <Skeleton />;
+  if (groups.isPending) return <Loading />;
   const options = groups.items.filter(
     (group) =>
       group.namespace_id !== project.namespace_id &&

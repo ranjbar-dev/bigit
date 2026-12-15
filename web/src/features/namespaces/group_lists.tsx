@@ -4,7 +4,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, failure, read, type Models } from "@/lib/api/client";
 import { Breadcrumbs, CountTabs } from "@/features/issues/components";
 import { FilterBar } from "@/features/issues/filters";
@@ -215,7 +216,7 @@ export function GroupIssueList({ group }: { group: Group }) {
         }}
       />
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : list.data.items.length ? (
@@ -299,7 +300,7 @@ export function GroupMergeRequestList({ group }: { group: Group }) {
         choices={{ ...choices, branches: [] }}
       />
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : list.data.items.length ? (

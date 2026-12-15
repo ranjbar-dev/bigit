@@ -101,7 +101,7 @@ function show(access_level = 10) {
   );
 }
 
-it("shows a loading skeleton first", () => {
+it("shows a loading spinner first", () => {
   vi.spyOn(api, "GET").mockReturnValue(new Promise(() => undefined));
   show();
   expect(screen.getByRole("status").textContent).toContain("Loading");

@@ -5,7 +5,8 @@ import { Folder, FolderPlus, Lock, Plus, SearchX } from "lucide-react";
 import { api, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
 
 type Group = Models["Group"];
@@ -119,6 +120,7 @@ export function GroupChildren({ group }: { group: Group }) {
           query: { ...query, search: search || undefined },
         },
       }),
+    { scope: 3 },
   );
   const projects = usePages<Project>(
     childKeys.projects(group.id, search, sort),
@@ -134,6 +136,7 @@ export function GroupChildren({ group }: { group: Group }) {
           },
         },
       }),
+    { scope: 3 },
   );
   const failed = subgroups.isError
     ? subgroups
@@ -189,7 +192,7 @@ export function GroupChildren({ group }: { group: Group }) {
       {failed ? (
         <Retry error={failed.error} refetch={failed.refetch} />
       ) : subgroups.isPending || (showProjects && projects.isPending) ? (
-        <Skeleton />
+        <Loading />
       ) : empty ? (
         <Panel className="grid justify-items-center gap-3 py-12 text-center">
           {search ? (
@@ -225,6 +228,9 @@ export function GroupChildren({ group }: { group: Group }) {
             <ul
               className="divide-y divide-line"
               aria-label="Subgroups and projects"
+              aria-busy={
+                subgroups.isPlaceholderData || projects.isPlaceholderData
+              }
             >
               {subgroups.items.map((child) => (
                 <Row
