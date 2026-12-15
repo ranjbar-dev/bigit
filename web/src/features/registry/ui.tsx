@@ -194,9 +194,10 @@ export function ConfirmDialog({
               <Button
                 type="submit"
                 className="bg-red-600 hover:bg-red-700"
-                disabled={!hydrated || !matches || busy}
+                disabled={!hydrated || !matches}
+                pending={busy}
               >
-                {busy ? "Please wait…" : action}
+                {action}
               </Button>
             </div>
           </form>

@@ -34,7 +34,8 @@ import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { link } from "@/features/repository/model";
 import { useRefs } from "@/features/repository/pages";
-import { Alert, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Confirm, Empty, failureText } from "@/features/content/ui";
@@ -120,7 +121,7 @@ function ReleaseList({ project }: { project: Project }) {
         )}
       </div>
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         isNotFound(list.error) ? (
           <NotFound what="page" />
@@ -141,12 +142,12 @@ function ReleaseList({ project }: { project: Project }) {
             <Button
               variant="outline"
               className="justify-self-center"
-              disabled={list.isFetchingNextPage}
+              pending={list.isFetchingNextPage}
               onClick={() => {
                 void list.fetchNextPage();
               }}
             >
-              {list.isFetchingNextPage ? "Loading…" : "Load more"}
+              Load more
             </Button>
           )}
         </>
@@ -393,7 +394,7 @@ function ReleasePage({ project, tag }: { project: Project; tag: string }) {
     { label: "Releases", href: releaseLink(project) },
     { label: tag },
   ];
-  if (release.isPending) return <Skeleton />;
+  if (release.isPending) return <Loading variant="page" />;
   if (release.isError)
     return (
       <div className="grid gap-5">
@@ -456,12 +457,12 @@ function Latest({ project }: { project: Project }) {
         )}
       </div>
     );
-  return <Skeleton />;
+  return <Loading variant="page" />;
 }
 
 function EditRelease({ project, tag }: { project: Project; tag: string }) {
   const release = useRelease(project, tag);
-  if (release.isPending) return <Skeleton />;
+  if (release.isPending) return <Loading variant="page" />;
   if (release.isError)
     return isNotFound(release.error) ? (
       <NotFound

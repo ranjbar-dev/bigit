@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { ExternalLink, ShieldCheck } from "lucide-react";
-import { Retry, Skeleton } from "@/features/shared/form";
+import { Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import type { Project } from "@/features/issues/model";
 import { api } from "@/lib/api/client";
@@ -108,7 +109,7 @@ export function VulnerabilityList({
         })}
       </fieldset>
       {findings.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : findings.isError ? (
         <Retry error={findings.error} refetch={findings.refetch} />
       ) : findings.items.length ? (

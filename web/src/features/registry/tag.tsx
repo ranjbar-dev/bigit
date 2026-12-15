@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Panel, Retry, Section, Skeleton } from "@/features/shared/form";
+import { Panel, Retry, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import type { Project } from "@/features/issues/model";
@@ -124,7 +125,8 @@ export function TagPage({
       toastFailure(error, "A scan of this tag is already queued.");
     },
   });
-  if (detail.isPending || repository.isPending) return <Skeleton />;
+  if (detail.isPending || repository.isPending)
+    return <Loading variant="page" />;
   if (detail.isError)
     return <Retry error={detail.error} refetch={detail.refetch} />;
   if (repository.isError)
@@ -310,7 +312,7 @@ export function TagPage({
         <Panel className="grid gap-3">
           <h2 className="font-semibold">Signatures</h2>
           {signatures.isPending ? (
-            <Skeleton />
+            <Loading />
           ) : signatures.isError ? (
             <Retry error={signatures.error} refetch={signatures.refetch} />
           ) : signatures.data.length ? (

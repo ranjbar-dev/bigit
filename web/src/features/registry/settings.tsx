@@ -6,12 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { useFormat } from "@/features/shared/format";
 import { TimeAgo } from "@/features/issues/components";
@@ -141,7 +137,7 @@ function ContainerRegistrySettings({ project }: { project: Project }) {
       );
     },
   });
-  if (settings.isPending) return <Skeleton />;
+  if (settings.isPending) return <Loading />;
   if (settings.isError)
     return <Retry error={settings.error} refetch={settings.refetch} />;
   const value = {
@@ -211,7 +207,7 @@ function CleanupPolicyForm({ project }: { project: Project }) {
         }),
       ),
   });
-  if (policy.isPending) return <Skeleton />;
+  if (policy.isPending) return <Loading />;
   if (policy.isError)
     return <Retry error={policy.error} refetch={policy.refetch} />;
   return (
@@ -550,7 +546,7 @@ function PackageSettings({ project }: { project: Project }) {
       );
     },
   });
-  if (settings.isPending) return <Skeleton />;
+  if (settings.isPending) return <Loading />;
   if (settings.isError)
     return <Retry error={settings.error} refetch={settings.refetch} />;
   const value = enabled ?? settings.data.packages_enabled;

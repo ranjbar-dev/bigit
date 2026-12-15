@@ -1,6 +1,6 @@
 "use client";
 import { Suspense } from "react";
-import { Skeleton } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import type { Group, Project } from "@/features/issues/model";
 import { PackageList, PackagePage } from "@/features/packages/pages";
 import { RegistryList, RepositoryPage } from "./repositories";
@@ -38,7 +38,7 @@ export function RegistryPages({
     page = (
       <RepositoryPage key={argument} project={project} id={Number(argument)} />
     );
-  return <Suspense fallback={<Skeleton />}>{page}</Suspense>;
+  return <Suspense fallback={<Loading variant="page" />}>{page}</Suspense>;
 }
 
 export function GroupRegistryPages({ group }: { group: Group }) {

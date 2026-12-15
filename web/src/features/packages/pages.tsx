@@ -13,7 +13,8 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Panel, Retry, Section, Skeleton } from "@/features/shared/form";
+import { Panel, Retry, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { useFormat } from "@/features/shared/format";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
@@ -215,7 +216,7 @@ export function PackageList({ project }: { project: Project }) {
               </Button>
             </form>
             {list.isPending ? (
-              <Skeleton />
+              <Loading variant="page" />
             ) : list.isError ? (
               <Retry error={list.error} refetch={list.refetch} />
             ) : list.items.length ? (
@@ -379,7 +380,7 @@ export function PackagePage({ project, id }: { project: Project; id: number }) {
   });
   const [removing, setRemoving] = useState(false);
   const [removingFile, setRemovingFile] = useState<PackageFile>();
-  if (detail.isPending) return <Skeleton />;
+  if (detail.isPending) return <Loading variant="page" />;
   if (detail.isError)
     return <Retry error={detail.error} refetch={detail.refetch} />;
   const pkg = detail.data;

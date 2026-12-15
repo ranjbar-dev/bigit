@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Panel, Retry, Section, Skeleton } from "@/features/shared/form";
+import { Panel, Retry, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { useFormat } from "@/features/shared/format";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
@@ -153,7 +154,7 @@ export function RegistryList({ project }: { project: Project }) {
         trail={[{ label: "Container registry" }]}
       />
       {settings.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : settings.isError ? (
         <Retry error={settings.error} refetch={settings.refetch} />
       ) : (
@@ -188,7 +189,7 @@ export function RegistryList({ project }: { project: Project }) {
                 : "Ask a project Maintainer to turn it on."}
             </EmptyState>
           ) : repositories.isPending ? (
-            <Skeleton />
+            <Loading />
           ) : repositories.isError ? (
             <Retry error={repositories.error} refetch={repositories.refetch} />
           ) : repositories.items.length ? (
@@ -359,7 +360,7 @@ export function RepositoryPage({
   const [findings, setFindings] = useState<RegistryTag>();
   const [removing, setRemoving] = useState<RegistryTag>();
   const [removingRepository, setRemovingRepository] = useState(false);
-  if (repository.isPending) return <Skeleton />;
+  if (repository.isPending) return <Loading variant="page" />;
   if (repository.isError)
     return <Retry error={repository.error} refetch={repository.refetch} />;
   const repo = repository.data;
@@ -396,7 +397,7 @@ export function RepositoryPage({
         }
       >
         {tags.isPending ? (
-          <Skeleton />
+          <Loading />
         ) : tags.isError ? (
           <Retry error={tags.error} refetch={tags.refetch} />
         ) : tags.items.length ? (
