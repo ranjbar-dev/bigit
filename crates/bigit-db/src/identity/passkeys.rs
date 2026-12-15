@@ -118,6 +118,8 @@ pub async fn add(
     key: &Value,
 ) -> Result<Option<Summary>> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     lock_sudo(&mut tx, user, session.previous).await?;
     let summary=sqlx::query_as!(Summary,r#"INSERT INTO webauthn_credentials(user_id,name,credential_id,passkey)
         VALUES ($1,$2,$3,$4) ON CONFLICT(credential_id) DO NOTHING
@@ -141,6 +143,8 @@ pub async fn delete(
 ) -> Result<super::factors::Outcome> {
     use super::factors::Outcome;
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     lock_sudo(&mut tx, user, session.previous).await?;
     let deleted = sqlx::query!(
         "DELETE FROM webauthn_credentials WHERE user_id=$1 AND id=$2",
@@ -197,6 +201,8 @@ pub async fn complete(
     session: &NewSession<'_>,
 ) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let id = stored.user_id;
     let active=sqlx::query!("UPDATE users SET last_login_at=now(),failed_attempts=0,updated_at=now()
         WHERE id=$1 AND state='active' AND NOT is_bot AND (locked_until IS NULL OR locked_until<=now())",id)

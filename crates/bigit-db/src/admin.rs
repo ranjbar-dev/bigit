@@ -34,6 +34,8 @@ pub async fn change(pool: &PgPool, actor: i64, id: i64, op: Change) -> Result<bo
         return Ok(false);
     }
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let (action,affected)=match op {
  Change::Block=>("admin.block",sqlx::query!("UPDATE users SET state='blocked',updated_at=now() WHERE id=$1 AND state='active' AND NOT is_bot",id).execute(&mut *tx).await?),
  Change::Unblock=>("admin.unblock",sqlx::query!("UPDATE users SET state='active',updated_at=now() WHERE id=$1 AND state='blocked' AND NOT is_bot",id).execute(&mut *tx).await?),

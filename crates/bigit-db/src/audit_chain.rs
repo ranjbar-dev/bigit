@@ -7,7 +7,21 @@
 //! row's `row_hash`. The first row links to 32 zero bytes, or, after a prune, to the anchor
 //! recorded in the newest `audit.pruned` event.
 use serde_json::{Value, json};
-use sqlx::{PgPool, Result};
+use sqlx::{PgConnection, PgPool, Result};
+
+/// Takes the audit log's insert lock (the `audit_guard` trigger's transaction-level
+/// advisory lock, which serializes the hash chain) now instead of at the first audit
+/// insert. Lock order rule (DECISIONS.md): a transaction that writes an audit event and
+/// locks or updates a `users` or `sessions` row takes this lock first. Otherwise it can
+/// hold the user row while it waits for the chain, while another transaction holds the
+/// chain and waits for that row (an audit insert's `actor_id` key check, or a later
+/// update): a deadlock. The trigger takes the lock again later; that is free.
+pub(crate) async fn lock(db: &mut PgConnection) -> Result<()> {
+    sqlx::query_scalar!(r#"SELECT 1 AS "locked!" FROM pg_advisory_xact_lock(221917082)"#)
+        .fetch_one(db)
+        .await?;
+    Ok(())
+}
 
 /// The `prev_hash` of the very first event.
 const GENESIS: [u8; 32] = [0; 32];

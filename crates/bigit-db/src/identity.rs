@@ -3,6 +3,8 @@ use serde_json::json;
 use sqlx::{PgConnection, PgPool, Result};
 pub mod factors;
 pub mod passkeys;
+#[cfg(test)]
+mod tests;
 
 pub struct Account {
     pub avatar_path: Option<String>,
@@ -144,6 +146,8 @@ pub async fn invitation_address(
 
 pub async fn forgot_password(pool: &PgPool, email: &str, hash: &[u8], nonce: &str) -> Result<()> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let account = sqlx::query!(
         "SELECT id FROM users WHERE email=$1::text::citext AND state='active'
             AND NOT is_bot AND email_verified_at IS NOT NULL FOR UPDATE",
@@ -194,6 +198,8 @@ pub async fn reset_address(pool: &PgPool, id: i64, hash: &[u8]) -> Result<Option
 
 pub async fn reset_password(pool: &PgPool, hash: &[u8], password_hash: &str) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     // Acquire the user lock before the token lock, as in reset issuance.
     let user = sqlx::query!(
         "SELECT u.id FROM users u JOIN password_resets r ON r.user_id=u.id
@@ -262,6 +268,8 @@ pub async fn change_password(
 ) -> Result<bool> {
     let current = session.previous.ok_or(sqlx::Error::RowNotFound)?;
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let changed = sqlx::query!(
         "UPDATE users SET password_hash=$3,failed_attempts=0,updated_at=now()
          WHERE id=$1 AND password_hash=$2 AND state='active' AND NOT is_bot
@@ -326,6 +334,8 @@ pub async fn accept(
     session: &NewSession<'_>,
 ) -> Result<Option<i64>> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let Some(invite)=sqlx::query!("UPDATE invitations SET accepted_at=now(),updated_at=now() WHERE token_hash=$1 AND target_type='user' AND accepted_at IS NULL AND expires_at>now() RETURNING target_id",hash).fetch_optional(&mut *tx).await? else {return Ok(None)};
     let id = invite.target_id;
     sqlx::query!("UPDATE users SET state='active',password_hash=$2,email_verified_at=now(),last_login_at=now(),updated_at=now() WHERE id=$1 AND state='pending' RETURNING id",id,password).fetch_one(&mut *tx).await?;
@@ -445,6 +455,8 @@ pub async fn reauthentication(pool: &PgPool, id: i64) -> Result<Option<Reauthent
 
 pub async fn failed(pool: &PgPool, user: Option<i64>) -> Result<()> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     if let Some(id) = user {
         let lock=sqlx::query!(r#"UPDATE users SET
         failed_attempts=CASE WHEN failed_attempts>=19 THEN 0 ELSE failed_attempts+1 END,
@@ -473,6 +485,8 @@ pub async fn login(
     sudo: bool,
 ) -> Result<()> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let id = credentials.id;
     let verified = sudo || !(credentials.totp_enabled || credentials.has_passkey);
     // Serialize with passkey enrollment before checking current factor requirements.
@@ -540,6 +554,8 @@ pub async fn sessions(pool: &PgPool, id: i64, before: i64, take: i64) -> Result<
 
 pub async fn revoke(pool: &PgPool, id: i64, session_id: i64) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let result=sqlx::query!("UPDATE sessions SET revoked_at=now(),updated_at=now() WHERE user_id=$1 AND id=$2 AND revoked_at IS NULL",id,session_id).execute(&mut *tx).await?;
     if result.rows_affected() == 0 {
         return Ok(false);
@@ -551,6 +567,8 @@ pub async fn revoke(pool: &PgPool, id: i64, session_id: i64) -> Result<bool> {
 
 pub async fn setup(pool: &PgPool, id: i64, encrypted: &[u8]) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let r=sqlx::query!("UPDATE users SET totp_secret_enc=$2,updated_at=now() WHERE id=$1 AND state='active' AND totp_enabled_at IS NULL",id,encrypted).execute(&mut *tx).await?;
     if r.rows_affected() == 0 {
         return Ok(false);
@@ -576,6 +594,8 @@ pub async fn confirm(
     session: &NewSession<'_>,
 ) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let enabling = codes.is_some();
     let row=sqlx::query!("SELECT id FROM users WHERE id=$1 AND state='active' AND (locked_until IS NULL OR locked_until<=now()) AND (totp_enabled_at IS NULL)=$2 FOR UPDATE",id,enabling).fetch_optional(&mut *tx).await?;
     if row.is_none() {
@@ -627,6 +647,8 @@ pub async fn impersonate(
     session: NewSession<'_>,
 ) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let created=sqlx::query!("WITH retired AS (
  UPDATE sessions s SET revoked_at=now(),updated_at=now()
  FROM users admin, users subject
