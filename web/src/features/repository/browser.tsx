@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Check,
@@ -20,7 +21,8 @@ import { Field, Panel, Retry, Skeleton } from "@/features/shared/form";
 import { LoadMore } from "@/features/shared/pages";
 import { DownloadFile, FileView } from "./file";
 import { History } from "./history";
-import { useTree, useRefs } from "./pages";
+import { useTree } from "./pages";
+import { RefSelector } from "./ref-selector";
 import { useShortcuts } from "@/features/shortcuts/provider";
 import {
   link,
@@ -107,84 +109,6 @@ export function Clone({ browse }: { browse: Browse }) {
   );
 }
 
-function SearchList({ browse, files }: { browse: Browse; files: boolean }) {
-  const [query, setQuery] = useState("");
-  const [tags, setTags] = useState(false);
-  return (
-    <>
-      <Input
-        aria-label={files ? "Search files" : "Search revisions"}
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-        }}
-        autoComplete="off"
-      />
-      {files ? (
-        <FileResults browse={browse} query={query} />
-      ) : (
-        <>
-          <div className="flex gap-2">
-            {["Branches", "Tags"].map((label, index) => (
-              <Button
-                key={label}
-                aria-pressed={tags === !!index}
-                variant={tags === !!index ? "default" : "outline"}
-                onClick={() => {
-                  setTags(!!index);
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-          <RefResults project={browse.project} tags={tags} query={query} />
-        </>
-      )}
-    </>
-  );
-}
-function RefResults({
-  project,
-  tags,
-  query,
-}: {
-  project: Project;
-  tags: boolean;
-  query: string;
-}) {
-  const result = useRefs(project, tags);
-  if (result.isPending) return <Skeleton />;
-  if (result.error)
-    return <Retry error={result.error} refetch={result.refetch} />;
-  const refs = result.items.filter((ref) =>
-    ref.name.toLowerCase().includes(query.toLowerCase()),
-  );
-  return (
-    <div className="grid gap-1 overflow-auto">
-      {refs.length ? (
-        refs.map((ref) => (
-          <Dialog.Close asChild key={ref.name}>
-            <Link
-              className="rounded-md p-2 text-left font-mono wrap-anywhere hover:bg-indigo-500/10"
-              href={link(project, "tree", ref.name)}
-            >
-              {ref.name}
-              {ref.default && (
-                <span className="ml-2 font-sans text-xs text-muted">
-                  Default
-                </span>
-              )}
-            </Link>
-          </Dialog.Close>
-        ))
-      ) : (
-        <p>No matching revisions.</p>
-      )}
-      <LoadMore list={result} />
-    </div>
-  );
-}
 function FileResults({ browse, query }: { browse: Browse; query: string }) {
   const result = useTree({ ...browse, path: "" }, true);
   const files = useMemo(
@@ -220,6 +144,53 @@ function FileResults({ browse, query }: { browse: Browse; query: string }) {
   );
 }
 
+function FileSearch({ browse }: { browse: Browse }) {
+  const [query, setQuery] = useState("");
+  return (
+    <>
+      <Input
+        aria-label="Search files"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+        }}
+        autoComplete="off"
+      />
+      <FileResults browse={browse} query={query} />
+    </>
+  );
+}
+
+/** The repository view of a path (`tree`, `blob`, `blame`, …) from the URL. */
+export function repositoryView(pathname: string | null) {
+  const at = pathname?.indexOf("/-/") ?? -1;
+  const view = at < 0 ? "" : (pathname?.slice(at + 3).split("/")[0] ?? "");
+  return ["tree", "blob", "blame", "raw", "commits"].includes(view)
+    ? view
+    : "tree";
+}
+
+/**
+ * The ref selector of the repository pages: picking a branch, tag or commit
+ * opens the same view and path on it, like GitLab.
+ */
+function RevisionPicker({ browse }: { browse: Browse }) {
+  const router = useRouter();
+  const view = repositoryView(usePathname());
+  return (
+    <RefSelector
+      project={browse.project}
+      value={browse.revision}
+      label="Switch branch or tag"
+      commits
+      onSelect={(ref) => {
+        router.push(link(browse.project, view, ref, browse.path || undefined));
+      }}
+    />
+  );
+}
+
+/** "Find file" (`t`): a fuzzy search over every file of the revision. */
 export function Picker({
   browse,
   files = false,
@@ -227,48 +198,34 @@ export function Picker({
   browse: Browse;
   files?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  useShortcuts(
-    files
-      ? [
-          {
-            keys: "t",
-            description: "Find a file",
-            group: "Repository",
-            run: () => {
-              setOpen(true);
-            },
-          },
-        ]
-      : [],
+  return files ? (
+    <FilePicker browse={browse} />
+  ) : (
+    <RevisionPicker browse={browse} />
   );
+}
+
+function FilePicker({ browse }: { browse: Browse }) {
+  const [open, setOpen] = useState(false);
+  useShortcuts([
+    {
+      keys: "t",
+      description: "Find a file",
+      group: "Repository",
+      run: () => {
+        setOpen(true);
+      },
+    },
+  ]);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button
-          variant="outline"
-          className="max-w-full"
-          // Names start with the visible text (WCAG 2.5.3 Label in Name).
-          aria-label={files ? undefined : "Switch revision: " + browse.revision}
-          aria-keyshortcuts={files ? "t" : undefined}
-        >
-          {files ? (
-            <>
-              <Search />
-              Find file{" "}
-              <kbd
-                aria-hidden
-                className="rounded border border-line px-1 text-xs"
-              >
-                t
-              </kbd>
-            </>
-          ) : (
-            <>
-              <GitBranch />
-              <span className="max-w-48 truncate">{browse.revision}</span>
-            </>
-          )}
+        <Button variant="outline" className="max-w-full" aria-keyshortcuts="t">
+          <Search />
+          Find file{" "}
+          <kbd aria-hidden className="rounded border border-line px-1 text-xs">
+            t
+          </kbd>
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -276,16 +233,16 @@ export function Picker({
         <Dialog.Content className="fixed top-[12dvh] left-1/2 z-50 flex max-h-[75dvh] w-[min(94vw,34rem)] -translate-x-1/2 flex-col gap-4 rounded-xl border border-line bg-panel p-5 shadow-xl">
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">
-              {files ? "Find file" : "Switch revision"}
+              Find file
             </Dialog.Title>
             <Dialog.Close aria-label="Close">
               <X />
             </Dialog.Close>
           </div>
           <Dialog.Description className="sr-only">
-            {files ? "Search files by name or path" : "Select a branch or tag"}
+            Search files by name or path
           </Dialog.Description>
-          <SearchList browse={browse} files={files} />
+          <FileSearch browse={browse} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

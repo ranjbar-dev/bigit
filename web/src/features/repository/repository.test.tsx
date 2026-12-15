@@ -9,7 +9,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, ApiFailure } from "@/lib/api/client";
 import { Repository } from "./repository";
-import { Clone } from "./browser";
+import { Clone, repositoryView } from "./browser";
 import { Signature } from "./history";
 import { decode, FileView } from "./file";
 import { highlight } from "./highlight";
@@ -18,6 +18,14 @@ import { link, repositoryRoute, matchPath, type Project } from "./model";
 import { Create } from "@/features/namespaces/resources";
 import type { ReactNode } from "react";
 import { ShortcutsProvider } from "@/features/shortcuts/provider";
+
+const push = vi.fn();
+let pathname = "/group/release/-/tree/main";
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push, replace: vi.fn() }),
+}));
 
 const project: Project = {
   id: 19,
@@ -264,3 +272,30 @@ it.each([true, false])(
     );
   },
 );
+it("switches the ref from the dropdown and keeps the view and path", async () => {
+  pathname = "/group/release/-/tree/main/src";
+  const cache = client();
+  cache.setQueryData(["tree", 19, "main", "src", false], page([]));
+  cache.setQueryData(
+    ["refs", 19, false],
+    page([
+      { name: "main", default: true, protected: true, target: "a" },
+      { name: "feature/one", default: false, protected: false, target: "b" },
+    ]),
+  );
+  cache.setQueryData(["refs", 19, true], page([]));
+  mount(
+    <Repository project={project} route={["tree", "main", "src"]} />,
+    cache,
+  );
+  const trigger = screen.getByRole("button", {
+    name: "main, Switch branch or tag",
+  });
+  fireEvent.click(trigger);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(await screen.findByRole("option", { name: "feature/one" }));
+  expect(push).toHaveBeenCalledWith("/group/release/-/tree/feature%2Fone/src");
+  expect(repositoryView("/group/release/-/blame/main/a.rs")).toBe("blame");
+  expect(repositoryView("/group/release/-/settings/general")).toBe("tree");
+  expect(repositoryView(null)).toBe("tree");
+});
