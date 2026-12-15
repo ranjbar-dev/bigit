@@ -54,7 +54,7 @@ export function HelpArticle({ page }: { page: HelpPage }) {
         {contents.length > 2 && (
           <aside
             aria-label="On this page"
-            className="sticky top-6 hidden max-h-[calc(100dvh-3rem)] overflow-y-auto text-sm xl:block"
+            className="sticky top-[calc(var(--shell-top)+1.5rem)] hidden max-h-[calc(100dvh-var(--shell-top)-3rem)] overflow-y-auto text-sm xl:block"
           >
             <h2 className="mb-2 font-semibold">On this page</h2>
             <TableOfContents blocks={contents} />

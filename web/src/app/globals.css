@@ -45,6 +45,10 @@
    page sideways. */
 html {
   scrollbar-gutter: stable;
+  /* The height of the shell's sticky bars (the header; the shell measures it
+     when a banner is added). Sticky page parts and anchors stay below it. */
+  --shell-top: 4rem;
+  scroll-padding-top: var(--shell-top);
 }
 /* With the gutter always reserved, a modal's scroll lock (Radix, cmdk) must
    not add the scrollbar's width again as a margin. */

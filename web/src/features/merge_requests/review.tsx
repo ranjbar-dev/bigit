@@ -387,7 +387,7 @@ export function BatchBar() {
     <div
       role="region"
       aria-label="Suggestion batch"
-      className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-50 p-3 shadow-sm dark:bg-indigo-950"
+      className="sticky top-[calc(var(--shell-top)+0.5rem)] z-10 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-50 p-3 shadow-sm dark:bg-indigo-950"
     >
       <p className="min-w-0 flex-1 font-medium">
         {batch.length} {batch.length === 1 ? "suggestion" : "suggestions"} in

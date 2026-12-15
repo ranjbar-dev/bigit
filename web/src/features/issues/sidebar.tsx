@@ -102,7 +102,7 @@ export function IssueSidebar({
   return (
     <aside
       aria-label="Issue details"
-      className="grid content-start gap-5 rounded-xl border border-line bg-panel p-4 shadow-xs lg:sticky lg:top-4"
+      className="grid content-start gap-5 rounded-xl border border-line bg-panel p-4 shadow-xs lg:sticky lg:top-[calc(var(--shell-top)+1rem)]"
     >
       <Editable
         title="Assignees"

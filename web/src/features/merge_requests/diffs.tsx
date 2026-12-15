@@ -353,7 +353,7 @@ function FileTree({
       id="mr-file-tree"
       aria-label="File browser"
       className={cn(
-        "min-w-0 rounded-xl border border-line bg-panel p-2 shadow-xs lg:sticky lg:top-4 lg:block lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto",
+        "min-w-0 rounded-xl border border-line bg-panel p-2 shadow-xs lg:sticky lg:top-[calc(var(--shell-top)+1rem)] lg:block lg:max-h-[calc(100dvh-var(--shell-top)-2rem)] lg:overflow-y-auto",
         !open && "hidden",
       )}
     >

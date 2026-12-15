@@ -339,6 +339,21 @@ function Workspace({ children }: { children: ReactNode }) {
       }}
     />
   );
+  const bars = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = bars.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      document.documentElement.style.setProperty(
+        "--shell-top",
+        String(node.offsetHeight) + "px",
+      );
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -347,187 +362,191 @@ function Workspace({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      {user && impersonating && (
-        <section
-          aria-label="Impersonation"
-          className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-amber-500 bg-amber-100 px-4 py-3 text-amber-950 shadow-sm dark:bg-amber-950 dark:text-amber-100"
-        >
-          <div className="grid min-w-0 gap-1 wrap-anywhere">
-            <strong className="inline-flex flex-wrap items-center gap-2">
-              <UserAvatar user={user} size={24} />
-              Read-only session · Impersonating @{user.username}
-            </strong>
-            <span className="text-xs">
-              Administrator #{user.impersonator_id} · Sign in again after ending
-              this session.
-            </span>
-          </div>
+      {/* The shell stays while the page scrolls: the bars stick to the top
+          and the sidebar below them (`--shell-top` is the bars' height). */}
+      <div ref={bars} className="sticky top-0 z-20">
+        {user && impersonating && (
+          <section
+            aria-label="Impersonation"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500 bg-amber-100 px-4 py-3 text-amber-950 shadow-sm dark:bg-amber-950 dark:text-amber-100"
+          >
+            <div className="grid min-w-0 gap-1 wrap-anywhere">
+              <strong className="inline-flex flex-wrap items-center gap-2">
+                <UserAvatar user={user} size={24} />
+                Read-only session · Impersonating @{user.username}
+              </strong>
+              <span className="text-xs">
+                Administrator #{user.impersonator_id} · Sign in again after
+                ending this session.
+              </span>
+            </div>
+            <Button
+              variant="outline"
+              className="bg-transparent"
+              onClick={signOut}
+            >
+              <LogOut />
+              Sign out and end impersonation
+            </Button>
+            {failed && <Alert>Sign out failed. Try again.</Alert>}
+          </section>
+        )}
+        <header className="shell-header flex h-16 items-center gap-2 border-b border-line bg-panel px-3 sm:gap-3 sm:px-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden md:flex"
+            aria-expanded={!compact}
+            aria-label="Toggle sidebar"
+            onClick={() => {
+              setCompact(!compact);
+            }}
+          >
+            <PanelLeft />
+          </Button>
+          {reserving && (
+            <span aria-hidden className="size-10 shrink-0 md:hidden" />
+          )}
+          {user && (
+            // Narrow screens: the sidebar opens as a drawer (a modal dialog, so
+            // focus stays inside, Escape closes it and focus returns here).
+            <Dialog.Root open={mobile} onOpenChange={setMobile}>
+              <Dialog.Trigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="md:hidden"
+                  aria-label="Open navigation"
+                >
+                  <Menu />
+                </Button>
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
+                <Dialog.Content
+                  aria-describedby={undefined}
+                  className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 overflow-y-auto border-r border-line bg-panel p-3 shadow-xl md:hidden"
+                >
+                  <div className="flex items-center justify-between gap-2 pl-3">
+                    <Dialog.Title className="font-semibold">
+                      Navigation
+                    </Dialog.Title>
+                    <Dialog.Close asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Close navigation"
+                      >
+                        <X />
+                      </Button>
+                    </Dialog.Close>
+                  </div>
+                  {nav(false)}
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          )}
+          <Link
+            href={user?.enrollment_required ? "/-/profile/security" : "/"}
+            className="flex items-center"
+          >
+            <Logo variant="lockup" />
+          </Link>
+          {user && <feA.HeaderSearch project={project} group={group} />}
+          {reserving && (
+            <span
+              aria-hidden
+              className="hidden w-64 md:ml-auto md:block lg:w-80"
+            />
+          )}
           <Button
             variant="outline"
-            className="bg-transparent"
-            onClick={signOut}
-          >
-            <LogOut />
-            Sign out and end impersonation
-          </Button>
-          {failed && <Alert>Sign out failed. Try again.</Alert>}
-        </section>
-      )}
-      <header className="shell-header flex h-16 items-center gap-2 border-b border-line bg-panel px-3 sm:gap-3 sm:px-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="hidden md:flex"
-          aria-expanded={!compact}
-          aria-label="Toggle sidebar"
-          onClick={() => {
-            setCompact(!compact);
-          }}
-        >
-          <PanelLeft />
-        </Button>
-        {reserving && (
-          <span aria-hidden className="size-10 shrink-0 md:hidden" />
-        )}
-        {user && (
-          // Narrow screens: the sidebar opens as a drawer (a modal dialog, so
-          // focus stays inside, Escape closes it and focus returns here).
-          <Dialog.Root open={mobile} onOpenChange={setMobile}>
-            <Dialog.Trigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="md:hidden"
-                aria-label="Open navigation"
-              >
-                <Menu />
-              </Button>
-            </Dialog.Trigger>
-            <Dialog.Portal>
-              <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
-              <Dialog.Content
-                aria-describedby={undefined}
-                className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 overflow-y-auto border-r border-line bg-panel p-3 shadow-xl md:hidden"
-              >
-                <div className="flex items-center justify-between gap-2 pl-3">
-                  <Dialog.Title className="font-semibold">
-                    Navigation
-                  </Dialog.Title>
-                  <Dialog.Close asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Close navigation"
-                    >
-                      <X />
-                    </Button>
-                  </Dialog.Close>
-                </div>
-                {nav(false)}
-              </Dialog.Content>
-            </Dialog.Portal>
-          </Dialog.Root>
-        )}
-        <Link
-          href={user?.enrollment_required ? "/-/profile/security" : "/"}
-          className="flex items-center"
-        >
-          <Logo variant="lockup" />
-        </Link>
-        {user && <feA.HeaderSearch project={project} group={group} />}
-        {reserving && (
-          <span
-            aria-hidden
-            className="hidden w-64 md:ml-auto md:block lg:w-80"
-          />
-        )}
-        <Button
-          variant="outline"
-          // Named by its content, "Commands: open command palette", which
-          // starts with the visible text (WCAG 2.5.3 label in name); the key
-          // hint is announced through aria-keyshortcuts.
-          aria-keyshortcuts="Control+K Meta+K"
-          className={cn(
-            "ml-auto px-3 text-muted",
-            (user || reserving) && "md:ml-0",
-          )}
-          onClick={() => {
-            setCreating(false);
-            setOpen(true);
-          }}
-        >
-          <Search />
-          <span className="sr-only sm:not-sr-only">Commands</span>
-          <span className="sr-only">: open command palette</span>
-          <kbd aria-hidden className="hidden font-mono text-xs sm:inline">
-            ⌘ K
-          </kbd>
-        </Button>
-        {user && !impersonating && !user.enrollment_required && (
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label="Create new"
-            title="Create new"
+            // Named by its content, "Commands: open command palette", which
+            // starts with the visible text (WCAG 2.5.3 label in name); the key
+            // hint is announced through aria-keyshortcuts.
+            aria-keyshortcuts="Control+K Meta+K"
+            className={cn(
+              "ml-auto px-3 text-muted",
+              (user || reserving) && "md:ml-0",
+            )}
             onClick={() => {
-              setCreating(true);
+              setCreating(false);
               setOpen(true);
             }}
           >
-            <Plus />
+            <Search />
+            <span className="sr-only sm:not-sr-only">Commands</span>
+            <span className="sr-only">: open command palette</span>
+            <kbd aria-hidden className="hidden font-mono text-xs sm:inline">
+              ⌘ K
+            </kbd>
           </Button>
-        )}
-        {user && !impersonating && !user.enrollment_required && (
-          <Button asChild size="icon" variant="ghost">
-            <Link
-              href="/dashboard/todos"
-              className="relative"
-              title="To-Do List"
-              aria-current={
-                pathname === "/dashboard/todos" ? "page" : undefined
-              }
+          {user && !impersonating && !user.enrollment_required && (
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Create new"
+              title="Create new"
+              onClick={() => {
+                setCreating(true);
+                setOpen(true);
+              }}
             >
-              <ListTodo aria-hidden />
-              {/* Named by its text: the visible count is part of the name. */}
-              <span className="sr-only">To-Do List</span>
-              {!!todoCount.data?.pending && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-indigo-600 px-1 text-center text-[10px] leading-4 font-semibold text-white">
-                  {todoCount.data.pending > 99
-                    ? "99+"
-                    : format.number(todoCount.data.pending)}
-                  <span className="sr-only"> pending</span>
-                </span>
-              )}
-            </Link>
+              <Plus />
+            </Button>
+          )}
+          {user && !impersonating && !user.enrollment_required && (
+            <Button asChild size="icon" variant="ghost">
+              <Link
+                href="/dashboard/todos"
+                className="relative"
+                title="To-Do List"
+                aria-current={
+                  pathname === "/dashboard/todos" ? "page" : undefined
+                }
+              >
+                <ListTodo aria-hidden />
+                {/* Named by its text: the visible count is part of the name. */}
+                <span className="sr-only">To-Do List</span>
+                {!!todoCount.data?.pending && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-indigo-600 px-1 text-center text-[10px] leading-4 font-semibold text-white">
+                    {todoCount.data.pending > 99
+                      ? "99+"
+                      : format.number(todoCount.data.pending)}
+                    <span className="sr-only"> pending</span>
+                  </span>
+                )}
+              </Link>
+            </Button>
+          )}
+          {reserving && (
+            <>
+              <span aria-hidden className="size-10 shrink-0" />
+              <span aria-hidden className="size-10 shrink-0" />
+            </>
+          )}
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Toggle theme"
+            className={cn((user || reserving) && "hidden sm:flex")}
+            onClick={() => {
+              chooseTheme(resolvedTheme === "dark" ? "light" : "dark");
+            }}
+          >
+            <Sun className="hidden dark:block" />
+            <Moon className="dark:hidden" />
           </Button>
-        )}
-        {reserving && (
-          <>
-            <span aria-hidden className="size-10 shrink-0" />
-            <span aria-hidden className="size-10 shrink-0" />
-          </>
-        )}
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label="Toggle theme"
-          className={cn((user || reserving) && "hidden sm:flex")}
-          onClick={() => {
-            chooseTheme(resolvedTheme === "dark" ? "light" : "dark");
-          }}
-        >
-          <Sun className="hidden dark:block" />
-          <Moon className="dark:hidden" />
-        </Button>
-        {reserving && <span aria-hidden className="size-10 shrink-0" />}
-        {user && (
-          <UserMenu user={user} onSignOut={signOut} onShortcuts={openHelp} />
-        )}
-      </header>
+          {reserving && <span aria-hidden className="size-10 shrink-0" />}
+          {user && (
+            <UserMenu user={user} onSignOut={signOut} onShortcuts={openHelp} />
+          )}
+        </header>
+      </div>
       <div className="flex flex-1">
         <aside
           className={cn(
-            "shell-sidebar hidden shrink-0 border-r border-line bg-panel p-2 md:block",
+            "shell-sidebar sticky top-(--shell-top) hidden h-[calc(100dvh-var(--shell-top))] shrink-0 self-start overflow-y-auto border-r border-line bg-panel p-2 md:block",
             compact ? "w-16" : "w-56",
           )}
         >
