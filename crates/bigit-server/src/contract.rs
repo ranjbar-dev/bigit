@@ -231,7 +231,26 @@ pub struct Member {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Reauthenticate {
+    /// The current password, exactly as typed: not trimmed or normalized (as at sign-in).
     pub password: String,
+}
+
+/// An RFC 9457 problem response (docs/API.md "Errors").
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct Problem {
+    /// Always `about:blank`; `code` tells refusals apart.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub title: String,
+    pub status: u16,
+    pub detail: String,
+    pub errors: std::collections::BTreeMap<String, Vec<String>>,
+    /// Why a signed-in session was refused, when that is safe to tell: `wrong_password`,
+    /// `account_locked` and `rate_limited` (with `Retry-After`), `busy`, `session_expired`,
+    /// `second_factor_required`, `csrf_failed`, `origin_mismatch`, `sudo_required`,
+    /// `read_only_session` or `enrollment_required`. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -448,8 +467,19 @@ endpoint!(
             description = "The username or email address is already in use"
         ),
         (status = 400, description = "Invalid input"),
-        (status = 401, description = "Authentication required"),
-        (status = 403, description = "Forbidden"),
+        (
+            status = 401,
+            description =
+                "`code`: `second_factor_required` (an administrator's sign-in is not complete)",
+            body = Problem,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 403,
+            description = "`code`: `sudo_required`, `csrf_failed`, `origin_mismatch`, `read_only_session` or `enrollment_required`",
+            body = Problem,
+            content_type = "application/problem+json"
+        ),
         (status = 404, description = "Not found"),
         (status = 429, description = "Rate limited")
     )
@@ -550,12 +580,31 @@ endpoint!(
     "/api/v1/auth/sudo",
     request_body = Reauthenticate,
     responses(
-        (status = 204),
+        (
+            status = 204,
+            description = "Sudo mode for 10 minutes; the session and CSRF cookies are rotated"
+        ),
         (status = 400, description = "Invalid input"),
-        (status = 401, description = "Authentication required"),
-        (status = 403, description = "Forbidden"),
+        (
+            status = 401,
+            description = "`code`: `wrong_password`, `session_expired` or `second_factor_required`",
+            body = Problem,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 403,
+            description = "`code`: `csrf_failed`, `origin_mismatch` or `read_only_session`",
+            body = Problem,
+            content_type = "application/problem+json"
+        ),
         (status = 404, description = "Not found"),
-        (status = 429, description = "Rate limited")
+        (
+            status = 429,
+            description =
+                "`code`: `rate_limited` or `account_locked` (with `Retry-After`), or `busy`",
+            body = Problem,
+            content_type = "application/problem+json"
+        )
     )
 );
 endpoint!(
@@ -1486,6 +1535,7 @@ endpoint!(
         AddMember,
         Member,
         Reauthenticate,
+        Problem,
         Session
     ))
 )]

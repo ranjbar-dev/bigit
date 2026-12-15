@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 mod factors;
 mod passkeys;
+mod sudo;
 
 pub(crate) struct TestSession {
     pub cookie: String,

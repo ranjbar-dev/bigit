@@ -17,25 +17,30 @@ export class ApiFailure extends Error {
     readonly detail?: string,
     /** Seconds from `Retry-After` on 429 responses. */
     readonly retryAfter?: number,
+    /** The problem's stable `code` (e.g. `wrong_password`), when the server sent one. */
+    readonly code?: string,
   ) {
     super("Request failed");
   }
 }
 
-/** An ApiFailure with the server's problem detail and `Retry-After`. */
+/** An ApiFailure with the server's problem detail, `code` and `Retry-After`. */
 export function failure(response: Response, error?: unknown) {
+  const problem = typeof error === "object" && error !== null ? error : {};
   const detail =
-    typeof error === "object" &&
-    error !== null &&
-    "detail" in error &&
-    typeof error.detail === "string"
-      ? error.detail
+    "detail" in problem && typeof problem.detail === "string"
+      ? problem.detail
+      : undefined;
+  const code =
+    "code" in problem && typeof problem.code === "string"
+      ? problem.code
       : undefined;
   const retry = Number(response.headers.get("Retry-After"));
   return new ApiFailure(
     response.status,
     detail,
     Number.isFinite(retry) && retry > 0 ? retry : undefined,
+    code,
   );
 }
 
@@ -56,7 +61,7 @@ api.use({
   async onRequest({ request, schemaPath }) {
     if (request.method === "GET") return;
     // Session rotation invalidates the previous CSRF token.
-    const { data, response } = await api.GET("/api/v1/csrf");
+    const { data, response, error } = await api.GET("/api/v1/csrf");
     if (data?.token) {
       request.headers.set("X-CSRF-Token", data.token);
     } else if (!(
@@ -68,7 +73,7 @@ api.use({
         schemaPath === "/api/v1/auth/password/reset" ||
         schemaPath === "/api/v1/auth/invitations/{token}/accept")
     )) {
-      throw new ApiFailure(response.status);
+      throw failure(response, error);
     }
   },
 });

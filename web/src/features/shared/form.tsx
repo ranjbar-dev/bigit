@@ -5,6 +5,7 @@ import {
   useContext,
   cloneElement,
   useId,
+  useRef,
   useState,
   type ReactElement,
 } from "react";
@@ -16,16 +17,73 @@ import { useHydrated } from "./hydrated";
 
 /** The server's 429 message with its `Retry-After`, e.g. "Too Many Requests. Try again in 12 minutes." */
 export function rateLimited(error: ApiFailure) {
-  const wait = error.retryAfter;
-  const when = !wait
-    ? "Wait a few minutes and try again."
-    : wait < 90
-      ? "Try again in " + String(wait) + (wait === 1 ? " second." : " seconds.")
-      : "Try again in " + String(Math.ceil(wait / 60)) + " minutes.";
-  return (error.detail ?? "Too many attempts").replace(/\.?$/, ". ") + when;
+  return (
+    (error.detail ?? "Too many attempts").replace(/\.?$/, ". ") +
+    retryIn(error.retryAfter)
+  );
 }
 
-export function describeFailure(error: unknown) {
+/** "Try again in 12 minutes." from a 429's `Retry-After`. */
+function retryIn(wait: number | undefined) {
+  if (!wait) return "Wait a few minutes and try again.";
+  return wait < 90
+    ? "Try again in " + String(wait) + (wait === 1 ? " second." : " seconds.")
+    : "Try again in " + String(Math.ceil(wait / 60)) + " minutes.";
+}
+
+/** Messages for the server's problem `code`s (docs/API.md "Errors"). */
+function describeCode(error: ApiFailure) {
+  switch (error.code) {
+    case "wrong_password":
+      return "The password is incorrect.";
+    case "account_locked":
+      return (
+        "Your account is locked after too many failed attempts. " +
+        retryIn(error.retryAfter)
+      );
+    case "rate_limited":
+      return "Too many attempts. " + retryIn(error.retryAfter);
+    case "busy":
+      return "BiGit is busy. Try again in a moment.";
+    case "session_expired":
+      return "Your session has expired. Sign in again.";
+    case "second_factor_required":
+      return "Enter your two-factor code to finish signing in.";
+    case "csrf_failed":
+    case "origin_mismatch":
+      return "Your session could not be verified. Reload the page and try again.";
+    case "sudo_required":
+      return "Your password confirmation has expired. Enter your current password again.";
+    case "read_only_session":
+      return "This is a read-only impersonation session.";
+    case "enrollment_required":
+      return "Set up two-factor authentication to continue.";
+  }
+  return undefined;
+}
+
+/**
+ * A failure of one step of a multi-step submission, such as confirming the password
+ * (sudo) before the change itself, so the message can say which step failed.
+ */
+export class StepFailure extends Error {
+  constructor(
+    readonly step: string,
+    readonly failure: unknown,
+  ) {
+    super(step + " failed");
+  }
+}
+
+let confirmations = 0;
+/** Called by the sudo helper after the password was confirmed. */
+export function noteConfirmation() {
+  confirmations += 1;
+}
+
+export function describeFailure(error: unknown): string {
+  if (error instanceof StepFailure)
+    return error.step + ": " + describeFailure(error.failure);
   if (error instanceof DOMException)
     return error.name === "NotSupportedError"
       ? "Use a browser that supports passkeys over a secure connection."
@@ -33,6 +91,8 @@ export function describeFailure(error: unknown) {
   if (error instanceof z.ZodError)
     return error.issues[0]?.message ?? "Check your entries.";
   if (error instanceof ApiFailure) {
+    const known = describeCode(error);
+    if (known) return known;
     switch (error.status) {
       case 400:
       case 422:
@@ -87,15 +147,20 @@ export function Form({
   const hydrated = useHydrated();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // State lags a render behind: a second submit in the same frame (Enter from a password
+  // manager plus a click) must not start a second request.
+  const busy = useRef(false);
   return (
     <form
       method="post"
       aria-label={label}
       onSubmit={(e) => {
         e.preventDefault();
-        if (saving || readOnly) return;
+        if (busy.current || readOnly) return;
+        busy.current = true;
         const form = e.currentTarget;
         const fields = Object.fromEntries(new FormData(form));
+        const confirmed = confirmations;
         setSaving(true);
         setError("");
         void onSave(fields)
@@ -107,9 +172,19 @@ export function Form({
               });
           })
           .catch((failure: unknown) => {
-            setError(describe?.(failure) ?? describeFailure(failure));
+            const message = describe?.(failure) ?? describeFailure(failure);
+            // The password step succeeded in this submission; the change itself failed.
+            setError(
+              confirmations !== confirmed &&
+                !(failure instanceof StepFailure) &&
+                !(failure instanceof z.ZodError)
+                ? "Your password was confirmed, but the change failed: " +
+                    message
+                : message,
+            );
           })
           .finally(() => {
+            busy.current = false;
             setSaving(false);
           });
       }}

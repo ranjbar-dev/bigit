@@ -410,6 +410,39 @@ pub async fn credentials(pool: &PgPool, login: &str) -> Result<Option<Credential
        FROM users WHERE username=$1::text::citext OR email=$1::text::citext"#,login).fetch_optional(pool).await
 }
 
+/// The signed-in user's own credentials for re-authentication (sudo mode), looked up by
+/// id rather than by login, with the seconds left on a soft lock.
+pub struct Reauthentication {
+    pub username: String,
+    pub credentials: Credentials,
+    pub locked_seconds: Option<i32>,
+}
+
+pub async fn reauthentication(pool: &PgPool, id: i64) -> Result<Option<Reauthentication>> {
+    let row = sqlx::query!(
+        r#"SELECT id,username::text AS "username!",password_hash,
+       (state='active' AND NOT is_bot AND (locked_until IS NULL OR locked_until<=now())) AS "active!",
+       (totp_enabled_at IS NOT NULL) AS "totp_enabled!",
+       EXISTS(SELECT 1 FROM webauthn_credentials w WHERE w.user_id=users.id) AS "has_passkey!",
+       CASE WHEN locked_until>now() THEN greatest(ceil(extract(epoch FROM locked_until-now())),1)::int END AS "locked_seconds?"
+       FROM users WHERE id=$1"#,
+        id
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|r| Reauthentication {
+        username: r.username,
+        locked_seconds: r.locked_seconds,
+        credentials: Credentials {
+            has_passkey: r.has_passkey,
+            id: r.id,
+            password_hash: r.password_hash,
+            active: r.active,
+            totp_enabled: r.totp_enabled,
+        },
+    }))
+}
+
 pub async fn failed(pool: &PgPool, user: Option<i64>) -> Result<()> {
     let mut tx = pool.begin().await?;
     if let Some(id) = user {

@@ -880,10 +880,24 @@
             "description": "Invalid input"
           },
           "401": {
-            "description": "Authentication required"
+            "description": "`code`: `second_factor_required` (an administrator's sign-in is not complete)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Forbidden"
+            "description": "`code`: `sudo_required`, `csrf_failed`, `origin_mismatch`, `read_only_session` or `enrollment_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not found"
@@ -1332,22 +1346,43 @@
         },
         "responses": {
           "204": {
-            "description": ""
+            "description": "Sudo mode for 10 minutes; the session and CSRF cookies are rotated"
           },
           "400": {
             "description": "Invalid input"
           },
           "401": {
-            "description": "Authentication required"
+            "description": "`code`: `wrong_password`, `session_expired` or `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Forbidden"
+            "description": "`code`: `csrf_failed`, `origin_mismatch` or `read_only_session`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not found"
           },
           "429": {
-            "description": "Rate limited"
+            "description": "`code`: `rate_limited` or `account_locked` (with `Retry-After`), or `busy`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -29041,6 +29076,53 @@
         },
         "additionalProperties": false
       },
+      "Problem": {
+        "type": "object",
+        "description": "An RFC 9457 problem response (docs/API.md \"Errors\").",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "errors"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a signed-in session was refused, when that is safe to tell: `wrong_password`,\n`account_locked` and `rate_limited` (with `Retry-After`), `busy`, `session_expired`,\n`second_factor_required`, `csrf_failed`, `origin_mismatch`, `sudo_required`,\n`read_only_session` or `enrollment_required`. Absent otherwise."
+          },
+          "detail": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Always `about:blank`; `code` tells refusals apart."
+          }
+        }
+      },
       "Project": {
         "type": "object",
         "required": [
@@ -29384,7 +29466,8 @@
         ],
         "properties": {
           "password": {
-            "type": "string"
+            "type": "string",
+            "description": "The current password, exactly as typed: not trimmed or normalized (as at sign-in)."
           }
         },
         "additionalProperties": false

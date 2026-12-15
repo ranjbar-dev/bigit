@@ -15,16 +15,22 @@ use tower_http::{
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-struct AppError(StatusCode);
+struct AppError(StatusCode, Option<crate::identity::Refusal>);
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let title = self.0.canonical_reason().unwrap_or("Request failed");
+        let mut body = json!({
+        "type":"about:blank","status":self.0.as_u16(),"title":title,"detail":title,"errors":{}
+        });
+        // A refusal adds its stable `code` and a precise `detail` (docs/API.md "Errors").
+        if let Some(refusal) = self.1.filter(|r| r.status() == self.0) {
+            body["code"] = refusal.code().into();
+            body["detail"] = refusal.detail().into();
+        }
         (
             self.0,
             [(header::CONTENT_TYPE, "application/problem+json")],
-            Json(json!({
-            "type":"about:blank","status":self.0.as_u16(),"title":title,"detail":title,"errors":{}
-            })),
+            Json(body),
         )
             .into_response()
     }
@@ -52,7 +58,7 @@ impl<T: Target + Send, S: Sync> FromRequestParts<S> for Authorized<T> {
             .unwrap_or(Actor::Anonymous);
         policy::can(actor, Action::Read, T::RESOURCE)
             .then_some(Self(PhantomData))
-            .ok_or(AppError(StatusCode::NOT_FOUND))
+            .ok_or(AppError(StatusCode::NOT_FOUND, None))
     }
 }
 
@@ -114,14 +120,24 @@ pub struct Api;
 
 async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError> {
     let id = Uuid::new_v4().to_string();
-    let value =
-        HeaderValue::from_str(&id).map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR))?;
+    let value = HeaderValue::from_str(&id)
+        .map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR, None))?;
     request.headers_mut().insert("x-request-id", value.clone());
     let window = crate::identity::RateWindow::default();
     request.extensions_mut().insert(window.clone());
+    let problem = crate::identity::ProblemSlot::default();
+    request.extensions_mut().insert(problem.clone());
+    let method = request.method().clone();
     let mut response = next.run(request).await;
     let status = response.status();
-    tracing::info!(request_id=%id,status=status.as_u16(),"request");
+    let refusal = problem.get().copied().filter(|r| r.status() == status);
+    tracing::info!(
+        request_id = %id,
+        method = %method,
+        status = status.as_u16(),
+        problem = refusal.map(|r| r.code()),
+        "request"
+    );
     // Package clients (npm, cargo) read errors in their own format.
     let native = response
         .extensions()
@@ -146,7 +162,7 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
         .into_iter()
         .filter_map(|k| response.headers().get(k).cloned().map(|v| (k, v)))
         .collect();
-        response = AppError(status).into_response();
+        response = AppError(status, refusal).into_response();
         for (k, v) in kept {
             response.headers_mut().insert(k, v);
         }
@@ -175,7 +191,8 @@ async fn envelope(mut request: Request, next: Next) -> Result<Response, AppError
     if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
         h.insert(
             header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_str(&csp).map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR))?,
+            HeaderValue::from_str(&csp)
+                .map_err(|_| AppError(StatusCode::INTERNAL_SERVER_ERROR, None))?,
         );
     }
     for (key, val) in [

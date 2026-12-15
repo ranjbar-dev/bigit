@@ -142,8 +142,125 @@ impl Requirement for Session {
 }
 
 pub type RateWindow = std::sync::Arc<std::sync::OnceLock<db::Window>>;
+
+/// Why a signed-in browser session was refused (docs/API.md "Errors"). The API envelope
+/// adds `code` and a precise `detail` to the problem response, and the request log line
+/// carries the code. Only reasons that tell the caller nothing new are listed: each one
+/// needs a session cookie (or the signed-in user's own password) to be observed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    /// `POST /auth/sudo`: the password is not the signed-in user's password.
+    WrongPassword,
+    /// `POST /auth/sudo`: the account is soft-locked after repeated failures (`Retry-After`).
+    AccountLocked,
+    /// The sign-in and re-authentication limit for this address and account (`Retry-After`).
+    RateLimited,
+    /// Password hashing is at capacity; retry shortly.
+    Busy,
+    /// A session cookie was sent, but the session is expired, revoked or rotated.
+    SessionExpired,
+    /// The session still waits for its second factor (TOTP, recovery code or passkey).
+    SecondFactorRequired,
+    /// The CSRF cookie or header is missing or does not match the session.
+    Csrf,
+    /// A state-changing request without this instance's `Origin`.
+    Origin,
+    /// The route needs sudo mode and the session is not (or no longer) in it.
+    SudoRequired,
+    /// Read-only impersonation sessions cannot change anything.
+    ReadOnlySession,
+    /// Forced two-factor enrollment is due.
+    EnrollmentRequired,
+}
+
+impl Refusal {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::WrongPassword => "wrong_password",
+            Self::AccountLocked => "account_locked",
+            Self::RateLimited => "rate_limited",
+            Self::Busy => "busy",
+            Self::SessionExpired => "session_expired",
+            Self::SecondFactorRequired => "second_factor_required",
+            Self::Csrf => "csrf_failed",
+            Self::Origin => "origin_mismatch",
+            Self::SudoRequired => "sudo_required",
+            Self::ReadOnlySession => "read_only_session",
+            Self::EnrollmentRequired => "enrollment_required",
+        }
+    }
+    pub(crate) fn status(self) -> Status {
+        match self {
+            Self::WrongPassword | Self::SessionExpired | Self::SecondFactorRequired => {
+                Status::UNAUTHORIZED
+            }
+            Self::AccountLocked | Self::RateLimited | Self::Busy => Status::TOO_MANY_REQUESTS,
+            Self::Csrf
+            | Self::Origin
+            | Self::SudoRequired
+            | Self::ReadOnlySession
+            | Self::EnrollmentRequired => Status::FORBIDDEN,
+        }
+    }
+    pub(crate) fn detail(self) -> &'static str {
+        match self {
+            Self::WrongPassword => "The password is incorrect.",
+            Self::AccountLocked => "The account is locked after too many failed attempts.",
+            Self::RateLimited => "Too many attempts.",
+            Self::Busy => "The server is busy.",
+            Self::SessionExpired => "The session has expired.",
+            Self::SecondFactorRequired => "Two-factor authentication is not complete.",
+            Self::Csrf => "The CSRF token does not match the session.",
+            Self::Origin => "The request origin is not allowed.",
+            Self::SudoRequired => "Re-authentication (sudo mode) is required.",
+            Self::ReadOnlySession => "The session is read-only.",
+            Self::EnrollmentRequired => "Two-factor enrollment is required.",
+        }
+    }
+}
+
+/// The request's refusal, set at most once by the identity extractor or a handler and
+/// read by the API envelope (`routes.rs`).
+pub type ProblemSlot = std::sync::Arc<std::sync::OnceLock<Refusal>>;
+
+/// Records and logs a refusal of a request that presented a session; returns its status.
+/// The log line carries the reason, the user (when known) and the request id, never the
+/// password, a token or a cookie.
+fn refuse(parts: &Parts, user_id: Option<i64>, refusal: Refusal) -> Status {
+    record(
+        parts.extensions.get::<ProblemSlot>(),
+        request_id(&parts.headers),
+        user_id,
+        refusal,
+    )
+}
+
+fn request_id(headers: &HeaderMap) -> Option<&str> {
+    headers.get("x-request-id").and_then(|v| v.to_str().ok())
+}
+
+fn record(
+    slot: Option<&ProblemSlot>,
+    request_id: Option<&str>,
+    user_id: Option<i64>,
+    refusal: Refusal,
+) -> Status {
+    if let Some(slot) = slot {
+        let _ = slot.set(refusal);
+    }
+    tracing::warn!(
+        reason = refusal.code(),
+        user_id,
+        request_id,
+        "request refused"
+    );
+    refusal.status()
+}
+
 pub(crate) struct Authorized<R> {
     window: RateWindow,
+    problem: Option<ProblemSlot>,
+    request_id: Option<String>,
     pub(crate) pool: PgPool,
     /// The session's principal, or for a personal access token a principal without a
     /// session (`id` 0, never in sudo mode, never an administrator, no CSRF secret).
@@ -183,9 +300,18 @@ impl<R> Authorized<R> {
         let allowed = window.allowed;
         let _ = self.window.set(window);
         if !allowed {
-            return Err(Status::TOO_MANY_REQUESTS);
+            return Err(self.refuse(Refusal::RateLimited));
         }
         Ok(())
+    }
+    /// Records and logs why this request is refused; returns the status to answer with.
+    pub(crate) fn refuse(&self, refusal: Refusal) -> Status {
+        record(
+            self.problem.as_ref(),
+            self.request_id.as_deref(),
+            self.principal.as_ref().map(|p| p.user_id),
+            refusal,
+        )
     }
 }
 
@@ -222,23 +348,34 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
                     .get::<RateWindow>()
                     .cloned()
                     .unwrap_or_default(),
+                problem: parts.extensions.get::<ProblemSlot>().cloned(),
+                request_id: request_id(headers).map(str::to_owned),
                 requirement: PhantomData,
             });
         }
+        let presented = cookie(headers, SESSION)?;
         if mutation
             && headers.get(header::ORIGIN).and_then(|h| h.to_str().ok())
                 != Some(bigit_mail::origin().as_str())
         {
-            return Err(Status::FORBIDDEN);
+            return Err(if presented.is_some() {
+                refuse(parts, None, Refusal::Origin)
+            } else {
+                Status::FORBIDDEN
+            });
         }
-        let principal = match cookie(headers, SESSION)? {
+        let principal = match presented {
             Some(token) => db::resolve(&pool, &digest(token)).await.map_err(internal)?,
             None => None,
         };
+        let user_id = principal.as_ref().map(|p| p.user_id);
         if mutation && let Some(p) = &principal {
-            check_csrf(headers, p)?;
+            match check_csrf(headers, p) {
+                Err(Status::FORBIDDEN) => return Err(refuse(parts, user_id, Refusal::Csrf)),
+                other => other?,
+            }
             if p.impersonator_id.is_some() && parts.uri.path() != "/api/v1/auth/logout" {
-                return Err(Status::FORBIDDEN);
+                return Err(refuse(parts, user_id, Refusal::ReadOnlySession));
             }
         }
         if principal.as_ref().is_some_and(|p| p.enrollment_required)
@@ -255,15 +392,26 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
                     | "/api/v1/user/webauthn/register/finish"
             )
         {
-            return Err(Status::FORBIDDEN);
+            return Err(refuse(parts, user_id, Refusal::EnrollmentRequired));
         }
         let verified = principal.as_ref().is_some_and(|p| p.mfa_verified);
         let admin = principal.as_ref().is_some_and(|p| p.is_admin);
         let elevated = principal.as_ref().is_some_and(|p| p.sudo);
         if !policy::can_identity(principal.is_some(), verified, admin, elevated, R::ACCESS) {
+            let sudo = matches!(R::ACCESS, IdentityAccess::Sudo | IdentityAccess::AdminSudo);
             return Err(match R::ACCESS {
                 IdentityAccess::AdminSudo if !admin => Status::NOT_FOUND,
+                _ if principal.is_none() && presented.is_some() => {
+                    refuse(parts, None, Refusal::SessionExpired)
+                }
+                _ if principal.is_some()
+                    && !verified
+                    && !matches!(R::ACCESS, IdentityAccess::Pending) =>
+                {
+                    refuse(parts, user_id, Refusal::SecondFactorRequired)
+                }
                 _ if !verified => Status::UNAUTHORIZED,
+                _ if sudo && !elevated => refuse(parts, user_id, Refusal::SudoRequired),
                 _ => Status::FORBIDDEN,
             });
         }
@@ -284,6 +432,8 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
                 .get::<RateWindow>()
                 .cloned()
                 .unwrap_or_default(),
+            problem: parts.extensions.get::<ProblemSlot>().cloned(),
+            request_id: request_id(headers).map(str::to_owned),
             requirement: PhantomData,
         })
     }
@@ -387,7 +537,6 @@ async fn password<R>(
     auth: &Authorized<R>,
     login: &str,
     password: SecretString,
-    sudo: bool,
 ) -> ApiResult<(Cookies, db::Credentials)> {
     if login.is_empty() || login.len() > 254 || password.expose_secret().len() > 512 {
         return Err(Status::BAD_REQUEST);
@@ -413,15 +562,28 @@ async fn password<R>(
         row,
         verified.replacement.as_ref().map(|s| s.expose_secret()),
         &auth.new_session(&cookies),
-        sudo,
+        false,
     )
     .await
-    .map_err(|_| Status::UNAUTHORIZED)?;
+    .map_err(login_error)?;
     Ok((cookies, record.ok_or(Status::UNAUTHORIZED)?))
 }
 
+/// A sign-in or re-authentication transaction failed after the password was verified.
+/// `RowNotFound` means the account or the presented session changed in between (a
+/// concurrent rotation, lock or factor change): the request is refused as unauthenticated.
+/// Anything else is a server fault and is logged, never reported as bad credentials.
+fn login_error(error: bigit_db::Error) -> Status {
+    if matches!(error, bigit_db::Error::RowNotFound) {
+        Status::UNAUTHORIZED
+    } else {
+        tracing::error!(%error, "sign-in transaction failed");
+        Status::INTERNAL_SERVER_ERROR
+    }
+}
+
 async fn login(auth: Authorized<Public>, Json(input): Json<api::Login>) -> ApiResult<Response> {
-    let (cookies, row) = password(&auth, input.login.trim(), input.password.into(), false).await?;
+    let (cookies, row) = password(&auth, input.login.trim(), input.password.into()).await?;
     state(
         &auth.pool,
         row.id,
@@ -475,14 +637,72 @@ async fn reset_password(
     }
     Ok((Cookies::clear()?, Status::NO_CONTENT).into_response())
 }
+/// `POST /auth/sudo`: proves the signed-in user's current password again and rotates the
+/// session into a 10-minute sudo window. Every refusal carries a reason (docs/API.md).
 async fn sudo(
     auth: Authorized<Session>,
     Json(input): Json<api::Reauthenticate>,
 ) -> ApiResult<Response> {
-    let account = db::account(&auth.pool, auth.principal()?.user_id)
+    let user_id = auth.principal()?.user_id;
+    let password = SecretString::from(input.password);
+    if password.expose_secret().is_empty() || password.expose_secret().len() > 512 {
+        return Err(Status::BAD_REQUEST);
+    }
+    let Some(account) = db::reauthentication(&auth.pool, user_id)
         .await
-        .map_err(internal)?;
-    let (cookies, _) = password(&auth, &account.username, input.password.into(), true).await?;
+        .map_err(internal)?
+    else {
+        return Err(auth.refuse(Refusal::SessionExpired));
+    };
+    if let Some(seconds) = account.locked_seconds {
+        // The signed-in user already gets an email when the lock starts; the session
+        // proves who they are, so the lock and its end are theirs to know.
+        let status = auth.refuse(Refusal::AccountLocked);
+        return Ok((status, [(header::RETRY_AFTER, seconds.to_string())]).into_response());
+    }
+    // The sign-in bucket for this address and account: re-authentication shares it.
+    auth.limit("password", &account.username).await?;
+    let hash = account
+        .credentials
+        .password_hash
+        .clone()
+        .map(SecretString::from);
+    let verified = match crypto::verify_password(password, hash).await {
+        Ok(verified) => verified,
+        Err(crypto::Error::Busy) => return Err(auth.refuse(Refusal::Busy)),
+        Err(error) => return Err(crypto_error(error)),
+    };
+    if !verified.valid {
+        db::failed(&auth.pool, Some(user_id))
+            .await
+            .map_err(internal)?;
+        return Err(auth.refuse(Refusal::WrongPassword));
+    }
+    if !account.credentials.active {
+        // Blocked or turned into a bot since the session was resolved.
+        return Err(auth.refuse(Refusal::SessionExpired));
+    }
+    let cookies = Cookies::fresh()?;
+    match db::login(
+        &auth.pool,
+        &account.credentials,
+        verified.replacement.as_ref().map(|s| s.expose_secret()),
+        &auth.new_session(&cookies),
+        true,
+    )
+    .await
+    {
+        Ok(()) => {}
+        // The presented session was rotated or revoked by a concurrent request (another
+        // sudo, a password change, a sign-out elsewhere) after it was resolved.
+        Err(bigit_db::Error::RowNotFound) => return Err(auth.refuse(Refusal::SessionExpired)),
+        Err(error) => return Err(login_error(error)),
+    }
+    tracing::info!(
+        user_id,
+        request_id = auth.request_id.as_deref(),
+        "sudo granted"
+    );
     Ok((cookies.headers, Status::NO_CONTENT).into_response())
 }
 async fn csrf(auth: Authorized<Public>) -> ApiResult<Json<api::Csrf>> {
@@ -491,8 +711,14 @@ async fn csrf(auth: Authorized<Public>) -> ApiResult<Json<api::Csrf>> {
         .as_ref()
         .ok_or(Status::UNAUTHORIZED)?
         .expose_secret();
-    if !matches_hash(csrf, &auth.principal()?.csrf_hash) {
-        return Err(Status::FORBIDDEN);
+    // Browsers keep both cookies until they expire: a CSRF cookie without a live session
+    // means the session was revoked, rotated elsewhere or timed out.
+    let principal = auth
+        .principal
+        .as_ref()
+        .ok_or_else(|| auth.refuse(Refusal::SessionExpired))?;
+    if !matches_hash(csrf, &principal.csrf_hash) {
+        return Err(auth.refuse(Refusal::Csrf));
     }
     Ok(Json(api::Csrf { token: csrf.into() }))
 }

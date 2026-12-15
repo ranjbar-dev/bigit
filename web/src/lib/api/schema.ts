@@ -6905,6 +6905,25 @@ export interface components {
         PreviewMarkdown: {
             text: string;
         };
+        /** @description An RFC 9457 problem response (docs/API.md "Errors"). */
+        Problem: {
+            /**
+             * @description Why a signed-in session was refused, when that is safe to tell: `wrong_password`,
+             *     `account_locked` and `rate_limited` (with `Retry-After`), `busy`, `session_expired`,
+             *     `second_factor_required`, `csrf_failed`, `origin_mismatch`, `sudo_required`,
+             *     `read_only_session` or `enrollment_required`. Absent otherwise.
+             */
+            code?: string | null;
+            detail: string;
+            errors: {
+                [key: string]: string[];
+            };
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description Always `about:blank`; `code` tells refusals apart. */
+            type: string;
+        };
         Project: {
             /** Format: int32 */
             access_level: number;
@@ -7053,6 +7072,7 @@ export interface components {
             user: components["schemas"]["UserRef"];
         };
         Reauthenticate: {
+            /** @description The current password, exactly as typed: not trimmed or normalized (as at sign-in). */
             password: string;
         };
         RebaseResult: {
@@ -9056,19 +9076,23 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Authentication required */
+            /** @description `code`: `second_factor_required` (an administrator's sign-in is not complete) */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
-            /** @description Forbidden */
+            /** @description `code`: `sudo_required`, `csrf_failed`, `origin_mismatch`, `read_only_session` or `enrollment_required` */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
             /** @description Not found */
             404: {
@@ -9700,6 +9724,7 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Sudo mode for 10 minutes; the session and CSRF cookies are rotated */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -9713,19 +9738,23 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Authentication required */
+            /** @description `code`: `wrong_password`, `session_expired` or `second_factor_required` */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
-            /** @description Forbidden */
+            /** @description `code`: `csrf_failed`, `origin_mismatch` or `read_only_session` */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
             /** @description Not found */
             404: {
@@ -9734,12 +9763,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Rate limited */
+            /** @description `code`: `rate_limited` or `account_locked` (with `Retry-After`), or `busy` */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
         };
     };

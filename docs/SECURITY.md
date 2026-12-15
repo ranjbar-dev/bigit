@@ -26,6 +26,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
   - The cookie is `__Host-bigit_session; Secure; HttpOnly; SameSite=Lax; Path=/`.
   - Idle timeout is 7 days (configurable) and the absolute limit is 30 days. The session ID rotates on login, privilege change, and 2FA step.
   - Sensitive actions require **re-authentication (sudo mode, 10 min)**: changing the password, 2FA, or email, creating tokens, deleting projects, and any admin action.
+    - Re-authentication proves the signed-in user's current password (taken exactly as typed, verified by user id like sign-in) on a session that has already passed its second factor; it does not ask for the second factor again. It shares the sign-in rate limit and counts towards the soft lock. Because the caller is already signed in, its refusals are told apart (`wrong_password`, `account_locked` with the time left, `rate_limited`, `session_expired`, `sudo_required`, …; API.md "Errors") and logged with the reason, user id and request id, never the password, token or cookie.
 - **Tokens:** `bgt_` (PAT), `bgp_` (project token), `bgd_` (deploy token), `bgr_` (runner), and `bgj_` (job token).
   - Each token is 32 random bytes in base62 with a CRC32 checksum suffix, which lets secret scanners recognize them.
   - Only SHA-256 hashes are stored. Expiry is mandatory, and users get an email 7 days before a token expires.
