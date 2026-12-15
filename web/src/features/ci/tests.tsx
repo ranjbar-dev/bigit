@@ -3,7 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, FlaskConical } from "lucide-react";
-import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import type { Project } from "@/features/issues/model";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -172,7 +173,7 @@ export function PipelineTests({
         ),
       ),
   });
-  if (report.isPending) return <Skeleton />;
+  if (report.isPending) return <Loading />;
   if (report.isError)
     return <Retry error={report.error} refetch={report.refetch} />;
   if (!report.data || !report.data.total_count)

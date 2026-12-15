@@ -7,13 +7,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { readAll } from "@/features/issues/model";
 import { api, ApiFailure, complete, read, type Models } from "@/lib/api/client";
@@ -544,7 +539,7 @@ export function Variables({
         )}
       </div>
       {variables.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : variables.isError ? (
         <Retry error={variables.error} refetch={variables.refetch} />
       ) : variables.data.length ? (

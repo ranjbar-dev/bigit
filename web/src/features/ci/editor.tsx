@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { Breadcrumbs } from "@/features/issues/components";
 import { projectLink, type Project } from "@/features/issues/model";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
@@ -38,13 +39,7 @@ import type { YamlEditorHandle } from "./yaml-editor";
 import { CiConvertDialog } from "@/features/ai/ci";
 const YamlEditor = dynamic(() => import("./yaml-editor"), {
   ssr: false,
-  loading: () => (
-    <div
-      className="h-full animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-800"
-      role="status"
-      aria-label="Loading editor"
-    />
-  ),
+  loading: () => <Loading label="Loading editor" className="h-full" />,
 });
 
 /** `value`, `delay` ms after it last changed. */
@@ -359,7 +354,7 @@ export function PipelineEditor({ project }: { project: Project }) {
         </div>
       </div>
       {file.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : file.isError ? (
         <Retry error={file.error} refetch={file.refetch} />
       ) : (

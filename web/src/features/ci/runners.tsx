@@ -16,13 +16,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { TimeAgo } from "@/features/issues/components";
 import { usePages, LoadMore } from "@/features/shared/pages";
@@ -721,7 +716,7 @@ export function Runners({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Registration scope={scope} heading={Heading} />
       {runners.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : runners.isError ? (
         <Retry error={runners.error} refetch={runners.refetch} />
       ) : runners.items.length ? (

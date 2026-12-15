@@ -17,7 +17,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import { projectLink, type Project } from "@/features/issues/model";
@@ -412,7 +413,7 @@ export function PipelineList({ project }: { project: Project }) {
         }}
       />
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : list.items.length ? (
@@ -443,12 +444,12 @@ export function PipelineList({ project }: { project: Project }) {
             <Button
               variant="outline"
               className="justify-self-start"
-              disabled={list.isFetchingNextPage}
+              pending={list.isFetchingNextPage}
               onClick={() => {
                 void list.fetchNextPage();
               }}
             >
-              {list.isFetchingNextPage ? "Loading…" : "Load more"}
+              Load more
             </Button>
           )}
         </>

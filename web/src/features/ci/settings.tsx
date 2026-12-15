@@ -6,13 +6,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { NotFound, TimeAgo } from "@/features/issues/components";
@@ -84,7 +79,7 @@ function GeneralPipelines({ project }: { project: Project }) {
       setError(describeFailure(failure));
     },
   });
-  if (settings.isPending) return <Skeleton />;
+  if (settings.isPending) return <Loading />;
   if (settings.isError)
     return <Retry error={settings.error} refetch={settings.refetch} />;
   const value = draft ?? {
@@ -322,7 +317,7 @@ function Triggers({ project }: { project: Project }) {
         </div>
       )}
       {triggers.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : triggers.isError ? (
         <Retry error={triggers.error} refetch={triggers.refetch} />
       ) : triggers.data.length ? (

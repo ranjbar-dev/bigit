@@ -1,4 +1,5 @@
 "use client";
+import { Loading, Spinner, SPINNER_DELAY_MS } from "@/components/ui/spinner";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CircleSlash, Play, RotateCw } from "lucide-react";
@@ -239,9 +240,7 @@ function StageDot({
         {stage.name}
       </p>
       {jobs.isPending ? (
-        <p className="p-2 text-muted" role="status">
-          Loading jobs…
-        </p>
+        <Loading variant="inline" label="Loading jobs" className="p-2" />
       ) : jobs.isError ? (
         <p className="p-2 text-red-700 dark:text-red-400">
           The jobs couldn’t be loaded.
@@ -272,9 +271,11 @@ export function MiniGraph({
   if (!stages)
     return (
       <span
-        className="inline-block h-7 w-20 rounded-full bg-zinc-100 motion-safe:animate-pulse dark:bg-zinc-800"
+        className="inline-flex h-7 w-20 items-center justify-center text-muted"
         aria-hidden
-      />
+      >
+        <Spinner size="sm" delay={SPINNER_DELAY_MS} />
+      </span>
     );
   return (
     <ul

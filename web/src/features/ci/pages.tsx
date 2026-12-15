@@ -1,6 +1,6 @@
 "use client";
 import { Suspense } from "react";
-import { Skeleton } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import type { Group, Project } from "@/features/issues/model";
 import { ArtifactsBrowser } from "./artifacts";
 import { CiLint, PipelineEditor } from "./editor";
@@ -69,7 +69,7 @@ export function CiPages({
       ) : (
         <PipelineEditor project={project} />
       );
-  return <Suspense fallback={<Skeleton />}>{page}</Suspense>;
+  return <Suspense fallback={<Loading variant="page" />}>{page}</Suspense>;
 }
 
 export function GroupCiPages({ group }: { group: Group }) {

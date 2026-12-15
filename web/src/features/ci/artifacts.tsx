@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Download, File, Folder } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { Breadcrumbs, NotFound, TimeAgo } from "@/features/issues/components";
 import { isNotFound, projectLink, type Project } from "@/features/issues/model";
 import { api, ApiFailure, read } from "@/lib/api/client";
@@ -127,7 +128,7 @@ export function ArtifactsBrowser({
         </ol>
       </nav>
       {tree.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : tree.isError ? (
         isNotFound(tree.error) ? (
           <NotFound

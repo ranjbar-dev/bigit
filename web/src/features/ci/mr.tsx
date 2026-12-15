@@ -3,12 +3,8 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Panel,
-  Retry,
-  Skeleton,
-  describeFailure,
-} from "@/features/shared/form";
+import { Panel, Retry, describeFailure } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useLiveUpdates } from "@/features/shared/events";
 import { projectLink, type Project } from "@/features/issues/model";
 import { link } from "@/features/repository/model";
@@ -115,7 +111,7 @@ export function MrPipeline({
   if (pipelines.isPending)
     return (
       <div className="border-t border-line p-4">
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (pipelines.isError) {
@@ -289,7 +285,7 @@ export function MrPipelinesTab({
   mr: MergeRequest;
 }) {
   const pipelines = useMrPipelines(project, mr);
-  if (pipelines.isPending) return <Skeleton />;
+  if (pipelines.isPending) return <Loading />;
   if (pipelines.isError)
     return <Retry error={pipelines.error} refetch={pipelines.refetch} />;
   if (!pipelines.data.length)

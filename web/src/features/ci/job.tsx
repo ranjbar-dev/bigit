@@ -16,13 +16,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useLiveUpdates } from "@/features/shared/events";
 import { Breadcrumbs, NotFound, TimeAgo } from "@/features/issues/components";
 import { isNotFound, projectLink, type Project } from "@/features/issues/model";
@@ -516,7 +511,7 @@ export function JobPage({ project, id }: { project: Project; id: number }) {
     return (
       <div className="grid gap-5">
         <Breadcrumbs path={project.full_path} trail={trail} />
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (job.isError)
@@ -679,7 +674,7 @@ export function TraceExcerpt({ project, job }: { project: Project; job: Job }) {
   if (tail.isPending)
     return (
       <div className="px-4 pb-4">
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (tail.isError)
@@ -718,7 +713,7 @@ export function RawTrace({ project, id }: { project: Project; id: number }) {
     () => (raw.data ? plainText(raw.data.text) : ""),
     [raw.data],
   );
-  if (raw.isPending) return <Skeleton />;
+  if (raw.isPending) return <Loading variant="page" />;
   if (raw.isError)
     return isNotFound(raw.error) ? (
       <NotFound what="job" />

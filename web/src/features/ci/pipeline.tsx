@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { Breadcrumbs, NotFound, TimeAgo } from "@/features/issues/components";
 import { isNotFound, projectLink, type Project } from "@/features/issues/model";
 import { UserAvatar } from "@/features/profile/avatar";
@@ -321,7 +322,7 @@ export function JobsTable({
 }) {
   const [retried, setRetried] = useState(false);
   const jobs = usePipelineJobs(project, pipeline.id, { retried });
-  if (jobs.isPending) return <Skeleton />;
+  if (jobs.isPending) return <Loading />;
   if (jobs.isError) return <Retry error={jobs.error} refetch={jobs.refetch} />;
   const hasRetried = retried && jobs.data.some((job) => job.retried);
   return (
@@ -480,7 +481,7 @@ export function PipelineDetail({
     return (
       <div className="grid gap-5">
         <Breadcrumbs path={project.full_path} trail={trail} />
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (pipeline.isError)
@@ -544,7 +545,7 @@ export function PipelineDetail({
       ) : tab === "test_report" ? (
         <PipelineTests project={project} pipeline={pipeline.data} />
       ) : jobs.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : jobs.isError ? (
         <Retry error={jobs.error} refetch={jobs.refetch} />
       ) : tab === "failures" ? (

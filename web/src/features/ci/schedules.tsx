@@ -13,13 +13,8 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { useAccount } from "@/features/auth/account";
 import { Breadcrumbs, NotFound, TimeAgo } from "@/features/issues/components";
@@ -319,7 +314,7 @@ export function ScheduleList({ project }: { project: Project }) {
         ))}
       </nav>
       {schedules.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : schedules.isError ? (
         isNotFound(schedules.error) ||
         (schedules.error instanceof ApiFailure &&
@@ -415,7 +410,7 @@ export function ScheduleForm({
     return (
       <div className="grid gap-5">
         <Breadcrumbs path={project.full_path} trail={trail} />
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (id !== undefined && existing.isError)
