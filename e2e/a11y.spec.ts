@@ -618,6 +618,8 @@ test("project repository pages", async () => {
   await visit(page, base + "/-/blob/feature/src/app.ts", "blob code");
   await visit(page, base + "/-/blame/feature/src/app.ts", "blame");
   await visit(page, base + "/-/commits/main", "commits");
+  // Commit rows show the author's avatar, or initials for an unmatched Git identity.
+  await expect(page.locator("main [data-avatar]").first()).toBeVisible();
   await visit(page, base + "/-/commit/" + commitSha, "commit");
   await visit(page, base + "/-/branches", "branches");
   await visit(page, base + "/-/tags", "tags");

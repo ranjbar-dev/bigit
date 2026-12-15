@@ -242,6 +242,12 @@ test("invite, secure an account and grant access to a private nested project", a
       await expect(
         ownerPage.getByText("@" + member.username, { exact: true }),
       ).toBeVisible();
+      // Every member row shows the person's avatar (here the initials fallback).
+      const row = ownerPage
+        .getByRole("list", { name: "Members" })
+        .getByRole("listitem")
+        .filter({ hasText: "@" + member.username });
+      await expect(row.locator("[data-avatar]")).toHaveCount(1);
       expect(await status(memberPage, resource)).toBe(200);
       expect((await request.get(resource)).status()).toBe(404);
       await memberPage.goto("/" + created.full_path);
