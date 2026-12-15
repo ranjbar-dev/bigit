@@ -105,3 +105,91 @@ it("requires a token scope before reauthenticating", async () => {
   expect((await screen.findByRole("alert")).textContent).toMatch(/scope/);
   expect(post).not.toHaveBeenCalled();
 });
+
+const limitedGroup: Models["Group"] = {
+  id: 3,
+  namespace_id: 9,
+  name: "Ranking",
+  full_path: "ranking",
+  access_level: 0,
+  limited: true,
+  require_2fa: false,
+  grace_days: 0,
+  description: "",
+};
+it("shows a limited group read-only with only the visible children", async () => {
+  const client = cache();
+  client.setQueryData(["resource", "ranking"], limitedGroup);
+  const get = vi.spyOn(api, "GET").mockImplementation(((path: string) =>
+    Promise.resolve({
+      response: new Response(null),
+      data: path.endsWith("/projects")
+        ? [
+            {
+              id: 5,
+              name: "fxexplorer",
+              namespace_id: 9,
+              full_path: "ranking/fxexplorer",
+              visibility: "private",
+              access_level: 30,
+              archived: false,
+              default_branch: "main",
+              merge_method: "merge",
+              squash_option: "default_off",
+              only_allow_merge_if_all_discussions_are_resolved: false,
+              reset_approvals_on_push: false,
+              remove_source_branch_after_merge: false,
+              description: "",
+            },
+          ]
+        : [],
+    })) as never);
+  render(
+    <QueryClientProvider client={client}>
+      <Overview path="ranking" members={false} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText(/You are not a member of this group/)).toBeDefined();
+  expect(screen.queryByText(/Your access level/)).toBeNull();
+  expect(await screen.findByRole("link", { name: "fxexplorer" })).toBeDefined();
+  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+  expect(screen.queryByRole("link", { name: /New project/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /New subgroup/ })).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Members" }).getAttribute("href"),
+  ).toBe("/ranking/-/settings/members");
+  // Only the two child lists were asked for; nothing hidden is requested.
+  expect(get.mock.calls.map((call) => call[0]).sort()).toEqual([
+    "/api/v1/groups/{id}/projects",
+    "/api/v1/groups/{id}/subgroups",
+  ]);
+});
+it("lists a limited group's members without management controls", () => {
+  const client = cache();
+  client.setQueryData(["resource", "ranking"], limitedGroup);
+  client.setQueryData(
+    ["members", "/api/v1/groups/{id}/members", limitedGroup.id],
+    page([
+      {
+        user_id: 1,
+        username: "owner",
+        name: "Owner",
+        avatar_path: null,
+        is_bot: false,
+        access_level: 50,
+      },
+    ]),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <Overview path="ranking" members />
+    </QueryClientProvider>,
+  );
+  expect(
+    screen.getByText("Direct members and their access levels."),
+  ).toBeDefined();
+  expect(screen.getByText("@owner")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Add member" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Edit role/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
+});

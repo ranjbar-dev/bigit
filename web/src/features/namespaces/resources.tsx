@@ -751,7 +751,9 @@ export function Overview({
           "archived" in item && item.archived
             ? "Archived · This project is read-only."
             : members
-              ? "Manage direct members and their access levels."
+              ? item.access_level === 50
+                ? "Manage direct members and their access levels."
+                : "Direct members and their access levels."
               : undefined
         }
         actions={
@@ -804,8 +806,12 @@ export function Overview({
           <>
             <Panel className="grid gap-4">
               <h2 className="font-semibold">Group overview</h2>
+              {item.description && <p>{item.description}</p>}
               <p className="text-muted">
-                Your access level · {roles.get(item.access_level)}
+                {item.limited
+                  ? "You are not a member of this group. You can see it because you are a member of a project or subgroup in it, so only those are listed."
+                  : "Your access level · " +
+                    (roles.get(item.access_level) ?? "None")}
               </p>
               {item.access_level >= 40 && (
                 <div className="flex flex-wrap gap-2">

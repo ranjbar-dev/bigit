@@ -26428,6 +26428,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "limited": {
+            "type": "boolean",
+            "description": "True when the caller has no role in the group (`access_level` 0) and sees it only\nbecause they are a direct member of a project or subgroup inside it: the overview,\nthe subgroups and projects they can see, members, and the group's issues, merge\nrequests, labels, milestones and boards, read-only. Settings, CI/CD, webhooks,\nregistry and every change stay hidden. Always present in responses."
+          },
           "name": {
             "type": "string"
           },

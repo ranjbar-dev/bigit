@@ -202,6 +202,31 @@ describe("every destination of the flat sidebar stays reachable", () => {
     for (const [href, label] of previous) expect(now.get(href)).toBe(label);
   });
 
+  it("gives a limited group viewer read-only destinations only", () => {
+    const now = destinations({
+      pathname: "/team",
+      user: makeUser(),
+      group: { ...group, access_level: 0, limited: true },
+    });
+    for (const [href, label] of [
+      ["/team", "Group overview"],
+      ["/team/-/settings/members", "Group members"],
+      ["/team/-/issues", "Issues"],
+      ["/team/-/merge_requests", "Merge requests"],
+      ["/team/-/labels", "Labels"],
+      ["/team/-/milestones", "Milestones"],
+      ["/team/-/boards", "Issue boards"],
+    ])
+      expect(now.get(href)).toBe(label);
+    for (const href of [
+      "/team/-/settings/general",
+      "/team/-/settings/ci_cd",
+      "/team/-/settings/webhooks",
+      "/team/-/settings/registry",
+    ])
+      expect(now.has(href)).toBe(false);
+  });
+
   it("lists each destination once", () => {
     const links = navLinks(
       buildNav({ pathname: P, user: admin, project, aiEnabled: true }),
