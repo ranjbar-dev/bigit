@@ -184,9 +184,12 @@ describe("clone URLs", () => {
     ).toBe("git@git.example.org:team/release.git");
   });
 
-  it("offer only HTTPS on this origin without a project", () => {
-    expect(cloneUrls("/snippets/4.git")).toEqual({
-      HTTPS: location.origin + "/snippets/4.git",
-    });
+  it("leave out a method the project offers no URL for", () => {
+    expect(
+      cloneUrls("team/release.wiki.git", {
+        ...project,
+        ssh_url_to_repo: null,
+      }),
+    ).toEqual({ HTTPS: "https://git.example.org/team/release.wiki.git" });
   });
 });

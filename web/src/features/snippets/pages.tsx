@@ -422,7 +422,9 @@ function SnippetView({ scope, id }: { scope: Scope; id: number }) {
       <details className="rounded-xl border border-line bg-panel p-4 shadow-xs">
         <summary className="cursor-pointer font-medium">Clone</summary>
         <div className="mt-3">
-          <CloneFields path={data.repository_path} project={scope.project} />
+          <CloneFields
+            urls={{ HTTPS: data.http_url_to_repo, SSH: data.ssh_url_to_repo }}
+          />
         </div>
       </details>
       {data.files.map((file) => (

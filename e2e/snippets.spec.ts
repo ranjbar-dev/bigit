@@ -69,9 +69,27 @@ test("a personal snippet with two files is created", async () => {
   const response = await page.request.get(raw ?? "");
   expect(response.status()).toBe(200);
   expect(await response.text()).toContain("echo deploying");
+  // The clone URLs are the API's, built from the configured external URL and
+  // SSH host (the dev stack's external URL is plain http://localhost:3000).
+  const id = snippetUrl.split("/").at(-1) ?? "";
+  const snippet = await page.request.get("/api/v1/snippets/" + id);
+  expect(snippet.status()).toBe(200);
+  const urls = (await snippet.json()) as {
+    http_url_to_repo: string;
+    ssh_url_to_repo: string;
+  };
+  expect(urls.http_url_to_repo).toMatch(
+    new RegExp("^https?://[^/]+/snippets/" + id + "\\.git$"),
+  );
+  expect(urls.ssh_url_to_repo).toMatch(
+    new RegExp("^(git@[^:]+:|ssh://git@[^/]+/)snippets/" + id + "\\.git$"),
+  );
   await page.getByText("Clone", { exact: true }).click();
   await expect(page.getByLabel("Clone with HTTPS", { exact: true })).toHaveValue(
-    /^https:\/\/.+\.git$/,
+    urls.http_url_to_repo,
+  );
+  await expect(page.getByLabel("Clone with SSH", { exact: true })).toHaveValue(
+    urls.ssh_url_to_repo,
   );
   await shots(page, "snippet-view");
 });
