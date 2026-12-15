@@ -298,6 +298,9 @@ function Workspace({ children }: { children: ReactNode }) {
           ...contentCreateLinks(project ?? undefined),
           { href: "/groups/new", label: "New group", icon: Plus },
           { href: "/projects/new", label: "New project", icon: Plus },
+          ...(user?.is_admin
+            ? [{ href: "/-/admin/users/new", label: "New user", icon: Plus }]
+            : []),
         ];
   const helpLinks: NavLink[] = [
     { href: "/-/help", label: "Help", icon: CircleHelp },

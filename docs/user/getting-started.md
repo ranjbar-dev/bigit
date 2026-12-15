@@ -51,7 +51,7 @@ From left to right, the top bar holds:
 - **Toggle sidebar**: collapses the left sidebar to icons and expands it again. On narrow screens, a menu button opens the navigation instead.
 - **BiGit**: the logo takes you to your projects.
 - **Commands**: opens the command palette. You can also press `Ctrl+K` (or `⌘K` on macOS). Type to filter, then press Enter. The palette lists the pages of the sidebar, your user settings pages, the create actions, the theme choices (**Use light theme**, **Use dark theme**, **Use system theme**), **Help** and **Keyboard shortcuts**. Pressing `/` or `s` outside a text field opens it too.
-- **Create new** (the "+" button): a palette of things to create. It always offers **New group** and **New project**. Inside a project it also offers **New issue**, and **New merge request** if you have at least the Developer role.
+- **Create new** (the "+" button): a palette of things to create. It always offers **New group** and **New project**, and **New user** for administrators. Inside a project it also offers **New issue**, and **New merge request** if you have at least the Developer role.
 - **To-Do List**: opens your to-dos. A badge shows how many are pending. See [To-dos](notifications.md#to-dos).
 - **Toggle theme**: switches between light and dark. Your choice is saved to your account. To follow your operating system instead, choose **Match system** in **Preferences**.
 - **Avatar menu**: your user settings (**Edit profile**, **Account**, **Password**, **Preferences**, **Notifications**, **Access tokens**, **SSH keys**, **GPG keys**, **Security**, **Active sessions**), **Admin area** for administrators, and **Sign out**. The menu also has **Help**, which opens this user guide, and **Keyboard shortcuts**.
