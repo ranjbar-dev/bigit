@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Panel, Retry } from "@/features/shared/form";
 import { usePages, LoadMore } from "@/features/shared/pages";
-import { UserAvatar } from "@/features/profile/avatar";
+import { UserAvatar } from "@/features/shared/avatar";
 import { TimeAgo } from "@/features/issues/components";
 import { useAccount } from "@/features/auth/account";
 import { cn } from "@/lib/utils";

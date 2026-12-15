@@ -9,7 +9,6 @@ import { CurrentPassword, sudo, useElevated } from "@/features/auth/sudo";
 import { Input, Select } from "@/components/ui/input";
 import { Form, Field, Panel, Section, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { usePages, LoadMore } from "@/features/shared/pages";
 
 export function AdminArea({
   title,

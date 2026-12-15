@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, Form, Panel, Section, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { AdminArea, Directory } from "@/features/admin/area";
 import { useAccount } from "./account";
 import { CurrentPassword, sudo } from "./sudo";
 import { Passkeys } from "./passkeys";
