@@ -255,7 +255,7 @@ export function MrSidebar({
                 key={person.id}
                 title={person.name + " (@" + person.username + ")"}
               >
-                <UserAvatar user={person} size={28} />
+                <UserAvatar user={person} size={32} />
                 <span className="sr-only">
                   {person.name} (@{person.username})
                 </span>

@@ -361,7 +361,7 @@ function SnippetView({ scope, id }: { scope: Scope; id: number }) {
             <span aria-hidden>·</span>
             <span className="inline-flex items-center gap-1">
               Authored <TimeAgo value={data.created_at} /> by{" "}
-              <Person user={data.author} size={18} />
+              <Person user={data.author} size={20} />
             </span>
           </p>
         </div>

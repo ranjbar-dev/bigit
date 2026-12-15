@@ -221,7 +221,7 @@ function Approvals({
                 <UserAvatar
                   key={approval.user.id}
                   user={approval.user}
-                  size={22}
+                  size={24}
                   className="ring-2 ring-panel"
                 />
               ))}

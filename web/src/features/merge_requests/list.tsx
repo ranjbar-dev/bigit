@@ -333,7 +333,7 @@ function Avatars({
         <UserAvatar
           key={person.id}
           user={person}
-          size={22}
+          size={24}
           className="ring-2 ring-panel"
         />
       ))}

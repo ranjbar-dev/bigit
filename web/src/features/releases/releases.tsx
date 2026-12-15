@@ -299,7 +299,7 @@ export function ReleaseCard({
             {release.author && (
               <>
                 {" by "}
-                <Person user={release.author} size={18} />
+                <Person user={release.author} size={20} />
               </>
             )}
           </span>

@@ -252,7 +252,7 @@ export function PipelineRow({
           <span title={"Triggered by " + pipeline.user.name}>
             <UserAvatar
               user={{ ...pipeline.user, avatar_path: null }}
-              size={26}
+              size={24}
             />
             <span className="sr-only">Triggered by {pipeline.user.name}</span>
           </span>
