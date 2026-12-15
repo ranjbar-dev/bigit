@@ -463,27 +463,20 @@ function Workspace({ children }: { children: ReactNode }) {
             <Link
               href="/dashboard/todos"
               className="relative"
-              aria-label={
-                todoCount.data?.pending
-                  ? "To-Do List (" +
-                    format.number(todoCount.data.pending) +
-                    " pending)"
-                  : "To-Do List"
-              }
               title="To-Do List"
               aria-current={
                 pathname === "/dashboard/todos" ? "page" : undefined
               }
             >
-              <ListTodo />
+              <ListTodo aria-hidden />
+              {/* Named by its text: the visible count is part of the name. */}
+              <span className="sr-only">To-Do List</span>
               {!!todoCount.data?.pending && (
-                <span
-                  aria-hidden
-                  className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-indigo-600 px-1 text-center text-[10px] leading-4 font-semibold text-white"
-                >
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-indigo-600 px-1 text-center text-[10px] leading-4 font-semibold text-white">
                   {todoCount.data.pending > 99
                     ? "99+"
                     : format.number(todoCount.data.pending)}
+                  <span className="sr-only"> pending</span>
                 </span>
               )}
             </Link>
@@ -528,6 +521,21 @@ function Workspace({ children }: { children: ReactNode }) {
             <Streamed>{children}</Streamed>
           ) : (
             <div className="mx-auto max-w-7xl">
+              {/* In the flow, above the page: its notice never covers a control. */}
+              <LiveUpdates
+                user={
+                  user && !impersonating && !user.enrollment_required
+                    ? user
+                    : undefined
+                }
+                resource={
+                  project
+                    ? { kind: "project", id: project.id }
+                    : group
+                      ? { kind: "group", id: group.id }
+                      : undefined
+                }
+              />
               {user && !needsEnrollment ? (
                 <ReadOnlySession.Provider value={impersonating}>
                   {children}
@@ -612,18 +620,6 @@ function Workspace({ children }: { children: ReactNode }) {
         </Command.List>
       </Command.Dialog>
       <ThemeSync user={user} />
-      <LiveUpdates
-        user={
-          user && !impersonating && !user.enrollment_required ? user : undefined
-        }
-        resource={
-          project
-            ? { kind: "project", id: project.id }
-            : group
-              ? { kind: "group", id: group.id }
-              : undefined
-        }
-      />
       <Toaster />
     </div>
   );
