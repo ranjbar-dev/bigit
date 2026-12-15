@@ -82,6 +82,15 @@ html body[data-scroll-locked] {
 .shell-sidebar {
   view-transition-name: shell-sidebar;
 }
+/* Results kept on screen while new ones load (placeholder data) dim a
+   little, after the spinner's delay so quick responses do not flicker. */
+[aria-busy]:not(:has([data-loading])) {
+  transition: opacity 150ms ease-out;
+}
+[aria-busy="true"]:not(:has([data-loading])) {
+  opacity: 0.6;
+  transition-delay: 180ms;
+}
 /* Sidebar section opening (skipped under prefers-reduced-motion). */
 @keyframes nav-open {
   from {

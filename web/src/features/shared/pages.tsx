@@ -5,12 +5,31 @@ import { ApiFailure } from "@/lib/api/client";
 
 type Pagination = { cursor?: number; per_page: number };
 
+/**
+ * `placeholderData` that keeps the results on screen while only the filters
+ * change (docs/FRONTEND.md, "Loading and transitions"): the previous data
+ * stays while the new request runs, as long as the first `scope` parts of
+ * the key (the resource, e.g. `["group", 7]`) are the same.
+ */
+export function keepWithin(queryKey: QueryKey, scope: number) {
+  return <T,>(previous: T | undefined, query?: { queryKey: QueryKey }) =>
+    query &&
+    queryKey
+      .slice(0, scope)
+      .every((part, index) => Object.is(part, query.queryKey[index]))
+      ? previous
+      : undefined;
+}
+
 export function usePages<T>(
   queryKey: QueryKey,
   request: (query: Pagination) => Promise<{ response: Response; data?: T[] }>,
+  /** Keep the previous results while filters change (see `keepWithin`). */
+  keep?: { scope: number },
 ) {
   const pages = useInfiniteQuery({
     queryKey,
+    placeholderData: keep ? keepWithin(queryKey, keep.scope) : undefined,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const { response, data } = await request({
