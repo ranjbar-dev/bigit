@@ -1,6 +1,6 @@
 "use client";
 import { Suspense } from "react";
-import { Skeleton } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { ProjectMarkdown } from "@/features/markdown/tools";
 import { IssueDetail } from "./detail";
 import { LabelsPage } from "./labels";
@@ -43,7 +43,9 @@ export function Planning({
     ) : (
       <IssueDetail key={argument} project={owner.item} iid={Number(argument)} />
     );
-  const content = <Suspense fallback={<Skeleton />}>{page}</Suspense>;
+  const content = (
+    <Suspense fallback={<Loading variant="page" />}>{page}</Suspense>
+  );
   return owner.kind === "project" ? (
     <ProjectMarkdown project={owner.item.id} access={owner.item}>
       {content}

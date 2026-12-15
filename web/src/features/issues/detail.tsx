@@ -13,7 +13,8 @@ import { markdownTooLong } from "@/features/markdown/format";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { toggleTask } from "@/features/markdown/tasks";
-import { Alert, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, complete, read, type Models } from "@/lib/api/client";
 import { useLiveUpdates } from "@/features/shared/events";
 import {
@@ -81,7 +82,7 @@ export function IssueDetail({
     return (
       <div className="grid gap-5">
         <Breadcrumbs path={project.full_path} trail={trail} />
-        <Skeleton />
+        <Loading variant="page" />
       </div>
     );
   if (issue.isError)

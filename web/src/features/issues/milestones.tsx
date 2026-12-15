@@ -19,13 +19,8 @@ import { MarkdownEditor } from "@/features/markdown/editor";
 import { markdownTooLong } from "@/features/markdown/format";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { api, ApiFailure, complete, read } from "@/lib/api/client";
@@ -221,7 +216,7 @@ export function MilestonesPage({ owner }: { owner: Owner }) {
         </form>
       </div>
       {list.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : list.items.length ? (
@@ -365,7 +360,7 @@ export function MilestoneEditor({ owner, id }: { owner: Owner; id?: number }) {
     return (
       <div className="grid gap-5">
         {head}
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (id && existing.isError)
@@ -565,7 +560,7 @@ export function MilestoneDetail({ owner, id }: { owner: Owner; id: number }) {
     return (
       <div className="grid gap-5">
         {head}
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (milestone.isError)
@@ -757,7 +752,7 @@ function MilestoneIssues({
       </h2>
       {list.isPending ? (
         <div className="p-4">
-          <Skeleton />
+          <Loading />
         </div>
       ) : list.isError ? (
         <div className="p-4">

@@ -7,13 +7,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, ApiFailure, complete, read } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs, LabelChip } from "./components";
@@ -259,7 +254,7 @@ export function LabelsPage({ owner }: { owner: Owner }) {
         </Panel>
       )}
       {labels.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : labels.isError ? (
         <Retry error={labels.error} refetch={labels.refetch} />
       ) : !labels.data.length ? (

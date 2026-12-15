@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { UserAvatar } from "@/features/profile/avatar";
 import { api, failure } from "@/lib/api/client";
 import {
@@ -141,7 +142,7 @@ export function MergeRequestList({ project }: { project: Project }) {
         }}
       />
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : list.data.items.length ? (

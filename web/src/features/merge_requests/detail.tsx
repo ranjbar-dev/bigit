@@ -14,7 +14,8 @@ import { markdownTooLong } from "@/features/markdown/format";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { toggleTask } from "@/features/markdown/tasks";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useLiveUpdates } from "@/features/shared/events";
 import { api, complete, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -99,7 +100,7 @@ export function MergeRequestDetail({
     return (
       <div className="grid gap-5">
         <Breadcrumbs path={project.full_path} trail={trail} />
-        <Skeleton />
+        <Loading variant="page" />
       </div>
     );
   if (mr.isError)
@@ -590,7 +591,7 @@ function Overview({ me }: { me: Models["User"] }) {
 function Commits() {
   const { project, mr } = useReview();
   const commits = useCommits(project, mr.iid);
-  if (commits.isPending) return <Skeleton />;
+  if (commits.isPending) return <Loading />;
   if (commits.isError)
     return <Retry error={commits.error} refetch={commits.refetch} />;
   if (!commits.data.length)

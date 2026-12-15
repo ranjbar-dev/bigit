@@ -11,7 +11,8 @@ import { MarkdownEditor } from "@/features/markdown/editor";
 import { TemplatePicker } from "@/features/templates/picker";
 import { markdownTooLong } from "@/features/markdown/format";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { api, read, type Models } from "@/lib/api/client";
 import {
@@ -219,7 +220,7 @@ export function NewMergeRequest({ project }: { project: Project }) {
         )}
         {ready &&
           (compare.isPending ? (
-            <Skeleton />
+            <Loading />
           ) : compare.isError ? (
             <Retry error={compare.error} refetch={compare.refetch} />
           ) : (

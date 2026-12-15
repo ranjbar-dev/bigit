@@ -26,7 +26,8 @@ import { MarkdownEditor } from "@/features/markdown/editor";
 import { markdownTooLong } from "@/features/markdown/format";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { useAccount } from "@/features/auth/account";
-import { describeFailure, Retry, Skeleton } from "@/features/shared/form";
+import { describeFailure, Retry } from "@/features/shared/form";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { link } from "@/features/repository/model";
 import { api, read, type Models } from "@/lib/api/client";
@@ -121,7 +122,8 @@ export function Changes() {
     setRendered(STEP);
     router.push(pathname + (text ? "?" + text : ""), { scroll: false });
   };
-  if (changes.isPending || versions.isPending) return <Skeleton />;
+  if (changes.isPending || versions.isPending)
+    return <Loading variant="page" />;
   if (changes.isError)
     return <Retry error={changes.error} refetch={changes.refetch} />;
   if (versions.isError)
@@ -213,7 +215,11 @@ export function Changes() {
               />
             ))}
             {rendered < data.files.length && (
-              <li aria-live="polite" className="text-sm text-muted">
+              <li
+                aria-live="polite"
+                className="flex items-center gap-2 text-sm text-muted"
+              >
+                <Spinner size="sm" />
                 Loading {data.files.length - rendered} more files…
               </li>
             )}
@@ -516,12 +522,12 @@ const FileDiffView = memo(function FileDiffView({
           type="button"
           variant="outline"
           className="ml-2 h-8 px-3 text-xs"
-          disabled={load.isPending}
+          pending={load.isPending}
           onClick={() => {
             load.mutate();
           }}
         >
-          {load.isPending ? "Loading…" : "Load diff"}
+          Load diff
         </Button>
         {load.isError && (
           <span className="ml-2 text-red-700 dark:text-red-300">

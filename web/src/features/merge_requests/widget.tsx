@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Alert, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { UserAvatar } from "@/features/profile/avatar";
 import { TimeAgo } from "@/features/issues/components";
 import { issueLink, type Project } from "@/features/issues/model";
@@ -98,7 +99,7 @@ export function MergeWidget({
         </div>
       ) : mergeability.isPending ? (
         <div className="border-t border-line p-4">
-          <Skeleton />
+          <Loading />
         </div>
       ) : mergeability.isError ? (
         <div className="border-t border-line p-4">
@@ -162,7 +163,7 @@ function Approvals({
   if (approvals.isPending)
     return (
       <div className="p-4">
-        <Skeleton />
+        <Loading />
       </div>
     );
   if (approvals.isError)

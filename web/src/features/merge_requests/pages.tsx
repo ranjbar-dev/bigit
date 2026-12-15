@@ -1,7 +1,7 @@
 "use client";
 import { Suspense } from "react";
 import { ProjectMarkdown } from "@/features/markdown/tools";
-import { Skeleton } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import type { Project } from "@/features/issues/model";
 import { MergeRequestDetail } from "./detail";
 import { MergeRequestList } from "./list";
@@ -34,7 +34,7 @@ export function MergeRequests({
   );
   return (
     <ProjectMarkdown project={project.id} access={project}>
-      <Suspense fallback={<Skeleton />}>{page}</Suspense>
+      <Suspense fallback={<Loading variant="page" />}>{page}</Suspense>
     </ProjectMarkdown>
   );
 }

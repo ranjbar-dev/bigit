@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFormat } from "@/features/shared/format";
-import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { UserAvatar } from "@/features/profile/avatar";
 import { api, ApiFailure } from "@/lib/api/client";
 import {
@@ -164,7 +165,7 @@ export function IssueList({ project }: { project: Project }) {
             }}
           />
           {list.isPending ? (
-            <Skeleton />
+            <Loading variant="page" />
           ) : list.isError ? (
             <Retry error={list.error} refetch={list.refetch} />
           ) : list.data.items.length ? (
