@@ -102,6 +102,7 @@ test("Git LFS objects are pushed and pulled with the real client", async () => {
   await page.goto(base + "/-/settings/repository");
   const panel = page.getByRole("heading", { name: "Git Large File Storage (LFS)" });
   await expect(panel).toBeVisible();
+  await page.getByRole("button", { name: "Expand Git Large File Storage (LFS)" }).click();
   await expect(page.getByText(/\(1 object\)/)).toBeVisible();
   await expect(page.getByLabel("Enable Git LFS for this project")).toBeChecked();
   await expect(page.getByRole("meter", { name: "LFS storage used" })).toBeVisible();

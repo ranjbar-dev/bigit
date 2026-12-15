@@ -234,7 +234,7 @@ test("Settings > Packages and registries shows usage", async () => {
   const { page, base } = w;
   await page.goto(base + "/-/settings/registry");
   await expect(
-    page.getByRole("heading", { name: "Packages and registries" }),
+    page.getByRole("heading", { level: 1, name: "Packages and registries settings" }),
   ).toBeVisible();
   const block = page.getByRole("region", { name: "Package registry" });
   await block.getByRole("button", { name: "Expand" }).click();

@@ -215,7 +215,7 @@ test.afterEach(() => {
 test("CI/CD settings register a runner and keep a masked variable write-only", async () => {
   await page.goto(base + "/-/settings/ci_cd");
   await expect(
-    page.getByRole("heading", { name: "CI/CD Settings" }),
+    page.getByRole("heading", { level: 1, name: "CI/CD settings" }),
   ).toBeVisible();
   const runners = page.getByRole("region", { name: "Runners" });
   await runners.getByRole("button", { name: "Expand" }).click();

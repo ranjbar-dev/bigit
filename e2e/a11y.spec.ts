@@ -551,7 +551,9 @@ test("dashboard, explore, search and to-dos", async () => {
   await visit(page, "/-/snippets", "your snippets");
   await visit(page, "/-/snippets/new", "new personal snippet");
   await visit(page, "/groups/new", "new group");
+  await visit(page, "/groups/restore", "restore group");
   await visit(page, "/projects/new", "new project");
+  await visit(page, "/projects/restore", "restore project");
   await visit(page, "/projects/import", "import project");
 });
 
@@ -593,7 +595,19 @@ test("group pages", async () => {
     "settings/webhooks",
   ])
     await visit(page, groupPath + "/-/" + sub, "group " + sub);
+  await expandAll(page, groupPath + "/-/settings/general");
+  await audit(page, "group general settings expanded");
 });
+
+/** Opens a settings page with every Expand block open. */
+async function expandAll(page: Page, path: string) {
+  await page.goto(path);
+  const expand = page
+    .getByRole("main")
+    .getByRole("button", { name: /^Expand / });
+  await expect(expand.first()).toBeVisible();
+  while ((await expand.count()) > 0) await expand.first().click();
+}
 
 test("project repository pages", async () => {
   await visit(page, base, "project overview");
@@ -686,6 +700,10 @@ test("project settings", async () => {
   ])
     await visit(page, base + "/-/settings/" + sub, "settings " + sub);
   await visit(page, base + "/-/settings/webhooks", "webhooks");
+  for (const sub of ["general", "repository"]) {
+    await expandAll(page, base + "/-/settings/" + sub);
+    await audit(page, "settings " + sub + " expanded");
+  }
 });
 
 test("empty states, with the primary action only for those who may", async () => {
