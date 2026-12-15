@@ -69,9 +69,9 @@ When the requirement applies to you and the grace period has ended, BiGit sends 
 
 To require 2FA in a group you own:
 
-1. Go to the group's overview page and open **Group security**.
+1. In the group, select **Settings > General** and expand **Permissions and group features**.
 2. Set **Two-factor authentication** to **Required** and enter the **Grace period in days**.
-3. Enter your current password and select **Save group policy**.
+3. Enter your current password and select **Save changes**.
 
 ## Active sessions
 

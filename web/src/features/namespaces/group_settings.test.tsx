@@ -155,6 +155,66 @@ describe("group General settings", () => {
   });
 });
 
+describe("Permissions and group features", () => {
+  function save() {
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: "Save changes" })
+        .at(1) as HTMLElement,
+    );
+  }
+  it("shows the current two-factor policy", () => {
+    mount({ require_2fa: true, grace_days: 5 });
+    click(/Expand\s+Permissions/);
+    expect(
+      screen.getByLabelText<HTMLSelectElement>("Two-factor authentication")
+        .value,
+    ).toBe("yes");
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Grace period in days").value,
+    ).toBe("5");
+  });
+
+  it("confirms the password, saves the policy and updates the cache", async () => {
+    const updated = { ...group, require_2fa: true, grace_days: 0 };
+    const post = vi.spyOn(api, "POST").mockResolvedValue({
+      response: new Response(null, { status: 204 }),
+      data: undefined,
+    });
+    vi.spyOn(api, "GET").mockResolvedValue(ok({ sudo_expires_at: null }));
+    const patch = vi.spyOn(api, "PATCH").mockResolvedValue(ok(updated));
+    const client = mount();
+    click(/Expand\s+Permissions/);
+    fill("Two-factor authentication", "yes");
+    fill("Grace period in days", "0");
+    fill("Current password", crypto.randomUUID());
+    save();
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Group policy updated.");
+    });
+    expect(post.mock.calls[0]?.[0]).toBe("/api/v1/auth/sudo");
+    expect(patch).toHaveBeenCalledWith("/api/v1/groups/{id}", {
+      params: { path: { id: 7 } },
+      body: { require_2fa: true, grace_days: 0 },
+    });
+    expect(client.getQueryData(["resource", "org/team"])).toEqual(updated);
+  });
+
+  it("does not save when the password is wrong", async () => {
+    vi.spyOn(api, "POST").mockRejectedValue(new ApiFailure(401));
+    const patch = vi.spyOn(api, "PATCH");
+    mount();
+    click(/Expand\s+Permissions/);
+    fill("Two-factor authentication", "yes");
+    fill("Current password", crypto.randomUUID());
+    save();
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /credentials or session/,
+    );
+    expect(patch).not.toHaveBeenCalled();
+  });
+});
+
 describe("group Settings in the sidebar", () => {
   const user = { is_admin: false, enrollment_required: false };
   function settings(access_level: number) {

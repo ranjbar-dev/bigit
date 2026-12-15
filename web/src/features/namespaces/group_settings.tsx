@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { NotFound } from "@/features/issues/components";
 import { CopyField } from "@/features/content/ui";
 import { Field, Form } from "@/features/shared/form";
+import { CurrentPassword, sudo } from "@/features/auth/sudo";
+import { Policy, policyFields } from "@/features/admin/area";
 import { navigate } from "@/features/shared/navigate";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
@@ -102,6 +104,44 @@ function Naming({ group }: { group: Group }) {
   );
 }
 
+function Permissions({ group }: { group: Group }) {
+  const cache = useGroupCache();
+  return (
+    <Form
+      label="Permissions and group features"
+      submit="Save changes"
+      className="max-w-2xl"
+      onSave={async (fields) => {
+        const body = policyFields.parse(fields);
+        if (
+          body.require_2fa === group.require_2fa &&
+          body.grace_days === group.grace_days
+        ) {
+          toast.success("No changes to save.");
+          return;
+        }
+        await sudo(fields.password);
+        const updated = await read(
+          api.PATCH("/api/v1/groups/{id}", {
+            params: { path: { id: group.id } },
+            body,
+          }),
+        );
+        cache(updated);
+        toast.success("Group policy updated.");
+      }}
+    >
+      <p className="text-sm text-muted">
+        Require every member of this group, its subgroups and its projects to
+        set up two-factor authentication. Members without it are sent to their
+        security settings when the grace period ends.
+      </p>
+      <Policy value={group} />
+      <CurrentPassword />
+    </Form>
+  );
+}
+
 function ChangePath({ group }: { group: Group }) {
   const cache = useGroupCache();
   const segments = group.full_path.split("/");
@@ -174,6 +214,13 @@ export function GroupGeneralSettings({ group }: { group: Group }) {
         open
       >
         <Naming group={group} />
+      </SettingsBlock>
+      <SettingsBlock
+        id="permissions"
+        title="Permissions and group features"
+        description="Configure security settings for this group."
+      >
+        <Permissions group={group} />
       </SettingsBlock>
       <SettingsBlock
         id="advanced"

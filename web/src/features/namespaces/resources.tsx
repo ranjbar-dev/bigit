@@ -1,7 +1,6 @@
 "use client";
 import { NotFound } from "@/features/issues/components";
 import dynamic from "next/dynamic";
-import { GroupSecurity } from "@/features/admin/group-security";
 import { useState, useEffect, Suspense } from "react";
 import { useAccount } from "@/features/auth/account";
 import { Settings } from "./settings";
@@ -763,7 +762,6 @@ export function Overview({
               <p className="text-muted">
                 Your access level · {roles.get(item.access_level)}
               </p>
-              {item.access_level === 50 && <GroupSecurity group={item} />}
               {item.access_level >= 40 && (
                 <div className="flex flex-wrap gap-2">
                   <Button asChild>
