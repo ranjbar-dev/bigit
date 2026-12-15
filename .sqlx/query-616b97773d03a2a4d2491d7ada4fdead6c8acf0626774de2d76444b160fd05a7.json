@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_runner_registration_tokens SET created_by=NULL WHERE created_by=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "616b97773d03a2a4d2491d7ada4fdead6c8acf0626774de2d76444b160fd05a7"
+}

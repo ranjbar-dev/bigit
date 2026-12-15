@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_tasks SET requested_by=$2 WHERE requested_by=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c918d009a06d86a174555e284e4d54254b83bf11f855f845ccd7b849ca28adff"
+}

@@ -1,3 +1,4 @@
+mod admin_users;
 mod group_children;
 mod groups;
 mod projects;

@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT has_table_privilege('bigit_app','users','DELETE') AS \"users!\",\n        has_table_privilege('bigit_app','namespaces','DELETE') AS \"namespaces!\",\n        has_column_privilege('bigit_app','events','actor_id','UPDATE') AS \"events!\",\n        has_table_privilege('bigit_app','audit_events','UPDATE') AS \"audit_update!\",\n        has_table_privilege('bigit_app','audit_events','DELETE') AS \"audit_delete!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "users!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "namespaces!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "events!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "audit_update!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "audit_delete!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "efcf1bf9bfb6df4ee0342cd430bdea4d2527930dab8c23c79a5ab8fadc3b62f3"
+}

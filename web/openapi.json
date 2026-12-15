@@ -801,6 +801,78 @@
         "operationId": "admin_users",
         "parameters": [
           {
+            "name": "search",
+            "in": "query",
+            "description": "Prefix of the username, name or email address (1-64 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "Exact username",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "active, blocked or pending",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "admins",
+            "in": "query",
+            "description": "Administrators only",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "two_factor",
+            "in": "query",
+            "description": "enabled or disabled",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bots",
+            "in": "query",
+            "description": "Bot accounts instead of people",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "id (creation order; the only keyset order)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "desc (default, newest first) or asc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -911,6 +983,156 @@
         }
       }
     },
+    "/api/v1/admin/users/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "admin_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_admin_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminDeleteUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted; contributions now belong to the Ghost User"
+          },
+          "400": {
+            "description": "The confirmation does not match the username"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Yourself, the last administrator, a bot account, or the only Owner of a group (see deletion_blockers)"
+          },
+          "422": {
+            "description": "Unknown field or malformed body"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_admin_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpdateUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or nothing to change"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Own access level, last administrator, bot account, username or email taken, or a personal namespace with projects"
+          },
+          "422": {
+            "description": "Unknown field or malformed body"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{id}/block": {
       "post": {
         "tags": [],
@@ -931,7 +1153,7 @@
             "description": ""
           },
           "400": {
-            "description": "Invalid input"
+            "description": "Yourself"
           },
           "401": {
             "description": "Authentication required"
@@ -941,6 +1163,9 @@
           },
           "404": {
             "description": "Not found"
+          },
+          "409": {
+            "description": "The last active administrator"
           },
           "429": {
             "description": "Rate limited"
@@ -978,6 +1203,40 @@
           },
           "404": {
             "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/resend_invite": {
+      "post": {
+        "tags": [],
+        "operationId": "resend_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "A new invitation was queued; earlier links stop working"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found or not pending"
           },
           "429": {
             "description": "Rate limited"
@@ -22295,6 +22554,42 @@
         },
         "additionalProperties": false
       },
+      "AdminDeleteUser": {
+        "type": "object",
+        "description": "`DELETE /admin/users/{id}`: the username, typed to confirm.",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminDeletionBlocker": {
+        "type": "object",
+        "description": "Something that must change before the user can be deleted: a group the user is the\nonly active Owner of (directly or inherited), or a project in the personal namespace.",
+        "required": [
+          "kind",
+          "id",
+          "full_path"
+        ],
+        "properties": {
+          "full_path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`group` or `project`."
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminHealth": {
         "type": "object",
         "required": [
@@ -22303,6 +22598,78 @@
         "properties": {
           "audit_chain": {
             "$ref": "#/components/schemas/AuditChainHealth"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminMembership": {
+        "type": "object",
+        "description": "A direct membership on the admin user page.",
+        "required": [
+          "source_type",
+          "source_id",
+          "full_path",
+          "name",
+          "access_level"
+        ],
+        "properties": {
+          "access_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "10 Guest, 20 Reporter, 30 Developer, 40 Maintainer, 50 Owner."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "full_path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source_type": {
+            "type": "string",
+            "description": "`group` or `project`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUpdateUser": {
+        "type": "object",
+        "description": "`PATCH /admin/users/{id}`: absent fields are kept.",
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set by an administrator, the address counts as confirmed."
+          },
+          "is_admin": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Access level: `false` Regular, `true` Administrator."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -22316,9 +22683,21 @@
           "name",
           "is_admin",
           "state",
-          "totp_enabled"
+          "totp_enabled",
+          "two_factor_enabled",
+          "is_bot",
+          "created_at"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
           "email": {
             "type": "string"
           },
@@ -22329,8 +22708,142 @@
           "is_admin": {
             "type": "boolean"
           },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Deploy key and token bots, `bigit-bot` and the Ghost User."
+          },
+          "last_sign_in_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`active`, `blocked` or `pending` (invited, not yet accepted)."
+          },
+          "totp_enabled": {
+            "type": "boolean"
+          },
+          "two_factor_enabled": {
+            "type": "boolean",
+            "description": "An authenticator app (TOTP) or at least one passkey."
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUserDetail": {
+        "type": "object",
+        "description": "`GET /admin/users/{id}`: counts only, never credential values.",
+        "required": [
+          "id",
+          "username",
+          "email",
+          "name",
+          "is_admin",
+          "state",
+          "is_bot",
+          "is_ghost",
+          "created_at",
+          "totp_enabled",
+          "passkeys",
+          "ssh_keys",
+          "gpg_keys",
+          "personal_access_tokens",
+          "memberships",
+          "memberships_truncated",
+          "deletion_blockers"
+        ],
+        "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "deletion_blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeletionBlocker"
+            },
+            "description": "Empty when the user can be deleted (at most 100)."
+          },
+          "email": {
+            "type": "string"
+          },
+          "gpg_keys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invitation_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pending accounts: when the latest invitation link expires."
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "is_bot": {
+            "type": "boolean"
+          },
+          "is_ghost": {
+            "type": "boolean",
+            "description": "The Ghost User that keeps deleted users' contributions."
+          },
+          "last_activity_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last request of one of the user's own sessions (impersonation excluded)."
+          },
+          "last_sign_in_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminMembership"
+            },
+            "description": "Direct memberships by path, at most 100."
+          },
+          "memberships_truncated": {
+            "type": "boolean",
+            "description": "More than 100 memberships exist."
+          },
+          "name": {
+            "type": "string"
+          },
+          "passkeys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "personal_access_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active (not revoked, not expired) personal access tokens."
+          },
+          "ssh_keys": {
+            "type": "integer",
+            "format": "int64"
           },
           "state": {
             "type": "string"

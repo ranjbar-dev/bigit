@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET revoked_at=coalesce(revoked_at,now()),impersonator_id=NULL,updated_at=now() WHERE impersonator_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "74aaafd05bf4da358f26a881deae9b67c922d5d2fd5741c27fb97b70a7098500"
+}

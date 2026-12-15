@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions(user_id,impersonator_id,token_hash,csrf_hash,mfa_verified,expires_at)\n         VALUES ($1,$2,$3,$4,true,now()+interval '10 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "849865572757f2ce321b854eb77de4a616aa07b42e285b986a5afd33ff724c92"
+}

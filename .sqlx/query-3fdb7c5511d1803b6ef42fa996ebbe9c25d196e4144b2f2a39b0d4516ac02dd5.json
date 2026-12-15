@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhooks SET created_by=NULL WHERE created_by=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3fdb7c5511d1803b6ef42fa996ebbe9c25d196e4144b2f2a39b0d4516ac02dd5"
+}

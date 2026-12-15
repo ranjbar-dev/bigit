@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO namespaces(kind,path,full_path,owner_user_id,depth)\n        SELECT 'user',lower(username::text)::citext,lower(username::text)::citext,id,1 FROM users WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d7973c9cee59bf430827ff336ea3de1e45dbb7b823492c20155b23636a3e299b"
+}

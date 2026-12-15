@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repository_tokens SET user_id=$2,revoked_at=coalesce(revoked_at,now()),updated_at=now() WHERE user_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3284e816438e79ab0976b33c54f59529f4fdfbb682de1fe6378ddd1de61d9cc8"
+}

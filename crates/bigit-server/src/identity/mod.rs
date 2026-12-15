@@ -289,12 +289,21 @@ impl<R> Authorized<R> {
         }
     }
     pub(crate) async fn limit(&self, kind: &str, identifier: &str) -> ApiResult<()> {
+        self.limit_with(kind, identifier, db::Limit::STRICT).await
+    }
+    /// Count one request against a `kind|ip|identifier` bucket under `limit`.
+    pub(crate) async fn limit_with(
+        &self,
+        kind: &str,
+        identifier: &str,
+        limit: db::Limit,
+    ) -> ApiResult<()> {
         let hash = digest(&format!(
             "{kind}|{}|{}",
             self.ip,
             identifier.to_ascii_lowercase()
         ));
-        let window = db::throttle(&self.pool, &format!("{hash:x?}"), db::Limit::STRICT)
+        let window = db::throttle(&self.pool, &format!("{hash:x?}"), limit)
             .await
             .map_err(internal)?;
         let allowed = window.allowed;

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM namespaces n JOIN projects p ON p.namespace_id=n.id\n            WHERE n.kind='user' AND n.owner_user_id=$1) AS \"x!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dbfd1d9c17cfa7257ec98b3b1d24d2350e7cc79572a1ad46c044e8b6c9179306"
+}

@@ -5,19 +5,32 @@ use axum::{
     http::{HeaderValue, StatusCode as Status, header},
     response::{IntoResponse, Response},
 };
-use bigit_db::admin as db;
+use bigit_db::{admin as db, admin_users as users_db};
 use bigit_server::contract::{
-    self as api, AdminHealth, AdminUser, AuditChainHealth, AuditEvent, Settings,
+    self as api, AdminDeleteUser, AdminDeletionBlocker, AdminHealth, AdminMembership,
+    AdminUpdateUser, AdminUser, AdminUserDetail, AuditChainHealth, AuditEvent, Settings,
 };
+use secrecy::ExposeSecret;
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 type Result<T> = std::result::Result<T, Status>;
 const ERROR: Status = Status::INTERNAL_SERVER_ERROR;
 const BAD: Status = Status::BAD_REQUEST;
+/// Administrator writes on accounts: per administrator and address, per hour.
+const USER_WRITES: bigit_db::identity::Limit = bigit_db::identity::Limit {
+    max: 300,
+    window_seconds: 3600,
+};
+/// Memberships listed on the admin user page.
+const MEMBERSHIPS: i64 = 100;
 type Admin = Authorized<AdminSudo>;
 pub fn register(app: Router) -> Router {
     let app = api::admin_users(app, users);
+    let app = api::admin_user(app, user);
+    let app = api::update_admin_user(app, update);
+    let app = api::delete_admin_user(app, remove);
+    let app = api::resend_invite(app, resend);
     let app = api::block_user(app, block);
     let app = api::unblock_user(app, unblock);
     let app = api::reset_2fa(app, reset);
@@ -60,11 +73,67 @@ fn paged(mut response: Response, uri: OriginalUri, cursor: Option<i64>) -> Resul
     }
     Ok(response)
 }
-async fn users(auth: Admin, uri: OriginalUri, Query(page): Query<Page>) -> Result<Response> {
-    let n = page.size()?;
-    let mut rows = db::users(&auth.pool, page.cursor.unwrap_or(0), n + 1)
-        .await
-        .map_err(|_| ERROR)?;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UserQuery {
+    search: Option<String>,
+    username: Option<String>,
+    state: Option<String>,
+    admins: Option<bool>,
+    two_factor: Option<String>,
+    bots: Option<bool>,
+    order_by: Option<String>,
+    sort: Option<String>,
+    cursor: Option<i64>,
+    per_page: Option<i64>,
+}
+async fn users(auth: Admin, uri: OriginalUri, Query(q): Query<UserQuery>) -> Result<Response> {
+    let n = Page {
+        cursor: q.cursor,
+        per_page: q.per_page,
+    }
+    .size()?;
+    let search = q.search.as_deref().map(|s| s.trim().to_lowercase());
+    if search
+        .as_ref()
+        .is_some_and(|s| s.is_empty() || s.chars().count() > 64)
+        || q.username
+            .as_ref()
+            .is_some_and(|u| u.is_empty() || u.len() > 63)
+        || q.state
+            .as_deref()
+            .is_some_and(|s| !matches!(s, "active" | "blocked" | "pending"))
+        || q.order_by.as_deref().is_some_and(|o| o != "id")
+    {
+        return Err(BAD);
+    }
+    let two_factor = match q.two_factor.as_deref() {
+        None => None,
+        Some("enabled") => Some(true),
+        Some("disabled") => Some(false),
+        Some(_) => return Err(BAD),
+    };
+    let descending = match q.sort.as_deref() {
+        None | Some("desc") => true,
+        Some("asc") => false,
+        Some(_) => return Err(BAD),
+    };
+    let mut rows = users_db::list(
+        &auth.pool,
+        &users_db::Filter {
+            search: search.as_deref(),
+            username: q.username.as_deref(),
+            state: q.state.as_deref(),
+            admins: q.admins.unwrap_or(false),
+            two_factor,
+            bots: q.bots.unwrap_or(false),
+            cursor: q.cursor,
+            descending,
+            limit: n + 1,
+        },
+    )
+    .await
+    .map_err(|_| ERROR)?;
     let cursor = if rows.len() > n as usize {
         rows.pop();
         rows.last().map(|u| u.id)
@@ -81,23 +150,174 @@ async fn users(auth: Admin, uri: OriginalUri, Query(page): Query<Page>) -> Resul
             state: u.state,
             is_admin: u.is_admin,
             totp_enabled: u.totp_enabled,
+            two_factor_enabled: u.two_factor_enabled,
+            is_bot: u.is_bot,
+            avatar_path: u.avatar_path,
+            created_at: u.created_at,
+            last_sign_in_at: u.last_sign_in_at,
         })
         .collect::<Vec<_>>();
     paged(Json(out).into_response(), uri, cursor)
 }
-async fn change(auth: Admin, id: i64, op: db::Change) -> Result<Status> {
-    let actor = auth.principal()?.user_id;
-    if actor == id {
-        return Err(BAD);
-    }
-    if db::change(&auth.pool, actor, id, op)
+async fn detail(pool: &bigit_db::PgPool, id: i64) -> Result<AdminUserDetail> {
+    let u = users_db::detail(pool, id)
         .await
         .map_err(|_| ERROR)?
+        .ok_or(Status::NOT_FOUND)?;
+    let mut memberships = users_db::memberships(pool, id, MEMBERSHIPS + 1)
+        .await
+        .map_err(|_| ERROR)?;
+    let memberships_truncated = memberships.len() > MEMBERSHIPS as usize;
+    memberships.truncate(MEMBERSHIPS as usize);
+    let deletion_blockers = users_db::blockers(pool, id).await.map_err(|_| ERROR)?;
+    Ok(AdminUserDetail {
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        name: u.name,
+        is_admin: u.is_admin,
+        state: u.state,
+        is_bot: u.is_bot,
+        is_ghost: u.is_ghost,
+        avatar_path: u.avatar_path,
+        created_at: u.created_at,
+        last_sign_in_at: u.last_sign_in_at,
+        last_activity_at: u.last_activity_at,
+        totp_enabled: u.totp_enabled,
+        passkeys: u.passkeys,
+        ssh_keys: u.ssh_keys,
+        gpg_keys: u.gpg_keys,
+        personal_access_tokens: u.personal_access_tokens,
+        invitation_expires_at: u.invitation_expires_at,
+        memberships: memberships
+            .into_iter()
+            .map(|m| AdminMembership {
+                source_type: m.source_type,
+                source_id: m.source_id,
+                full_path: m.full_path,
+                name: m.name,
+                access_level: m.access_level,
+                expires_at: m.expires_at,
+            })
+            .collect(),
+        memberships_truncated,
+        deletion_blockers: deletion_blockers
+            .into_iter()
+            .map(|b| AdminDeletionBlocker {
+                kind: b.kind,
+                id: b.id,
+                full_path: b.full_path,
+            })
+            .collect(),
+    })
+}
+async fn user(auth: Admin, Path(id): Path<i64>) -> Result<Json<AdminUserDetail>> {
+    Ok(Json(detail(&auth.pool, id).await?))
+}
+fn refused(refusal: users_db::Refusal) -> Status {
+    match refusal {
+        users_db::Refusal::NotFound => Status::NOT_FOUND,
+        users_db::Refusal::Confirmation => BAD,
+        _ => Status::CONFLICT,
+    }
+}
+async fn write_limit(auth: &Admin) -> Result<i64> {
+    let actor = auth.principal()?.user_id;
+    auth.limit_with("admin-user-write", &actor.to_string(), USER_WRITES)
+        .await?;
+    Ok(actor)
+}
+async fn update(
+    auth: Admin,
+    Path(id): Path<i64>,
+    Json(body): Json<AdminUpdateUser>,
+) -> Result<Json<AdminUserDetail>> {
+    let name = body.name.as_deref().map(str::trim);
+    let email = body.email.as_deref().map(str::trim);
+    if (name.is_none() && body.username.is_none() && email.is_none() && body.is_admin.is_none())
+        || name.is_some_and(|n| !bigit_mail::valid_name(n))
+        || body
+            .username
+            .as_deref()
+            .is_some_and(|u| !bigit_mail::valid_username(u))
+        || email.is_some_and(|e| !bigit_mail::valid_email(e))
+    {
+        return Err(BAD);
+    }
+    let actor = write_limit(&auth).await?;
+    let key = crate::identity::master().await?;
+    let outcome = users_db::update(
+        &auth.pool,
+        actor,
+        id,
+        &users_db::Changes {
+            name,
+            username: body.username.as_deref(),
+            email,
+            is_admin: body.is_admin,
+        },
+        |job, previous| key.seal_previous_address(job, previous).ok(),
+    )
+    .await
+    .map_err(|e| {
+        if e.as_database_error()
+            .is_some_and(|d| d.is_unique_violation())
+        {
+            Status::CONFLICT
+        } else {
+            ERROR
+        }
+    })?;
+    outcome.map_err(refused)?;
+    Ok(Json(detail(&auth.pool, id).await?))
+}
+async fn remove(
+    auth: Admin,
+    Path(id): Path<i64>,
+    Json(body): Json<AdminDeleteUser>,
+) -> Result<Status> {
+    if body.confirm.is_empty() || body.confirm.len() > 63 {
+        return Err(BAD);
+    }
+    let actor = write_limit(&auth).await?;
+    users_db::delete(&auth.pool, actor, id, &body.confirm)
+        .await
+        .map_err(|_| ERROR)?
+        .map_err(refused)?;
+    Ok(Status::NO_CONTENT)
+}
+async fn resend(auth: Admin, Path(id): Path<i64>) -> Result<Status> {
+    let actor = write_limit(&auth).await?;
+    let nonce = bigit_crypto::token().map_err(|_| ERROR)?;
+    let token = crate::identity::master()
+        .await?
+        .invite_token(nonce.expose_secret())
+        .map_err(|_| ERROR)?;
+    if users_db::resend_invite(
+        &auth.pool,
+        actor,
+        id,
+        &bigit_crypto::digest(token.expose_secret()),
+        nonce.expose_secret(),
+    )
+    .await
+    .map_err(|_| ERROR)?
     {
         Ok(Status::NO_CONTENT)
     } else {
         Err(Status::NOT_FOUND)
     }
+}
+async fn change(auth: Admin, id: i64, op: db::Change) -> Result<Status> {
+    let actor = write_limit(&auth).await?;
+    if actor == id {
+        return Err(BAD);
+    }
+    db::change(&auth.pool, actor, id, op)
+        .await
+        .map_err(|_| ERROR)?
+        .map_err(refused)?;
+    Ok(Status::NO_CONTENT)
 }
 async fn block(auth: Admin, Path(id): Path<i64>) -> Result<Status> {
     change(auth, id, db::Change::Block).await
