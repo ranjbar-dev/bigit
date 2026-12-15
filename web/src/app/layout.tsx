@@ -5,7 +5,16 @@ import { headers } from "next/headers";
 import { ThemeProvider } from "next-themes";
 import { Shell } from "@/features/shell/shell";
 import { serverTheme } from "@/lib/api/server";
+export const viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+  ],
+};
 export const metadata = {
+  metadataBase: new URL(
+    process.env.BIGIT__EXTERNAL_URL || "http://localhost:3000",
+  ),
   title: "BiGit",
   robots: { index: false, follow: false },
 };

@@ -1,4 +1,4 @@
-# BiGit
+# <img src="web/src/app/icon.svg" alt="" width="36" height="36" align="absmiddle"> BiGit
 
 A secure, lean, self-hosted Git platform: repositories, merge requests, issues and boards, CI/CD with its own runner, a container and package registry, and AI assist through the Claude Code and Codex CLIs.
 

@@ -675,3 +675,9 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - The overview shows direct subgroups, then the group's own projects (GitLab's overview does the same; `include_subgroups` is available to API clients). Subgroups show no visibility badge: `Group` responses do not carry `visibility` yet (see "Closing documented backend gaps"). Projects show no "updated" time for the reason above.
 - **Measured** (`EXPLAIN (ANALYZE, BUFFERS)`, scratch database: 53000 projects, 2222 groups, one group with 5000 projects and 20 subgroups of 200 projects, a viewer with 29 group and 100 project grants): name order, cursor 4000 rows deep, before the index: 389 buffers, all 4900 projects of the namespace read and top-N sorted; after: 159 buffers, 21 rows read (generic plan 156; with a `$5 IS NULL OR` keyset form the generic plan read 4182). Created order (existing `projects_by_namespace`): 214 buffers with 20 subgroups. Subgroups: 147 buffers. The remaining cost in each plan is `group_grants` (sequential scans of `groups`/`namespaces`, about 85 buffers), shared with the other group lists.
 - **Consequences:** supersedes "the group overview does not list projects yet" in the previous entry.
+
+## 2026-12-15 - BiGit identity and install icons
+
+- **Context** The header and account entry cards used different stock icons. Installed icons and email must work without the app's styles or fonts.
+- **Decision** Use the two-node B with themed colors in the app, a fixed indigo tile for icons, and plain BiGit text in mail. Generate raster files with the existing Sharp package. Serve only the named public assets through the login middleware.
+- **Consequences** The manifest uses the dark canvas for browsers sending the dark color scheme client hint and defaults to the light canvas otherwise. Browser theme metadata follows the system light or dark preference. The maskable icon has an opaque background and keeps both nodes inside the safe circle.

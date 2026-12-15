@@ -5,7 +5,7 @@ import Link from "next/link";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { LockKeyhole } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, read, complete, type Models } from "@/lib/api/client";
@@ -57,9 +57,7 @@ function Card({
       aria-labelledby="heading"
       className="grid w-full max-w-[410px] gap-6 rounded-2xl border border-line bg-panel p-6 shadow-sm sm:p-9"
     >
-      <div className="flex size-12 items-center justify-center rounded-xl bg-indigo-50 text-accent dark:bg-indigo-400/10">
-        <LockKeyhole aria-hidden />
-      </div>
+      <Logo size={48} decorative={title.includes("BiGit")} />
       <div>
         <h1 id="heading" className="text-2xl font-semibold tracking-tight">
           {title}

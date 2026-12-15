@@ -35,6 +35,26 @@
   - A page a user may not see renders the same "Page not found" as a missing one. A page whose data fails to load shows its title as the `h1`, the error and "Try again".
   - `RenderedMarkdown` passes a memoized `{ __html }`: Next.js's bundled React replaces inner HTML when the object changes, which dropped the task boxes' names and state on every re-render.
 
+## Brand
+
+The BiGit B has two commit nodes on a vertical branch. The two loops return
+to that branch inside a rounded square. Use only this original artwork.
+Never use another company's name, logo, distinctive shapes or brand assets
+as BiGit branding.
+
+- Use `Logo` from `@/components/brand/logo` at 16 px or larger. Leave at
+  least a quarter of the mark's width clear on each side. Use the lockup
+  at 32 px or larger, with the name in the app's bold sans serif.
+- Light mode uses white on indigo `#4f39f6`. Dark mode uses zinc
+  `#18181b` on lavender `#a3a2ff`. These are the panel and accent
+  tokens. The fixed white-on-indigo tile works on either background.
+  For single-ink use, `monochrome` draws just the B in the text color.
+- The lockup names itself with visible text. Set `decorative` on a mark
+  beside an existing BiGit label. Use plain text in mail.
+- Keep the component geometry in sync with `web/src/app/icon.svg`.
+  Run `node scripts/icons.mjs` in `web/` after changing it and commit
+  the resulting icons and social card. Production builds use the checked-in files.
+
 ## Sidebar navigation
 
 The sidebar is defined in `web/src/features/shell/nav.ts` (`buildNav`: pure, unit-tested) and rendered by `web/src/features/shell/sidebar.tsx`. Like current self-hosted GitLab, it shows a few pinned entries and then collapsible sections (dense 32 px rows, nested pages indented without icons):

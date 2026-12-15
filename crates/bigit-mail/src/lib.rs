@@ -163,7 +163,7 @@ impl Mailer {
             .from(self.from.clone())
             .to(email.parse().map_err(|_| MailError::Configuration)?)
             .subject(subject)
-            .body(message)
+            .body(format!("BiGit\n\n{message}"))
             .map_err(|_| MailError::Configuration)?;
         self.deliver(mail).await
     }

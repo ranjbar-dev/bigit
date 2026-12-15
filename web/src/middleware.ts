@@ -1,9 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicEntry } from "./lib/public-entry";
+const brandAssets = new Set([
+  "/icon.svg",
+  "/apple-icon.png",
+  "/manifest.webmanifest",
+  "/opengraph-image.png",
+  "/icons/bigit-192.png",
+  "/icons/bigit-512.png",
+  "/icons/bigit-maskable.png",
+]);
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const needsLogin =
-    !isPublicEntry(pathname) && !request.cookies.has("__Host-bigit_session");
+    !brandAssets.has(pathname) &&
+    !isPublicEntry(pathname) &&
+    !request.cookies.has("__Host-bigit_session");
   const nonce = btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))),
   );
@@ -40,6 +52,10 @@ export function middleware(request: NextRequest) {
       : "strict-origin-when-cross-origin",
   );
   response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Accept-CH", "Sec-CH-Prefers-Color-Scheme");
+  if (pathname === "/manifest.webmanifest") {
+    response.headers.append("Vary", "Sec-CH-Prefers-Color-Scheme");
+  }
   return response;
 }
 export const config = {

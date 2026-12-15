@@ -326,7 +326,7 @@ impl Mailer {
             }
         }
         body.push_str(&format!(
-            "\n-- \nYou are receiving this email because you started this pipeline.\n\
+            "\n-- \nBiGit\nYou are receiving this email because you started this pipeline.\n\
              Notification settings: {base}/-/profile/notifications\n"
         ));
         Message::builder()
@@ -516,6 +516,7 @@ mod tests {
         assert!(raw.contains("X-BiGit-Pipeline-Status: failed"));
         assert!(raw.contains("Message-ID: <pipeline_41_failed@"));
         assert!(raw.contains("Your pipeline has failed."));
+        assert!(raw.contains("BiGit\r\nYou are receiving this email"));
         assert!(raw.contains("Branch: main"));
         assert!(raw.contains("/team/app/-/pipelines/41"));
         assert!(raw.contains("test / rspec 1/2 ("));

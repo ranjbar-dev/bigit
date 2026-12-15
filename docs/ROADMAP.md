@@ -18,6 +18,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] BE: config loading (TOML + env + `_FILE` secrets), tracing, error type → problem+json, Axum app skeleton with middleware stack (request-id, timeouts, body limit, security headers), `/-/health`
 - [x] BE: SQLx pool + first migration + `jobs` queue + worker loop skeleton
 - [x] BE: utoipa OpenAPI generation, then FE: `pnpm gen:api` typed client
+- [x] FE: BiGit mark, wordmark, app icons and plain-text mail branding
 - [x] FE: app shell (top bar, sidebar, theme toggle, command palette stub), login page layout
 - **Gate:** `docker compose -f deploy/docker-compose.dev.yml up` starts the stack. Health is green, and the web shell renders.
 

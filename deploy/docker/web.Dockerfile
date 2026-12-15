@@ -12,5 +12,6 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 NODE_ENV=production
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
 USER 10001:10001
 CMD ["server.js"]

@@ -4,7 +4,6 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Command } from "cmdk";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  GitBranch,
   LogOut,
   Moon,
   PanelLeft,
@@ -34,6 +33,7 @@ import { Sidebar } from "./sidebar";
 import { api, complete, read, ApiFailure, type Models } from "@/lib/api/client";
 import { useLiveUpdates } from "@/features/shared/events";
 import { useAccount } from "@/features/auth/account";
+import { Logo } from "@/components/brand/logo";
 import { isPublicEntry } from "@/lib/public-entry";
 import {
   Alert,
@@ -419,12 +419,9 @@ function Workspace({ children }: { children: ReactNode }) {
         )}
         <Link
           href={user?.enrollment_required ? "/-/profile/security" : "/"}
-          className="flex items-center gap-2 text-lg font-bold tracking-tight"
+          className="flex items-center"
         >
-          <span className="rounded-lg bg-indigo-600 p-1.5 text-white">
-            <GitBranch size={19} />
-          </span>
-          BiGit
+          <Logo variant="lockup" />
         </Link>
         {user && <feA.HeaderSearch project={project} group={group} />}
         <Button
