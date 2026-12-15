@@ -14,6 +14,7 @@ import { buildNav, navLinks } from "@/features/shell/nav";
 import { ContentPages } from "@/features/content/pages";
 import { contentCreateLinks } from "@/features/content/routes";
 import { registryKeys } from "@/features/registry/api";
+import { ReadOnlySession } from "@/features/shared/form";
 import { featureKeys, ProjectFeatures } from "./features";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -59,7 +60,7 @@ const packages: Models["PackageSettings"] = {
 function ok<T>(data: T) {
   return { response: new Response(), data };
 }
-function mount(lfs?: Models["LfsSettings"]) {
+function mount(lfs?: Models["LfsSettings"], readOnly = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -68,7 +69,9 @@ function mount(lfs?: Models["LfsSettings"]) {
   if (lfs) client.setQueryData(featureKeys.lfs(7), lfs);
   render(
     <QueryClientProvider client={client}>
-      <ProjectFeatures project={project} />
+      <ReadOnlySession.Provider value={readOnly}>
+        <ProjectFeatures project={project} />
+      </ReadOnlySession.Provider>
     </QueryClientProvider>,
   );
   return client;
@@ -147,6 +150,12 @@ describe("project features", () => {
       client.getQueryData<Models["RegistrySettings"]>(registryKeys.settings(7))
         ?.registry_enabled,
     ).toBe(false);
+  });
+
+  it("cannot change anything in a read-only session", () => {
+    mount(lfs, true);
+    for (const toggle of screen.getAllByRole<HTMLInputElement>("switch"))
+      expect(toggle.matches(":disabled")).toBe(true);
   });
 
   it("shows a failure and keeps the changes", async () => {

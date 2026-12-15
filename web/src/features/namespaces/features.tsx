@@ -1,9 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Alert, describeFailure, Retry } from "@/features/shared/form";
+import {
+  Alert,
+  describeFailure,
+  ReadOnlySession,
+  Retry,
+} from "@/features/shared/form";
 import { useHydrated } from "@/features/shared/hydrated";
 import { isNotFound } from "@/features/issues/model";
 import { registryKeys } from "@/features/registry/api";
@@ -69,6 +74,7 @@ export function ProjectFeatures({ project }: { project: Project }) {
   });
   const [draft, setDraft] = useState<Partial<Record<Feature, boolean>>>({});
   const [saving, setSaving] = useState(false);
+  const readOnly = useContext(ReadOnlySession);
   const [error, setError] = useState("");
   const saved: Partial<Record<Feature, boolean>> = {
     wiki: project.wiki_enabled ?? true,
@@ -146,10 +152,10 @@ export function ProjectFeatures({ project }: { project: Project }) {
       className="grid max-w-2xl gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (changes.length && !saving) void save();
+        if (changes.length && !saving && !readOnly) void save();
       }}
     >
-      <fieldset disabled={saving} className="grid min-w-0 gap-4">
+      <fieldset disabled={saving || readOnly} className="grid min-w-0 gap-4">
         <legend className="mb-2 font-semibold">Project features</legend>
         {(Object.keys(LABELS) as Feature[]).map((feature) => {
           const query =
@@ -192,7 +198,10 @@ export function ProjectFeatures({ project }: { project: Project }) {
       </fieldset>
       {error && <Alert>{error}</Alert>}
       <div>
-        <Button type="submit" disabled={!hydrated || saving || !changes.length}>
+        <Button
+          type="submit"
+          disabled={!hydrated || saving || readOnly || !changes.length}
+        >
           {saving ? "Saving…" : "Save changes"}
         </Button>
       </div>
