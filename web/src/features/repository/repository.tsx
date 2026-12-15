@@ -5,16 +5,14 @@ import {
   GitBranch,
   GitCompare,
   History as Clock,
-  ShieldCheck,
   Tag,
 } from "lucide-react";
 import { Clone, Picker, Tree } from "./browser";
 import { link, type Project } from "./model";
 import { FileView } from "./file";
 import { History, Blame, CommitView, Compare } from "./history";
-import { Protection, Refs } from "./refs";
+import { Refs } from "./refs";
 import { AddMenu } from "@/features/editor/actions";
-import { LfsSettings } from "@/features/mirrors/lfs";
 
 export function Repository({
   project,
@@ -63,16 +61,6 @@ export function Repository({
       icon: GitCompare,
       active: view === "compare",
     },
-    ...(project.access_level >= 40
-      ? [
-          {
-            label: "Protected refs",
-            href: link(project, "settings", "repository"),
-            icon: ShieldCheck,
-            active: view === "settings",
-          },
-        ]
-      : []),
   ];
   return (
     <div className="grid min-w-0 gap-5">
@@ -145,10 +133,6 @@ export function Repository({
       {view === "compare" && <Compare project={project} pair={argument} />}
       {(view === "branches" || view === "tags") && (
         <Refs project={project} tags={view === "tags"} />
-      )}
-      {view === "settings" && <Protection project={project} />}
-      {view === "settings" && project.access_level >= 40 && (
-        <LfsSettings project={project} />
       )}
     </div>
   );

@@ -14,6 +14,7 @@ import { Signature } from "./history";
 import { decode, FileView } from "./file";
 import { highlight } from "./highlight";
 import { refName, ruleSchema } from "./refs";
+import { RepositorySettings } from "./settings";
 import { link, repositoryRoute, matchPath, type Project } from "./model";
 import { Create } from "@/features/namespaces/resources";
 import type { ReactNode } from "react";
@@ -216,12 +217,7 @@ it("denies invalid Git ref names and accepts hierarchical names", () => {
 });
 it("limits protection editing to maintainers and disallows unsupported access levels", () => {
   const get = vi.spyOn(api, "GET");
-  mount(
-    <Repository
-      project={{ ...project, access_level: 30 }}
-      route={["settings", "repository"]}
-    />,
-  );
+  mount(<RepositorySettings project={{ ...project, access_level: 30 }} />);
   expect(screen.getByRole("heading", { name: "Page not found" })).toBeDefined();
   expect(get).not.toHaveBeenCalled();
   const base = {
@@ -238,6 +234,7 @@ it("limits protection editing to maintainers and disallows unsupported access le
     allow_force_push: false,
     allow_delete: false,
     require_signed_commits: true,
+    code_owner_approval: false,
   });
   expect(
     ruleSchema.safeParse({ ...base, push_access_level: "10" }).success,

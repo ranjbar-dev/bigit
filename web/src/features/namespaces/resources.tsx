@@ -103,6 +103,13 @@ const MergeRequestSettings = dynamic(
     ),
   { loading: () => <Skeleton /> },
 );
+const RepositorySettings = dynamic(
+  () =>
+    import("@/features/repository/settings").then(
+      (module) => module.RepositorySettings,
+    ),
+  { loading: () => <Skeleton /> },
+);
 const GroupGeneralSettings = dynamic(
   () =>
     import("./group_settings").then((module) => module.GroupGeneralSettings),
@@ -641,6 +648,12 @@ export function Overview({
   if (route.length && !members && !("visibility" in item))
     return <NotFound what="page" />;
   if (settings && "visibility" in item) return <Settings project={item} />;
+  if (
+    route[0] === "settings" &&
+    route[1] === "repository" &&
+    "visibility" in item
+  )
+    return <RepositorySettings key={item.id} project={item} />;
   if (tokens && (!("visibility" in item) || item.access_level !== 50))
     return <NotFound what="page" />;
   const full = "/" + item.full_path;

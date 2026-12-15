@@ -37,7 +37,7 @@ The **Code** dialog also offers **Download source** as zip or tar.gz for the bra
 
 ## Browse the repository
 
-Select **Code > Repository** in the project sidebar. The repository pages have these tabs: **Files**, **Commits**, **Branches**, **Tags**, **Compare revisions**, and, for Maintainers, **Protected refs**.
+Select **Code > Repository** in the project sidebar. The repository pages have these tabs: **Files**, **Commits**, **Branches**, **Tags** and **Compare revisions**.
 
 ### Files
 
@@ -75,29 +75,37 @@ Press `t` on a repository page, or select **Find file**, to search all file name
 
 The page lists the commits in **To** that are not in **From**, and the file changes since the two refs diverged, like a merge request would show. You can also open a comparison by URL: `/<group>/<project>/-/compare/main...my-feature`. Very large comparisons are truncated.
 
+## Repository settings
+
+Maintainers and Owners open **Settings > Repository** (`/<group>/<project>/-/settings/repository`). Select **Expand** to open a section:
+
+- **Mirroring repositories**: a link to the mirroring page. See [Mirroring](#mirroring).
+- **Protected branches** and **Protected tags**: see below.
+- **Git Large File Storage (LFS)**: turn LFS on or off and see the storage used. See [Git LFS](#git-lfs).
+
 ## Protected branches and tags
 
-Protection rules control who can push to or merge into a branch, and who can create a tag. Maintainers manage them under **Repository settings** (the **Protected refs** tab), at `/<group>/<project>/-/settings/repository`.
+Protection rules control who can push to or merge into a branch, and who can create a tag. Maintainers manage them under **Settings > Repository**, in the **Protected branches** and **Protected tags** sections.
 
-To add a rule:
+To protect a branch:
 
-1. Select **Add rule**.
-2. Choose the **Ref type**: **Branch** or **Tag**.
-3. Enter a **Name or pattern**. A `*` matches any characters, including `/`. For example `release/*` protects every release branch.
-4. Choose who is **Allowed to push** and **Allowed to merge**: **No one**, **Developers and above**, **Maintainers and above**, or **Owners**.
-5. Set **Required approvals** for merge requests into the branch.
-6. Select any options: **Require signed commits**, **Require Code Owner approval**, **Allow force pushes**, **Allow deletion**.
-7. Select **Protect ref**.
+1. Expand **Protected branches** and select **Add protected branch**.
+2. Enter the **Branch**: a name, or a pattern where `*` matches any characters, including `/`. For example `release/*` protects every release branch.
+3. Choose who is **Allowed to merge** and **Allowed to push and merge**: **No one**, **Developers and above**, **Maintainers and above**, or **Owners**.
+4. Set **Required approvals** for merge requests into the branch.
+5. Select any options: **Require signed commits**, **Allow force push**, **Allow deletion**.
+6. Select **Protect**.
+
+To protect a tag, expand **Protected tags**, select **Add tag**, enter the **Tag** name or pattern (for example `v*`), choose who is **Allowed to create** it, optionally select **Allow deletion**, and select **Protect**.
 
 How the rules work:
 
 - A change must satisfy every rule that matches the ref.
 - Force pushes and deletion are refused unless the rule allows them.
 - With **Require signed commits**, every pushed commit must have a verified signature.
-- When a rule requires approvals or Code Owner approval, nobody can push directly to the branch. Changes must go through a merge request.
-- BiGit doesn't evaluate code owners yet, so a rule with **Require Code Owner approval** blocks merging into that branch.
+- When a rule requires approvals, nobody can push directly to the branch. Changes must go through a merge request.
 
-To change a rule, select **Edit rule**. To remove it, select **Unprotect** and then **Confirm unprotect**.
+To change a rule, select **Edit**, change it and select **Save changes**. To remove it, select **Unprotect** and then **Confirm unprotect**.
 
 Pushes are also limited in size: a push may not exceed 2 GiB or contain a file over 100 MiB. Use [Git LFS](#git-lfs) for large files.
 

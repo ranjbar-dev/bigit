@@ -230,39 +230,73 @@ const flag = z
   .literal("on")
   .optional()
   .transform((value) => value === "on");
-export const ruleSchema = z.object({
-  kind: z.enum(["branch", "tag"]),
-  pattern: z.string().trim().min(1).max(255),
-  push_access_level: level,
-  merge_access_level: level,
-  require_signed_commits: flag,
-  allow_force_push: flag,
-  allow_delete: flag,
-  required_approvals: z.coerce.number().int().min(0).max(100),
-  code_owner_approval: flag,
-});
-const flags = [
+/**
+ * A protection rule from the form. Code owners are not supported (the API
+ * refuses `code_owner_approval: true`), so it is always sent as false.
+ */
+export const ruleSchema = z
+  .object({
+    kind: z.enum(["branch", "tag"]),
+    pattern: z.string().trim().min(1, "Enter a name or pattern.").max(255),
+    push_access_level: level,
+    merge_access_level: level,
+    require_signed_commits: flag,
+    allow_force_push: flag,
+    allow_delete: flag,
+    required_approvals: z.coerce.number().int().min(0).max(100),
+  })
+  .transform((rule) => ({ ...rule, code_owner_approval: false }));
+type Kind = "branch" | "tag";
+const branchFlags = [
   ["require_signed_commits", "Require signed commits"],
-  ["code_owner_approval", "Require Code Owner approval"],
-  ["allow_force_push", "Allow force pushes"],
+  ["allow_force_push", "Allow force push"],
   ["allow_delete", "Allow deletion"],
 ] as const;
+const tagFlags = [["allow_delete", "Allow deletion"]] as const;
+const flagsOf = (kind: Kind) => (kind === "tag" ? tagFlags : branchFlags);
+
+function LevelSelect({
+  name,
+  label,
+  value,
+}: {
+  name: "push_access_level" | "merge_access_level";
+  label: string;
+  value: number;
+}) {
+  return (
+    <Field label={label}>
+      <Select name={name} defaultValue={value}>
+        {Array.from(levels, ([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
 function Rule({
   rule,
+  kind,
   project,
   done,
 }: {
   rule?: Models["ProtectedRef"];
+  kind: Kind;
   project: Project;
   done: () => Promise<void>;
 }) {
   const id = String(project.id);
+  const tag = kind === "tag";
   return (
     <Form
+      label={(rule ? "Edit protected " : "Protect a ") + kind}
       className="sm:grid-cols-2"
-      submit={rule ? "Save rule" : "Protect ref"}
+      submit={rule ? "Save changes" : "Protect"}
       onSave={async (fields) => {
-        const body = ruleSchema.parse(fields);
+        const body = ruleSchema.parse({ ...fields, kind });
         if (rule)
           await read(
             api.PATCH("/api/v1/projects/{id}/protected_refs/{pid}", {
@@ -280,54 +314,68 @@ function Rule({
         await done();
       }}
     >
-      <Field label="Ref type">
-        <Select name="kind" defaultValue={rule?.kind ?? "branch"}>
-          <option value="branch">Branch</option>
-          <option value="tag">Tag</option>
-        </Select>
-      </Field>
-      <Field label="Name or pattern">
+      <Field
+        label={tag ? "Tag" : "Branch"}
+        hint="An exact name or a pattern: * matches any characters, including /."
+      >
         <Input
           name="pattern"
           required
           defaultValue={rule?.pattern}
           maxLength={255}
+          placeholder={tag ? "v*" : "main"}
+          spellCheck={false}
+          className="font-mono"
         />
       </Field>
-      {(["push_access_level", "merge_access_level"] as const).map((key) => (
-        <Field
-          key={key}
-          label={
-            key === "push_access_level" ? "Allowed to push" : "Allowed to merge"
-          }
-        >
-          <Select
-            name={key}
-            defaultValue={rule?.[key] ?? (key === "push_access_level" ? 0 : 40)}
+      {tag ? (
+        <>
+          <LevelSelect
+            name="push_access_level"
+            label="Allowed to create"
+            value={rule?.push_access_level ?? 40}
+          />
+          {/* Tags have no merge requests: the stored values are kept. */}
+          <input
+            type="hidden"
+            name="merge_access_level"
+            value={rule?.merge_access_level ?? 40}
+          />
+          <input
+            type="hidden"
+            name="required_approvals"
+            value={rule?.required_approvals ?? 0}
+          />
+        </>
+      ) : (
+        <>
+          <LevelSelect
+            name="merge_access_level"
+            label="Allowed to merge"
+            value={rule?.merge_access_level ?? 40}
+          />
+          <LevelSelect
+            name="push_access_level"
+            label="Allowed to push and merge"
+            value={rule?.push_access_level ?? 40}
+          />
+          <Field
+            label="Required approvals"
+            hint="With required approvals, nobody can push directly to the branch: changes go through a merge request."
           >
-            {Array.from(levels, ([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      ))}
-      <Field
-        label="Required approvals"
-        hint="Approvals or Code Owner review prevent direct pushes."
-      >
-        <Input
-          name="required_approvals"
-          type="number"
-          min={0}
-          max={100}
-          required
-          defaultValue={rule?.required_approvals ?? 0}
-        />
-      </Field>
-      <div className="grid gap-2">
-        {flags.map(([key, label]) => (
+            <Input
+              name="required_approvals"
+              type="number"
+              min={0}
+              max={100}
+              required
+              defaultValue={rule?.required_approvals ?? 0}
+            />
+          </Field>
+        </>
+      )}
+      <div className="grid gap-2 self-start">
+        {flagsOf(kind).map(([key, label]) => (
           <label className="flex items-center gap-2" key={key}>
             <input type="checkbox" name={key} defaultChecked={rule?.[key]} />
             {label}
@@ -337,11 +385,24 @@ function Rule({
     </Form>
   );
 }
-export function Protection({ project }: { project: Project }) {
+
+/**
+ * Settings > Repository > Protected branches or Protected tags (Maintainer+).
+ * Both lists come from the same rules request, split by kind.
+ */
+export function ProtectedRefs({
+  project,
+  kind,
+}: {
+  project: Project;
+  kind: Kind;
+}) {
   const client = useQueryClient();
   const readOnly = useContext(ReadOnlySession);
   const canEdit = project.access_level >= 40 && !project.archived && !readOnly;
   const id = String(project.id);
+  const tag = kind === "tag";
+  const noun = tag ? "tag" : "branch";
   const list = useGitPages<Models["ProtectedRef"]>(
     ["rules", project.id],
     (query) =>
@@ -361,28 +422,31 @@ export function Protection({ project }: { project: Project }) {
     ]);
   }
   if (project.access_level < 40) return <NotFound what="page" />;
+  const rules = list.items.filter((rule) => rule.kind === kind);
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Protected branches and tags</h2>
-        {canEdit && (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {canEdit && editing === undefined && (
+        <div>
           <Button
             onClick={() => {
               setEditing("new");
               setRemoving(undefined);
             }}
           >
-            Add rule
+            {tag ? "Add tag" : "Add protected branch"}
           </Button>
-        )}
-      </div>
-      <p className="text-muted">A change must satisfy every matching rule.</p>
+        </div>
+      )}
       {canEdit && editing !== undefined && (
         <Panel className="grid gap-3">
+          <h3 className="font-semibold">
+            {editing === "new" ? "Protect a " + noun : "Edit protected " + noun}
+          </h3>
           <Rule
             key={editing}
+            kind={kind}
             project={project}
-            rule={list.items.find((rule) => rule.id === editing)}
+            rule={rules.find((rule) => rule.id === editing)}
             done={refresh}
           />
           <Button
@@ -399,80 +463,104 @@ export function Protection({ project }: { project: Project }) {
         <Skeleton />
       ) : list.error ? (
         <Retry error={list.error} refetch={list.refetch} />
-      ) : !list.items.length ? (
-        <Panel>
-          No protection rules. Add a rule to restrict changes to important
-          branches and tags.
-        </Panel>
+      ) : !rules.length ? (
+        <p className="text-muted">
+          {tag
+            ? "No tags are protected."
+            : "No branches are protected. Protect important branches to restrict changes to them."}
+        </p>
       ) : (
-        list.items.map((rule) => (
-          <Panel className="grid gap-3" key={rule.id}>
-            <div className="flex flex-wrap items-center gap-3">
-              <strong className="mr-auto font-mono wrap-anywhere">
-                {rule.pattern}
-              </strong>
-              <span className="capitalize">{rule.kind}</span>
-              {canEdit && (
-                <>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setEditing(rule.id);
-                      setRemoving(undefined);
+        <ul
+          aria-label={tag ? "Protected tags" : "Protected branches"}
+          className="grid gap-3"
+        >
+          {rules.map((rule) => (
+            <li key={rule.id}>
+              <Panel className="grid gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <strong className="mr-auto font-mono wrap-anywhere">
+                    {rule.pattern}
+                  </strong>
+                  {canEdit && (
+                    <>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setEditing(rule.id);
+                          setRemoving(undefined);
+                        }}
+                      >
+                        Edit <span className="sr-only">{rule.pattern}</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setRemoving(rule.id);
+                          setEditing(undefined);
+                        }}
+                      >
+                        Unprotect{" "}
+                        <span className="sr-only">{rule.pattern}</span>
+                      </Button>
+                    </>
+                  )}
+                </div>
+                <p className="text-sm">
+                  {tag
+                    ? "Allowed to create · " +
+                      String(levels.get(rule.push_access_level))
+                    : "Allowed to merge · " +
+                      String(levels.get(rule.merge_access_level)) +
+                      " / Allowed to push and merge · " +
+                      String(levels.get(rule.push_access_level))}
+                </p>
+                <p className="text-sm text-muted">
+                  {[
+                    ...(tag
+                      ? []
+                      : [
+                          "Required approvals " +
+                            String(rule.required_approvals),
+                        ]),
+                    ...flagsOf(kind)
+                      .filter(([key]) => rule[key])
+                      .map(([, label]) => label),
+                  ].join(" · ")}
+                </p>
+                {canEdit && removing === rule.id && (
+                  <Form
+                    submit="Confirm unprotect"
+                    onSave={async () => {
+                      await complete(
+                        api.DELETE(
+                          "/api/v1/projects/{id}/protected_refs/{pid}",
+                          { params: { path: { id, pid: rule.id } } },
+                        ),
+                      );
+                      await refresh();
                     }}
                   >
-                    Edit rule
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setRemoving(rule.id);
-                      setEditing(undefined);
-                    }}
-                  >
-                    Unprotect
-                  </Button>
-                </>
-              )}
-            </div>
-            <p>
-              Push · {levels.get(rule.push_access_level)} / Merge ·{" "}
-              {levels.get(rule.merge_access_level)}
-            </p>
-            <p className="text-sm text-muted">
-              {[
-                "Required approvals " + String(rule.required_approvals),
-                ...flags.filter(([key]) => rule[key]).map(([, label]) => label),
-              ].join(" · ")}
-            </p>
-            {canEdit && removing === rule.id && (
-              <Form
-                submit="Confirm unprotect"
-                onSave={async () => {
-                  await complete(
-                    api.DELETE("/api/v1/projects/{id}/protected_refs/{pid}", {
-                      params: { path: { id, pid: rule.id } },
-                    }),
-                  );
-                  await refresh();
-                }}
-              >
-                <p>Remove the protection rule for {rule.pattern}?</p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setRemoving(undefined);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </Form>
-            )}
-          </Panel>
-        ))
+                    <p>
+                      Remove the protection of {noun}{" "}
+                      <code className="wrap-anywhere">{rule.pattern}</code>?
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        setRemoving(undefined);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </Form>
+                )}
+              </Panel>
+            </li>
+          ))}
+        </ul>
       )}
       <LoadMore list={list} />
-    </>
+    </div>
   );
 }

@@ -12,8 +12,17 @@ import { api, read, type Models } from "@/lib/api/client";
 
 type Project = Models["Project"];
 
-/** Settings > Repository > Git Large File Storage: the switch and the usage. */
-export function LfsSettings({ project }: { project: Project }) {
+/**
+ * Settings > Repository > Git Large File Storage: the switch and the usage.
+ * `embedded` leaves out the panel and its heading (inside a settings block).
+ */
+export function LfsSettings({
+  project,
+  embedded = false,
+}: {
+  project: Project;
+  embedded?: boolean;
+}) {
   const client = useQueryClient();
   const format = useFormat();
   const key = ["lfs", project.id] as const;
@@ -38,18 +47,8 @@ export function LfsSettings({ project }: { project: Project }) {
   const share = data.storage_limit
     ? Math.min(100, (data.storage_size / data.storage_limit) * 100)
     : 0;
-  return (
-    <Panel className="grid gap-4">
-      <div className="grid gap-1">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <HardDrive size={18} aria-hidden />
-          Git Large File Storage (LFS)
-        </h2>
-        <p className="text-sm text-muted">
-          Store large files such as audio, video and graphics outside the Git
-          repository. Git keeps small pointer files.
-        </p>
-      </div>
+  const body = (
+    <>
       <label className="flex items-start gap-2.5">
         <input
           type="checkbox"
@@ -138,6 +137,22 @@ export function LfsSettings({ project }: { project: Project }) {
           objects over HTTPS.
         </p>
       </div>
+    </>
+  );
+  if (embedded) return <div className="grid max-w-2xl gap-4">{body}</div>;
+  return (
+    <Panel className="grid gap-4">
+      <div className="grid gap-1">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <HardDrive size={18} aria-hidden />
+          Git Large File Storage (LFS)
+        </h2>
+        <p className="text-sm text-muted">
+          Store large files such as audio, video and graphics outside the Git
+          repository. Git keeps small pointer files.
+        </p>
+      </div>
+      {body}
     </Panel>
   );
 }
