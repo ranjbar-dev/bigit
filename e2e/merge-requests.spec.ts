@@ -7,6 +7,7 @@ import type { components } from "../web/src/lib/api/schema";
 import type { Account } from "./account";
 import { gitClient, mutate, origin } from "./git-client";
 import { pool, signedIn } from "./pool";
+import { chooseUser, openUserPicker } from "./user-picker";
 
 type Schema = components["schemas"];
 
@@ -199,8 +200,27 @@ test("a merge request is opened from a pushed branch", async () => {
   await page
     .getByRole("textbox", { name: "Description" })
     .fill("Adds the greeting.\n\nCloses #1");
+  // Assignees come from a list of the project's people, shown before typing.
+  await page.getByRole("button", { name: "Edit assignees" }).click();
+  await chooseUser(page, "Search assignees", author.username);
+  await page.getByRole("button", { name: "Close assignees" }).click();
   await page.getByRole("button", { name: "Create merge request" }).click();
   await page.waitForURL(base + "/-/merge_requests/1");
+  const details = page.getByRole("complementary", {
+    name: "Merge request details",
+  });
+  await expect(
+    details
+      .getByRole("region", { name: "Assignees" })
+      .getByTitle("@" + author.username),
+  ).toBeVisible();
+  // The reviewer editor lists people too; Escape closes it.
+  await details.getByRole("button", { name: "Edit reviewers" }).click();
+  const reviewers = await openUserPicker(details, "Search reviewers");
+  await reviewers.field.press("Escape");
+  await expect(
+    details.getByRole("button", { name: "Edit reviewers" }),
+  ).toBeFocused();
   await expect(
     page.getByRole("heading", { level: 1, name: "Add a greeting" }),
   ).toBeVisible();

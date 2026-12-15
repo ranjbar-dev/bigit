@@ -23,6 +23,7 @@ import {
   authorizeForm,
 } from "./account";
 import type { components } from "../web/src/lib/api/schema";
+import { chooseUser } from "./user-picker";
 
 type User = components["schemas"]["User"];
 type Project = components["schemas"]["Project"];
@@ -231,7 +232,11 @@ test("invite, secure an account and grant access to a private nested project", a
       await ownerPage.waitForURL(
         "/" + created.full_path + "/-/settings/members",
       );
-      await field(ownerPage, "User ID").fill(String(memberId));
+      // The list of users is shown before typing; the search narrows it.
+      await chooseUser(ownerPage, "User", member.username);
+      await expect(
+        ownerPage.getByRole("list", { name: "Selected: User" }),
+      ).toContainText("@" + member.username);
       await choose(ownerPage, "Access level", "Developer");
       await submit(ownerPage, "Add member");
       await expect(

@@ -4,6 +4,7 @@ import type { components } from "../web/src/lib/api/schema";
 import { type Account, confidential } from "./account";
 import { pool, signedIn } from "./pool";
 import { sidebarLink } from "./sidebar";
+import { chooseUser, openUserPicker, userOption } from "./user-picker";
 
 type Schema = components["schemas"];
 const origin = "http://localhost:3000";
@@ -157,7 +158,11 @@ test("an issue is created with Markdown, labels, a milestone and an assignee", a
     "Release 1.0",
   );
   await page.getByRole("button", { name: "Edit assignees" }).click();
-  await page.getByRole("checkbox", { name: "@" + guest.username }).check();
+  const assignees = await chooseUser(page, "Search assignees", guest.username);
+  await expect(userOption(assignees, guest.username)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page.getByRole("button", { name: "Create issue" }).click();
   await page.waitForURL(base + "/-/issues/1");
   await expect(
@@ -226,6 +231,11 @@ test("the issue list filters, sorts and keeps its state in the URL", async () =>
   await expect(rows).toHaveCount(3);
 
   await page.getByRole("button", { name: "Filters" }).click();
+  // The author filter lists the project's people before anything is typed.
+  const authors = await openUserPicker(page, "Author");
+  await expect(authors.list.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(authors.field).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("checkbox", { name: /priority::high/ }).check();
   await page.getByRole("button", { name: "Apply filters" }).click();
   await page.waitForURL(/label_name%5B%5D=priority%3A%3Ahigh/);
@@ -269,7 +279,9 @@ test("the group lists the issues and merge requests of its projects", async () =
   // In the group sidebar's Plan section, closed on the overview.
   await (await sidebarLink(page, "Issues")).click();
   await page.waitForURL(groupBase + "/-/issues");
-  await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Issues" }),
+  ).toBeVisible();
   const list = page.getByRole("list", { name: "Issues" });
   const rows = list.locator(":scope > li");
   await expect(rows).toHaveCount(3);

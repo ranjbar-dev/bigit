@@ -20,6 +20,7 @@ import { personalToken } from "./m5-m6";
 import { call, setup, type Schema } from "./m7";
 import { pool, signedIn } from "./pool";
 import { openRefSelector, refSelector } from "./ref-selector";
+import { openUserPicker } from "./user-picker";
 
 /**
  * M9 accessibility audit. Seeds a project with content (issue with a comment,
@@ -839,6 +840,20 @@ test("open states: palette, shortcuts, menu, ref selector, dialog, toast", async
     await page.keyboard.press("Escape");
     await expect(search).toHaveCount(0);
     await expect(refSelector(page, "Switch branch or tag")).toBeFocused();
+  }
+  // User picker (Add member): the list is open before anything is typed, at
+  // desktop and phone widths, and Escape closes it with focus kept.
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base + "/-/settings/members");
+    await settled(page);
+    const picker = await openUserPicker(page, "User");
+    await audit(page, "user picker · " + String(width) + " px", {
+      keepViewport: true,
+    });
+    await picker.field.press("Escape");
+    await expect(picker.field).toHaveAttribute("aria-expanded", "false");
+    await expect(picker.field).toBeFocused();
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   // Modal dialog and toast: add a CI/CD variable.
