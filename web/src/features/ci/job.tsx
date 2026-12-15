@@ -15,7 +15,6 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/input";
 import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useLiveUpdates } from "@/features/shared/events";
@@ -267,7 +266,7 @@ function ArtifactActions({ project, job }: { project: Project; job: Job }) {
 
 function Sidebar({ project, job }: { project: Project; job: Job }) {
   const jobs = usePipelineJobs(project, job.pipeline.id);
-  // The stage's other jobs change while this one runs.
+  // The pipeline's other jobs change while this one runs.
   useLivePipelines(project, [job.pipeline.id]);
   const stages = useMemo(() => {
     const names = new Map<string, number>();
@@ -275,7 +274,6 @@ function Sidebar({ project, job }: { project: Project; job: Job }) {
       names.set(item.stage, item.stage_position);
     return [...names].sort((a, b) => a[1] - b[1]).map(([name]) => name);
   }, [jobs.data]);
-  const [stage, setStage] = useState(job.stage);
   const duration = jobDuration(job);
   const artifacts = job.artifacts_file;
   return (
@@ -399,35 +397,28 @@ function Sidebar({ project, job }: { project: Project; job: Job }) {
           </Link>
         </p>
       </Panel>
-      <Panel className="grid gap-2 p-4 sm:p-4">
-        <label className="grid gap-1">
-          <span className="font-semibold">Stage</span>
-          <Select
-            value={stage}
-            onChange={(event) => {
-              setStage(event.target.value);
-            }}
-          >
-            {(stages.length ? stages : [job.stage]).map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </Select>
-        </label>
+      <Panel className="grid gap-3 p-4 sm:p-4">
+        <h2 className="font-semibold">Pipeline jobs</h2>
         {jobs.isError ? (
-          <p className="text-muted">The stage’s jobs couldn’t be loaded.</p>
+          <p className="text-muted">The pipeline’s jobs couldn’t be loaded.</p>
         ) : (
-          <ul aria-label={"Jobs in stage " + stage} className="grid">
-            {(jobs.data ?? [])
-              .filter((item) => item.stage === stage)
-              .map((item) => (
-                <JobRow
-                  key={item.id}
-                  project={project}
-                  job={item}
-                  current={item.id === job.id}
-                />
-              ))}
-          </ul>
+          (stages.length ? stages : [job.stage]).map((stage) => (
+            <section key={stage} className="grid gap-1">
+              <h3 className="text-xs font-semibold text-muted">{stage}</h3>
+              <ul aria-label={"Jobs in stage " + stage} className="grid">
+                {(jobs.data ?? [])
+                  .filter((item) => item.stage === stage)
+                  .map((item) => (
+                    <JobRow
+                      key={item.id}
+                      project={project}
+                      job={item}
+                      current={item.id === job.id}
+                    />
+                  ))}
+              </ul>
+            </section>
+          ))
         )}
       </Panel>
     </aside>
