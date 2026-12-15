@@ -12,8 +12,8 @@ import {
   Panel,
   ReadOnlySession,
   Retry,
-  Skeleton,
 } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { TagRelease } from "@/features/releases/tag";
@@ -109,7 +109,7 @@ export function Refs({ project, tags }: { project: Project; tags: boolean }) {
       {refs.error ? (
         <Retry error={refs.error} refetch={refs.refetch} />
       ) : refs.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : (
         <Panel className="grid divide-y divide-line py-0 sm:py-0">
           {!refs.items.length && (
@@ -460,7 +460,7 @@ export function ProtectedRefs({
         </Panel>
       )}
       {list.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : list.error ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : !rules.length ? (

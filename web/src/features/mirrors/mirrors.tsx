@@ -18,13 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import { type Project } from "@/features/issues/model";
-import {
-  Alert,
-  Panel,
-  Retry,
-  Skeleton,
-  rateLimited,
-} from "@/features/shared/form";
+import { Alert, Panel, Retry, rateLimited } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Confirm, failureText } from "@/features/content/ui";
 import { api, ApiFailure, complete, read } from "@/lib/api/client";
@@ -86,7 +81,7 @@ export function Mirroring({ project }: { project: Project }) {
             </Panel>
           )}
           {mirrors.isPending ? (
-            <Skeleton />
+            <Loading />
           ) : mirrors.isError ? (
             <Retry error={mirrors.error} refetch={mirrors.refetch} />
           ) : (

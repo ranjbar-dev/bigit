@@ -3,13 +3,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { api, ApiFailure, read } from "@/lib/api/client";
 
@@ -70,7 +65,7 @@ export function OutboundRequests() {
       );
     },
   });
-  if (settings.isPending) return <Skeleton />;
+  if (settings.isPending) return <Loading />;
   if (settings.isError)
     return <Retry error={settings.error} refetch={settings.refetch} />;
   const value =

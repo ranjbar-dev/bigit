@@ -5,13 +5,8 @@ import { Button } from "@/components/ui/button";
 import { api, complete, read, type Models } from "@/lib/api/client";
 import { AddCredential, CredentialRow } from "@/features/auth/credentials";
 import { CurrentPassword, sudo, useElevated } from "@/features/auth/sudo";
-import {
-  Form,
-  Panel,
-  ReadOnlySession,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { Form, Panel, ReadOnlySession, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { SettingsPage } from "@/features/shared/settings";
 import type { Project } from "./model";
@@ -48,7 +43,7 @@ function TokenList({
     ["project-tokens", id, kind, unlocked],
     (query) => api.GET(list, { params: { path: { id }, query } }),
   );
-  if (entries.isPending) return <Skeleton />;
+  if (entries.isPending) return <Loading />;
   return (
     <>
       {!project.archived && (!entries.error || adding) && (

@@ -26,8 +26,8 @@ import {
   Panel,
   Retry,
   Section,
-  Skeleton,
 } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { useFormat } from "@/features/shared/format";
 import { LoadMore } from "@/features/shared/pages";
@@ -596,7 +596,7 @@ export function HookList({ scope }: { scope: HookScope }) {
           </Panel>
         )}
         {hooks.isPending ? (
-          <Skeleton />
+          <Loading />
         ) : hooks.isError ? (
           <Retry error={hooks.error} refetch={hooks.refetch} />
         ) : hooks.data.length ? (
@@ -748,7 +748,7 @@ export function DeliveryLog({
       </div>
       {deliveries.isPending ? (
         <div className="p-4">
-          <Skeleton />
+          <Loading />
         </div>
       ) : deliveries.isError ? (
         <div className="p-4">
@@ -839,7 +839,7 @@ export function HookEdit({ scope, id }: { scope: HookScope; id: number }) {
     queryFn: () => getHook(scope, id),
   });
   const [removing, setRemoving] = useState(false);
-  if (hook.isPending) return <Skeleton />;
+  if (hook.isPending) return <Loading variant="page" />;
   if (hook.isError) return <Retry error={hook.error} refetch={hook.refetch} />;
   return (
     <div className="grid min-w-0 gap-5">
@@ -1024,7 +1024,7 @@ export function DeliveryDetail({
       );
     },
   });
-  if (delivery.isPending) return <Skeleton />;
+  if (delivery.isPending) return <Loading variant="page" />;
   if (delivery.isError)
     return <Retry error={delivery.error} refetch={delivery.refetch} />;
   const data = delivery.data;
@@ -1126,7 +1126,7 @@ export function WebhookPages({
     full_path: item.full_path,
   };
   return (
-    <Suspense fallback={<Skeleton />}>
+    <Suspense fallback={<Loading variant="page" />}>
       <Pages scope={scope} route={route} />
     </Suspense>
   );

@@ -10,7 +10,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs, NotFound, TimeAgo } from "@/features/issues/components";
 import { isNotFound, type Project } from "@/features/issues/model";
-import { Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, read } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { STAGES, STATUS_TEXT, statRows, type ImportStatus } from "./model";
@@ -38,7 +39,7 @@ export function ImportStatusPage({ project }: { project: Project }) {
       <Breadcrumbs path={project.full_path} trail={[{ label: "Import" }]} />
       <h1 className="text-2xl font-semibold tracking-tight">Import status</h1>
       {status.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : status.isError ? (
         isNotFound(status.error) ? (
           <NotFound what="import" />

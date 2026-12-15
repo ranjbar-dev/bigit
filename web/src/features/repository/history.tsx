@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, GitCommitHorizontal } from "lucide-react";
 import { z } from "zod";
 import { api, read, type Models } from "@/lib/api/client";
-import { Form, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Form, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
 import { useGitPages } from "./pages";
 import { RefField } from "./ref-selector";
@@ -105,7 +106,7 @@ export function History({
         },
       }),
   );
-  if (list.isPending) return <Skeleton />;
+  if (list.isPending) return <Loading variant="page" />;
   if (list.error) return <Retry error={list.error} refetch={list.refetch} />;
   if (!list.items.length)
     return <p className="text-muted">No commits for this revision.</p>;
@@ -212,7 +213,7 @@ export function CommitView({
   });
   if (commit.error)
     return <Retry error={commit.error} refetch={commit.refetch} />;
-  if (!commit.data) return <Skeleton />;
+  if (!commit.data) return <Loading variant="page" />;
   const data = commit.data;
   return (
     <>
@@ -244,7 +245,7 @@ export function CommitView({
       ) : changes.data ? (
         <Changes diffs={changes.data} />
       ) : (
-        <Skeleton />
+        <Loading />
       )}
     </>
   );
@@ -334,7 +335,7 @@ export function Compare({
             <Changes diffs={result.data.diffs} />
           </>
         ) : (
-          <Skeleton />
+          <Loading />
         ))}
     </>
   );
@@ -351,7 +352,7 @@ export function Blame({ browse }: { browse: Browse }) {
         },
       }),
   );
-  if (list.isPending) return <Skeleton />;
+  if (list.isPending) return <Loading variant="page" />;
   if (list.error) return <Retry error={list.error} refetch={list.refetch} />;
   return (
     <>

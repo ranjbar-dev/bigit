@@ -17,7 +17,8 @@ import {
 import { api, read } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Field, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
 import { DownloadFile, FileView } from "./file";
 import { History } from "./history";
@@ -120,7 +121,7 @@ function FileResults({ browse, query }: { browse: Browse; query: string }) {
         .sort((a, b) => a.score - b.score),
     [query, result.items],
   );
-  if (result.isPending) return <Skeleton />;
+  if (result.isPending) return <Loading variant="page" />;
   if (result.error)
     return <Retry error={result.error} refetch={result.refetch} />;
   return (
@@ -301,7 +302,7 @@ export function Tree({ browse, home }: { browse: Browse; home: boolean }) {
   const { project, path, revision } = browse;
   const list = useTree(browse);
   const [details, setDetails] = useState("");
-  if (list.isPending) return <Skeleton />;
+  if (list.isPending) return <Loading />;
   if (list.error) return <Retry error={list.error} refetch={list.refetch} />;
   if (!list.items.length)
     return (

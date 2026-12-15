@@ -6,14 +6,8 @@ import { Download, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { useAccount } from "@/features/auth/account";
-import {
-  Field,
-  Panel,
-  Retry,
-  Section,
-  Skeleton,
-  Alert,
-} from "@/features/shared/form";
+import { Field, Panel, Retry, Section, Alert } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { failureText } from "@/features/content/ui";
@@ -71,7 +65,7 @@ export function ImportProject({ parent }: { parent?: string }) {
         description="Create a project from a repository on another server."
       >
         {groups.isPending ? (
-          <Skeleton />
+          <Loading />
         ) : groups.isError ? (
           <Retry error={groups.error} refetch={groups.refetch} />
         ) : !available.length ? (

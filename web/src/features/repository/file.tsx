@@ -8,7 +8,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { api, read, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
-import { Panel, Retry, Skeleton, Alert } from "@/features/shared/form";
+import { Panel, Retry, Alert } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { BlobActions, LfsNotice } from "@/features/editor/actions";
 import { link, type Browse } from "./model";
 
@@ -230,7 +231,7 @@ export function FileView({
         }),
       ),
   });
-  if (file.isPending) return <Skeleton />;
+  if (file.isPending) return <Loading variant="page" />;
   if (file.error) return <Retry error={file.error} refetch={file.refetch} />;
   return (
     <Panel className="overflow-hidden p-0 sm:p-0">

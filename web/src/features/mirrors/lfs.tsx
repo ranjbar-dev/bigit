@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HardDrive } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { formatBytes } from "@/features/ci/model";
 import { failureText } from "@/features/content/ui";
@@ -38,7 +39,7 @@ export function LfsSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const canChange = !project.archived;
-  if (settings.isPending) return <Skeleton />;
+  if (settings.isPending) return <Loading />;
   if (settings.isError)
     return isNotFound(settings.error) ? null : (
       <Retry error={settings.error} refetch={settings.refetch} />
