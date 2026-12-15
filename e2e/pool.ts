@@ -9,6 +9,7 @@ import {
   accept,
   account,
   confidential,
+  elevated,
   expectSession,
   provisionAdmin,
   type Account,
@@ -201,6 +202,13 @@ export async function revokeRunToken(baseURL: string, channel?: string) {
       storageState: shared(owner),
     });
     const page = await context.newPage();
+    // Revoking a token needs sudo mode, and the session's 10-minute window
+    // has usually lapsed by the end of a run: re-authenticate first.
+    await page.goto("/");
+    if (!(await elevated(page)))
+      await confidential("Sudo", () =>
+        mutate(page, "/auth/sudo", { password: owner.password }, "POST", 204),
+      );
     await mutate(page, "/user/tokens/" + String(id), {}, "DELETE", 204);
   } finally {
     await browser.close();
