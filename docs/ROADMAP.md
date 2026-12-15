@@ -99,4 +99,34 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [ ] BE: performance pass (query plans, indexes, N+1 checks), load test with k6 (50 users, 10 concurrent jobs)
 - [x] Docs: user guide (`/-/help` rendered from `docs/user/*.md`), admin guide, migration-from-GitLab guide
 - [x] FE: accessibility audit (axe in Playwright), responsive pass, empty and error states, keyboard shortcuts help (`?`)
+### Settings parity with GitLab CE (owner request, 2026-12-15)
+Audit of every project and group settings page against GitLab Community Edition. Paid-only GitLab features and recorded omissions (public visibility, forks, Service Desk, Pages, OAuth applications) stay out.
+
+Frontend on existing endpoints:
+- [ ] FE-S1: group Settings → General page (`/<group>/-/settings/general`, 404 today): name, path with redirect warning, description; sidebar entry and header button
+- [ ] FE-S2: group General → Permissions: two-factor policy moved from the group overview (sudo kept)
+- [ ] FE-S3: group General → Advanced: transfer, delete (type the path, password), restore page `/groups/restore`
+- [ ] FE-S4: project General restructure: open to Maintainers with Owner-only blocks, Expand sections, path under Advanced, danger zone, stay on page with a toast, delete for archived projects
+- [ ] FE-S5: project features block: wiki and snippets switches, registry/packages/LFS switches; sidebar hides disabled features
+- [ ] FE-S6: Repository settings as its own page (out of the code browser): protected branches and protected tags split, dead "Require Code Owner approval" control removed
+- [ ] FE-S7: deploy keys UI (AUTH-8)
+- [ ] FE-S8: deploy tokens moved from Access tokens to Repository settings
+- [ ] FE-S9: quick fixes: registry quota meter, clone URLs from the API, mirroring cross-link, uniform role gating and headings on settings pages
+
+Backend contracts, then UI:
+- [ ] BE-S10 + FE-S11: project `description`, `default_branch`, `issues_enabled`, `merge_requests_enabled`, `jobs_enabled` on PATCH and in responses; UI for each
+- [ ] S12: group `visibility` in responses and on create (frontend discriminator first); rule for projects inside private groups
+- [ ] S13: registry push webhook events (HOOK-1)
+- [ ] S14 + S15: group access tokens and group deploy tokens (AUTH-7), with pages
+- [ ] S16: verify CI cache isolation between protected and unprotected branches; `ci_separated_caches` if needed
+- [ ] S17: CI defaults: git strategy and depth, keep latest artifacts, public pipelines (or ADR)
+- [ ] S18: merge, squash and suggestion commit message templates; auto-resolve outdated threads; auto-close referenced issues
+- [ ] S19: semi-linear merge method; merge request link printed on push
+- [ ] S20: project and group avatars; topics
+- [ ] S21: group defaults: default branch name, default branch protection, project creation level (ADR for subgroup creation level)
+- [ ] S22: usage quotas pages and project housekeeping
+- [ ] S23: duplicate-package setting and package/container protection rules
+- [ ] S24: ADR on badges (conflicts with CSP `img-src 'self'`) and on integrations
+
+
 - **Gate:** every P0 and P1 requirement in PRD.md is checked off and every security checklist item in SECURITY.md is verified. Tag `v1.0.0`.
