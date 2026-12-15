@@ -190,7 +190,8 @@ export function Confirm({
             </Dialog.Close>
             <Button
               className="bg-red-600 hover:bg-red-700"
-              disabled={busy || !hydrated}
+              disabled={!hydrated}
+              pending={busy}
               onClick={() => {
                 setBusy(true);
                 setError("");
@@ -206,7 +207,7 @@ export function Confirm({
                   });
               }}
             >
-              {busy ? "Please wait…" : confirm}
+              {confirm}
             </Button>
           </div>
         </Dialog.Content>

@@ -31,7 +31,8 @@ import { markdownTooLong } from "@/features/markdown/format";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { Source } from "@/features/repository/file";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import {
@@ -54,13 +55,7 @@ import {
 
 const CodeEditor = dynamic(() => import("@/features/editor/code-editor"), {
   ssr: false,
-  loading: () => (
-    <div
-      role="status"
-      aria-label="Loading editor"
-      className="h-full animate-pulse bg-zinc-100 dark:bg-zinc-800"
-    />
-  ),
+  loading: () => <Loading label="Loading editor" className="h-full" />,
 });
 
 type Scope = { project?: Project };
@@ -252,7 +247,7 @@ export function SnippetList({
         </nav>
       )}
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         isNotFound(list.error) ? (
           <NotFound what="page" />
@@ -338,7 +333,7 @@ function SnippetView({ scope, id }: { scope: Scope; id: number }) {
     queryKey: keys.one(scope, id),
     queryFn: () => getSnippet(scope, id),
   });
-  if (snippet.isPending) return <Skeleton />;
+  if (snippet.isPending) return <Loading variant="page" />;
   if (snippet.isError)
     return isNotFound(snippet.error) ? (
       <div className="grid gap-5">
@@ -497,7 +492,7 @@ function SnippetFile({
       </div>
       {content.isPending ? (
         <div className="p-4">
-          <Skeleton />
+          <Loading />
         </div>
       ) : content.isError ? (
         <div className="p-4">
@@ -526,7 +521,7 @@ function EditSnippet({ scope, id }: { scope: Scope; id: number }) {
       return { snippet, contents };
     },
   });
-  if (loaded.isPending) return <Skeleton />;
+  if (loaded.isPending) return <Loading variant="page" />;
   if (loaded.isError)
     return isNotFound(loaded.error) ? (
       <NotFound

@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Panel, Skeleton } from "@/features/shared/form";
+import { Panel } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { api, read, type Models } from "@/lib/api/client";
 import { CommitForm, mergeRequestLink, useLastCommit } from "./commit";
 
@@ -59,7 +60,7 @@ export function PipelineCommit({
         {copy}
       </Panel>
     );
-  if (exists && last.isPending) return <Skeleton />;
+  if (exists && last.isPending) return <Loading />;
   return (
     <div className="grid gap-3">
       <CommitForm

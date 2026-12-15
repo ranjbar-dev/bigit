@@ -12,7 +12,8 @@ import { isNotFound, type Project } from "@/features/issues/model";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { decode } from "@/features/repository/file";
 import { link, validParts } from "@/features/repository/model";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { api, read } from "@/lib/api/client";
 import {
@@ -26,13 +27,7 @@ import { EDIT_LIMIT, isLfsPointer, joinPath, pathProblem } from "./model";
 
 const CodeEditor = dynamic(() => import("./code-editor"), {
   ssr: false,
-  loading: () => (
-    <div
-      role="status"
-      aria-label="Loading editor"
-      className="h-full animate-pulse bg-zinc-100 dark:bg-zinc-800"
-    />
-  ),
+  loading: () => <Loading label="Loading editor" className="h-full" />,
 });
 
 export const canEditRepository = (project: Project) =>
@@ -146,7 +141,8 @@ function EditFile({
   const [content, setContent] = useState<string>();
   const current = content ?? text ?? "";
   useUnsavedChanges(content !== undefined && content !== text);
-  if (file.isPending || branch.isPending || last.isPending) return <Skeleton />;
+  if (file.isPending || branch.isPending || last.isPending)
+    return <Loading variant="page" />;
   if (file.isError)
     return isNotFound(file.error) ? (
       <NotFound
@@ -251,7 +247,7 @@ function NewFile({
   const [name, setName] = useState("");
   const [content, setContent] = useState("");
   useUnsavedChanges(!!(name || content));
-  if (branch.isPending) return <Skeleton />;
+  if (branch.isPending) return <Loading variant="page" />;
   if (branch.isError)
     return <Retry error={branch.error} refetch={branch.refetch} />;
   const path = joinPath(directory, name.trim());
@@ -342,7 +338,7 @@ function UploadFile({
   const finish = useFinish(project, reference);
   const branch = useIsBranch(project, reference);
   const [file, setFile] = useState<File>();
-  if (branch.isPending) return <Skeleton />;
+  if (branch.isPending) return <Loading variant="page" />;
   if (branch.isError)
     return <Retry error={branch.error} refetch={branch.refetch} />;
   const path = joinPath(directory, file?.name ?? "");
@@ -421,7 +417,7 @@ function NewDirectory({
   const finish = useFinish(project, reference);
   const branch = useIsBranch(project, reference);
   const [name, setName] = useState("");
-  if (branch.isPending) return <Skeleton />;
+  if (branch.isPending) return <Loading variant="page" />;
   if (branch.isError)
     return <Retry error={branch.error} refetch={branch.refetch} />;
   const folder = joinPath(directory, name.trim());

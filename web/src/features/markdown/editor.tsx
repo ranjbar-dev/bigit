@@ -1,4 +1,5 @@
 "use client";
+import { Loading } from "@/components/ui/spinner";
 import {
   useId,
   useLayoutEffect,
@@ -383,7 +384,7 @@ export function MarkdownEditor({
               The preview couldn’t be loaded. {preview.error}
             </p>
           ) : preview.html === undefined ? (
-            <p className="text-muted">Loading preview…</p>
+            <Loading variant="inline" label="Loading preview" />
           ) : (
             <RenderedMarkdown html={preview.html} />
           )}

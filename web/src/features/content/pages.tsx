@@ -1,38 +1,38 @@
 "use client";
 import { Suspense } from "react";
 import dynamic from "next/dynamic";
-import { Skeleton } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { NotFound } from "@/features/issues/components";
 import { ProjectMarkdown } from "@/features/markdown/tools";
 import type { Group, Project } from "@/features/issues/model";
 
 const BoardsPage = dynamic(
   () => import("@/features/boards/boards").then((m) => m.BoardsPage),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const WikiPages = dynamic(
   () => import("@/features/wiki/wiki").then((m) => m.WikiPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const ProjectSnippets = dynamic(
   () => import("@/features/snippets/pages").then((m) => m.ProjectSnippets),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const Releases = dynamic(
   () => import("@/features/releases/releases").then((m) => m.ReleasePages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const EditorPages = dynamic(
   () => import("@/features/editor/pages").then((m) => m.EditorPages),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const Mirroring = dynamic(
   () => import("@/features/mirrors/mirrors").then((m) => m.Mirroring),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const ImportStatusPage = dynamic(
   () => import("@/features/imports/status").then((m) => m.ImportStatusPage),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 
 /** The M7 pages of a project or group (route already checked by `contentRoute`). */
@@ -75,7 +75,9 @@ export function ContentPages({
   else if (view === "settings") page = <Mirroring project={item} />;
   else if (view === "import") page = <ImportStatusPage project={item} />;
   else page = <EditorPages project={item} route={route} />;
-  const content = <Suspense fallback={<Skeleton />}>{page}</Suspense>;
+  const content = (
+    <Suspense fallback={<Loading variant="page" />}>{page}</Suspense>
+  );
   return "visibility" in item ? (
     <ProjectMarkdown project={item.id}>{content}</ProjectMarkdown>
   ) : (

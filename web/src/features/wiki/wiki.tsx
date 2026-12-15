@@ -28,7 +28,8 @@ import {
 } from "@/features/markdown/tools";
 import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { useGitPages } from "@/features/repository/pages";
-import { Alert, Panel, Retry, Skeleton } from "@/features/shared/form";
+import { Alert, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { LoadMore } from "@/features/shared/pages";
 import {
@@ -127,7 +128,7 @@ export function WikiPages({
   const tools = useMemo(() => wikiTools(project.id), [project.id]);
   const target = wikiRoute(route);
   const pages = usePages(project);
-  if (pages.isPending) return <Skeleton />;
+  if (pages.isPending) return <Loading variant="page" />;
   if (pages.isError)
     return isNotFound(pages.error) ? (
       <div className="grid gap-5">
@@ -285,7 +286,7 @@ function PageView({ project, slug }: { project: Project; slug: string }) {
   const params = useSearchParams();
   const version = params.get("version_id") ?? undefined;
   const page = usePage(project, slug, version);
-  if (page.isPending) return <Skeleton />;
+  if (page.isPending) return <Loading variant="page" />;
   if (page.isError) {
     if (!isNotFound(page.error))
       return <Retry error={page.error} refetch={page.refetch} />;
@@ -399,7 +400,7 @@ function Sidebar({
           ) : sidebar.isError ? (
             <Alert>The custom sidebar couldn’t be loaded.</Alert>
           ) : (
-            <Skeleton />
+            <Loading />
           )
         ) : (
           <Tree project={project} nodes={tree} />
@@ -563,7 +564,7 @@ export function EditPage({
         <Alert>You need at least the Developer role to edit this wiki.</Alert>
       </>
     );
-  if (slug !== undefined && page.isPending) return <Skeleton />;
+  if (slug !== undefined && page.isPending) return <Loading variant="page" />;
   if (page.isError) return <Retry error={page.error} refetch={page.refetch} />;
   return (
     <WikiEditor
@@ -835,7 +836,7 @@ function History({ project, slug }: { project: Project; slug: string }) {
         History of {titleOf(slug)}
       </h1>
       {history.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : history.isError ? (
         isNotFound(history.error) ? (
           <NotFound
@@ -950,7 +951,7 @@ function Diff({ project, slug }: { project: Project; slug: string }) {
       {!/^[\da-f]{7,64}$/i.test(from) ? (
         <Alert>Choose two versions on the page history to compare them.</Alert>
       ) : diff.isPending ? (
-        <Skeleton />
+        <Loading />
       ) : diff.isError ? (
         <Retry error={diff.error} refetch={diff.refetch} />
       ) : (

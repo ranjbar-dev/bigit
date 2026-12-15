@@ -23,7 +23,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { describeFailure, Retry, Skeleton } from "@/features/shared/form";
+import { describeFailure, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { UserAvatar } from "@/features/profile/avatar";
 import { MarkdownEditor } from "@/features/markdown/editor";
 import { markdownTooLong } from "@/features/markdown/format";
@@ -105,7 +106,7 @@ export function Discussions({
       .getElementById(location.hash.slice(1))
       ?.scrollIntoView({ block: "center" });
   }, [loaded]);
-  if (discussions.isPending) return <Skeleton />;
+  if (discussions.isPending) return <Loading />;
   if (discussions.isError)
     return <Retry error={discussions.error} refetch={discussions.refetch} />;
   const sorted = discussions.data

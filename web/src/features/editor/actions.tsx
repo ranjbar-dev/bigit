@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { decode } from "@/features/repository/file";
 import { link, type Browse } from "@/features/repository/model";
-import { Skeleton } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
 import { api, failure, type Models } from "@/lib/api/client";
 import {
@@ -126,7 +126,7 @@ function DeleteForm({
   const client = useQueryClient();
   const branch = useIsBranch(project, revision);
   const last = useLastCommit(project, revision, path);
-  if (branch.isPending || last.isPending) return <Skeleton />;
+  if (branch.isPending || last.isPending) return <Loading />;
   const directory = path.split("/").slice(0, -1).join("/");
   return (
     <CommitForm
