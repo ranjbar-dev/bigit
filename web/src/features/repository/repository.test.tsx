@@ -93,8 +93,19 @@ it("does not fetch private files or offer clone URLs to guests", () => {
   expect(screen.getByText(/Reporter role/)).toBeDefined();
   expect(get).not.toHaveBeenCalled();
 });
-it("offers the configured SSH and HTTPS clone URLs", () => {
-  mount(<Clone browse={browse} />);
+it("offers the SSH and HTTPS clone URLs the API reports", () => {
+  mount(
+    <Clone
+      browse={{
+        ...browse,
+        project: {
+          ...project,
+          http_url_to_repo: "https://git.example.org/group/release.git",
+          ssh_url_to_repo: "git@git.example.org:group/release.git",
+        },
+      }}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Code" }));
   expect(
     screen
@@ -103,9 +114,9 @@ it("offers the configured SSH and HTTPS clone URLs", () => {
   ).toBe("/-/ssh-help");
   expect(
     screen.getByLabelText<HTMLInputElement>("Clone with HTTPS").value,
-  ).toBe("https://bigit.nshub.net/group/release.git");
+  ).toBe("https://git.example.org/group/release.git");
   expect(screen.getByLabelText<HTMLInputElement>("Clone with SSH").value).toBe(
-    "git@bigit.nshub.net:group/release.git",
+    "git@git.example.org:group/release.git",
   );
 });
 it("opens file finder with t and only includes matching file paths", () => {

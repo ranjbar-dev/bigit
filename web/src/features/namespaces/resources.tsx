@@ -37,6 +37,7 @@ import {
   Skeleton,
 } from "@/features/shared/form";
 import { usePages, LoadMore } from "@/features/shared/pages";
+import { SettingsPage } from "@/features/shared/settings";
 
 const Repository = dynamic(
   () =>
@@ -654,6 +655,16 @@ export function Overview({
     "visibility" in item
   )
     return <RepositorySettings key={item.id} project={item} />;
+  if (mergeSettings && "visibility" in item)
+    return (
+      <SettingsPage
+        path={item.full_path}
+        page="Merge requests"
+        title="Merge request settings"
+      >
+        <MergeRequestSettings key={item.id} project={item} />
+      </SettingsPage>
+    );
   if (tokens)
     return "visibility" in item ? (
       <ProjectTokens key={item.id} project={item} />
@@ -693,10 +704,10 @@ export function Overview({
               </li>
             );
           })}
-          {(members || mergeSettings) && (
+          {members && (
             <li className="flex gap-2" aria-current="page">
               <ChevronRight aria-hidden size={12} />
-              {mergeSettings ? "Merge request settings" : "Members"}
+              Members
             </li>
           )}
         </ol>
@@ -726,9 +737,7 @@ export function Overview({
           </div>
         }
       >
-        {mergeSettings && "visibility" in item ? (
-          <MergeRequestSettings key={item.id} project={item} />
-        ) : members ? (
+        {members ? (
           <Members item={item} />
         ) : "visibility" in item ? (
           <>

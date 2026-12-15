@@ -33,6 +33,7 @@ import { useHydrated } from "@/features/shared/hydrated";
 import { LoadMore } from "@/features/shared/pages";
 import {
   CloneFields,
+  cloneUrls,
   Confirm,
   Empty,
   failureText,
@@ -509,22 +510,28 @@ function GitAccess({ project }: { project: Project }) {
           locally, then push your changes back. Use a personal access token with
           HTTPS, or a registered SSH key.
         </p>
-        <CloneFields path={project.full_path + ".wiki.git"} />
+        <CloneFields path={project.full_path + ".wiki.git"} project={project} />
         <h2 className="font-semibold">Start editing locally</h2>
         <pre
           tabIndex={0}
           aria-label="Commands to edit the wiki locally"
           className="overflow-x-auto rounded-lg bg-zinc-500/10 p-4 font-mono text-xs leading-6"
         >
-          {"git clone git@bigit.nshub.net:" +
-            project.full_path +
-            ".wiki.git\ncd " +
+          {"git clone " +
+            wikiCloneUrl(project) +
+            "\ncd " +
             (project.full_path.split("/").at(-1) ?? "project") +
             '.wiki\n# edit home.md\ngit commit -am "Update home"\ngit push origin main'}
         </pre>
       </Panel>
     </>
   );
+}
+
+/** The wiki's SSH clone URL, or HTTPS when the instance offers no SSH URL. */
+function wikiCloneUrl(project: Project) {
+  const urls = cloneUrls(project.full_path + ".wiki.git", project);
+  return urls.SSH ?? urls.HTTPS;
 }
 
 /** Create (no `slug`, or a slug without a page) or edit a page. */

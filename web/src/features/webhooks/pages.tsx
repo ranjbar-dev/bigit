@@ -550,9 +550,12 @@ export function HookList({ scope }: { scope: HookScope }) {
   const [removing, setRemoving] = useState<Hook>();
   return (
     <div className="grid min-w-0 gap-5">
-      <Breadcrumbs path={scope.full_path} trail={[{ label: "Webhooks" }]} />
+      <Breadcrumbs
+        path={scope.full_path}
+        trail={[{ label: "Settings" }, { label: "Webhooks" }]}
+      />
       <Section
-        title="Webhooks"
+        title="Webhook settings"
         description={
           scopeTitle(scope) + " BiGit sends a signed POST request to each URL."
         }

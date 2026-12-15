@@ -426,7 +426,7 @@ function SnippetView({ scope, id }: { scope: Scope; id: number }) {
       <details className="rounded-xl border border-line bg-panel p-4 shadow-xs">
         <summary className="cursor-pointer font-medium">Clone</summary>
         <div className="mt-3">
-          <CloneFields path={data.repository_path} />
+          <CloneFields path={data.repository_path} project={scope.project} />
         </div>
       </details>
       {data.files.map((file) => (

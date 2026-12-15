@@ -24,6 +24,7 @@ import { History } from "./history";
 import { useTree } from "./pages";
 import { RefSelector } from "./ref-selector";
 import { useShortcuts } from "@/features/shortcuts/provider";
+import { cloneUrls } from "@/features/content/ui";
 import {
   link,
   matchPath,
@@ -54,42 +55,41 @@ export function Clone({ browse }: { browse: Browse }) {
           <Dialog.Description className="text-muted">
             Use an access token with HTTPS or a registered SSH key.
           </Dialog.Description>
-          {Object.entries({
-            HTTPS: "https://bigit.nshub.net/" + project.full_path + ".git",
-            SSH: "git@bigit.nshub.net:" + project.full_path + ".git",
-          }).map(([method, url]) => (
-            <div
-              key={method}
-              className="grid grid-cols-[1fr_auto] items-end gap-2"
-            >
-              <Field label={"Clone with " + method}>
-                <Input
-                  readOnly
-                  className="font-mono"
-                  value={url}
-                  onFocus={(e) => {
-                    e.target.select();
-                  }}
-                />
-              </Field>
-              <Button
-                aria-label={"Copy " + method + " URL"}
-                variant="outline"
-                onClick={() => {
-                  void (async () => {
-                    try {
-                      await navigator.clipboard.writeText(url);
-                      setStatus(method + " URL copied");
-                    } catch {
-                      setStatus("Select the URL and copy it manually.");
-                    }
-                  })();
-                }}
+          {Object.entries(cloneUrls(project.full_path + ".git", project)).map(
+            ([method, url]) => (
+              <div
+                key={method}
+                className="grid grid-cols-[1fr_auto] items-end gap-2"
               >
-                {status === method + " URL copied" ? <Check /> : <Copy />}
-              </Button>
-            </div>
-          ))}
+                <Field label={"Clone with " + method}>
+                  <Input
+                    readOnly
+                    className="font-mono"
+                    value={url}
+                    onFocus={(e) => {
+                      e.target.select();
+                    }}
+                  />
+                </Field>
+                <Button
+                  aria-label={"Copy " + method + " URL"}
+                  variant="outline"
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        setStatus(method + " URL copied");
+                      } catch {
+                        setStatus("Select the URL and copy it manually.");
+                      }
+                    })();
+                  }}
+                >
+                  {status === method + " URL copied" ? <Check /> : <Copy />}
+                </Button>
+              </div>
+            ),
+          )}
           <span role="status" className="text-xs text-muted">
             {status}
           </span>

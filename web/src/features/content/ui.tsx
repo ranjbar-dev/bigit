@@ -7,17 +7,44 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, describeFailure } from "@/features/shared/form";
 import { useHydrated } from "@/features/shared/hydrated";
-import { ApiFailure } from "@/lib/api/client";
+import { ApiFailure, type Models } from "@/lib/api/client";
 
-/** The Git host of clone URLs (the repository page's Clone dialog uses the same). */
-export const GIT_HOST = "bigit.nshub.net";
+type CloneSource = Pick<
+  Models["Project"],
+  "full_path" | "http_url_to_repo" | "ssh_url_to_repo"
+>;
 
-export function cloneUrls(repositoryPath: string) {
-  const path = repositoryPath.replace(/^\/+/, "");
+/**
+ * The instance's clone URL prefixes, cut from a project's own clone URLs (the
+ * API knows the external URL and the SSH host and port):
+ * `https://host` and `git@host:` or `ssh://git@host:2222/`.
+ */
+export function cloneBases(project: CloneSource) {
+  const tail = project.full_path + ".git";
+  const cut = (url: string | null | undefined, suffix: string) =>
+    url?.endsWith(suffix) ? url.slice(0, -suffix.length) : undefined;
   return {
-    HTTPS: "https://" + GIT_HOST + "/" + path,
-    SSH: "git@" + GIT_HOST + ":" + path,
+    https: cut(project.http_url_to_repo, "/" + tail),
+    ssh: cut(project.ssh_url_to_repo, tail),
   };
+}
+
+/**
+ * Clone URLs of a repository path such as `group/p.wiki.git`, built from the
+ * project's clone URLs. Without a project (personal snippets) HTTPS uses this
+ * page's origin and there is no SSH URL to offer.
+ */
+export function cloneUrls(repositoryPath: string, project?: CloneSource) {
+  const path = repositoryPath.replace(/^\/+/, "");
+  const bases: { https?: string; ssh?: string } = project
+    ? cloneBases(project)
+    : {};
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const urls: { HTTPS: string; SSH?: string } = {
+    HTTPS: (bases.https ?? origin) + "/" + path,
+  };
+  if (bases.ssh) urls.SSH = bases.ssh + path;
+  return urls;
 }
 
 /** A read-only value with a copy button (clone URLs, links). */
@@ -68,10 +95,16 @@ export function CopyField({ label, value }: { label: string; value: string }) {
 }
 
 /** Clone with HTTPS / SSH fields for a repository path such as `group/p.wiki.git`. */
-export function CloneFields({ path }: { path: string }) {
+export function CloneFields({
+  path,
+  project,
+}: {
+  path: string;
+  project?: CloneSource;
+}) {
   return (
     <div className="grid gap-3">
-      {Object.entries(cloneUrls(path)).map(([method, url]) => (
+      {Object.entries(cloneUrls(path, project)).map(([method, url]) => (
         <CopyField key={method} label={"Clone with " + method} value={url} />
       ))}
     </div>

@@ -10,14 +10,13 @@ import {
   Alert,
   describeFailure,
   Retry,
-  Section,
   Skeleton,
 } from "@/features/shared/form";
 import { useHydrated } from "@/features/shared/hydrated";
 import { useFormat } from "@/features/shared/format";
-import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
+import { TimeAgo } from "@/features/issues/components";
 import type { Group, Project } from "@/features/issues/model";
-import { SettingsBlock } from "@/features/shared/settings";
+import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { formatBytes } from "@/features/ci/model";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { registryKeys } from "./api";
@@ -175,7 +174,11 @@ function ContainerRegistrySettings({ project }: { project: Project }) {
           setDraft({ ...value, require_signed_images: checked });
         }}
       />
-      <Usage label="Storage used" used={settings.data.storage_size} quota={0} />
+      <Usage
+        label="Storage used"
+        used={settings.data.storage_size}
+        quota={settings.data.quota_bytes}
+      />
       <p className="text-xs text-muted">
         Images are pushed to{" "}
         <code className="font-mono">{settings.data.image_prefix}</code>.{" "}
@@ -590,48 +593,43 @@ function PackageSettings({ project }: { project: Project }) {
 export function ProjectRegistrySettings({ project }: { project: Project }) {
   if (project.access_level < 40) return <NotFound what="page" />;
   return (
-    <div className="grid min-w-0 gap-5">
-      <Breadcrumbs
-        path={project.full_path}
-        trail={[{ label: "Packages and registries settings" }]}
-      />
-      <Section
-        title="Packages and registries"
-        description="Container registry, cleanup policies, signing keys and the package registry."
-      >
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-          <SettingsBlock
-            id="container-registry"
-            title="Container registry"
-            description="Turn the registry on or off and require signed images."
-            open
-          >
-            <ContainerRegistrySettings project={project} />
-          </SettingsBlock>
-          <SettingsBlock
-            id="cleanup-policy"
-            title="Cleanup policies"
-            description="Remove tags you no longer need on a schedule. Preview what a policy would remove before saving it."
-          >
-            <CleanupPolicyForm project={project} />
-          </SettingsBlock>
-          <SettingsBlock
-            id="signing-keys"
-            title="Signing keys"
-            description="Public keys whose cosign signatures are trusted for this project’s images."
-          >
-            <SigningKeys scope={{ kind: "project", id: project.id }} />
-          </SettingsBlock>
-          <SettingsBlock
-            id="package-registry"
-            title="Package registry"
-            description="Turn the package registry on or off and see its storage."
-          >
-            <PackageSettings project={project} />
-          </SettingsBlock>
-        </div>
-      </Section>
-    </div>
+    <SettingsPage
+      path={project.full_path}
+      page="Packages and registries"
+      description="Container registry, cleanup policies, signing keys and the package registry."
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+        <SettingsBlock
+          id="container-registry"
+          title="Container registry"
+          description="Turn the registry on or off and require signed images."
+          open
+        >
+          <ContainerRegistrySettings project={project} />
+        </SettingsBlock>
+        <SettingsBlock
+          id="cleanup-policy"
+          title="Cleanup policies"
+          description="Remove tags you no longer need on a schedule. Preview what a policy would remove before saving it."
+        >
+          <CleanupPolicyForm project={project} />
+        </SettingsBlock>
+        <SettingsBlock
+          id="signing-keys"
+          title="Signing keys"
+          description="Public keys whose cosign signatures are trusted for this project’s images."
+        >
+          <SigningKeys scope={{ kind: "project", id: project.id }} />
+        </SettingsBlock>
+        <SettingsBlock
+          id="package-registry"
+          title="Package registry"
+          description="Turn the package registry on or off and see its storage."
+        >
+          <PackageSettings project={project} />
+        </SettingsBlock>
+      </div>
+    </SettingsPage>
   );
 }
 
@@ -639,21 +637,15 @@ export function ProjectRegistrySettings({ project }: { project: Project }) {
 export function GroupRegistrySettings({ group }: { group: Group }) {
   if (group.access_level < 40) return <NotFound what="page" />;
   return (
-    <div className="grid min-w-0 gap-5">
-      <Breadcrumbs
-        path={group.full_path}
-        trail={[{ label: "Packages and registries settings" }]}
-      />
-      <Section title="Packages and registries">
-        <SettingsBlock
-          id="signing-keys"
-          title="Signing keys"
-          description="Public keys trusted for images of every project in this group and its subgroups."
-          open
-        >
-          <SigningKeys scope={{ kind: "group", id: group.id }} />
-        </SettingsBlock>
-      </Section>
-    </div>
+    <SettingsPage path={group.full_path} page="Packages and registries">
+      <SettingsBlock
+        id="signing-keys"
+        title="Signing keys"
+        description="Public keys trusted for images of every project in this group and its subgroups."
+        open
+      >
+        <SigningKeys scope={{ kind: "group", id: group.id }} />
+      </SettingsBlock>
+    </SettingsPage>
   );
 }

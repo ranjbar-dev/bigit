@@ -14,8 +14,8 @@ import {
   Skeleton,
 } from "@/features/shared/form";
 import { useHydrated } from "@/features/shared/hydrated";
-import { SettingsBlock } from "@/features/shared/settings";
-import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
+import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
+import { NotFound, TimeAgo } from "@/features/issues/components";
 import {
   projectLink,
   readAll,
@@ -457,20 +457,9 @@ function Badge({ project }: { project: Project }) {
 
 /** `/<project>/-/settings/ci_cd` (GitLab: Settings > CI/CD). */
 export function ProjectCiSettings({ project }: { project: Project }) {
-  const trail = [{ label: "Settings" }, { label: "CI/CD" }];
-  if (project.access_level < MAINTAINER)
-    return (
-      <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
-        <Alert>
-          Only project Maintainers and Owners can change CI/CD settings.
-        </Alert>
-      </div>
-    );
+  if (project.access_level < MAINTAINER) return <NotFound what="page" />;
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-      <Breadcrumbs path={project.full_path} trail={trail} />
-      <h1 className="text-2xl font-semibold tracking-tight">CI/CD Settings</h1>
+    <SettingsPage path={project.full_path} page="CI/CD">
       <SettingsBlock
         id="general-pipelines"
         title="General pipelines"
@@ -506,26 +495,15 @@ export function ProjectCiSettings({ project }: { project: Project }) {
       >
         <Badge project={project} />
       </SettingsBlock>
-    </div>
+    </SettingsPage>
   );
 }
 
 /** `/<group>/-/settings/ci_cd`: variables (Maintainer) and runners (Owner). */
 export function GroupCiSettings({ group }: { group: Group }) {
-  const trail = [{ label: "Settings" }, { label: "CI/CD" }];
-  if (group.access_level < MAINTAINER)
-    return (
-      <div className="grid gap-5">
-        <Breadcrumbs path={group.full_path} trail={trail} />
-        <Alert>
-          Only group Maintainers and Owners can change CI/CD settings.
-        </Alert>
-      </div>
-    );
+  if (group.access_level < MAINTAINER) return <NotFound what="page" />;
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-      <Breadcrumbs path={group.full_path} trail={trail} />
-      <h1 className="text-2xl font-semibold tracking-tight">CI/CD Settings</h1>
+    <SettingsPage path={group.full_path} page="CI/CD">
       <SettingsBlock
         id="variables"
         title="Variables"
@@ -543,6 +521,6 @@ export function GroupCiSettings({ group }: { group: Group }) {
           <Runners scope={{ kind: "group", id: group.id }} />
         </SettingsBlock>
       )}
-    </div>
+    </SettingsPage>
   );
 }
