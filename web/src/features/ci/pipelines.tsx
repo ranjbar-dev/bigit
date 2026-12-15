@@ -30,6 +30,7 @@ import { api, read } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import {
   actionFailure,
+  findCiConfig,
   useLivePipelines,
   usePipelineAction,
   usePipelines,
@@ -57,23 +58,8 @@ export function useCiConfig(project: Project) {
   return useQuery({
     queryKey: ["ci", project.id, "config", project.default_branch],
     queryFn: async () => {
-      const settings =
-        project.access_level >= 40
-          ? await api.GET("/api/v1/projects/{id}/ci/settings", {
-              params: { path: { id: String(project.id) } },
-            })
-          : undefined;
-      const file = settings?.data?.ci_config_path || ".bigit-ci.yml";
-      const found = await api.GET(
-        "/api/v1/projects/{id}/repository/files/{path}",
-        {
-          params: {
-            path: { id: String(project.id), path: file },
-            query: { ref: project.default_branch },
-          },
-        },
-      );
-      return { file, exists: found.response.ok };
+      const found = await findCiConfig(project, project.default_branch);
+      return { file: found.path, exists: !!found.file };
     },
   });
 }

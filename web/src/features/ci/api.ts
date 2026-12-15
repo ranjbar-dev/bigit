@@ -34,6 +34,44 @@ export const ciKeys = {
 const path = (project: ProjectRef) => ({ id: String(project.id) });
 export const PIPELINES_PER_PAGE = 20;
 
+export const DEFAULT_CI_CONFIG = ".bigit-ci.yml";
+/** Read when the configured file does not exist (CI_SPEC §1). */
+export const FALLBACK_CI_CONFIG = ".gitlab-ci.yml";
+
+/**
+ * The CI configuration file at `ref`, as the server finds it: the project's
+ * configured path (Maintainers can read it; `.bigit-ci.yml` otherwise), then
+ * `.gitlab-ci.yml`. Without either, `path` is the configured one and `file`
+ * is undefined.
+ */
+export async function findCiConfig(
+  project: ProjectRef & { access_level: number },
+  ref: string,
+) {
+  const settings =
+    project.access_level >= 40
+      ? await api.GET("/api/v1/projects/{id}/ci/settings", {
+          params: { path: path(project) },
+        })
+      : undefined;
+  const configured = settings?.data?.ci_config_path || DEFAULT_CI_CONFIG;
+  for (const candidate of new Set([configured, FALLBACK_CI_CONFIG])) {
+    const { response, data, error } = await api.GET(
+      "/api/v1/projects/{id}/repository/files/{path}",
+      {
+        params: {
+          path: { ...path(project), path: candidate },
+          query: { ref },
+        },
+      },
+    );
+    if (response.status === 404) continue;
+    if (!response.ok || !data) throw failure(response, error);
+    return { path: candidate, file: data };
+  }
+  return { path: configured, file: undefined };
+}
+
 /** The pipeline list, newest first, with `before=<id>` keyset pages. */
 export function usePipelines(project: ProjectRef, filters: PipelineFilters) {
   const query = useInfiniteQuery({

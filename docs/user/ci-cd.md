@@ -90,7 +90,7 @@ BiGit accepts only the keywords below. Any other keyword makes the configuration
 | `include` | Merge other YAML files: `local` (same repository and ref) or `project` with `file` and optional `ref` (another project on this instance that you can read). | `include: [{local: ci/test.yml}]` |
 | `workflow` | Decide whether a pipeline is created at all with `rules` (`if`, `changes`, `exists`, `when: always` or `never`, `variables`), and name it with `name`. | `workflow: {name: "Nightly build"}` |
 
-A top-level `image`, `services`, `cache`, `before_script` or `after_script` is not accepted: move it under `default:`.
+A top-level `image`, `services`, `cache`, `before_script` or `after_script` (the older GitLab form) sets the same key of `default`. Setting a key in both places is an error.
 
 An `include` example:
 
@@ -115,7 +115,8 @@ include:
 | `needs` | Jobs this job waits for, ignoring stage order. Items are job names or `{job, artifacts, optional}`. `needs: []` starts the job at once. | `needs: [build]` |
 | `dependencies` | The jobs whose artifacts this job downloads. | `dependencies: [build]` |
 | `rules` | When the job is added: `if`, `changes` (paths, `compare_to`), `exists`, `when`, `allow_failure`, `variables`. | `rules: [{if: $CI_COMMIT_TAG}]` |
-| `only` / `except` | Only the `refs` form is supported: branch names, `branches`, `tags`, `merge_requests` and regular expressions. BiGit translates it to `rules`. | `only: [main, tags]` |
+| `only` / `except` | When the job is added, without `rules`: `refs` (branch names, `branches`, `tags`, `merge_requests` and regular expressions), `variables` (expressions) and `changes` (paths). `only` needs every kind you give to match; `except` leaves the job out when any matches. | `only: {refs: [main], changes: ["src/**/*"]}` |
+| `inherit` | Which `default` keys and global `variables` the job takes: `true`, `false` or a list of names for each. | `inherit: {default: [image], variables: false}` |
 | `when` | `on_success`, `on_failure`, `always`, `manual`, `never`, or `delayed` with `start_in`. | `when: manual` |
 | `start_in` | The delay of a `when: delayed` job. | `start_in: 30 minutes` |
 | `allow_failure` | Let the job fail without failing the pipeline: `true`, or `{exit_codes: [...]}`. | `allow_failure: {exit_codes: [42]}` |
@@ -164,12 +165,12 @@ deploy:
 
 These GitLab features make lint fail:
 
-- Job keywords `trigger`, `release`, `pages`, `secrets`, `inherit`, `hooks`, `id_tokens`, `identity`, `dast_configuration` and `manual_confirmation`.
+- Job keywords `trigger`, `release`, `pages`, `secrets`, `hooks`, `id_tokens`, `identity`, `dast_configuration` and `manual_confirmation`.
 - `include:remote`, `include:template`, `include:component`, wildcard paths in `include:local`, and `rules`, `inputs` or `cache` on an include.
 - CI inputs (`spec:`) and the old `types:` keyword (use `stages`).
 - The `!reference` tag (use `extends` or YAML anchors).
 - `needs:project`, `needs:pipeline`, `rules:needs`, `retry:exit_codes`, `workflow:auto_cancel`, `cache:fallback_keys` and `artifacts:expose_as`.
-- `only` and `except` with anything other than refs (`variables`, `changes`, `kubernetes`).
+- `only:kubernetes` and `except:kubernetes`.
 - `image:docker` and `image:kubernetes`.
 
 These are accepted with a warning and ignored:

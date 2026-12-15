@@ -21,7 +21,8 @@ import { useUnsavedChanges } from "@/features/markdown/unsaved";
 import { decode } from "@/features/repository/file";
 import { link } from "@/features/repository/model";
 import { PipelineCommit } from "@/features/editor/pipeline-commit";
-import { api, ApiFailure, failure, read } from "@/lib/api/client";
+import { api, ApiFailure, read } from "@/lib/api/client";
+import { findCiConfig } from "./api";
 import { cn } from "@/lib/utils";
 import {
   lintDiagnostics,
@@ -299,25 +300,9 @@ function useConfigFile(project: Project, branch: string) {
     queryKey: ["ci", project.id, "editor-file", branch],
     staleTime: Infinity,
     queryFn: async () => {
-      const settings =
-        project.access_level >= 40
-          ? await api.GET("/api/v1/projects/{id}/ci/settings", {
-              params: { path: { id: String(project.id) } },
-            })
-          : undefined;
-      const path = settings?.data?.ci_config_path || ".bigit-ci.yml";
-      const { response, data, error } = await api.GET(
-        "/api/v1/projects/{id}/repository/files/{path}",
-        {
-          params: {
-            path: { id: String(project.id), path },
-            query: { ref: branch },
-          },
-        },
-      );
-      if (response.status === 404) return { path, content: undefined };
-      if (!response.ok || !data) throw failure(response, error);
-      const text = data.content ? decode(data.content) : "";
+      const { path, file } = await findCiConfig(project, branch);
+      if (!file) return { path, content: undefined };
+      const text = file.content ? decode(file.content) : "";
       return { path, content: text ?? "" };
     },
   });

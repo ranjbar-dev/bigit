@@ -335,12 +335,42 @@ pub struct Rule {
     pub variables: Vec<YamlVariable>,
 }
 
-/// `only` / `except` (`refs` only).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// `only` / `except`: `refs`, `variables` and `changes`.
+///
+/// `only` needs every kind that is given to match; `except` excludes the job when any does
+/// (GitLab's `Gitlab::Ci::Build::Policy`).
+#[derive(Clone, Debug, Default)]
 pub struct RefPolicy {
     /// Ref patterns: `branches`, `tags`, `merge_requests`, source names, `/regex/`, literal
     /// ref names, each optionally suffixed with `@project/path`.
     pub refs: Vec<String>,
+    /// `variables`: expressions, any of which may match.
+    pub variables: Vec<Expression>,
+    /// `changes`: glob patterns, any of which may match a changed path.
+    pub changes: Vec<String>,
+}
+
+/// `inherit:variables`: which global `variables` a job receives.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Inherit {
+    /// All of them (the default).
+    #[default]
+    All,
+    /// None of them (`false`).
+    None,
+    /// Only the listed ones.
+    Only(Vec<String>),
+}
+
+impl Inherit {
+    /// Whether `name` is inherited.
+    pub fn allows(&self, name: &str) -> bool {
+        match self {
+            Inherit::All => true,
+            Inherit::None => false,
+            Inherit::Only(names) => names.iter().any(|n| n == name),
+        }
+    }
 }
 
 /// Which executor runs a job.
@@ -419,6 +449,8 @@ pub struct Job {
     pub coverage: Option<String>,
     /// `environment:name`.
     pub environment: Option<String>,
+    /// `inherit:variables`.
+    pub inherit_variables: Inherit,
     /// `executor`.
     pub executor: Executor,
     /// Where the job is defined.
@@ -647,6 +679,7 @@ const JOB_KEYS: &[&str] = &[
     "resource_group",
     "coverage",
     "environment",
+    "inherit",
     "executor",
 ];
 
@@ -669,7 +702,6 @@ const UNSUPPORTED: &[(&str, &str)] = &[
     ("release", " (planned)"),
     ("pages", ""),
     ("secrets", ""),
-    ("inherit", ""),
     ("hooks", ""),
     ("id_tokens", ""),
     ("identity", ""),
@@ -681,6 +713,7 @@ const UNSUPPORTED: &[(&str, &str)] = &[
     ("description", ""),
 ];
 
+/// GitLab's deprecated globals: at the top level they set the same key of `default`.
 const DEPRECATED_GLOBALS: &[&str] = &[
     "image",
     "services",
@@ -1718,20 +1751,36 @@ fn rules(n: &Node, p: &Path, d: &mut Diags, kind: RuleKind) -> Option<Vec<Rule>>
 }
 
 fn ref_policy(n: &Node, p: &Path, d: &mut Diags) -> Option<RefPolicy> {
+    let mut variables = Vec::new();
+    let mut changes = Vec::new();
     let refs = match &n.value {
         Value::Map(m) => {
             for (k, _) in m.iter() {
-                if k.name != "refs" {
-                    let msg = if ["variables", "changes", "kubernetes"].contains(&k.name.as_str()) {
-                        format!(
-                            "uses `{}:`, which is not supported in BiGit (only `refs`); use `rules` instead",
-                            k.name
-                        )
+                if !["refs", "variables", "changes"].contains(&k.name.as_str()) {
+                    let msg = if k.name == "kubernetes" {
+                        "uses `kubernetes:`, which is not supported in BiGit".to_owned()
                     } else {
                         format!("config contains unknown key `{}`", k.name)
                     };
                     d.error(&p.child(&k.name), Some(k.loc), msg);
                 }
+            }
+            if let Some(x) = get(m, "variables") {
+                let vp = p.child("variables");
+                for source in string_or_list(x, &vp, d)? {
+                    match Expression::parse(&source) {
+                        Ok(e) => variables.push(e),
+                        Err(e) => {
+                            d.error(&vp, Some(x.loc), format!("invalid expression syntax: {e}"));
+                            return None;
+                        }
+                    }
+                }
+            }
+            if let Some(x) = get(m, "changes") {
+                let cp = p.child("changes");
+                changes = string_or_list(x, &cp, d)?;
+                check_globs(&changes, x, &cp, d)?;
             }
             match get(m, "refs") {
                 Some(x) => string_or_list(x, &p.child("refs"), d)?,
@@ -1749,7 +1798,59 @@ fn ref_policy(n: &Node, p: &Path, d: &mut Diags) -> Option<RefPolicy> {
             return None;
         }
     }
-    Some(RefPolicy { refs })
+    Some(RefPolicy {
+        refs,
+        variables,
+        changes,
+    })
+}
+
+/// One side of `inherit`: `true`, `false` or a list of names (`allowed`: the valid names).
+fn inherit_side(n: &Node, p: &Path, d: &mut Diags, allowed: Option<&[&str]>) -> Option<Inherit> {
+    match &n.value {
+        Value::Bool(true) => Some(Inherit::All),
+        Value::Bool(false) => Some(Inherit::None),
+        Value::Seq(_) => {
+            let names = string_list(n, p, d)?;
+            if let Some(allowed) = allowed
+                && let Some(bad) = names.iter().find(|x| !allowed.contains(&x.as_str()))
+            {
+                d.error(
+                    p,
+                    Some(n.loc),
+                    format!(
+                        "config contains unknown key `{bad}`; it can list {}",
+                        allowed.join(", ")
+                    ),
+                );
+                return None;
+            }
+            Some(Inherit::Only(names))
+        }
+        _ => {
+            d.error(
+                p,
+                Some(n.loc),
+                "config should be a boolean or an array of strings",
+            );
+            None
+        }
+    }
+}
+
+/// `inherit: {default, variables}`: which `default` keys and global variables a job takes.
+fn inherit(n: &Node, p: &Path, d: &mut Diags) -> Option<(Inherit, Inherit)> {
+    let m = map_of(n, p, d)?;
+    check_keys(m, &["default", "variables"], p, d);
+    let default = match get(m, "default") {
+        Some(x) => inherit_side(x, &p.child("default"), d, Some(DEFAULT_KEYS))?,
+        None => Inherit::All,
+    };
+    let variables = match get(m, "variables") {
+        Some(x) => inherit_side(x, &p.child("variables"), d, None)?,
+        None => Inherit::All,
+    };
+    Some((default, variables))
 }
 
 fn parallel(n: &Node, p: &Path, d: &mut Diags) -> Option<Parallel> {
@@ -1867,7 +1968,7 @@ fn parallel(n: &Node, p: &Path, d: &mut Diags) -> Option<Parallel> {
 }
 
 /// Parsed `default:` section.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Defaults {
     image: Option<Image>,
     services: Option<Vec<Service>>,
@@ -1879,6 +1980,45 @@ struct Defaults {
     retry: Option<RetryPolicy>,
     timeout: Option<u64>,
     interruptible: Option<bool>,
+}
+
+impl Defaults {
+    /// The defaults a job with `inherit:default` takes.
+    fn only(&self, inherit: &Inherit) -> Defaults {
+        let mut out = self.clone();
+        let keep = |key: &str| inherit.allows(key);
+        if !keep("image") {
+            out.image = None;
+        }
+        if !keep("services") {
+            out.services = None;
+        }
+        if !keep("before_script") {
+            out.before_script = None;
+        }
+        if !keep("after_script") {
+            out.after_script = None;
+        }
+        if !keep("cache") {
+            out.cache = None;
+        }
+        if !keep("artifacts") {
+            out.artifacts = None;
+        }
+        if !keep("tags") {
+            out.tags = None;
+        }
+        if !keep("retry") {
+            out.retry = None;
+        }
+        if !keep("timeout") {
+            out.timeout = None;
+        }
+        if !keep("interruptible") {
+            out.interruptible = None;
+        }
+        out
+    }
 }
 
 fn tags(n: &Node, p: &Path, d: &mut Diags) -> Option<Vec<String>> {
@@ -1940,6 +2080,16 @@ fn job(
     }
     check_keys(m, JOB_KEYS, &p, d);
     let errors_before = d.error_count();
+    let (inherit_default, inherit_variables) = get(m, "inherit")
+        .and_then(|x| inherit(x, &p.child("inherit"), d))
+        .unwrap_or_default();
+    let inherited;
+    let defs = if inherit_default == Inherit::All {
+        defs
+    } else {
+        inherited = defs.only(&inherit_default);
+        &inherited
+    };
     let mut ok = true;
     let mut need_ok = |r: Option<()>| {
         if r.is_none() {
@@ -2222,6 +2372,7 @@ fn job(
             .and_then(|x| name_string(x, &p.child("resource_group"), d)),
         coverage,
         environment,
+        inherit_variables,
         executor,
         location: None,
     };
@@ -2311,12 +2462,43 @@ fn parse_root(root: &Map, opts: &ParseOptions, d: &mut Diags) -> Parsed {
             .unwrap_or_default(),
         None => Defaults::default(),
     };
+    // GitLab's deprecated globals (`image`, `services`, `cache`, `before_script`,
+    // `after_script`) set the same `default` key. A hash with a `script` is a job of that name.
+    let is_global = |name: &str, v: &Node| {
+        DEPRECATED_GLOBALS.contains(&name) && !v.as_map().is_some_and(|m| m.contains("script"))
+    };
+    let mut defs = defs;
+    for (k, v) in root.iter() {
+        let name = k.name.as_str();
+        if !is_global(name, v) || v.value == Value::Null {
+            continue;
+        }
+        let in_default = get(root, "default")
+            .and_then(Node::as_map)
+            .is_some_and(|m| m.contains(name));
+        if in_default {
+            d.error(
+                &Path::key(name),
+                Some(k.loc),
+                format!("`{name}` is defined in top-level and `default:` entry"),
+            );
+            continue;
+        }
+        let p = Path::key(name);
+        match name {
+            "image" => defs.image = image(v, &p, d),
+            "services" => defs.services = services(v, &p, d),
+            "cache" => defs.cache = cache(v, &p, d),
+            "before_script" => defs.before_script = script(v, &p, d),
+            _ => defs.after_script = script(v, &p, d),
+        }
+    }
 
     let mut raw_jobs = Vec::new();
     let mut visible = 0usize;
     for (k, v) in root.iter() {
         let name = k.name.as_str();
-        if ROOT_KEYWORDS.contains(&name) || name.starts_with('.') {
+        if ROOT_KEYWORDS.contains(&name) || name.starts_with('.') || is_global(name, v) {
             continue;
         }
         if name == "types" {
@@ -2336,23 +2518,9 @@ fn parse_root(root: &Map, opts: &ParseOptions, d: &mut Diags) -> Parsed {
             continue;
         }
         let Some(jm) = v.as_map() else {
-            if DEPRECATED_GLOBALS.contains(&name) {
-                d.error(
-                    &Path::key(name),
-                    Some(k.loc),
-                    format!(
-                        "a top-level `{name}` is not supported in BiGit; move it under `default:`"
-                    ),
-                );
-            } else {
-                d.error(&Path::job(name), Some(k.loc), "config should be a hash");
-            }
+            d.error(&Path::job(name), Some(k.loc), "config should be a hash");
             continue;
         };
-        if DEPRECATED_GLOBALS.contains(&name) && !jm.contains("script") {
-            d.error(&Path::key(name), Some(k.loc), format!("a top-level `{name}` is not supported in BiGit; move it under `default:` (a job named `{name}` needs a `script:`)"));
-            continue;
-        }
         visible += 1;
         if visible > MAX_JOBS {
             d.error(

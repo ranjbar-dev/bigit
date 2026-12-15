@@ -338,13 +338,80 @@ fn rules_keyword() {
     assert_eq!(j.rules.unwrap().len(), 2);
 }
 
+/// GitLab's deprecated globals set the same key of `default`.
+#[test]
+fn top_level_defaults() {
+    let c = ok(
+        "image: rust:1\nservices: [postgres:16]\nbefore_script: [a]\nafter_script: [z]\ncache: {paths: [target/]}\nj: {script: x}\nown: {script: x, image: alpine, before_script: [b]}\n",
+    );
+    let j = c.job("j").unwrap();
+    assert_eq!(j.image.as_ref().unwrap().name, "rust:1");
+    assert_eq!(j.services.len(), 1);
+    assert_eq!(j.before_script, ["a"]);
+    assert_eq!(j.after_script, ["z"]);
+    assert_eq!(j.cache.len(), 1);
+    let own = c.job("own").unwrap();
+    assert_eq!(own.image.as_ref().unwrap().name, "alpine");
+    assert_eq!(own.before_script, ["b"]);
+    assert_eq!(c.jobs.len(), 2);
+    // A hash with a `script` is still a job of that name.
+    let c = ok("image: {script: x}\n");
+    assert_eq!(c.jobs[0].name, "image");
+    assert_error(
+        "image: rust\ndefault: {image: alpine}\nj: {script: x}\n",
+        "`image` is defined in top-level and `default:` entry",
+    );
+    assert_error("image: [a]\nj: {script: x}\n", "image");
+}
+
+#[test]
+fn inherit() {
+    let src = |inherit: &str| {
+        format!(
+            "default: {{image: rust:1, tags: [docker], before_script: [a]}}\nj:\n  script: x\n  inherit: {inherit}\n"
+        )
+    };
+    let j = job(&src("{default: false}"));
+    assert!(j.image.is_none() && j.tags.is_empty() && j.before_script.is_empty());
+    let j = job(&src("{default: [image]}"));
+    assert!(j.image.is_some() && j.tags.is_empty() && j.before_script.is_empty());
+    let j = job(&src("{default: true, variables: [A]}"));
+    assert!(j.image.is_some() && j.tags == ["docker"]);
+    assert_eq!(
+        j.inherit_variables,
+        bigit_ci::config::Inherit::Only(vec!["A".into()])
+    );
+    assert_eq!(
+        job(&src("{variables: false}")).inherit_variables,
+        bigit_ci::config::Inherit::None
+    );
+    assert_error(&src("{default: [script]}"), "unknown key `script`");
+    assert_error(&src("{default: yes please}"), "boolean or an array");
+    assert_error(&src("{bogus: true}"), "unknown key `bogus`");
+}
+
 #[test]
 fn only_except() {
     let j = job("j: {script: x, only: [main, /^release-/, tags], except: {refs: [schedules]}}\n");
     assert_eq!(j.only.unwrap().refs, ["main", "/^release-/", "tags"]);
     assert_eq!(j.except.unwrap().refs, ["schedules"]);
-    assert_error("j: {script: x, only: {variables: [$A]}}\n", "only `refs`");
-    assert_error("j: {script: x, only: {changes: [a]}}\n", "only `refs`");
+    let j = job(
+        "j: {script: x, only: {refs: [main], variables: [$A == \"1\", $B], changes: [\"src/**/*\"]}, except: {variables: [$SKIP]}}\n",
+    );
+    let only = j.only.unwrap();
+    assert_eq!(only.refs, ["main"]);
+    assert_eq!(only.variables.len(), 2);
+    assert_eq!(only.changes, ["src/**/*"]);
+    assert_eq!(j.except.unwrap().variables.len(), 1);
+    assert_error(
+        "j: {script: x, only: {variables: [\"$A ==\"]}}\n",
+        "invalid expression syntax",
+    );
+    assert_error(
+        "j: {script: x, only: {kubernetes: active}}\n",
+        "uses `kubernetes:`, which is not supported in BiGit",
+    );
+    assert_error("j: {script: x, only: {bogus: 1}}\n", "unknown key `bogus`");
     assert_error("j: {script: x, only: [\"/(?=a)/\"]}\n", "not supported");
 }
 
@@ -665,7 +732,6 @@ fn unsupported_and_unknown_keywords() {
         "release: {tag_name: v1}",
         "pages: {publish: public}",
         "secrets: {}",
-        "inherit: {default: false}",
         "hooks: {}",
         "id_tokens: {}",
         "identity: x",
@@ -682,15 +748,6 @@ fn unsupported_and_unknown_keywords() {
         "j: {script: x, scirpt: y}\n",
         "jobs:j config contains unknown key `scirpt`",
     );
-    assert_error(
-        "image: rust\nj: {script: x}\n",
-        "a top-level `image` is not supported in BiGit; move it under `default:`",
-    );
-    assert_error(
-        "before_script: [x]\nj: {script: x}\n",
-        "top-level `before_script`",
-    );
-    assert_error("cache: {paths: [a]}\nj: {script: x}\n", "top-level `cache`");
     assert_error("types: [a]\nj: {script: x}\n", "`types` is not supported");
     assert_error("j: x\n", "jobs:j config should be a hash");
     assert_error(

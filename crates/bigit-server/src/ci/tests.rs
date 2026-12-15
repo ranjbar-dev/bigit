@@ -3102,6 +3102,18 @@ async fn statuses_badges_lint_and_config_errors(pool: PgPool) {
         json!({"content": "include:\n  - local: templates.yml\nbuild:\n  stage: build\n  script: [x]\n"}),
     )
     .await;
+    // A GitLab-style file: top-level defaults, `only`/`except` beyond refs and `inherit`.
+    let gitlab = ok(
+        &pool,
+        "POST",
+        &format!("{}/ci/lint", f.base),
+        &f.developer,
+        json!({"content": "image: alpine:3.21\nbefore_script: [setup]\nvariables: {MODE: fast}\nbuild:\n  script: [make]\n  only: {refs: [main], variables: [$MODE == \"fast\"], changes: [\"src/**/*\"]}\n  except: {variables: [$SKIP_BUILD]}\nbare:\n  script: [x]\n  inherit: {default: false, variables: false}\n"}),
+    )
+    .await;
+    assert_eq!(gitlab["valid"], true, "{gitlab}");
+    assert_eq!(gitlab["jobs"][0]["before_script"], json!(["setup"]));
+    assert_eq!(gitlab["jobs"][1]["before_script"], json!([]));
     assert_eq!(lint["valid"], true, "{lint}");
     assert_eq!(lint["includes"][0]["location"], "templates.yml");
     assert_eq!(lint["jobs"].as_array().unwrap().len(), 2);

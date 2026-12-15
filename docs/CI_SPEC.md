@@ -16,6 +16,7 @@
 | `stages` | ✅ default `[.pre, build, test, deploy, .post]` |
 | `variables` | ✅ (string values, or `{value, description}`) |
 | `default` | ✅ `image, services, before_script, after_script, cache, artifacts, tags, retry, timeout, interruptible` |
+| top-level `image`, `services`, `cache`, `before_script`, `after_script` | ✅ GitLab's deprecated globals: each sets the same `default` key (an error when `default` sets it too). A hash with a `script` is a job of that name |
 | `include` | ✅ `local` (same repo/ref); ✅ `project` + `ref` + `file` (same instance, permission-checked); ❌ `remote`, `template`, `component` |
 | `workflow` | ✅ `rules` (`if`, `changes`, `exists`, `when: never/always`, `variables`), `name` |
 
@@ -29,7 +30,7 @@
 | `needs` | ✅ list of job names or `{job, artifacts: bool, optional: bool}`; `needs: []` |
 | `dependencies` | ✅ |
 | `rules` | ✅ `if`, `changes` (paths, `compare_to`), `exists`, `when`, `allow_failure`, `variables` |
-| `only` / `except` | ⚠️ `refs` only (branches, tags, merge_requests, regexes), translated to rules |
+| `only` / `except` | ✅ `refs` (branches, tags, merge_requests, sources, regexes), `variables` (expressions) and `changes` (paths), with GitLab's semantics: `only` needs every given kind to match, `except` excludes when any does; `changes` is satisfied without change information. ❌ `kubernetes` |
 | `when` | ✅ `on_success`, `on_failure`, `always`, `manual`, `never`, `delayed` + `start_in` |
 | `allow_failure` | ✅ bool or `{exit_codes: [..]}` |
 | `retry` | ✅ int (0–2) or `{max, when: [script_failure, runner_system_failure, stuck_or_timeout_failure, unknown_failure]}` |
@@ -43,8 +44,9 @@
 | `interruptible` | ✅ (new pipeline on same ref cancels older interruptible jobs) |
 | `resource_group` | ✅ (simple mutex per project+name) |
 | `coverage` | ✅ regex |
+| `inherit` | ✅ `default` and `variables`: `true`, `false` or a list of names |
 | `environment` | ⚠️ `name` only, exposed as `CI_ENVIRONMENT_NAME`; no environments UI |
-| `trigger`, `release`, `pages`, `secrets`, `inherit`, `hooks`, `id_tokens`, `identity`, `dast_configuration`, `run`, `inputs`, `manual_confirmation`, `publish`, job-level `description` | ❌ (lint error; `release` is P2) |
+| `trigger`, `release`, `pages`, `secrets`, `hooks`, `id_tokens`, `identity`, `dast_configuration`, `run`, `inputs`, `manual_confirmation`, `publish`, job-level `description` | ❌ (lint error; `release` is P2) |
 | `executor: agent` | ✅ **BiGit-only**, internal: only AI tasks create agent jobs (`executor_kind='agent'`); user YAML cannot select it |
 
 ### Expressions (`rules:if`)

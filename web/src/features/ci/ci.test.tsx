@@ -13,7 +13,7 @@ import { api, type Models } from "@/lib/api/client";
 import { makeUser } from "@/features/profile/testing";
 import type { Project } from "@/features/issues/model";
 import { MergeWidget } from "@/features/merge_requests/widget";
-import { ciKeys } from "./api";
+import { ciKeys, findCiConfig } from "./api";
 import { CommitPipeline } from "./commit";
 import { describeCron } from "./cron";
 import {
@@ -169,6 +169,43 @@ describe("status mapping", () => {
     expect(links[0].getAttribute("aria-label")).toBe("Pipeline: warning");
     expect(links[0].getAttribute("href")).toBe("/eng/web/-/pipelines/12");
     expect(links[0].querySelector("[data-status=warning]")).not.toBeNull();
+  });
+
+  it("finds the configuration like the server: the configured file, then .gitlab-ci.yml", async () => {
+    const files = (present: string[]) =>
+      vi.spyOn(api, "GET").mockImplementation(((
+        requested: string,
+        init: { params: { path: { path?: string } } },
+      ) =>
+        Promise.resolve(
+          requested.endsWith("/ci/settings")
+            ? {
+                response: new Response(null),
+                data: { ci_config_path: "ci/main.yml" },
+              }
+            : present.includes(init.params.path.path ?? "")
+              ? {
+                  response: new Response(null),
+                  data: { content: "" },
+                }
+              : { response: new Response(null, { status: 404 }), error: {} },
+        )) as never);
+    const maintainer = { ...project, access_level: 40 };
+    files(["ci/main.yml", ".gitlab-ci.yml"]);
+    expect((await findCiConfig(maintainer, "main")).path).toBe("ci/main.yml");
+    vi.restoreAllMocks();
+    files([".gitlab-ci.yml"]);
+    const fallback = await findCiConfig(maintainer, "main");
+    expect(fallback.path).toBe(".gitlab-ci.yml");
+    expect(fallback.file).toBeDefined();
+    // A Developer cannot read the settings: the default path is assumed.
+    expect((await findCiConfig(project, "main")).path).toBe(".gitlab-ci.yml");
+    vi.restoreAllMocks();
+    files([]);
+    expect(await findCiConfig(project, "main")).toEqual({
+      path: ".bigit-ci.yml",
+      file: undefined,
+    });
   });
 
   it("formats durations like GitLab", () => {

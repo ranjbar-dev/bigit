@@ -7,10 +7,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    Artifacts, Cache, Config, Executor, Image, Need, RefPolicy, RetryPolicy, Service, When,
+    Artifacts, Cache, Config, Executor, Image, Inherit, Need, RefPolicy, RetryPolicy, Service, When,
 };
 use crate::predefined::{self, PipelineInfo, RefKind};
-use crate::rules::{RefContext, RepoQuery, first_match, refs_match};
+use crate::rules::{RefContext, RepoQuery, except_matches, first_match, only_matches};
 use crate::vars::{Scope, Variable, VariableSet, expand};
 
 /// Everything the planner needs besides the configuration.
@@ -243,6 +243,7 @@ pub fn plan(config: &Config, ctx: &PipelineContext<'_>) -> PlanOutcome {
     };
     let default_only = RefPolicy {
         refs: DEFAULT_ONLY.iter().map(|s| (*s).to_owned()).collect(),
+        ..RefPolicy::default()
     };
 
     let mut errors = Vec::new();
@@ -260,6 +261,20 @@ pub fn plan(config: &Config, ctx: &PipelineContext<'_>) -> PlanOutcome {
                 .filter(|v| v.applies_to_environment(job.environment.as_deref()))
                 .map(|v| (*v).clone()),
         );
+        // `inherit:variables` limits the global variables this job sees.
+        let inherited_globals;
+        let job_globals = if job.inherit_variables == Inherit::All {
+            &global_set
+        } else {
+            inherited_globals = to_set(
+                config
+                    .variables
+                    .iter()
+                    .filter(|v| job.inherit_variables.allows(&v.key))
+                    .map(|v| v.to_variable()),
+            );
+            &inherited_globals
+        };
         let job_set = to_set(
             job.variables
                 .iter()
@@ -271,7 +286,7 @@ pub fn plan(config: &Config, ctx: &PipelineContext<'_>) -> PlanOutcome {
             &predefined_set,
             &scoped,
             &env_set,
-            &global_set,
+            job_globals,
             &workflow_set,
             &job_set,
             &pipeline_set,
@@ -307,11 +322,25 @@ pub fn plan(config: &Config, ctx: &PipelineContext<'_>) -> PlanOutcome {
                 None if job.except.is_none() && !has_workflow_rules => Some(&default_only),
                 None => None,
             };
-            if only.is_some_and(|o| !refs_match(o, &ref_ctx)) {
-                continue;
-            }
-            if job.except.as_ref().is_some_and(|e| refs_match(e, &ref_ctx)) {
-                continue;
+            let excluded = (|| {
+                if let Some(o) = only
+                    && !only_matches(o, &ref_ctx, &scope, ctx.repo)?
+                {
+                    return Ok(true);
+                }
+                match &job.except {
+                    Some(e) => except_matches(e, &ref_ctx, &scope, ctx.repo),
+                    None => Ok(false),
+                }
+            })();
+            match excluded {
+                Err(e) => {
+                    let e: String = e;
+                    errors.push(format!("{}: {e}", job.name));
+                    continue;
+                }
+                Ok(true) => continue,
+                Ok(false) => {}
             }
         }
         if when == When::Never {
@@ -326,7 +355,7 @@ pub fn plan(config: &Config, ctx: &PipelineContext<'_>) -> PlanOutcome {
             &predefined_set,
             &scoped,
             &env_set,
-            &global_set,
+            job_globals,
             &workflow_set,
             &job_set,
         ]);
@@ -349,7 +378,7 @@ pub fn plan(config: &Config, ctx: &PipelineContext<'_>) -> PlanOutcome {
             .map(|e| expand(e, &full))
             .filter(|e| !e.is_empty());
 
-        let mut yaml = global_set.clone();
+        let mut yaml = job_globals.clone();
         yaml.extend(workflow_set.iter().cloned());
         yaml.extend(job_set.iter().cloned());
         yaml.extend(rule_vars.into_vec());

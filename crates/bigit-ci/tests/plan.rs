@@ -427,6 +427,37 @@ fn only_except_and_default_refs() {
     assert_eq!(names(&created(Ctx::new(mr()).run(&c))), ["plain"]);
 }
 
+/// `only` needs every given kind to match; `except` excludes when any does (GitLab).
+#[test]
+fn only_except_variables_and_changes() {
+    let c = cfg(
+        "variables: {MODE: release}\nvars: {script: x, only: {variables: [$MODE == \"debug\", $MODE == \"release\"]}}\nother: {script: x, only: {variables: [$MODE == \"debug\"]}}\ndocs: {script: x, only: {refs: [branches], changes: [\"docs/**/*\"]}}\nsrc: {script: x, only: {changes: [\"src/**/*\"]}}\nnot_src: {script: x, except: {changes: [\"src/**/*\"]}}\nnot_release: {script: x, except: {variables: [$MODE == \"release\"]}}\nboth: {script: x, only: {refs: [main], variables: [$MODE]}}\n",
+    );
+    let mut ctx = Ctx::new(push("feature"));
+    ctx.repo = StaticRepo::new(Some(vec!["src/main.rs".into()]), Vec::new());
+    assert_eq!(names(&created(ctx.run(&c))), ["vars", "src"]);
+    ctx.info = push("main");
+    assert_eq!(names(&created(ctx.run(&c))), ["vars", "src", "both"]);
+    // Without change information `changes` is satisfied, for `only` and for `except`.
+    ctx.repo.changed = None;
+    assert_eq!(
+        names(&created(ctx.run(&c))),
+        ["vars", "docs", "src", "both"]
+    );
+    // `only` without refs has no default refs: it also runs for merge requests.
+    ctx.info = mr();
+    assert_eq!(names(&created(ctx.run(&c))), ["vars", "src"]);
+}
+
+#[test]
+fn inherit_variables() {
+    let c = cfg(
+        "variables: {A: \"1\", B: \"2\"}\nall: {script: x, rules: [{if: $A && $B}]}\nnone: {script: x, inherit: {variables: false}, rules: [{if: $A || $B}]}\nonly_a: {script: x, inherit: {variables: [A]}, rules: [{if: $A && $B == null}]}\nplain: {script: x, inherit: {variables: false}}\n",
+    );
+    let p = created(Ctx::new(push("main")).run(&c));
+    assert_eq!(names(&p), ["all", "only_a", "plain"]);
+}
+
 #[test]
 fn changes_and_exists() {
     let c = cfg(

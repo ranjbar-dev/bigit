@@ -171,6 +171,45 @@ pub(crate) fn refs_match(policy: &RefPolicy, ctx: &RefContext<'_>) -> bool {
     })
 }
 
+/// `only:changes` / `except:changes`: satisfied without change information (GitLab).
+fn policy_changes(
+    policy: &RefPolicy,
+    scope: &Scope<'_>,
+    repo: &dyn RepoQuery,
+) -> Result<bool, String> {
+    Ok(match repo.changed_paths(None)? {
+        None => true,
+        Some(paths) => glob::any_match(&compile_globs(&policy.changes, scope), &paths),
+    })
+}
+
+/// Whether `only` lets the job in: every kind that is given must match.
+pub(crate) fn only_matches(
+    policy: &RefPolicy,
+    ctx: &RefContext<'_>,
+    scope: &Scope<'_>,
+    repo: &dyn RepoQuery,
+) -> Result<bool, String> {
+    if policy.variables.is_empty() && policy.changes.is_empty() {
+        return Ok(refs_match(policy, ctx));
+    }
+    Ok((policy.refs.is_empty() || refs_match(policy, ctx))
+        && (policy.variables.is_empty() || policy.variables.iter().any(|e| e.evaluate(scope)))
+        && (policy.changes.is_empty() || policy_changes(policy, scope, repo)?))
+}
+
+/// Whether `except` keeps the job out: any kind that is given may match.
+pub(crate) fn except_matches(
+    policy: &RefPolicy,
+    ctx: &RefContext<'_>,
+    scope: &Scope<'_>,
+    repo: &dyn RepoQuery,
+) -> Result<bool, String> {
+    Ok(refs_match(policy, ctx)
+        || policy.variables.iter().any(|e| e.evaluate(scope))
+        || (!policy.changes.is_empty() && policy_changes(policy, scope, repo)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,6 +217,7 @@ mod tests {
     fn pol(refs: &[&str]) -> RefPolicy {
         RefPolicy {
             refs: refs.iter().map(|s| (*s).to_owned()).collect(),
+            ..RefPolicy::default()
         }
     }
 

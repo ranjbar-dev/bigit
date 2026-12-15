@@ -104,15 +104,14 @@ BiGit supports a subset of GitLab CI. Paste your file into **CI lint** or open i
 
 | GitLab | In BiGit |
 |---|---|
-| Top-level `image`, `services`, `cache`, `before_script`, `after_script` | Not accepted: move them under `default:` |
 | `include:remote`, `include:template`, `include:component` | Not supported: copy the file into the repository and use `include:local`, or use `include:project` from a project on the same instance |
 | Wildcards in `include:local`, and `rules` or `inputs` on an include | Not supported |
 | `spec:inputs` (CI inputs) | Not supported |
 | `!reference` | Not supported: use `extends` or YAML anchors |
 | `trigger` (child and multi-project pipelines) | Not supported |
 | `needs:project`, `needs:pipeline`, `rules:needs` | Not supported |
-| `release`, `pages`, `secrets`, `id_tokens`, `identity`, `inherit`, `hooks`, `dast_configuration` | Not supported |
-| `only` / `except` with `variables`, `changes` or `kubernetes` | Only `refs` is supported: rewrite them as `rules` |
+| `release`, `pages`, `secrets`, `id_tokens`, `identity`, `hooks`, `dast_configuration` | Not supported |
+| `only:kubernetes`, `except:kubernetes` | Not supported |
 | `retry:exit_codes`, `retry` above 2 | Not supported: `retry` is 0 to 2, with `when` reasons |
 | `workflow:auto_cancel` | Not supported: use **Auto-cancel redundant pipelines** in the project's CI/CD settings and `interruptible` |
 | `cache:fallback_keys` | Not supported |
