@@ -186,7 +186,7 @@ test("a Maintainer adds and removes a deploy key", async () => {
   await page.getByRole("button", { name: "Add new key" }).click();
   const add = form(page, "Add new deploy key");
   await add.getByLabel("Title").fill(title);
-  await add.getByLabel("Key").fill(ed25519("e2e@settings"));
+  await add.getByLabel("Key", { exact: true }).fill(ed25519("e2e@settings"));
   await add.getByLabel(/Grant write permissions to this key/).check();
   await authorizeForm(page, "Add key", w.owner.password);
   await add.getByRole("button", { name: "Add key" }).click();
