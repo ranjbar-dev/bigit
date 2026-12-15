@@ -79,7 +79,14 @@ const to = (full: string, ...parts: string[]) =>
 
 /** Sidebar entries for a project, grouped like GitLab's Plan / Code / Deploy / Settings. */
 export function contentLinks(
-  project: Pick<Models["Project"], "full_path" | "access_level" | "visibility">,
+  project: Pick<
+    Models["Project"],
+    | "full_path"
+    | "access_level"
+    | "visibility"
+    | "wiki_enabled"
+    | "snippets_enabled"
+  >,
   section: "plan" | "code" | "deploy" | "settings",
 ): NavLink[] {
   const full = project.full_path;
@@ -89,12 +96,14 @@ export function contentLinks(
     case "plan":
       return [
         { label: "Issue boards", href: to(full, "boards"), icon: SquareKanban },
-        { label: "Wiki", href: to(full, "wikis"), icon: BookText },
+        ...(project.wiki_enabled === false
+          ? []
+          : [{ label: "Wiki", href: to(full, "wikis"), icon: BookText }]),
       ];
     case "code":
-      return [
-        { label: "Snippets", href: to(full, "snippets"), icon: FileCode },
-      ];
+      return project.snippets_enabled === false
+        ? []
+        : [{ label: "Snippets", href: to(full, "snippets"), icon: FileCode }];
     case "deploy":
       return reader
         ? [{ label: "Releases", href: to(full, "releases"), icon: Rocket }]
@@ -126,11 +135,17 @@ export function groupContentLinks(group: Pick<Models["Group"], "full_path">) {
 /** "Create new" menu entries. */
 export function contentCreateLinks(
   project:
-    | Pick<Models["Project"], "full_path" | "access_level" | "archived">
+    | Pick<
+        Models["Project"],
+        "full_path" | "access_level" | "archived" | "snippets_enabled"
+      >
     | undefined,
 ): NavLink[] {
   return [
-    ...(project && !project.archived && project.access_level >= 20
+    ...(project &&
+    !project.archived &&
+    project.snippets_enabled !== false &&
+    project.access_level >= 20
       ? [
           {
             label: "New snippet in this project",

@@ -21,6 +21,7 @@ import { navigate } from "@/features/shared/navigate";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { CopyField } from "@/features/content/ui";
 import { conflict, id, projectSchema, slug } from "./validation";
+import { ProjectFeatures } from "./features";
 
 type Project = Models["Project"];
 
@@ -448,13 +449,16 @@ export function Settings({ project }: { project: Project }) {
       >
         <Naming project={project} editable={owner && !archived} />
       </SettingsBlock>
-      {owner && !archived && (
+      {!archived && (
         <SettingsBlock
           id="permissions"
           title="Visibility, project features, permissions"
           description="Choose the visibility level and turn project features on or off."
         >
-          <Visibility project={project} />
+          <div className="grid gap-8">
+            {owner && <Visibility project={project} />}
+            <ProjectFeatures project={project} />
+          </div>
         </SettingsBlock>
       )}
       {owner && (

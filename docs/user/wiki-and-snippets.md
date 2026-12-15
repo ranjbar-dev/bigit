@@ -2,6 +2,8 @@
 
 Each project has a wiki for longer documentation. Snippets store small pieces of code or text, either on their own (personal snippets) or in a project. Both are kept in Git repositories, so every change is versioned and you can clone them.
 
+A Maintainer can turn the wiki or project snippets off: open **Settings > General**, expand **Visibility, project features, permissions**, clear **Wiki** or **Snippets** and select **Save changes**. A turned-off feature leaves the sidebar, and its pages and Git repository are not found until it is turned on again. Nothing is deleted.
+
 ## Project wiki
 
 The wiki uses GitLab's URLs: `/<group>/<project>/-/wikis/<page>`. The wiki repository is created when the first page is saved.

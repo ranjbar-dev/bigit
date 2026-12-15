@@ -119,7 +119,7 @@ Merge request settings are described in [Merge request settings](merge-requests.
 **General settings** has three sections:
 
 - **Naming**: the **Project name** (Owners can change it), the **Project ID** with a copy button, and the project description.
-- **Visibility, project features, permissions**: the **Project visibility** (Owners).
+- **Visibility, project features, permissions**: the **Project visibility** (Owners) and, for Maintainers, switches for **Wiki**, **Snippets**, **Container registry**, **Package registry** and **Git Large File Storage (LFS)**. Select **Save changes** after changing them. Turned-off features leave the sidebar and their pages are not found.
 - **Advanced** (Owners): change the path, archive, transfer or delete the project.
 
 Changes are saved on the page; a message confirms them.

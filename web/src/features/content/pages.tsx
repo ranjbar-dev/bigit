@@ -2,6 +2,7 @@
 import { Suspense } from "react";
 import dynamic from "next/dynamic";
 import { Skeleton } from "@/features/shared/form";
+import { NotFound } from "@/features/issues/components";
 import { ProjectMarkdown } from "@/features/markdown/tools";
 import type { Group, Project } from "@/features/issues/model";
 
@@ -59,6 +60,12 @@ export function ContentPages({
         id={argument ? Number(argument) : undefined}
       />
     );
+  else if (
+    (view === "wikis" && item.wiki_enabled === false) ||
+    (view === "snippets" && item.snippets_enabled === false)
+  )
+    // A feature turned off reads like a missing page.
+    page = <NotFound what="page" />;
   else if (view === "wikis")
     page = <WikiPages project={item} route={route.slice(1)} />;
   else if (view === "snippets")
