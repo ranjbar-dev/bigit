@@ -13,6 +13,7 @@ import {
   Skeleton,
 } from "@/features/shared/form";
 import { LoadMore, usePages } from "@/features/shared/pages";
+import { SettingsPage } from "@/features/shared/settings";
 import type { Project } from "./model";
 
 const types = {
@@ -102,15 +103,13 @@ function TokenList({
   );
 }
 
-export function ProjectTokens({ project }: { project: Project }) {
-  const readOnly = useContext(ReadOnlySession);
+/** Token settings unlock with sudo for 10 minutes; an elevated session is unlocked already. */
+function useUnlocked() {
   const [unlocked, setUnlocked] = useState<number>();
-  // A session that is already re-authenticated does not need to confirm again.
   const active = useElevated();
   useEffect(() => {
     if (active) setUnlocked((current) => current ?? Date.now());
   }, [active]);
-  const [kind, setKind] = useState<Kind>("project");
   useEffect(() => {
     if (!unlocked) return;
     const remaining = unlocked + 10 * 60 * 1000 - Date.now();
@@ -121,67 +120,77 @@ export function ProjectTokens({ project }: { project: Project }) {
       clearTimeout(timer);
     };
   }, [unlocked]);
+  return [unlocked, setUnlocked] as const;
+}
+
+/** The tokens of one kind behind the sudo step (Owner only, like the API). */
+function LockedTokens({ project, kind }: { project: Project; kind: Kind }) {
+  const [unlocked, setUnlocked] = useUnlocked();
+  return unlocked ? (
+    <>
+      <div>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setUnlocked(undefined);
+          }}
+        >
+          Lock token settings
+        </Button>
+      </div>
+      <TokenList project={project} kind={kind} unlocked={unlocked} />
+    </>
+  ) : (
+    <Panel className="max-w-xl">
+      <Form
+        submit="Continue"
+        onSave={async (fields) => {
+          const started = Date.now();
+          await sudo(fields.password);
+          setUnlocked(started);
+        }}
+      >
+        <p>
+          Confirm your identity to view {types[kind].title.toLowerCase()} for up
+          to 10 minutes.
+        </p>
+        <CurrentPassword />
+      </Form>
+    </Panel>
+  );
+}
+
+/** Settings > Access tokens: project access tokens (Owner). */
+export function ProjectTokens({ project }: { project: Project }) {
+  const readOnly = useContext(ReadOnlySession);
   if (project.access_level !== 50 || readOnly) return <NotFound what="page" />;
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Access tokens</h2>
-        {unlocked && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              setUnlocked(undefined);
-            }}
-          >
-            Lock token settings
-          </Button>
-        )}
-      </div>
-      <p className="text-muted">
-        These tokens only grant access to this project. They stay active if
-        their creator leaves the project.
+    <SettingsPage
+      path={project.full_path}
+      page="Access tokens"
+      title="Access token settings"
+      description="Project access tokens only grant access to this project. They stay active if their creator leaves the project."
+    >
+      <LockedTokens project={project} kind="project" />
+    </SettingsPage>
+  );
+}
+
+/**
+ * Settings > Repository > Deploy tokens: tokens for registries, packages and
+ * Git over HTTPS (Owner in sudo mode, like the API).
+ */
+export function DeployTokens({ project }: { project: Project }) {
+  const readOnly = useContext(ReadOnlySession);
+  if (project.access_level !== 50 || readOnly) return null;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <p className="max-w-3xl text-sm text-muted">
+        Deploy tokens give a server or script access to this project&rsquo;s
+        repository, container registry or package registry without a user
+        account. They stay active if their creator leaves the project.
       </p>
-      {unlocked ? (
-        <>
-          <div className="flex flex-wrap gap-2">
-            {(["project", "deploy"] as const).map((value) => (
-              <Button
-                variant={value === kind ? "default" : "outline"}
-                aria-pressed={value === kind}
-                key={value}
-                onClick={() => {
-                  setKind(value);
-                }}
-              >
-                {types[value].title}
-              </Button>
-            ))}
-          </div>
-          <TokenList
-            key={kind}
-            project={project}
-            kind={kind}
-            unlocked={unlocked}
-          />
-        </>
-      ) : (
-        <Panel className="max-w-xl">
-          <Form
-            submit="Continue"
-            onSave={async (fields) => {
-              const started = Date.now();
-              await sudo(fields.password);
-              setUnlocked(started);
-            }}
-          >
-            <p>
-              Confirm your identity to view project access tokens and deploy
-              tokens for up to 10 minutes.
-            </p>
-            <CurrentPassword />
-          </Form>
-        </Panel>
-      )}
-    </>
+      <LockedTokens project={project} kind="deploy" />
+    </div>
   );
 }

@@ -654,8 +654,12 @@ export function Overview({
     "visibility" in item
   )
     return <RepositorySettings key={item.id} project={item} />;
-  if (tokens && (!("visibility" in item) || item.access_level !== 50))
-    return <NotFound what="page" />;
+  if (tokens)
+    return "visibility" in item ? (
+      <ProjectTokens key={item.id} project={item} />
+    ) : (
+      <NotFound what="page" />
+    );
   const full = "/" + item.full_path;
   const segments = item.full_path.split("/");
   return (
@@ -689,14 +693,10 @@ export function Overview({
               </li>
             );
           })}
-          {(members || tokens || mergeSettings) && (
+          {(members || mergeSettings) && (
             <li className="flex gap-2" aria-current="page">
               <ChevronRight aria-hidden size={12} />
-              {tokens
-                ? "Access tokens"
-                : mergeSettings
-                  ? "Merge request settings"
-                  : "Members"}
+              {mergeSettings ? "Merge request settings" : "Members"}
             </li>
           )}
         </ol>
@@ -726,9 +726,7 @@ export function Overview({
           </div>
         }
       >
-        {tokens && "visibility" in item ? (
-          <ProjectTokens key={item.id} project={item} />
-        ) : mergeSettings && "visibility" in item ? (
+        {mergeSettings && "visibility" in item ? (
           <MergeRequestSettings key={item.id} project={item} />
         ) : members ? (
           <Members item={item} />

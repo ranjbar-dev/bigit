@@ -88,8 +88,18 @@ describe("Repository settings", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it("shows Deploy tokens to Owners only", () => {
+    mountSettings({ access_level: 50 });
+    expect(
+      screen.getByRole("heading", { name: "Deploy tokens" }),
+    ).toBeDefined();
+    cleanup();
+    mountSettings({ access_level: 40 });
+    expect(screen.queryByRole("heading", { name: "Deploy tokens" })).toBeNull();
+  });
+
   it("has GitLab's blocks in GitLab's order", () => {
-    mountSettings();
+    mountSettings({ access_level: 50 });
     expect(
       screen.getByRole("heading", { level: 1, name: "Repository settings" }),
     ).toBeDefined();
@@ -100,6 +110,7 @@ describe("Repository settings", () => {
       "Protected branches",
       "Protected tags",
       "Deploy keys",
+      "Deploy tokens",
       "Git Large File Storage (LFS)",
     ]);
     expand("Mirroring repositories");

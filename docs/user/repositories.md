@@ -82,6 +82,7 @@ Maintainers and Owners open **Settings > Repository** (`/<group>/<project>/-/set
 - **Mirroring repositories**: a link to the mirroring page. See [Mirroring](#mirroring).
 - **Protected branches** and **Protected tags**: see below.
 - **Deploy keys**: SSH keys that give a server access to this repository. See [Deploy keys](#deploy-keys).
+- **Deploy tokens** (Owners): tokens for Git over HTTPS and the registries. See [Project access tokens and deploy tokens](groups-and-projects.md#project-access-tokens-and-deploy-tokens).
 - **Git Large File Storage (LFS)**: turn LFS on or off and see the storage used. See [Git LFS](#git-lfs).
 
 ## Protected branches and tags

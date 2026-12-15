@@ -6,6 +6,7 @@ import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { link, type Project } from "./model";
 import { ProtectedRefs } from "./refs";
 import { DeployKeys } from "./deploy_keys";
+import { DeployTokens } from "./tokens";
 
 /**
  * `/<project>/-/settings/repository` (GitLab: Settings > Repository), for
@@ -52,6 +53,15 @@ export function RepositorySettings({ project }: { project: Project }) {
       >
         <DeployKeys project={project} />
       </SettingsBlock>
+      {project.access_level >= 50 && (
+        <SettingsBlock
+          id="deploy-tokens"
+          title="Deploy tokens"
+          description="Deploy tokens allow access to packages, your repository and registry images."
+        >
+          <DeployTokens project={project} />
+        </SettingsBlock>
+      )}
       <SettingsBlock
         id="lfs"
         title="Git Large File Storage (LFS)"

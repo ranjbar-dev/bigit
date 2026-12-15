@@ -176,14 +176,15 @@ Project access tokens and deploy tokens give a script or service access to one p
 
 Use them for Git over HTTPS, the container registry and the package registries. Their scopes are `read_repository`, `write_repository`, `read_registry`, `write_registry`, `read_package` and `write_package`.
 
+Only Owners manage them. Project access tokens are under **Settings > Access tokens**; deploy tokens are under **Settings > Repository**, in the **Deploy tokens** section (like GitLab).
+
 To create one:
 
-1. Select **Settings > Access tokens** in the sidebar.
-2. Enter your current password and select **Continue**. The token settings stay unlocked for 15 minutes; select **Lock token settings** to lock them sooner.
-3. Choose **Project access tokens** or **Deploy tokens**.
-4. Select **Add project access token** or **Add deploy token**.
-5. Enter a **Token name** (up to 100 characters), choose the **Scopes** and an **Expiration date** within the next 365 days.
-6. Select **Create token** and copy the token. You can't view it again.
+1. Open **Settings > Access tokens**, or **Settings > Repository** and expand **Deploy tokens**.
+2. Enter your current password and select **Continue**. The token settings stay unlocked for 10 minutes; select **Lock token settings** to lock them sooner.
+3. Select **Add project access token** or **Add deploy token**.
+4. Enter a **Token name** (up to 100 characters), choose the **Scopes** and an **Expiration date** within the next 365 days.
+5. Select **Create token** and copy the token. You can't view it again.
 
 To revoke a token, select **Revoke** and confirm. Anything using it loses access at once.
 

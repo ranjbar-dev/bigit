@@ -1,7 +1,7 @@
 import { render, cleanup, screen, fireEvent } from "@testing-library/react";
 import { afterEach, it, expect, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ProjectTokens } from "./tokens";
+import { DeployTokens, ProjectTokens } from "./tokens";
 import { api, ApiFailure } from "@/lib/api/client";
 import { ReadOnlySession } from "@/features/shared/form";
 import { repositoryRoute, type Project } from "./model";
@@ -21,14 +21,19 @@ const project: Project = {
   remove_source_branch_after_merge: false,
   access_level: 50,
 };
-function mount(properties: Partial<Project> = {}, readOnly = false) {
+function mount(
+  properties: Partial<Project> = {},
+  readOnly = false,
+  deploy = false,
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const Tokens = deploy ? DeployTokens : ProjectTokens;
   render(
     <QueryClientProvider client={client}>
       <ReadOnlySession.Provider value={readOnly}>
-        <ProjectTokens project={{ ...project, ...properties }} />
+        <Tokens project={{ ...project, ...properties }} />
       </ReadOnlySession.Provider>
     </QueryClientProvider>,
   );
@@ -99,10 +104,12 @@ it.each(["access_tokens", "deploy_tokens"])(
       response: new Response(),
       data: [],
     });
-    const client = mount();
+    const client = mount({}, false, deploy);
     unlock();
-    await screen.findByText("No project access tokens yet.");
-    if (deploy) click("Deploy tokens");
+    await screen.findByText(
+      deploy ? "No deploy tokens yet." : "No project access tokens yet.",
+    );
+    expect(screen.queryByRole("button", { name: "Deploy tokens" })).toBeNull();
     fireEvent.click(
       await screen.findByRole("button", {
         name: deploy ? "Add deploy token" : "Add project access token",
@@ -163,3 +170,24 @@ it("allows revocation but blocks issuing tokens on an archived project", async (
     { params: { path: { id: 5, token_id: 8 } } },
   );
 });
+
+it("titles the Access tokens page and keeps deploy tokens off it", () => {
+  mount();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Access token settings" }),
+  ).toBeDefined();
+  expect(screen.getByText(/view project access tokens/)).toBeDefined();
+  expect(screen.queryByText(/deploy token/i)).toBeNull();
+});
+it.each([
+  [40, false],
+  [50, true],
+] as const)(
+  "renders no deploy tokens for level %i with impersonation %s",
+  (access_level, readOnly) => {
+    const get = vi.spyOn(api, "GET");
+    mount({ access_level }, readOnly, true);
+    expect(screen.queryByLabelText("Current password")).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  },
+);
