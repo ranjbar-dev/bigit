@@ -209,11 +209,11 @@ export function Dashboard({ kind }: { kind: Kind }) {
       }
       actions={
         <div className="flex flex-wrap gap-2">
-          {!isGroup && (
-            <Button asChild variant="outline">
-              <Link href="/projects/restore">Restore project</Link>
-            </Button>
-          )}
+          <Button asChild variant="outline">
+            <Link href={isGroup ? "/groups/restore" : "/projects/restore"}>
+              Restore {kind}
+            </Link>
+          </Button>
           {create}
         </div>
       }

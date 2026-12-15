@@ -11,7 +11,11 @@ import { toast } from "sonner";
 import { api, ApiFailure, type Models } from "@/lib/api/client";
 import { navigate } from "@/features/shared/navigate";
 import { buildNav } from "@/features/shell/nav";
-import { GroupGeneralSettings } from "./group_settings";
+import {
+  GroupGeneralSettings,
+  GroupRestore,
+  transferTargets,
+} from "./group_settings";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/features/shared/navigate", () => ({ navigate: vi.fn() }));
@@ -212,6 +216,170 @@ describe("Permissions and group features", () => {
       /credentials or session/,
     );
     expect(patch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Advanced: transfer, delete and restore", () => {
+  const owned = (id: number, full_path: string, access_level = 50) => ({
+    ...group,
+    id,
+    namespace_id: id + 100,
+    full_path,
+    name: full_path,
+    access_level,
+  });
+  const list = [
+    owned(2, "org"),
+    owned(7, "org/team"),
+    owned(8, "org/team/sub"),
+    owned(9, "other"),
+    owned(10, "maintained", 40),
+    owned(11, "org/teams"),
+  ];
+  function withGroups(properties: Partial<Models["Group"]> = {}) {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData(["group", "list"], {
+      pages: [{ data: list }],
+      pageParams: [0],
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <GroupGeneralSettings group={{ ...group, ...properties }} />
+      </QueryClientProvider>,
+    );
+    click(/Expand\s+Advanced/);
+    return client;
+  }
+
+  it("offers owned groups outside the subtree, the parent excluded", () => {
+    expect(transferTargets(group, list).map((g) => g.full_path)).toEqual([
+      "other",
+      "org/teams",
+    ]);
+    withGroups();
+    expect(
+      screen
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+        .filter((text) => text !== "Choose a group"),
+    ).toEqual(["No parent group (top level)", "other", "org/teams"]);
+  });
+
+  it("does not offer the top level to a top-level group", () => {
+    withGroups({ parent_id: null, full_path: "org/team" });
+    expect(screen.queryByText("No parent group (top level)")).toBeNull();
+  });
+
+  it("requires the typed path and shows the reasons of a 409", async () => {
+    const post = vi.spyOn(api, "POST").mockRejectedValue(new ApiFailure(409));
+    withGroups();
+    fill("Select parent group", "9");
+    const confirm = screen.getAllByLabelText("Confirm group path")[0];
+    fireEvent.change(confirm, { target: { value: "team" } });
+    click("Transfer group");
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /full group path/,
+    );
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.change(confirm, {
+      target: { value: "org/team" },
+    });
+    click("Transfer group");
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(
+        /more than 10 levels deep/,
+      );
+    });
+    expect(post).toHaveBeenCalledWith("/api/v1/groups/{id}/transfer", {
+      params: { path: { id: 7 } },
+      body: { group_id: 9 },
+    });
+  });
+
+  it("moves to the top level and opens the new URL", async () => {
+    const moved = { ...group, parent_id: null, full_path: "team" };
+    const post = vi.spyOn(api, "POST").mockResolvedValue(ok(moved));
+    const client = withGroups();
+    fill("Select parent group", "top");
+    fireEvent.change(screen.getAllByLabelText("Confirm group path")[0], {
+      target: { value: "org/team" },
+    });
+    click("Transfer group");
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith("/team");
+    });
+    expect(post).toHaveBeenCalledWith("/api/v1/groups/{id}/transfer", {
+      params: { path: { id: 7 } },
+      body: {},
+    });
+    expect(client.getQueryData(["resource", "team"])).toEqual(moved);
+  });
+
+  it("deletes with the typed path after sudo, then offers the restore page", async () => {
+    const post = vi.spyOn(api, "POST").mockResolvedValue({
+      response: new Response(null, { status: 204 }),
+      data: undefined,
+    });
+    vi.spyOn(api, "GET").mockResolvedValue(ok({ sudo_expires_at: null }));
+    const remove = vi.spyOn(api, "DELETE").mockResolvedValue({
+      response: new Response(null, { status: 204 }),
+      data: undefined,
+    });
+    withGroups();
+    const confirm = screen.getAllByLabelText("Confirm group path")[1];
+    fireEvent.change(confirm, {
+      target: { value: "org/team" },
+    });
+    fill("Current password", crypto.randomUUID());
+    click("Delete group");
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith("/groups/restore?id=7", {
+        replace: true,
+      });
+    });
+    expect(post.mock.calls[0]?.[0]).toBe("/api/v1/auth/sudo");
+    expect(remove).toHaveBeenCalledWith("/api/v1/groups/{id}", {
+      params: { path: { id: 7 } },
+      body: { confirm: "org/team" },
+    });
+  });
+
+  it("does not delete without the exact path", async () => {
+    const post = vi.spyOn(api, "POST");
+    const remove = vi.spyOn(api, "DELETE");
+    withGroups();
+    fireEvent.change(screen.getAllByLabelText("Confirm group path")[1], {
+      target: { value: "org" },
+    });
+    fill("Current password", crypto.randomUUID());
+    click("Delete group");
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /full group path/,
+    );
+    expect(post).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("restores by ID and explains a deleted parent", async () => {
+    const post = vi
+      .spyOn(api, "POST")
+      .mockRejectedValueOnce(new ApiFailure(409))
+      .mockResolvedValueOnce(ok(group));
+    render(<GroupRestore groupId="7" />);
+    expect(post).not.toHaveBeenCalled();
+    click("Restore group");
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /parent group first/,
+    );
+    click("Restore group");
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith("/org/team", { replace: true });
+    });
+    expect(post).toHaveBeenCalledWith("/api/v1/groups/{id}/restore", {
+      params: { path: { id: 7 } },
+    });
   });
 });
 

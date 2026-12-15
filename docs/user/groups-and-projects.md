@@ -28,6 +28,20 @@ The list only shows what you can see. Projects of subgroups appear on each subgr
 
 Scripts can read the same lists with `GET /api/v1/groups/:id/projects` and `GET /api/v1/groups/:id/subgroups` (a personal access token with the `read_api` scope is enough).
 
+### Group settings
+
+Owners of a group open its settings with **Settings** in the group header, or **Settings > General** in the sidebar (`/<group>/-/settings/general`). Other members don't see this page. Select **Expand** to open a section:
+
+- **Naming**: change the **Group name** and the **Group description (optional)**, then select **Save changes**. The **Group ID** is shown with a copy button.
+- **Permissions and group features**: require two-factor authentication for the group's members. See [Enforced two-factor authentication](account-security.md#enforced-two-factor-authentication).
+- **Advanced**: change the group URL, transfer the group or delete it.
+
+To change the group URL, enter the new path under **Change group URL** and select **Change group URL**. The URLs of every subgroup and project inside change with it. Old URLs redirect to the new ones and stay reserved, but update your local Git remotes.
+
+To move a group, under **Transfer group** choose the new parent in **Select parent group** (a group you own, or **No parent group (top level)**), type the group's full path to confirm and select **Transfer group**. A transfer is refused when the group is already there, the destination is inside the group, the result would be more than 10 levels deep, the path is taken in the destination, or the destination is less visible than the group.
+
+To delete a group, under **Delete group** type its full path, enter your current password and select **Delete group**. Its subgroups and projects are deleted with it. An Owner can restore it for seven days: go to **Groups**, select **Restore group**, enter the **Group ID** and select **Restore group**. A subgroup can't be restored while its parent group is deleted.
+
 Groups also have group-wide pages in the sidebar: **Issues** and **Merge requests** (lists across every project in the group and its subgroups), **Labels** and **Milestones**. See [Issues](issues.md) and [Merge requests](merge-requests.md).
 
 ## Projects
@@ -81,7 +95,7 @@ You can't change your own membership, and a project or group always keeps at lea
 | Manage members | No | No | No | No | Yes |
 | Rename, change visibility, archive, transfer or delete a project | No | No | No | No | Yes |
 | Manage project access tokens and deploy tokens | No | No | No | No | Yes |
-| Require two-factor authentication for a group | No | No | No | No | Yes |
+| Rename, transfer or delete a group; require two-factor authentication for it | No | No | No | No | Yes |
 
 Authors of issues and merge requests can also edit their own titles and descriptions and close or reopen them. Protected branch rules can narrow who may push to or merge into a branch. See [Protected branches and tags](repositories.md#protected-branches-and-tags).
 
