@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions(user_id,token_hash,csrf_hash,ip,mfa_verified,expires_at)\n                 VALUES($1,$2,$2,'127.0.0.1',true,now()+interval '1 day') RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8434c26d727b0cf7ad589da04c9d50650e5a66d0821b1959abc84b38c39a7e09"
+}

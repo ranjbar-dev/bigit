@@ -16,6 +16,8 @@ pub enum Outcome {
 /// queue the security email, all in one transaction.
 pub async fn disable_totp(pool: &PgPool, user: i64, session: &NewSession<'_>) -> Result<Outcome> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     // The sudo session must still be live when the change commits.
     lock_sudo(&mut tx, user, session.previous).await?;
     let Some(row) = sqlx::query!(
@@ -68,6 +70,8 @@ pub async fn replace_recovery_codes(
     codes: &[Vec<u8>],
 ) -> Result<Outcome> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let enabled = sqlx::query_scalar!(
         r#"SELECT (totp_enabled_at IS NOT NULL) AS "enabled!" FROM users
         WHERE id=$1 AND state='active' AND NOT is_bot FOR UPDATE"#,

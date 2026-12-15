@@ -42,6 +42,8 @@ pub struct Changes<'a> {
 /// Returns false if the account is not active.
 pub async fn update(pool: &PgPool, id: i64, changes: &Changes<'_>) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let (png, gif, remove) = match changes.avatar {
         Avatar::Keep => (None, None, false),
         Avatar::Replace { png, gif } => (Some(png), gif, false),
@@ -140,6 +142,8 @@ pub async fn request_email(
     nonce: &str,
 ) -> Result<()> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     sqlx::query!(
         "SELECT id FROM users WHERE id=$1 AND state='active' FOR UPDATE",
         id
@@ -210,6 +214,8 @@ where
     F: FnOnce(i64, &str) -> Option<String>,
 {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let Some(change) = sqlx::query!(
         r#"SELECT u.email::text AS "previous!",c.email::text AS "next!" FROM users u
         JOIN email_changes c ON c.user_id=u.id

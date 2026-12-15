@@ -30,6 +30,8 @@ pub async fn change(
         return Ok(Err(Refusal::Myself));
     }
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     if matches!(op, Change::Block)
         && let Some(refusal) = crate::admin_users::guard_block(&mut tx, actor, id).await?
     {
