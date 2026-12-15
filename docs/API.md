@@ -340,7 +340,7 @@ There is no `Last-Event-ID` replay: after any reconnect, refetch what is on scre
 | `instance:admin` | administrators | users, projects, groups, settings, invitations, the audit log |
 | `instance:runners` | administrators and Maintainers of any project or group | instance runners |
 
-Area topics the caller may not follow are accepted and stay silent like other topics. Access is checked again for every event; a caller who lost access to an area stops getting its events for the rest of the stream. Besides the per-user and per-address caps, one session may hold 8 open streams and open at most 120 per minute (429 beyond). A runner going offline (no contact for 2 hours) produces no event.
+Area topics the caller may not follow are accepted and stay silent like other topics. Access is checked again for every event; a caller who lost access to an area stops getting its events for the rest of the stream. Besides the per-user and per-address caps, one session may open at most 300 streams per minute (429 beyond; every page with other topics reopens its tab's stream). A runner going offline (no contact for 2 hours) produces no event.
 
 ## Issues and planning (M3)
 

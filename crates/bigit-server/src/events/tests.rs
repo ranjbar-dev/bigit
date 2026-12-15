@@ -919,42 +919,36 @@ async fn bursts_are_coalesced_per_area(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
-async fn sessions_and_reconnect_storms_are_capped(pool: PgPool) {
+async fn reconnect_storms_are_capped_per_session(pool: PgPool) {
     let w = world(&pool).await;
     let hub = Hub::new(
         pool.clone(),
         Limits {
-            per_session: 2,
             opens_per_minute: 4,
             ..limits()
         },
     );
+    // Tabs of one session are only bound by the per-user cap.
     let a = open(&pool, &hub, Some(&w.owner), "todos", "192.0.2.1").await;
     let b = open(&pool, &hub, Some(&w.owner), "todos", "192.0.2.1").await;
-    assert_eq!((a.status(), b.status()), (Status::OK, Status::OK));
-    // A third tab of the same session is refused; another session is not.
-    assert_eq!(
-        open(&pool, &hub, Some(&w.owner), "todos", "192.0.2.1")
-            .await
-            .status(),
-        429
-    );
-    let other = open(&pool, &hub, Some(&w.member), "todos", "192.0.2.1").await;
-    assert_eq!(other.status(), 200);
-    // Closing frees the slot, but reconnecting in a loop runs out of opens.
-    drop(a);
     let c = open(&pool, &hub, Some(&w.owner), "todos", "192.0.2.1").await;
-    assert_eq!(c.status(), 200);
-    drop(b);
+    assert_eq!(
+        (a.status(), b.status(), c.status()),
+        (Status::OK, Status::OK, Status::OK)
+    );
+    drop((a, b, c));
     let d = open(&pool, &hub, Some(&w.owner), "todos", "192.0.2.1").await;
     assert_eq!(d.status(), 200);
-    drop((c, d));
+    drop(d);
     // Four opens this minute: the fifth is refused although no stream is open.
-    assert_eq!(hub.connections(), 1);
+    assert_eq!(hub.connections(), 0);
     assert_eq!(
         open(&pool, &hub, Some(&w.owner), "todos", "192.0.2.1")
             .await
             .status(),
         429
     );
+    // Another session has its own budget.
+    let other = open(&pool, &hub, Some(&w.member), "todos", "192.0.2.1").await;
+    assert_eq!(other.status(), 200);
 }

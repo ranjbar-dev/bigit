@@ -58,9 +58,8 @@ pub(crate) struct Limits {
     pub heartbeat: Duration,
     pub lifetime: Duration,
     pub session_check: Duration,
-    /// Open streams per browser session (one per tab is the norm).
-    pub per_session: usize,
-    /// Streams a user may open per minute (topic changes reopen the stream).
+    /// Streams one browser session may open per minute: every page with other
+    /// topics reopens its tab's stream, so this only stops reconnect loops.
     pub opens_per_minute: u32,
     /// Bursts of changes within this window reach a stream as one event per area.
     pub coalesce: Duration,
@@ -78,8 +77,7 @@ impl Default for Limits {
             heartbeat: Duration::from_secs(20),
             lifetime: Duration::from_secs(30 * 60),
             session_check: Duration::from_secs(30),
-            per_session: 8,
-            opens_per_minute: 120,
+            opens_per_minute: 300,
             coalesce: Duration::from_millis(150),
             pending: 4096,
         }
@@ -107,9 +105,8 @@ struct Registry {
     conns: HashMap<u64, Conn>,
     channels: HashMap<Channel, HashSet<u64>>,
     users: HashMap<i64, usize>,
-    sessions: HashMap<i64, usize>,
     ips: HashMap<String, usize>,
-    /// Stream opens per user in the current minute.
+    /// Stream opens per session in the current minute.
     opens: HashMap<i64, (Instant, u32)>,
     closed: bool,
 }
@@ -139,23 +136,17 @@ impl Registry {
                 self.ips.remove(&conn.ip);
             }
         }
-        if let Some(n) = self.sessions.get_mut(&conn.session) {
-            *n -= 1;
-            if *n == 0 {
-                self.sessions.remove(&conn.session);
-            }
-        }
     }
 
-    /// Count one stream open of `user`; false beyond the per-minute budget.
-    fn opened(&mut self, user: i64, budget: u32) -> bool {
+    /// Count one stream open of `session`; false beyond the per-minute budget.
+    fn opened(&mut self, session: i64, budget: u32) -> bool {
         let now = Instant::now();
         // Forget finished windows now and then so the map stays small.
         if self.opens.len() > 10_000 {
             self.opens
                 .retain(|_, (start, _)| now.duration_since(*start) < Duration::from_secs(60));
         }
-        let (start, count) = self.opens.entry(user).or_insert((now, 0));
+        let (start, count) = self.opens.entry(session).or_insert((now, 0));
         if now.duration_since(*start) >= Duration::from_secs(60) {
             *start = now;
             *count = 0;
@@ -612,12 +603,19 @@ impl Hub {
             return Err(Refused::Closed);
         }
         let l = self.limits;
-        if r.conns.len() >= l.total
-            || r.users.get(&user).copied().unwrap_or(0) >= l.per_user
-            || r.sessions.get(&session).copied().unwrap_or(0) >= l.per_session
-            || r.ips.get(ip).copied().unwrap_or(0) >= l.per_ip
-            || !r.opened(user, l.opens_per_minute)
-        {
+        let refused = if r.conns.len() >= l.total {
+            Some("total")
+        } else if r.users.get(&user).copied().unwrap_or(0) >= l.per_user {
+            Some("per_user")
+        } else if r.ips.get(ip).copied().unwrap_or(0) >= l.per_ip {
+            Some("per_ip")
+        } else if !r.opened(session, l.opens_per_minute) {
+            Some("opens_per_minute")
+        } else {
+            None
+        };
+        if let Some(cap) = refused {
+            tracing::info!(cap, "event stream refused");
             return Err(Refused::TooMany);
         }
         r.next += 1;
@@ -628,7 +626,6 @@ impl Hub {
             r.channels.entry(*channel).or_default().insert(id);
         }
         *r.users.entry(user).or_default() += 1;
-        *r.sessions.entry(session).or_default() += 1;
         *r.ips.entry(ip.to_owned()).or_default() += 1;
         r.conns.insert(
             id,
