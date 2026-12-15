@@ -1,4 +1,5 @@
 "use client";
+import { UserLink } from "@/features/shared/avatar";
 import { useId, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -280,7 +281,7 @@ export function SnippetList({
                       <span aria-hidden>·</span>
                       <span>
                         created <TimeAgo value={snippet.created_at} /> by{" "}
-                        {snippet.author.name}
+                        <UserLink user={snippet.author} size={16} />
                       </span>
                     </p>
                   </div>

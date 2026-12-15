@@ -1,4 +1,5 @@
 "use client";
+import { AvatarStack, UserLink } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { UserAvatar } from "@/features/profile/avatar";
 import { api, failure } from "@/lib/api/client";
 import {
   Breadcrumbs,
@@ -268,7 +268,8 @@ export function MrRow({
           </span>
           <span aria-hidden>·</span>
           <span>
-            created <TimeAgo value={mr.created_at} /> by {mr.author.name}{" "}
+            created <TimeAgo value={mr.created_at} /> by{" "}
+            <UserLink user={mr.author} size={16} />{" "}
             <BotChip user={mr.author} className="align-middle" />
           </span>
           <span className="inline-flex min-w-0 items-center gap-1">
@@ -303,7 +304,7 @@ export function MrRow({
             <MrStateBadge state={mr.state} />
           )}
           <Avatars people={mr.assignees} label="Assigned to" />
-          <Avatars people={reviewers} label="Reviewers:" />
+          <Avatars people={reviewers} label="Reviewers" />
           <span className="inline-flex items-center gap-1" title="Comments">
             <MessageSquare size={14} aria-hidden />
             {mr.user_notes_count}
@@ -325,23 +326,7 @@ function Avatars({
   people: MergeRequest["assignees"];
   label: string;
 }) {
-  if (!people.length) return null;
-  const names = people.map((p) => p.name).join(", ");
-  return (
-    <span className="flex -space-x-1.5" title={label + " " + names}>
-      {people.slice(0, 3).map((person) => (
-        <UserAvatar
-          key={person.id}
-          user={person}
-          size={24}
-          className="ring-2 ring-panel"
-        />
-      ))}
-      <span className="sr-only">
-        {label} {names}
-      </span>
-    </span>
-  );
+  return <AvatarStack users={people} label={label} />;
 }
 
 type Choices = {

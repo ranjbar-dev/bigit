@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar } from "@/features/shared/avatar";
 import { contentCreateLinks } from "@/features/content/routes";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Command } from "cmdk";
@@ -352,7 +353,10 @@ function Workspace({ children }: { children: ReactNode }) {
           className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-amber-500 bg-amber-100 px-4 py-3 text-amber-950 shadow-sm dark:bg-amber-950 dark:text-amber-100"
         >
           <div className="grid min-w-0 gap-1 wrap-anywhere">
-            <strong>Read-only session · Impersonating @{user.username}</strong>
+            <strong className="inline-flex flex-wrap items-center gap-2">
+              <UserAvatar user={user} size={24} />
+              Read-only session · Impersonating @{user.username}
+            </strong>
             <span className="text-xs">
               Administrator #{user.impersonator_id} · Sign in again after ending
               this session.

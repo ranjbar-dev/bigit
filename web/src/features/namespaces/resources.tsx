@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar } from "@/features/shared/avatar";
 import { NotFound } from "@/features/issues/components";
 import dynamic from "next/dynamic";
 import { useState, useEffect, Suspense } from "react";
@@ -502,8 +503,19 @@ function Members({ item }: { item: Resource }) {
                 className="flex flex-wrap items-center gap-3 p-4"
                 key={member.user_id}
               >
-                <span className="mr-auto font-medium wrap-anywhere">
-                  @{member.username}
+                <span className="mr-auto flex min-w-0 items-center gap-3">
+                  <UserAvatar
+                    user={{ ...member, id: member.user_id }}
+                    size={32}
+                  />
+                  <span className="grid min-w-0">
+                    <span className="font-medium wrap-anywhere">
+                      {member.name}
+                    </span>
+                    <span className="text-xs text-muted wrap-anywhere">
+                      @{member.username}
+                    </span>
+                  </span>
                 </span>
                 <span className="rounded-full border border-line px-3 py-1 text-xs">
                   {roles.get(member.access_level)}

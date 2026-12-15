@@ -51,9 +51,10 @@ it("falls back to initials when the image fails or is foreign", () => {
   const { container } = render(<UserAvatar user={ada} size={32} />);
   fireEvent.error(container.querySelector("img") as HTMLImageElement);
   expect(container.querySelector("img")).toBeNull();
-  expect(container.querySelector("[data-avatar=initials]")?.textContent).toBe(
-    "AL",
-  );
+  const fallback = container.querySelector("[data-avatar=initials]");
+  expect(fallback?.getAttribute("data-initials")).toBe("AL");
+  // The letters are drawn by CSS: they never join the row's text.
+  expect(fallback?.textContent).toBe("");
   cleanup();
   const foreign = render(
     <UserAvatar
@@ -77,7 +78,7 @@ it("derives a stable colour from the id, else from the name", () => {
   const { container } = render(<UserAvatar user={git} size={24} />);
   const face = container.querySelector("[data-avatar=initials]");
   expect(face?.className).toContain(TONES[avatarTone(git)].split(" ")[0]);
-  expect(face?.textContent).toBe("GH");
+  expect(face?.getAttribute("data-initials")).toBe("GH");
 });
 
 it("marks bots and deleted users", () => {

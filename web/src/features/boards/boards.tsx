@@ -71,7 +71,7 @@ import {
   type IssueFilters,
 } from "@/features/issues/model";
 import { useLabels, type Owner } from "@/features/issues/queries";
-import { UserAvatar } from "@/features/profile/avatar";
+import { AvatarStack } from "@/features/shared/avatar";
 import { Alert, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
@@ -1339,22 +1339,12 @@ function CardBody({
           </span>
         )}
         {issue.assignees.length > 0 && (
-          <span
-            className="ml-auto flex -space-x-1.5"
-            title={issue.assignees.map((a) => a.name).join(", ")}
-          >
-            {issue.assignees.slice(0, 3).map((person) => (
-              <UserAvatar
-                key={person.id}
-                user={person}
-                size={20}
-                className="ring-2 ring-panel"
-              />
-            ))}
-            <span className="sr-only">
-              Assigned to {issue.assignees.map((a) => a.name).join(", ")}
-            </span>
-          </span>
+          <AvatarStack
+            users={issue.assignees}
+            size={20}
+            label="Assigned to"
+            className="ml-auto"
+          />
         )}
       </div>
     </article>

@@ -251,14 +251,12 @@ export function MrSidebar({
           </h2>
           <ul className="flex flex-wrap gap-1.5">
             {participants.map((person) => (
-              <li
-                key={person.id}
-                title={person.name + " (@" + person.username + ")"}
-              >
-                <UserAvatar user={person} size={32} />
-                <span className="sr-only">
-                  {person.name} (@{person.username})
-                </span>
+              <li key={person.id} className="flex">
+                <UserAvatar
+                  user={person}
+                  size={32}
+                  alone={person.name + " (@" + person.username + ")"}
+                />
               </li>
             ))}
           </ul>

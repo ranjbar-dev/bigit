@@ -1,4 +1,5 @@
 "use client";
+import { GitAuthor } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -265,9 +266,13 @@ export function NewMergeRequest({ project }: { project: Project }) {
                           >
                             {commit.title}
                           </Link>
-                          <span className="text-xs text-muted">
-                            {commit.author_name} ·{" "}
-                            <TimeAgo value={commit.authored_at} />
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted">
+                            <GitAuthor
+                              user={commit.author_user}
+                              name={commit.author_name}
+                              size={16}
+                            />{" "}
+                            · <TimeAgo value={commit.authored_at} />
                           </span>
                         </span>
                       </li>

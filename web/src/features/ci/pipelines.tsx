@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -23,7 +24,6 @@ import { useHydrated } from "@/features/shared/hydrated";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import { PersonFilter } from "@/features/issues/filters";
 import { projectLink, type Project } from "@/features/issues/model";
-import { UserAvatar } from "@/features/profile/avatar";
 import { RefField } from "@/features/repository/ref-selector";
 import { link } from "@/features/repository/model";
 import { api, read } from "@/lib/api/client";
@@ -249,13 +249,11 @@ export function PipelineRow({
       </div>
       <div className="hidden lg:block">
         {pipeline.user && (
-          <span title={"Triggered by " + pipeline.user.name}>
-            <UserAvatar
-              user={{ ...pipeline.user, avatar_path: null }}
-              size={24}
-            />
-            <span className="sr-only">Triggered by {pipeline.user.name}</span>
-          </span>
+          <UserAvatar
+            user={pipeline.user}
+            size={24}
+            alone={"Triggered by " + pipeline.user.name}
+          />
         )}
       </div>
       <MiniGraph project={project} pipeline={pipeline} />

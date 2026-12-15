@@ -1,4 +1,5 @@
 "use client";
+import { UserLink } from "@/features/shared/avatar";
 import { useFormat } from "@/features/shared/format";
 import { useState } from "react";
 import { z } from "zod";
@@ -59,8 +60,14 @@ function Events({ filters }: { filters: Filters }) {
               </time>
             </div>
             <span>
-              {event.actor_id ? "User #" + String(event.actor_id) : "System"} ·{" "}
-              {event.entity_type}{" "}
+              {event.actor ? (
+                <UserLink user={event.actor} username />
+              ) : event.actor_id ? (
+                "User #" + String(event.actor_id)
+              ) : (
+                "System"
+              )}{" "}
+              · {event.entity_type}{" "}
               {event.entity_id ? "#" + String(event.entity_id) : ""}
             </span>
             <details>

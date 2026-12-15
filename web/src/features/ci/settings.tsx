@@ -1,4 +1,5 @@
 "use client";
+import { UserLink } from "@/features/shared/avatar";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Trash2 } from "lucide-react";
@@ -342,7 +343,9 @@ function Triggers({ project }: { project: Project }) {
                     {trigger.token_prefix}…
                   </td>
                   <td className="p-3">{trigger.description}</td>
-                  <td className="p-3">{trigger.owner.name}</td>
+                  <td className="p-3">
+                    <UserLink user={trigger.owner} />
+                  </td>
                   <td className="p-3">
                     {trigger.last_used ? (
                       <TimeAgo value={trigger.last_used} />

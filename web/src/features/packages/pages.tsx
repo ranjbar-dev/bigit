@@ -1,4 +1,5 @@
 "use client";
+import { UserHandle } from "@/features/shared/avatar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -260,7 +261,12 @@ export function PackageList({ project }: { project: Project }) {
                         </div>
                         <span className="text-xs text-muted sm:text-right">
                           Published <TimeAgo value={item.created_at} />
-                          {item.creator && <> by @{item.creator.username}</>}
+                          {item.creator && (
+                            <>
+                              {" "}
+                              by <UserHandle user={item.creator} />
+                            </>
+                          )}
                         </span>
                       </li>
                     ))}
@@ -436,7 +442,10 @@ export function PackagePage({ project, id }: { project: Project; id: number }) {
             <Fact term="Published">
               <TimeAgo value={pkg.created_at} />
               {pkg.creator && (
-                <span className="text-muted"> by @{pkg.creator.username}</span>
+                <span className="text-muted">
+                  {" "}
+                  by <UserHandle user={pkg.creator} />
+                </span>
               )}
             </Fact>
             <Fact term="Size">{formatBytes(pkg.size)}</Fact>

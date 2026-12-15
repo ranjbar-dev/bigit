@@ -1,4 +1,5 @@
 "use client";
+import { UserHandle } from "@/features/shared/avatar";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -193,7 +194,7 @@ export function TagPage({
               {tag.pushed_by && (
                 <span className="text-muted">
                   {" "}
-                  by @{tag.pushed_by.username}
+                  by <UserHandle user={tag.pushed_by} />
                 </span>
               )}
             </Fact>

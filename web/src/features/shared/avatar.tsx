@@ -178,13 +178,14 @@ export function UserAvatar({
         data-avatar="initials"
         className={cn(
           circle,
-          "grid place-items-center leading-none font-semibold",
+          // Drawn by CSS so the letters never join the text of the row
+          // around the avatar (copying, `textContent`, find in page).
+          "grid place-items-center leading-none font-semibold before:content-[attr(data-initials)]",
           TONES[avatarTone(user)],
         )}
+        data-initials={initials(user)}
         style={{ fontSize: Math.max(8, Math.round(size * 0.4)) }}
-      >
-        {initials(user)}
-      </span>
+      />
     );
   return (
     <span
@@ -309,5 +310,53 @@ export function AvatarStack({
         </li>
       )}
     </ul>
+  );
+}
+
+/**
+ * A Git author or committer: the matched account's avatar when the API found
+ * one (`author_user`), else initials from the Git name. The visible text is
+ * the name recorded in the commit, as in GitLab.
+ */
+export function GitAuthor({
+  user,
+  name,
+  size = 20,
+  className,
+}: {
+  user: AvatarUser | null | undefined;
+  name: string;
+  size?: AvatarSize;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle",
+        className,
+      )}
+      title={user?.username ? "@" + user.username : undefined}
+    >
+      <UserAvatar user={user ?? { name }} size={size} />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/** Avatar and `@username`, for compact "by @user" lines. */
+export function UserHandle({
+  user,
+  size = 16,
+}: {
+  user: AvatarUser & { username: string };
+  size?: AvatarSize;
+}) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1 align-middle">
+      <UserAvatar user={user} size={size} />
+      <span className="truncate" title={user.name || undefined}>
+        @{user.username}
+      </span>
+    </span>
   );
 }

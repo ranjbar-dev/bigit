@@ -1,4 +1,5 @@
 "use client";
+import { AvatarStack, UserLink } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -20,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import { useFormat } from "@/features/shared/format";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { UserAvatar } from "@/features/profile/avatar";
 import { api, ApiFailure } from "@/lib/api/client";
 import {
   Breadcrumbs,
@@ -348,7 +348,8 @@ export function IssueRow({
           </span>
           <span aria-hidden>·</span>
           <span>
-            created <TimeAgo value={issue.created_at} /> by {issue.author.name}
+            created <TimeAgo value={issue.created_at} /> by{" "}
+            <UserLink user={issue.author} size={16} />
           </span>
           {issue.milestone && (
             <span className="inline-flex items-center gap-1">
@@ -387,22 +388,7 @@ export function IssueRow({
             <StateBadge state="closed" />
           )}
           {issue.assignees.length > 0 && (
-            <span
-              className="flex -space-x-1.5"
-              title={issue.assignees.map((a) => a.name).join(", ")}
-            >
-              {issue.assignees.slice(0, 3).map((person) => (
-                <UserAvatar
-                  key={person.id}
-                  user={person}
-                  size={24}
-                  className="ring-2 ring-panel"
-                />
-              ))}
-              <span className="sr-only">
-                Assigned to {issue.assignees.map((a) => a.name).join(", ")}
-              </span>
-            </span>
+            <AvatarStack users={issue.assignees} label="Assigned to" />
           )}
           {issue.upvotes > 0 && (
             <span className="inline-flex items-center gap-1" title="Upvotes">

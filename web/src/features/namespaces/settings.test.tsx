@@ -66,8 +66,22 @@ function setup({
     pages: [
       {
         data: [
-          { user_id: 1, username: "owner", access_level: 50 },
-          { user_id: 2, username: "dev", access_level: 30 },
+          {
+            user_id: 1,
+            username: "owner",
+            name: "Olive Owner",
+            avatar_path: null,
+            is_bot: false,
+            access_level: 50,
+          },
+          {
+            user_id: 2,
+            username: "dev",
+            name: "Dev Eloper",
+            avatar_path: null,
+            is_bot: false,
+            access_level: 30,
+          },
         ],
       },
     ],

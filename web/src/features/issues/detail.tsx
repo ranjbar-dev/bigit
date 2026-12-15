@@ -1,4 +1,5 @@
 "use client";
+import { UserLink } from "@/features/shared/avatar";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
@@ -300,7 +301,12 @@ function Header({
               {issue.state === "closed" && issue.closed_at && (
                 <span>
                   · Closed <TimeAgo value={issue.closed_at} />
-                  {issue.closed_by ? " by " + issue.closed_by.name : ""}
+                  {issue.closed_by && (
+                    <>
+                      {" "}
+                      by <UserLink user={issue.closed_by} size={16} />
+                    </>
+                  )}
                 </span>
               )}
             </p>

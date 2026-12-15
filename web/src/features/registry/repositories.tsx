@@ -1,4 +1,5 @@
 "use client";
+import { UserHandle } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -476,7 +477,7 @@ export function RepositoryPage({
                         <TimeAgo value={tag.created_at} />
                         {tag.pushed_by && (
                           <span className="block text-muted">
-                            by @{tag.pushed_by.username}
+                            by <UserHandle user={tag.pushed_by} />
                           </span>
                         )}
                         {tag.last_pulled_at && (
