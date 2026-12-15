@@ -4,13 +4,14 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
-import { aiKeys } from "./api";
+import { aiKeys, useTaskLog } from "./api";
 import {
   AiActionButton,
   AiChip,
@@ -391,5 +392,41 @@ describe("generate description", () => {
     const onApply = await generate({ description: "My own words" });
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
     expect(onApply).toHaveBeenCalledOnce();
+  });
+});
+
+describe("useTaskLog", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  it("reads a running log every 2 s while live updates do not carry it", async () => {
+    // jsdom has no EventSource, so no stream carries `job:900`.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const text = (body: string) =>
+      ({ data: body, response: new Response(body) }) as never;
+    const get = vi
+      .spyOn(api, "GET")
+      .mockResolvedValueOnce(text("Cloning\n"))
+      .mockResolvedValue(text("Cloning\nReviewing\n"));
+    const { result, rerender } = renderHook(
+      ({ status }: { status: AiTask["status"] }) =>
+        useTaskLog({ id: 7 }, task({ status })),
+      { initialProps: { status: "running" } },
+    );
+    await waitFor(() => {
+      expect(result.current.bytes).toBe(8);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(result.current.bytes).toBe(18);
+    const reads = get.mock.calls.length;
+    // A finished task's log is not read again.
+    rerender({ status: "succeeded" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(get.mock.calls.length).toBeLessThanOrEqual(reads + 1);
   });
 });

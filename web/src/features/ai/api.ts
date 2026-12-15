@@ -254,6 +254,9 @@ export function useTaskAction(project: { id: number }) {
   });
 }
 
+/** How often a running log is read while live updates do not carry it. */
+const LOG_POLL_MS = 2000;
+
 /**
  * The agent job's log (`GET …/ai/tasks/:id/log`, the last 4 MiB) in a
  * `LogModel` for the job log viewer. It is read again on every `trace` or
@@ -335,11 +338,27 @@ export function useTaskLog(project: { id: number }, task: AiTask | undefined) {
       alive.current = false;
     };
   }, [pump]);
+  const topics = task?.job_id && active ? ["job:" + String(task.job_id)] : [];
+  // Catch up once the stream carries the job (a line written between the
+  // first read and the subscription would otherwise wait for the next one).
   useLiveUpdates(
-    task?.job_id && active ? ["job:" + String(task.job_id)] : [],
+    topics,
     () => {
       void pump();
     },
+    { catchUp: true },
   );
+  // While the stream does not carry the job (refused, reconnecting), a running
+  // log is read every few seconds, like GitLab's job log polling.
+  const poll = useLiveFallback(topics, active, LOG_POLL_MS);
+  useEffect(() => {
+    if (poll === false) return;
+    const timer = setInterval(() => {
+      void pump();
+    }, poll);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [poll, pump]);
   return { ...state, refresh: pump };
 }
