@@ -128,11 +128,24 @@ test("under reduced motion the spinner stands still and says Loading", async () 
     .getByRole("status")
     .filter({ hasText: /^Loading/ });
   await expect(status.getByText("Loading", { exact: true })).toBeVisible();
-  expect(
-    await status
-      .locator("svg")
-      .evaluate((svg) => getComputedStyle(svg).animationName),
-  ).toBe("none");
+  // The spinner on screen has no animation, running or declared. Polled: the
+  // route's loading region can be replaced by the page's own while this
+  // runs, and a detached element has no computed style at all ("").
+  await expect
+    .poll(() =>
+      status
+        .locator("svg")
+        .evaluate((svg) => {
+          if (!svg.isConnected) return "detached";
+          const style = getComputedStyle(svg);
+          return [
+            style.animationName,
+            String(svg.getAnimations().length),
+          ].join(" ");
+        })
+        .catch((error: unknown) => String(error)),
+    )
+    .toBe("none 0");
   release();
   await expect(status).toHaveCount(0);
   await page.unroute(route);
