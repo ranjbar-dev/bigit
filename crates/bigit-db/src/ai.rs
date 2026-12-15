@@ -809,12 +809,13 @@ pub struct User {
     pub id: i64,
     pub username: String,
     pub name: String,
+    pub avatar_path: Option<String>,
 }
 
 pub async fn users(pool: &PgPool, ids: &[i64]) -> Result<Vec<User>> {
     sqlx::query_as!(
         User,
-        r#"SELECT id,username::text AS "username!",name FROM users WHERE id=ANY($1)"#,
+        r#"SELECT id,username::text AS "username!",name,avatar_path FROM users WHERE id=ANY($1)"#,
         ids
     )
     .fetch_all(pool)

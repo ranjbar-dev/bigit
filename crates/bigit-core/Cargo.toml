@@ -10,6 +10,8 @@ workspace = true
 [features]
 # `net::SafeClient`, the only outbound HTTP client (SECURITY.md §4). Only the processes that
 # make outbound requests enable it; the rest of the crate stays free of IO.
+# Avatar decoding and re-encoding (PNG stills, animated GIFs): only the server enables it.
+avatar = ["dep:png", "dep:gif"]
 net = ["dep:bytes", "dep:http", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio", "dep:tokio-rustls", "dep:webpki-roots"]
 
 [dependencies]
@@ -30,6 +32,9 @@ hyper-util = { version = "0.1", optional = true, default-features = false, featu
 tokio = { workspace = true, optional = true, features = ["net", "time", "rt", "io-util", "sync"] }
 tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["ring", "tls12"] }
 webpki-roots = { version = "1", optional = true }
+png = { version = "0.18", optional = true }
+# Pure-Rust GIF decoder and encoder (no unsafe in its API; LZW via `weezl`).
+gif = { version = "0.13", optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["net", "time", "rt", "io-util", "sync", "macros"] }

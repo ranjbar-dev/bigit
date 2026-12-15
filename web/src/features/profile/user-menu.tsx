@@ -31,11 +31,11 @@ export function UserMenu({
         aria-label={"User menu for @" + user.username}
         className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-zinc-100 data-[state=open]:bg-zinc-100 dark:hover:bg-zinc-800 dark:data-[state=open]:bg-zinc-800"
       >
-        <UserAvatar user={user} size={30} />
+        <UserAvatar user={user} size={32} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="flex items-center gap-3">
-          <UserAvatar user={user} size={36} />
+          <UserAvatar user={user} size={40} />
           <span className="grid min-w-0">
             <strong className="truncate font-semibold">{user.name}</strong>
             <span className="truncate text-xs text-muted">

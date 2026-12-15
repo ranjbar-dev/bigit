@@ -807,7 +807,7 @@ async fn group_boards_filter_per_project_and_confidentiality(pool: PgPool) {
     assert_eq!(counts[0]["issues_count"], 3);
     let counts = ok(&pool, "GET", &lists, &w.reporter, Value::Null).await;
     assert_eq!(counts[0]["issues_count"], 4);
-    for s in [None, Some(&w.outsider), Some(&project_only)] {
+    for s in [None, Some(&w.outsider)] {
         assert_eq!(
             call(&pool, "GET", &format!("{backlog}/issues"), s, Value::Null)
                 .await
@@ -816,6 +816,11 @@ async fn group_boards_filter_per_project_and_confidentiality(pool: PgPool) {
         );
         assert_eq!(call(&pool, "GET", &lists, s, Value::Null).await.0, 404);
     }
+    // A member of the sub project only sees the group board through limited group
+    // visibility (GitLab `read_issue_board`), with only their project's issues.
+    assert_eq!(titles(get(&project_only).await), ["Nested"]);
+    let counts = ok(&pool, "GET", &lists, &project_only, Value::Null).await;
+    assert_eq!(counts[0]["issues_count"], 1);
     // Filters apply per project.
     let found = ok(
         &pool,
@@ -826,18 +831,28 @@ async fn group_boards_filter_per_project_and_confidentiality(pool: PgPool) {
     )
     .await;
     assert_eq!(titles(found), ["Nested"]);
-    // Moving an issue on the group board from its project; the sub-project member cannot
-    // use a board of a group they cannot read.
+    // Moving an issue on the group board from its project: the sub-project Maintainer may
+    // (the group is visible to them, the issue is theirs to manage); an outsider may not.
     let (status, _) = call(
         &pool,
         "POST",
         &format!("/projects/{}/issues/1/move", other.id),
         Some(&project_only),
+        json!({"board_id":board["id"],"from_list_id":list_of(&board, "backlog"),"to_list_id":list_of(&board, "closed")}),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, _) = call(
+        &pool,
+        "POST",
+        &format!("/projects/{}/issues/1/move", other.id),
+        Some(&w.outsider),
         json!({"board_id":board["id"],"move_before_id":null,"move_after_id":null}),
     )
     .await;
     assert_eq!(status, 404);
-    // Board realtime authorization uses the same rules.
+    // Board realtime events stay with group readers (Guest+): limited viewers get none,
+    // since a board event can reflect issues of projects hidden from them.
     let id = board["id"].as_i64().unwrap();
     let readable = bigit_db::events::readable(&pool, w.guest.user_id, "board", &[id])
         .await

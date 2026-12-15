@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import {
   type Milestone,
   type Project,
 } from "./model";
-import { useAssignable, type Candidate } from "./queries";
+import { UserPicker, type PickerUser } from "@/features/users/user-picker";
 
 /**
  * A titled block whose "Edit" button opens an inline editor, like the GitLab
@@ -220,64 +220,55 @@ export function LabelPicker({
   );
 }
 
-/** Assignees or reviewers: up to 20 people, searched on the server too. */
+/** Keeps the selection shown at once and follows `value` from outside. */
+function useEchoUsers(value: PickerUser[]) {
+  const key = value.map((user) => user.id).join(",");
+  const [seen, setSeen] = useState(key);
+  const [local, setLocal] = useState(value);
+  if (seen !== key) {
+    setSeen(key);
+    setLocal(value);
+  }
+  return [local, setLocal] as const;
+}
+
+/**
+ * Assignees or reviewers (up to 20) with the shared user picker: the
+ * project's members, the current selection first, then the viewer. Merge
+ * requests need Reporter or higher (`minimumRole` 20); Guests show disabled.
+ */
 export function AssigneePicker({
   project,
-  candidates,
   selected,
   onChange,
   label = "Assignees",
+  minimumRole = 10,
 }: {
   project: Project;
-  candidates: Candidate[];
-  selected: number[];
-  onChange: (ids: number[]) => void;
+  selected: PickerUser[];
+  onChange: (users: PickerUser[]) => void;
   label?: string;
+  minimumRole?: number;
 }) {
-  const [current, setCurrent] = useEcho(selected);
-  const [term, setTerm] = useState("");
-  const [search, setSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSearch(term);
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [term]);
-  const found = useAssignable(project, !!search, search);
-  const people = new Map<number, Candidate>();
-  for (const person of [...candidates, ...(search ? (found.data ?? []) : [])])
-    people.set(person.id, person);
+  const [current, setCurrent] = useEchoUsers(selected);
   return (
-    <OptionList
+    <UserPicker
+      inline
+      autoFocus
+      multiple
+      max={20}
       label={label}
-      onSearch={setTerm}
-      empty={
-        found.isFetching
-          ? "Searching…"
-          : people.size
-            ? "No matching members"
-            : "No members found"
+      source={{ kind: "project", id: project.id }}
+      pinMe={project.access_level >= minimumRole}
+      value={current}
+      disabledReason={(user) =>
+        user.access_level !== undefined && user.access_level < minimumRole
+          ? label === "Reviewers"
+            ? "Guests cannot review"
+            : "Guests cannot be assigned"
+          : undefined
       }
-      options={[...people.values()].map((person) => ({
-        key: String(person.id),
-        text: person.username + " " + person.name,
-        checked: current.includes(person.id),
-        node: (
-          <span className="grid min-w-0">
-            <span className="wrap-anywhere">{person.name}</span>
-            <span className="text-xs text-muted wrap-anywhere">
-              @{person.username}
-            </span>
-          </span>
-        ),
-      }))}
-      onToggle={(key) => {
-        const id = Number(key);
-        const next = current.includes(id)
-          ? current.filter((other) => other !== id)
-          : [...current, id].slice(0, 20);
+      onChange={(next) => {
         setCurrent(next);
         onChange(next);
       }}

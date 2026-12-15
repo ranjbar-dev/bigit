@@ -51,6 +51,32 @@ pub fn can(actor: Actor, action: Action, resource: Resource) -> bool {
     }
 }
 
+/// How a signed-in viewer sees a group (docs/SECURITY.md "Limited group visibility").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupView {
+    /// No role and nothing inside the group: the group is hidden (404).
+    Hidden,
+    /// No role, but a direct member of a project or group inside it (GitLab CE
+    /// `has_projects`): the overview, the filtered children, members and the group's
+    /// planning reads. Never an access level: every role check still sees level 0.
+    Limited,
+    /// A Guest or higher role on the group (direct or inherited).
+    Member(Actor),
+}
+impl GroupView {
+    pub fn of(level: i16, limited: bool) -> Self {
+        match Actor::from_level(level) {
+            Actor::NonMember if limited => Self::Limited,
+            Actor::NonMember => Self::Hidden,
+            actor => Self::Member(actor),
+        }
+    }
+    /// Reads open to limited viewers: anything the viewer may see at all.
+    pub fn can_read(self) -> bool {
+        self != Self::Hidden
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum IdentityAccess {
     Public,
@@ -102,6 +128,18 @@ mod tests {
             );
         }
         assert_eq!(Actor::from_level(51), NonMember);
+    }
+    #[test]
+    fn group_view() {
+        assert_eq!(GroupView::of(0, false), GroupView::Hidden);
+        assert_eq!(GroupView::of(0, true), GroupView::Limited);
+        // A role always wins; an unknown level is no role.
+        assert_eq!(GroupView::of(10, true), GroupView::Member(Actor::Guest));
+        assert_eq!(GroupView::of(50, false), GroupView::Member(Actor::Owner));
+        assert_eq!(GroupView::of(51, false), GroupView::Hidden);
+        assert!(!GroupView::Hidden.can_read());
+        assert!(GroupView::Limited.can_read());
+        assert!(GroupView::of(10, false).can_read());
     }
     #[test]
     fn strict_elevation() {

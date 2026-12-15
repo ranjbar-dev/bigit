@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_pipeline_schedules SET owner_id=NULL,active=false,deactivated_reason='The owner was deleted',updated_at=now()\n        WHERE owner_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8eeb8f33b4b4d096a7693f526fce85f1b2da207e7bbf7ca21dd59010cfa2fa97"
+}

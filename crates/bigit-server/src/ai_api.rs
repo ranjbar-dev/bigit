@@ -146,6 +146,8 @@ pub struct AiUser {
     pub id: i64,
     pub username: String,
     pub name: String,
+    #[serde(default)]
+    pub avatar_path: Option<String>,
 }
 
 /// An AI task.

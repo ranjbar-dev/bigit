@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, it, expect, vi } from "vitest";
-import { AdminArea, Directory, policyFields } from "./area";
+import { AdminArea, policyFields } from "./area";
+import { UsersList } from "./users/list";
 import { auditFilter } from "./audit";
 import { api, ApiFailure } from "@/lib/api/client";
 import { PasskeyLogin } from "@/features/auth/passkeys";
@@ -18,7 +19,7 @@ it("requires reauthentication before querying the admin directory", async () => 
   render(
     <QueryClientProvider client={client}>
       <AdminArea title="Users">
-        <Directory />
+        <UsersList />
       </AdminArea>
     </QueryClientProvider>,
   );
@@ -36,7 +37,7 @@ it("does not render admin controls for non-administrators", () => {
   render(
     <QueryClientProvider client={client}>
       <AdminArea title="Users">
-        <Directory />
+        <UsersList />
       </AdminArea>
     </QueryClientProvider>,
   );

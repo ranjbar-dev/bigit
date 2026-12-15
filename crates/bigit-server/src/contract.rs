@@ -102,6 +102,13 @@ pub struct Group {
     /// Always present in responses.
     #[serde(default)]
     pub description: String,
+    /// True when the caller has no role in the group (`access_level` 0) and sees it only
+    /// because they are a direct member of a project or subgroup inside it: the overview,
+    /// the subgroups and projects they can see, members, and the group's issues, merge
+    /// requests, labels, milestones and boards, read-only. Settings, CI/CD, webhooks,
+    /// registry and every change stay hidden. Always present in responses.
+    #[serde(default)]
+    pub limited: bool,
 }
 
 /// `PATCH /groups/{id}` (Owner). Name, path, description and visibility are group
@@ -225,6 +232,11 @@ pub struct AddMember {
 pub struct Member {
     pub user_id: i64,
     pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    /// A bot account (project/deploy token users appear in project member lists).
+    #[serde(default)]
+    pub is_bot: bool,
     pub access_level: i16,
 }
 
@@ -321,7 +333,14 @@ pub struct UpdateProfile {
     pub name: Option<String>,
     pub theme: Option<String>,
     pub locale: Option<String>,
+    /// Base64 PNG still: at most 512 KiB and 512 px per side, not animated.
     pub avatar_png: Option<String>,
+    /// Base64 GIF, may be animated: at most 2 MiB (413 above), a canvas of at most 512 px
+    /// per side, 120 frames, 64 × 512 × 512 frame pixels in total and 60 s per loop. Frame
+    /// delays under 20 ms are raised to 20 ms. The server decodes every frame and writes a
+    /// new GIF (and a PNG of the first frame); a single frame is stored as a PNG. At most one
+    /// of `avatar_png`, `avatar_gif` and `remove_avatar`.
+    pub avatar_gif: Option<String>,
     pub remove_avatar: Option<bool>,
 }
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -352,10 +371,11 @@ endpoint!(
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
+        (status = 413, description = "Avatar upload too large"),
         (status = 429, description = "Rate limited")
     )
 );
-endpoint!(avatar,get,"/-/avatars/{id}",params(("id"=i64,Path)),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(avatar,get,"/-/avatars/{id}",params(("id"=i64,Path),("still"=Option<String>,Query,description="`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)")),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=304,description="Not modified"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
 endpoint!(
     change_email,
     post,
@@ -1108,8 +1128,93 @@ pub struct AdminUser {
     pub email: String,
     pub name: String,
     pub is_admin: bool,
+    /// `active`, `blocked` or `pending` (invited, not yet accepted).
     pub state: String,
     pub totp_enabled: bool,
+    /// An authenticator app (TOTP) or at least one passkey.
+    pub two_factor_enabled: bool,
+    /// Deploy key and token bots, `bigit-bot` and the Ghost User.
+    pub is_bot: bool,
+    pub avatar_path: Option<String>,
+    pub created_at: String,
+    pub last_sign_in_at: Option<String>,
+}
+/// A direct membership on the admin user page.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdminMembership {
+    /// `group` or `project`.
+    pub source_type: String,
+    pub source_id: i64,
+    pub full_path: String,
+    pub name: String,
+    /// 10 Guest, 20 Reporter, 30 Developer, 40 Maintainer, 50 Owner.
+    pub access_level: i16,
+    pub expires_at: Option<String>,
+}
+/// Something that must change before the user can be deleted: a group the user is the
+/// only active Owner of (directly or inherited), or a project in the personal namespace.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdminDeletionBlocker {
+    /// `group` or `project`.
+    pub kind: String,
+    pub id: i64,
+    pub full_path: String,
+}
+/// `GET /admin/users/{id}`: counts only, never credential values.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdminUserDetail {
+    pub id: i64,
+    pub username: String,
+    pub email: String,
+    pub name: String,
+    pub is_admin: bool,
+    pub state: String,
+    pub is_bot: bool,
+    /// The Ghost User that keeps deleted users' contributions.
+    pub is_ghost: bool,
+    pub avatar_path: Option<String>,
+    pub created_at: String,
+    pub last_sign_in_at: Option<String>,
+    /// Last request of one of the user's own sessions (impersonation excluded).
+    pub last_activity_at: Option<String>,
+    pub totp_enabled: bool,
+    pub passkeys: i64,
+    pub ssh_keys: i64,
+    pub gpg_keys: i64,
+    /// Active (not revoked, not expired) personal access tokens.
+    pub personal_access_tokens: i64,
+    /// Pending accounts: when the latest invitation link expires.
+    pub invitation_expires_at: Option<String>,
+    /// Direct memberships by path, at most 100.
+    pub memberships: Vec<AdminMembership>,
+    /// More than 100 memberships exist.
+    pub memberships_truncated: bool,
+    /// Empty when the user can be deleted (at most 100).
+    pub deletion_blockers: Vec<AdminDeletionBlocker>,
+}
+/// `PATCH /admin/users/{id}`: absent fields are kept.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdminUpdateUser {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub username: Option<String>,
+    /// Set by an administrator, the address counts as confirmed.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Access level: `false` Regular, `true` Administrator.
+    #[serde(default)]
+    pub is_admin: Option<bool>,
+}
+/// `DELETE /admin/users/{id}`: the username, typed to confirm.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdminDeleteUser {
+    pub confirm: String,
 }
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -1130,6 +1235,9 @@ pub struct AuditEvent {
     pub id: i64,
     pub occurred_at: String,
     pub actor_id: Option<i64>,
+    /// The acting account, when it still exists.
+    #[serde(default)]
+    pub actor: Option<crate::planning::UserRef>,
     pub action: String,
     pub entity_type: String,
     pub entity_id: Option<i64>,
@@ -1210,7 +1318,115 @@ endpoint!(
         (status = 429, description = "Rate limited")
     )
 );
-endpoint!(admin_users,get,"/api/v1/admin/users",params(("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[AdminUser]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found"),(status=429,description="Rate limited")));
+endpoint!(
+    admin_users,
+    get,
+    "/api/v1/admin/users",
+    params(
+        ("search" = Option<String>, Query, description = "Prefix of the username, name or email address (1-64 characters)"),
+        ("username" = Option<String>, Query, description = "Exact username"),
+        ("state" = Option<String>, Query, description = "active, blocked or pending"),
+        ("admins" = Option<bool>, Query, description = "Administrators only"),
+        ("two_factor" = Option<String>, Query, description = "enabled or disabled"),
+        ("bots" = Option<bool>, Query, description = "Bot accounts instead of people"),
+        ("order_by" = Option<String>, Query, description = "id (creation order; the only keyset order)"),
+        ("sort" = Option<String>, Query, description = "desc (default, newest first) or asc"),
+        ("cursor" = Option<i64>, Query),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (status = 200, body = [AdminUser]),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    admin_user,
+    get,
+    "/api/v1/admin/users/{id}",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 200, body = AdminUserDetail),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    update_admin_user,
+    patch,
+    "/api/v1/admin/users/{id}",
+    params(("id" = i64, Path)),
+    request_body = AdminUpdateUser,
+    responses(
+        (status = 200, body = AdminUserDetail),
+        (
+            status = 400,
+            description = "Invalid input or nothing to change"
+        ),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Own access level, last administrator, bot account, username or email taken, or a personal namespace with projects"
+        ),
+        (
+            status = 422,
+            description = "Unknown field or malformed body"
+        ),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    delete_admin_user,
+    delete,
+    "/api/v1/admin/users/{id}",
+    params(("id" = i64, Path)),
+    request_body = AdminDeleteUser,
+    responses(
+        (
+            status = 204,
+            description = "Deleted; contributions now belong to the Ghost User"
+        ),
+        (
+            status = 400,
+            description = "The confirmation does not match the username"
+        ),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (
+            status = 409,
+            description = "Yourself, the last administrator, a bot account, or the only Owner of a group (see deletion_blockers)"
+        ),
+        (
+            status = 422,
+            description = "Unknown field or malformed body"
+        ),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    resend_invite,
+    post,
+    "/api/v1/admin/users/{id}/resend_invite",
+    params(("id" = i64, Path)),
+    responses(
+        (
+            status = 204,
+            description = "A new invitation was queued; earlier links stop working"
+        ),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found or not pending"),
+        (status = 429, description = "Rate limited")
+    )
+);
 endpoint!(
     block_user,
     post,
@@ -1218,7 +1434,8 @@ endpoint!(
     params(("id" = i64, Path)),
     responses(
         (status = 204),
-        (status = 400, description = "Invalid input"),
+        (status = 400, description = "Yourself"),
+        (status = 409, description = "The last active administrator"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
@@ -1416,6 +1633,10 @@ endpoint!(
         create_deploy_token,
         revoke_deploy_token,
         admin_users,
+        admin_user,
+        update_admin_user,
+        delete_admin_user,
+        resend_invite,
         block_user,
         unblock_user,
         reset_2fa,
@@ -1492,6 +1713,11 @@ endpoint!(
         LoginPasskey,
         Passkey,
         AdminUser,
+        AdminUserDetail,
+        AdminMembership,
+        AdminDeletionBlocker,
+        AdminUpdateUser,
+        AdminDeleteUser,
         Settings,
         GroupSecurity,
         UpdateGroup,

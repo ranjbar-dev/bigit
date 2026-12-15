@@ -1,4 +1,5 @@
 "use client";
+import { UserLink } from "@/features/shared/avatar";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -172,7 +173,11 @@ function ScheduleRow({
         )}
       </td>
       <td className="p-3">
-        {schedule.owner?.name ?? <span className="text-muted">None</span>}
+        {schedule.owner ? (
+          <UserLink user={schedule.owner} />
+        ) : (
+          <span className="text-muted">None</span>
+        )}
       </td>
       <td className="p-3">
         <div className="flex justify-end gap-1.5">

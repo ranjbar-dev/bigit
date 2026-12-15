@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE issues SET closed_by_id=$2 WHERE closed_by_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e048c5f7a53cd1428bbf8cb71c15171458835733e9a0b7c7baffd2275b0bf52"
+}

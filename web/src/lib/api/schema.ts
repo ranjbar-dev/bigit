@@ -255,6 +255,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_user"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_admin_user"];
+        options?: never;
+        head?: never;
+        patch: operations["update_admin_user"];
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/block": {
         parameters: {
             query?: never;
@@ -281,6 +297,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["impersonate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/resend_invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resend_invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -985,6 +1017,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["transfer_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_users"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3919,6 +3967,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/variables": {
         parameters: {
             query?: never;
@@ -4816,15 +4880,100 @@ export interface components {
             public_key: string;
             title: string;
         };
+        /** @description `DELETE /admin/users/{id}`: the username, typed to confirm. */
+        AdminDeleteUser: {
+            confirm: string;
+        };
+        /**
+         * @description Something that must change before the user can be deleted: a group the user is the
+         *     only active Owner of (directly or inherited), or a project in the personal namespace.
+         */
+        AdminDeletionBlocker: {
+            full_path: string;
+            /** Format: int64 */
+            id: number;
+            /** @description `group` or `project`. */
+            kind: string;
+        };
         AdminHealth: {
             audit_chain: components["schemas"]["AuditChainHealth"];
         };
+        /** @description A direct membership on the admin user page. */
+        AdminMembership: {
+            /**
+             * Format: int32
+             * @description 10 Guest, 20 Reporter, 30 Developer, 40 Maintainer, 50 Owner.
+             */
+            access_level: number;
+            expires_at?: string | null;
+            full_path: string;
+            name: string;
+            /** Format: int64 */
+            source_id: number;
+            /** @description `group` or `project`. */
+            source_type: string;
+        };
+        /** @description `PATCH /admin/users/{id}`: absent fields are kept. */
+        AdminUpdateUser: {
+            /** @description Set by an administrator, the address counts as confirmed. */
+            email?: string | null;
+            /** @description Access level: `false` Regular, `true` Administrator. */
+            is_admin?: boolean | null;
+            name?: string | null;
+            username?: string | null;
+        };
         AdminUser: {
+            avatar_path?: string | null;
+            created_at: string;
             email: string;
             /** Format: int64 */
             id: number;
             is_admin: boolean;
+            /** @description Deploy key and token bots, `bigit-bot` and the Ghost User. */
+            is_bot: boolean;
+            last_sign_in_at?: string | null;
             name: string;
+            /** @description `active`, `blocked` or `pending` (invited, not yet accepted). */
+            state: string;
+            totp_enabled: boolean;
+            /** @description An authenticator app (TOTP) or at least one passkey. */
+            two_factor_enabled: boolean;
+            username: string;
+        };
+        /** @description `GET /admin/users/{id}`: counts only, never credential values. */
+        AdminUserDetail: {
+            avatar_path?: string | null;
+            created_at: string;
+            /** @description Empty when the user can be deleted (at most 100). */
+            deletion_blockers: components["schemas"]["AdminDeletionBlocker"][];
+            email: string;
+            /** Format: int64 */
+            gpg_keys: number;
+            /** Format: int64 */
+            id: number;
+            /** @description Pending accounts: when the latest invitation link expires. */
+            invitation_expires_at?: string | null;
+            is_admin: boolean;
+            is_bot: boolean;
+            /** @description The Ghost User that keeps deleted users' contributions. */
+            is_ghost: boolean;
+            /** @description Last request of one of the user's own sessions (impersonation excluded). */
+            last_activity_at?: string | null;
+            last_sign_in_at?: string | null;
+            /** @description Direct memberships by path, at most 100. */
+            memberships: components["schemas"]["AdminMembership"][];
+            /** @description More than 100 memberships exist. */
+            memberships_truncated: boolean;
+            name: string;
+            /** Format: int64 */
+            passkeys: number;
+            /**
+             * Format: int64
+             * @description Active (not revoked, not expired) personal access tokens.
+             */
+            personal_access_tokens: number;
+            /** Format: int64 */
+            ssh_keys: number;
             state: string;
             totp_enabled: boolean;
             username: string;
@@ -5027,6 +5176,7 @@ export interface components {
         };
         /** @description A user reference. */
         AiUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -5107,6 +5257,7 @@ export interface components {
         };
         AuditEvent: {
             action: string;
+            actor?: null | components["schemas"]["UserRef"];
             /** Format: int64 */
             actor_id?: number | null;
             details: unknown;
@@ -5234,6 +5385,7 @@ export interface components {
             ci_config_path: string;
         };
         CiUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -5330,10 +5482,12 @@ export interface components {
         Commit: {
             author_email: string;
             author_name: string;
+            author_user?: null | components["schemas"]["UserRef"];
             authored_at: string;
             committed_at: string;
             committer_email: string;
             committer_name: string;
+            committer_user?: null | components["schemas"]["UserRef"];
             id: string;
             message: string;
             parent_ids: string[];
@@ -5818,6 +5972,14 @@ export interface components {
             grace_days: number;
             /** Format: int64 */
             id: number;
+            /**
+             * @description True when the caller has no role in the group (`access_level` 0) and sees it only
+             *     because they are a direct member of a project or subgroup inside it: the overview,
+             *     the subgroups and projects they can see, members, and the group's issues, merge
+             *     requests, labels, milestones and boards, read-only. Settings, CI/CD, webhooks,
+             *     registry and every change stay hidden. Always present in responses.
+             */
+            limited?: boolean;
             name: string;
             /** Format: int64 */
             namespace_id: number;
@@ -6326,6 +6488,10 @@ export interface components {
         Member: {
             /** Format: int32 */
             access_level: number;
+            avatar_path?: string | null;
+            /** @description A bot account (project/deploy token users appear in project member lists). */
+            is_bot?: boolean;
+            name: string;
             /** Format: int64 */
             user_id: number;
             username: string;
@@ -6432,10 +6598,12 @@ export interface components {
         MergeRequestCommit: {
             author_email: string;
             author_name: string;
+            author_user?: null | components["schemas"]["UserRef"];
             authored_date: string;
             committed_date: string;
             committer_email: string;
             committer_name: string;
+            committer_user?: null | components["schemas"]["UserRef"];
             id: string;
             message: string;
             parent_ids: string[];
@@ -6789,6 +6957,7 @@ export interface components {
             packages_enabled: boolean;
         };
         PackageUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -7016,7 +7185,7 @@ export interface components {
              */
             user_daily_limit?: number | null;
         };
-        /** @description A user who can be assigned or mentioned in a project. */
+        /** @description A user who can be assigned or mentioned in a project (or picked in a group). */
         ProjectMember: {
             /**
              * Format: int32
@@ -7179,6 +7348,7 @@ export interface components {
             token: string;
         };
         RegistryUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -7352,6 +7522,7 @@ export interface components {
             variable_type: string;
         };
         SearchAuthor: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -7932,6 +8103,15 @@ export interface components {
             username?: string | null;
         };
         UpdateProfile: {
+            /**
+             * @description Base64 GIF, may be animated: at most 2 MiB (413 above), a canvas of at most 512 px
+             *     per side, 120 frames, 64 × 512 × 512 frame pixels in total and 60 s per loop. Frame
+             *     delays under 20 ms are raised to 20 ms. The server decodes every frame and writes a
+             *     new GIF (and a PNG of the first frame); a single frame is stored as a PNG. At most one
+             *     of `avatar_png`, `avatar_gif` and `remove_avatar`.
+             */
+            avatar_gif?: string | null;
+            /** @description Base64 PNG still: at most 512 KiB and 512 px per side, not animated. */
             avatar_png?: string | null;
             locale?: string | null;
             name?: string | null;
@@ -8127,7 +8307,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     avatar: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one) */
+                still?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -8143,6 +8326,13 @@ export interface operations {
                 content: {
                     "image/png": number[];
                 };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Invalid input */
             400: {
@@ -9001,6 +9191,22 @@ export interface operations {
     admin_users: {
         parameters: {
             query?: {
+                /** @description Prefix of the username, name or email address (1-64 characters) */
+                search?: string;
+                /** @description Exact username */
+                username?: string;
+                /** @description active, blocked or pending */
+                state?: string;
+                /** @description Administrators only */
+                admins?: boolean;
+                /** @description enabled or disabled */
+                two_factor?: string;
+                /** @description Bot accounts instead of people */
+                bots?: boolean;
+                /** @description id (creation order; the only keyset order) */
+                order_by?: string;
+                /** @description desc (default, newest first) or asc */
+                sort?: string;
                 cursor?: number;
                 per_page?: number;
             };
@@ -9124,7 +9330,7 @@ export interface operations {
             };
         };
     };
-    block_user: {
+    admin_user: {
         parameters: {
             query?: never;
             header?: never;
@@ -9135,13 +9341,67 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_admin_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminDeleteUser"];
+            };
+        };
+        responses: {
+            /** @description Deleted; contributions now belong to the Ghost User */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Invalid input */
+            /** @description The confirmation does not match the username */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9164,6 +9424,155 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Yourself, the last administrator, a bot account, or the only Owner of a group (see deletion_blockers) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown field or malformed body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_admin_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdateUser"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Invalid input or nothing to change */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Own access level, last administrator, bot account, username or email taken, or a personal namespace with projects */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown field or malformed body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    block_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Yourself */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The last active administrator */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9218,6 +9627,54 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resend_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A new invitation was queued; earlier links stop working */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not pending */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12465,6 +12922,55 @@ export interface operations {
             };
             /** @description Same parent, own subgroup, depth over 10, path taken, or a visibility conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_users: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the username or name (1-255 characters) */
+                search?: string;
+                /** @description X-Next-Cursor of the previous page (the last lowercased username) */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active human members of the group and its ancestor groups, by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMember"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25348,6 +25854,55 @@ export interface operations {
             };
         };
     };
+    project_users: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the username or name (1-255 characters) */
+                search?: string;
+                /** @description X-Next-Cursor of the previous page (the last lowercased username) */
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active human members of the project and its ancestor groups, by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMember"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     project_variables: {
         parameters: {
             query?: {
@@ -27239,6 +27794,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Avatar upload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Rate limited */
             429: {
                 headers: {
@@ -28690,10 +29252,16 @@ export interface operations {
     };
     users_lookup: {
         parameters: {
-            query: {
-                /** @description Prefix of the username or name (1-64 characters, case-insensitive) */
-                search: string;
+            query?: {
+                /** @description Prefix of the username or name (at most 64 characters, case-insensitive); empty or absent lists everyone */
+                search?: string;
+                /** @description X-Next-Cursor of the previous page (the last lowercased username) */
+                cursor?: string;
                 per_page?: number;
+                /** @description Leave out the direct members of this project (the caller must be able to read it) */
+                exclude_project_id?: number;
+                /** @description Leave out the direct members of this group (the caller must be able to read it) */
+                exclude_group_id?: number;
             };
             header?: never;
             path?: never;
@@ -28701,7 +29269,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active, non-bot users for pickers (signed-in callers only), by username */
+            /** @description Active, non-bot users for pickers (signed-in callers only), by username; X-Next-Cursor and Link rel=next when there are more */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -28717,7 +29285,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not signed in */
+            /** @description Rejected access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or the excluded project or group is hidden */
             404: {
                 headers: {
                     [name: string]: unknown;

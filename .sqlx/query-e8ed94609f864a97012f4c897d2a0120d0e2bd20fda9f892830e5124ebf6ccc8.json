@@ -1,0 +1,75 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id,u.username::text AS \"username!\",u.name,u.avatar_path,u.is_bot FROM users u\n        WHERE u.state='active' AND NOT u.is_bot\n        AND ((lower(u.username::text) ~>=~ $1 AND lower(u.username::text) ~<~ ($1 || chr(1114111)))\n          OR (lower(u.name) ~>=~ $1 AND lower(u.name) ~<~ ($1 || chr(1114111))))\n        AND lower(u.username::text) ~>~ coalesce($2::text,'')\n        AND ($3::text IS NULL OR NOT EXISTS (SELECT FROM members m\n            WHERE m.source_type=$3 AND m.source_id=$4 AND m.user_id=u.id))\n        ORDER BY lower(u.username::text) USING ~<~ LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_path"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_bot",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_bot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "e8ed94609f864a97012f4c897d2a0120d0e2bd20fda9f892830e5124ebf6ccc8"
+}

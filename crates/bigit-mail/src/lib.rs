@@ -27,7 +27,9 @@ pub fn valid_name(name: &str) -> bool {
     !name.trim().is_empty() && name.chars().count() <= 128 && !name.chars().any(char::is_control)
 }
 
-pub fn valid_account(username: &str, email: &str, name: &str) -> bool {
+/// A username: 1-63 characters, letters, digits, `-` and `_`, starting with a letter or
+/// digit, and not a reserved route or system account name.
+pub fn valid_username(username: &str) -> bool {
     !username.is_empty()
         && username.len() <= 63
         && username.as_bytes()[0].is_ascii_alphanumeric()
@@ -46,9 +48,13 @@ pub fn valid_account(username: &str, email: &str, name: &str) -> bool {
                 | "explore"
                 | "search"
                 | "bigit-bot"
+                | "ghost"
+                | "new"
         )
-        && valid_email(email)
-        && valid_name(name)
+}
+
+pub fn valid_account(username: &str, email: &str, name: &str) -> bool {
+    valid_username(username) && valid_email(email) && valid_name(name)
 }
 
 pub fn origin() -> String {
@@ -146,6 +152,9 @@ impl Mailer {
             ("password_changed",None)=>("BiGit password changed","Your password was changed and your other sessions have been signed out. Contact your administrator if this was unexpected.".into()),
             ("impersonation",None)=>("BiGit administrator access","An administrator started a read-only session for your account. You can review and revoke active sessions in your security settings.".into()),
             ("factors_reset",None)=>("BiGit two-factor authentication reset","An administrator reset your two-factor authentication. All sessions and personal access tokens have been revoked. Contact your administrator if this was unexpected.".into()),
+            ("admin_granted",None)=>("BiGit administrator access granted","An administrator gave your account administrator access to this BiGit instance. Contact your administrator if this was unexpected.".into()),
+            ("admin_revoked",None)=>("BiGit administrator access removed","An administrator removed administrator access from your account. Your account is now a regular account.".into()),
+            ("email_set_by_admin",None)=>("BiGit email address changed by an administrator","An administrator set this address as the primary email address of your BiGit account. All sessions have been signed out. Contact your administrator if this was unexpected.".into()),
             ("passkey_changed",None)=>("BiGit passkeys changed","A passkey was added to or removed from your account. Review your security settings and contact your administrator if this was unexpected.".into()),
             ("keys_changed",None)=>("BiGit keys changed","An SSH or GPG key was added to or removed from your account. Review your keys and contact your administrator if this was unexpected.".into()),
             ("new_token",None)=>("New BiGit personal access token","A personal access token was created for your account. If this was unexpected, revoke it in your profile and contact your administrator.".into()),
@@ -221,6 +230,7 @@ mod tests {
         ));
         assert!(!valid_account("Login", "user@example.test", "User"));
         assert!(!valid_account("dashboard", "user@example.test", "User"));
+        assert!(!valid_username("Ghost") && valid_username("ghostly"));
         assert!(valid_email("new@example.test"));
         assert!(!valid_email("new@example.test\r\nBcc:x@example.test"));
         assert!(!valid_email(&format!("{}@example.test", "a".repeat(250))));

@@ -10,7 +10,91 @@ export const ACCEPTED_TYPES = [
   "image/gif",
 ] as const;
 
+/** Limits enforced by PATCH /user for avatar_gif (animated avatars). */
+export const MAX_GIF_BYTES = 2 * 1024 * 1024;
+export const MAX_GIF_FRAMES = 120;
+export const MAX_GIF_PIXELS = 64 * 512 * 512;
+export const MAX_GIF_DURATION_MS = 60_000;
+/** Frame delays under 20 ms are played at 20 ms by the server's copy. */
+const MIN_DELAY_MS = 20;
+
 export class AvatarError extends Error {}
+
+export interface GifInfo {
+  width: number;
+  height: number;
+  frames: number;
+  /** Frame pixels in total. */
+  pixels: number;
+  durationMs: number;
+}
+
+/**
+ * Walks a GIF's blocks without decoding pixels: canvas size, frame count,
+ * frame area and playback length. Returns undefined when the stream is not a
+ * well-formed GIF (the server then refuses it too).
+ */
+export function inspectGif(bytes: Uint8Array): GifInfo | undefined {
+  const ascii = String.fromCharCode(...bytes.subarray(0, 6));
+  if (ascii !== "GIF89a" && ascii !== "GIF87a") return undefined;
+  if (bytes.length < 14) return undefined;
+  /** The byte at `at`, or undefined past the end (the stream is truncated). */
+  const byte = (at: number): number | undefined =>
+    at < bytes.length ? bytes[at] : undefined;
+  const u16 = (at: number) => (byte(at) ?? 0) | ((byte(at + 1) ?? 0) << 8);
+  const info: GifInfo = {
+    width: u16(6),
+    height: u16(8),
+    frames: 0,
+    pixels: 0,
+    durationMs: 0,
+  };
+  const table = (packed: number) =>
+    packed & 0x80 ? 3 * (1 << ((packed & 7) + 1)) : 0;
+  let at = 13 + table(bytes[10]);
+  let delay = 0;
+  const skipSubBlocks = () => {
+    for (;;) {
+      const size = byte(at);
+      if (size === undefined) return false;
+      at += 1 + size;
+      if (size === 0) return true;
+    }
+  };
+  while (at < bytes.length) {
+    const kind = bytes[at];
+    if (kind === 0x3b) return at === bytes.length - 1 ? info : undefined;
+    if (kind === 0x21) {
+      if (bytes[at + 1] === 0xf9 && bytes[at + 2] === 4)
+        delay = u16(at + 4) * 10;
+      at += 2;
+      if (!skipSubBlocks()) return undefined;
+    } else if (kind === 0x2c) {
+      if (at + 10 > bytes.length) return undefined;
+      info.frames += 1;
+      info.pixels += u16(at + 5) * u16(at + 7);
+      info.durationMs += Math.max(delay, MIN_DELAY_MS);
+      delay = 0;
+      at += 10 + table(byte(at + 9) ?? 0) + 1;
+      if (!skipSubBlocks()) return undefined;
+    } else return undefined;
+  }
+  return undefined;
+}
+
+/** The first limit an animated GIF breaks, as a message for the form. */
+export function checkGif(size: number, info: GifInfo) {
+  if (size > MAX_GIF_BYTES) return "Animated GIFs must be 2 MB or smaller.";
+  if (!info.width || !info.height || info.width > 512 || info.height > 512)
+    return "Animated GIFs must be at most 512 × 512 pixels.";
+  if (info.frames > MAX_GIF_FRAMES)
+    return "Animated GIFs can have at most 120 frames.";
+  if (info.pixels > MAX_GIF_PIXELS)
+    return "This animation has too many pixels: use fewer or smaller frames.";
+  if (info.durationMs > MAX_GIF_DURATION_MS)
+    return "Animated GIFs can play for at most 60 seconds.";
+  return undefined;
+}
 
 /** Checks a chosen file before it is decoded. Returns an error message. */
 export function checkAvatarFile(file: Pick<File, "type" | "size">) {

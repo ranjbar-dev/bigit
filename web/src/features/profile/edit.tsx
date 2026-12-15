@@ -20,7 +20,8 @@ import {
 import { Loading } from "@/components/ui/spinner";
 import { api, read, type Models } from "@/lib/api/client";
 import { UserAvatar, bumpAvatarRevision } from "./avatar";
-import { AvatarError, checkAvatarFile, encodeAvatar } from "./avatar-image";
+import { AvatarError, checkAvatarFile } from "./avatar-image";
+import { prepareAvatar } from "./avatar-upload";
 
 export const profileSchema = z.object({
   name: z
@@ -107,7 +108,13 @@ function ProfileForm({ user }: { user: Models["User"] }) {
   );
 }
 
-type Pending = { base64: string; url: string; size: number };
+type Pending = {
+  kind: "png" | "gif";
+  base64: string;
+  url: string;
+  width: number;
+  height: number;
+};
 
 function AvatarSettings({ user }: { user: Models["User"] }) {
   const client = useQueryClient();
@@ -140,8 +147,14 @@ function AvatarSettings({ user }: { user: Models["User"] }) {
     }
     setBusy(true);
     try {
-      const { blob, base64, size } = await encodeAvatar(file);
-      setPending({ base64, url: URL.createObjectURL(blob), size });
+      const prepared = await prepareAvatar(file);
+      setPending({
+        kind: prepared.kind,
+        base64: prepared.base64,
+        url: URL.createObjectURL(prepared.blob),
+        width: prepared.kind === "gif" ? prepared.width : prepared.size,
+        height: prepared.kind === "gif" ? prepared.height : prepared.size,
+      });
     } catch (failure) {
       setError(
         failure instanceof AvatarError
@@ -176,7 +189,8 @@ function AvatarSettings({ user }: { user: Models["User"] }) {
         <h2 className="text-base font-semibold">Public avatar</h2>
         <p className="text-muted">
           Upload a picture. It is cropped to a square and resized to at most 512
-          × 512 pixels.
+          × 512 pixels. Animated GIFs play, except for people who prefer reduced
+          motion.
         </p>
       </div>
       <div className="grid min-w-0 gap-5">
@@ -211,8 +225,9 @@ function AvatarSettings({ user }: { user: Models["User"] }) {
               className="w-full max-w-md cursor-pointer rounded-lg border border-zinc-300 bg-panel text-sm text-muted file:mr-3 file:h-10 file:cursor-pointer file:border-0 file:border-r file:border-line file:bg-zinc-100 file:px-4 file:font-medium file:text-zinc-950 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:file:bg-zinc-800 dark:file:text-zinc-50"
             />
             <p id={hintId} className="text-xs text-muted">
-              PNG, JPEG, WebP or GIF. The image is converted to PNG in your
-              browser and must fit in 512 KB.
+              PNG, JPEG, WebP or GIF. Still images are converted to PNG in your
+              browser and must fit in 512 KB. Animated GIFs are kept animated:
+              at most 2 MB, 512 × 512 pixels, 120 frames and 60 seconds.
             </p>
           </div>
         </div>
@@ -229,7 +244,12 @@ function AvatarSettings({ user }: { user: Models["User"] }) {
                 disabled={readOnly}
                 pending={busy}
                 onClick={() => {
-                  void save({ avatar_png: pending.base64 }, "Avatar updated");
+                  void save(
+                    pending.kind === "gif"
+                      ? { avatar_gif: pending.base64 }
+                      : { avatar_png: pending.base64 },
+                    "Avatar updated",
+                  );
                 }}
               >
                 Save avatar
@@ -253,7 +273,8 @@ function AvatarSettings({ user }: { user: Models["User"] }) {
         </div>
         {pending && (
           <p className="text-xs text-muted" aria-live="polite">
-            Preview at {pending.size} × {pending.size} pixels. Save to use it.
+            {pending.kind === "gif" ? "Animated preview" : "Preview"} at{" "}
+            {pending.width} × {pending.height} pixels. Save to use it.
           </p>
         )}
       </div>

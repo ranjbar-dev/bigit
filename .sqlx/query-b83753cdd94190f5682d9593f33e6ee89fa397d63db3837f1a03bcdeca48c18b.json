@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_avatars(user_id,png,gif) VALUES($1,$2,$3)\n            ON CONFLICT(user_id) DO UPDATE SET png=excluded.png,gif=excluded.gif",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b83753cdd94190f5682d9593f33e6ee89fa397d63db3837f1a03bcdeca48c18b"
+}

@@ -116,7 +116,11 @@ async fn search(
             .await
             .map_err(internal)?
             .ok_or(HIDDEN)?;
-        crate::namespaces::readable(&a.pool, a.viewer, "group", group.id).await?;
+        // Limited viewers may scope a search to the group; results are filtered by the
+        // viewer's own access as everywhere else.
+        if !bigit_core::policy::GroupView::of(group.level, group.limited).can_read() {
+            return Err(HIDDEN);
+        }
         filter.namespace_id = u64::try_from(group.namespace_id).ok();
     }
     let Some(Extension(SearchIndex(engine))) = index else {
@@ -239,6 +243,7 @@ async fn search(
                             id: r.author_id,
                             username: r.author_username,
                             name: r.author_name,
+                            avatar_path: r.author_avatar_path,
                         },
                         created_at: r.created_at,
                         updated_at: r.updated_at,
@@ -266,6 +271,7 @@ async fn search(
                             id: r.author_id,
                             username: r.author_username,
                             name: r.author_name,
+                            avatar_path: r.author_avatar_path,
                         },
                         created_at: r.created_at,
                         updated_at: r.updated_at,

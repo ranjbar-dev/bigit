@@ -22,6 +22,15 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "still",
+            "in": "query",
+            "description": "`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -39,6 +48,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "Not modified"
           },
           "400": {
             "description": "Invalid input"
@@ -801,6 +813,78 @@
         "operationId": "admin_users",
         "parameters": [
           {
+            "name": "search",
+            "in": "query",
+            "description": "Prefix of the username, name or email address (1-64 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "Exact username",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "active, blocked or pending",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "admins",
+            "in": "query",
+            "description": "Administrators only",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "two_factor",
+            "in": "query",
+            "description": "enabled or disabled",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bots",
+            "in": "query",
+            "description": "Bot accounts instead of people",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "id (creation order; the only keyset order)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "desc (default, newest first) or asc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -911,6 +995,156 @@
         }
       }
     },
+    "/api/v1/admin/users/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "admin_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_admin_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminDeleteUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted; contributions now belong to the Ghost User"
+          },
+          "400": {
+            "description": "The confirmation does not match the username"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Yourself, the last administrator, a bot account, or the only Owner of a group (see deletion_blockers)"
+          },
+          "422": {
+            "description": "Unknown field or malformed body"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_admin_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpdateUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or nothing to change"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Own access level, last administrator, bot account, username or email taken, or a personal namespace with projects"
+          },
+          "422": {
+            "description": "Unknown field or malformed body"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{id}/block": {
       "post": {
         "tags": [],
@@ -931,7 +1165,7 @@
             "description": ""
           },
           "400": {
-            "description": "Invalid input"
+            "description": "Yourself"
           },
           "401": {
             "description": "Authentication required"
@@ -941,6 +1175,9 @@
           },
           "404": {
             "description": "Not found"
+          },
+          "409": {
+            "description": "The last active administrator"
           },
           "429": {
             "description": "Rate limited"
@@ -978,6 +1215,40 @@
           },
           "404": {
             "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/resend_invite": {
+      "post": {
+        "tags": [],
+        "operationId": "resend_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "A new invitation was queued; earlier links stop working"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found or not pending"
           },
           "429": {
             "description": "Rate limited"
@@ -4670,6 +4941,75 @@
           },
           "409": {
             "description": "Same parent, own subgroup, depth over 10, path taken, or a visibility conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/users": {
+      "get": {
+        "tags": [],
+        "operationId": "group_users",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring of the username or name (1-255 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (the last lowercased username)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active human members of the group and its ancestor groups, by username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -19025,6 +19365,75 @@
         }
       }
     },
+    "/api/v1/projects/{id}/users": {
+      "get": {
+        "tags": [],
+        "operationId": "project_users",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring of the username or name (1-255 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (the last lowercased username)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active human members of the project and its ancestor groups, by username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/variables": {
       "get": {
         "tags": [],
@@ -21039,6 +21448,9 @@
           "404": {
             "description": "Not found"
           },
+          "413": {
+            "description": "Avatar upload too large"
+          },
           "429": {
             "description": "Rate limited"
           }
@@ -22135,8 +22547,17 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Prefix of the username or name (1-64 characters, case-insensitive)",
-            "required": true,
+            "description": "Prefix of the username or name (at most 64 characters, case-insensitive); empty or absent lists everyone",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "X-Next-Cursor of the previous page (the last lowercased username)",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -22151,11 +22572,31 @@
               "maximum": 20,
               "minimum": 1
             }
+          },
+          {
+            "name": "exclude_project_id",
+            "in": "query",
+            "description": "Leave out the direct members of this project (the caller must be able to read it)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "exclude_group_id",
+            "in": "query",
+            "description": "Leave out the direct members of this group (the caller must be able to read it)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Active, non-bot users for pickers (signed-in callers only), by username",
+            "description": "Active, non-bot users for pickers (signed-in callers only), by username; X-Next-Cursor and Link rel=next when there are more",
             "content": {
               "application/json": {
                 "schema": {
@@ -22170,8 +22611,11 @@
           "400": {
             "description": "Invalid input"
           },
+          "401": {
+            "description": "Rejected access token"
+          },
           "404": {
-            "description": "Not signed in"
+            "description": "Not signed in, or the excluded project or group is hidden"
           },
           "429": {
             "description": "Rate limited"
@@ -22295,6 +22739,42 @@
         },
         "additionalProperties": false
       },
+      "AdminDeleteUser": {
+        "type": "object",
+        "description": "`DELETE /admin/users/{id}`: the username, typed to confirm.",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminDeletionBlocker": {
+        "type": "object",
+        "description": "Something that must change before the user can be deleted: a group the user is the\nonly active Owner of (directly or inherited), or a project in the personal namespace.",
+        "required": [
+          "kind",
+          "id",
+          "full_path"
+        ],
+        "properties": {
+          "full_path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`group` or `project`."
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminHealth": {
         "type": "object",
         "required": [
@@ -22303,6 +22783,78 @@
         "properties": {
           "audit_chain": {
             "$ref": "#/components/schemas/AuditChainHealth"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminMembership": {
+        "type": "object",
+        "description": "A direct membership on the admin user page.",
+        "required": [
+          "source_type",
+          "source_id",
+          "full_path",
+          "name",
+          "access_level"
+        ],
+        "properties": {
+          "access_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "10 Guest, 20 Reporter, 30 Developer, 40 Maintainer, 50 Owner."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "full_path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source_type": {
+            "type": "string",
+            "description": "`group` or `project`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUpdateUser": {
+        "type": "object",
+        "description": "`PATCH /admin/users/{id}`: absent fields are kept.",
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set by an administrator, the address counts as confirmed."
+          },
+          "is_admin": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Access level: `false` Regular, `true` Administrator."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -22316,9 +22868,21 @@
           "name",
           "is_admin",
           "state",
-          "totp_enabled"
+          "totp_enabled",
+          "two_factor_enabled",
+          "is_bot",
+          "created_at"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
           "email": {
             "type": "string"
           },
@@ -22329,8 +22893,142 @@
           "is_admin": {
             "type": "boolean"
           },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Deploy key and token bots, `bigit-bot` and the Ghost User."
+          },
+          "last_sign_in_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`active`, `blocked` or `pending` (invited, not yet accepted)."
+          },
+          "totp_enabled": {
+            "type": "boolean"
+          },
+          "two_factor_enabled": {
+            "type": "boolean",
+            "description": "An authenticator app (TOTP) or at least one passkey."
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUserDetail": {
+        "type": "object",
+        "description": "`GET /admin/users/{id}`: counts only, never credential values.",
+        "required": [
+          "id",
+          "username",
+          "email",
+          "name",
+          "is_admin",
+          "state",
+          "is_bot",
+          "is_ghost",
+          "created_at",
+          "totp_enabled",
+          "passkeys",
+          "ssh_keys",
+          "gpg_keys",
+          "personal_access_tokens",
+          "memberships",
+          "memberships_truncated",
+          "deletion_blockers"
+        ],
+        "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "deletion_blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeletionBlocker"
+            },
+            "description": "Empty when the user can be deleted (at most 100)."
+          },
+          "email": {
+            "type": "string"
+          },
+          "gpg_keys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invitation_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pending accounts: when the latest invitation link expires."
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "is_bot": {
+            "type": "boolean"
+          },
+          "is_ghost": {
+            "type": "boolean",
+            "description": "The Ghost User that keeps deleted users' contributions."
+          },
+          "last_activity_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last request of one of the user's own sessions (impersonation excluded)."
+          },
+          "last_sign_in_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminMembership"
+            },
+            "description": "Direct memberships by path, at most 100."
+          },
+          "memberships_truncated": {
+            "type": "boolean",
+            "description": "More than 100 memberships exist."
+          },
+          "name": {
+            "type": "string"
+          },
+          "passkeys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "personal_access_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active (not revoked, not expired) personal access tokens."
+          },
+          "ssh_keys": {
+            "type": "integer",
+            "format": "int64"
           },
           "state": {
             "type": "string"
@@ -22866,6 +23564,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -23118,6 +23822,17 @@
         "properties": {
           "action": {
             "type": "string"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The acting account, when it still exists."
+              }
+            ]
           },
           "actor_id": {
             "type": [
@@ -23541,6 +24256,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -23916,6 +24637,17 @@
           "author_name": {
             "type": "string"
           },
+          "author_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `author_email` as a verified address; `null` when none\nmatches and always `null` for anonymous viewers."
+              }
+            ]
+          },
           "authored_at": {
             "type": "string"
           },
@@ -23927,6 +24659,17 @@
           },
           "committer_name": {
             "type": "string"
+          },
+          "committer_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `committer_email` as a verified address (as `author_user`)."
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -25685,6 +26428,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "limited": {
+            "type": "boolean",
+            "description": "True when the caller has no role in the group (`access_level` 0) and sees it only\nbecause they are a direct member of a project or subgroup inside it: the overview,\nthe subgroups and projects they can see, members, and the group's issues, merge\nrequests, labels, milestones and boards, read-only. Settings, CI/CD, webhooks,\nregistry and every change stay hidden. Always present in responses."
+          },
           "name": {
             "type": "string"
           },
@@ -27300,12 +28047,26 @@
         "required": [
           "user_id",
           "username",
+          "name",
           "access_level"
         ],
         "properties": {
           "access_level": {
             "type": "integer",
             "format": "int32"
+          },
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "A bot account (project/deploy token users appear in project member lists)."
+          },
+          "name": {
+            "type": "string"
           },
           "user_id": {
             "type": "integer",
@@ -27682,6 +28443,17 @@
           "author_name": {
             "type": "string"
           },
+          "author_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `author_email` as a verified address; `null` when none\nmatches and always `null` for anonymous viewers."
+              }
+            ]
+          },
           "authored_date": {
             "type": "string"
           },
@@ -27693,6 +28465,17 @@
           },
           "committer_name": {
             "type": "string"
+          },
+          "committer_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `committer_email` as a verified address (as `author_user`)."
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -28668,6 +29451,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -29295,7 +30084,7 @@
       },
       "ProjectMember": {
         "type": "object",
-        "description": "A user who can be assigned or mentioned in a project.",
+        "description": "A user who can be assigned or mentioned in a project (or picked in a group).",
         "required": [
           "id",
           "username",
@@ -29826,6 +30615,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -30486,6 +31281,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -32455,11 +33256,19 @@
       "UpdateProfile": {
         "type": "object",
         "properties": {
+          "avatar_gif": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Base64 GIF, may be animated: at most 2 MiB (413 above), a canvas of at most 512 px\nper side, 120 frames, 64 × 512 × 512 frame pixels in total and 60 s per loop. Frame\ndelays under 20 ms are raised to 20 ms. The server decodes every frame and writes a\nnew GIF (and a PNG of the first frame); a single frame is stored as a PNG. At most one\nof `avatar_png`, `avatar_gif` and `remove_avatar`."
+          },
           "avatar_png": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Base64 PNG still: at most 512 KiB and 512 px per side, not animated."
           },
           "locale": {
             "type": [

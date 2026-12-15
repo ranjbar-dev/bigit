@@ -124,11 +124,13 @@ pub(crate) fn user(
     id: Option<i64>,
     username: Option<String>,
     name: Option<String>,
+    avatar_path: Option<String>,
 ) -> Option<api::CiUser> {
     Some(api::CiUser {
         id: id?,
         username: username?,
         name: name?,
+        avatar_path,
     })
 }
 
@@ -147,7 +149,7 @@ pub(crate) fn pipeline_view(p: db::Pipeline, stages: Option<Vec<api::Stage>>) ->
         protected: p.protected,
         name: p.name,
         yaml_errors: p.yaml_errors,
-        user: user(p.user_id, p.username, p.user_name),
+        user: user(p.user_id, p.username, p.user_name, p.user_avatar_path),
         merge_request_iid: p.mr_iid,
         schedule_id: p.schedule_id,
         created_at: p.created_at,
@@ -232,7 +234,7 @@ pub(crate) fn job_view(j: db::Job) -> api::Job {
         erased: j.erased,
         trace_size: j.trace_size,
         queued_duration: j.queued_at.and(j.queued_duration_s),
-        user: user(j.user_id, j.username, j.user_name),
+        user: user(j.user_id, j.username, j.user_name, j.user_avatar_path),
         playable: current
             && matches!(
                 status,

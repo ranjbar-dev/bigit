@@ -291,18 +291,100 @@ pub struct UserRef {
     pub is_bot: bool,
 }
 
-/// Active, non-bot users whose username or name starts with `prefix` (lowercased by the
-/// caller), by username. Byte-wise ranges so the `users_lookup_*` (text_pattern_ops)
-/// indexes serve it with a generic plan too.
-pub async fn lookup(pool: &PgPool, prefix: &str, limit: i64) -> Result<Vec<UserRef>> {
+/// A Git identity matched to an account.
+pub struct EmailUser {
+    /// The matched address, lowercased.
+    pub email: String,
+    pub user: UserRef,
+}
+
+/// Active users owning one of `emails` as a **verified** address (primary or secondary),
+/// for showing commit authors and committers. One statement for a whole page of commits;
+/// served by the unique index on `user_emails.email`. Unverified addresses never match,
+/// so nobody can claim another person's commits by adding their address.
+pub async fn by_verified_emails(pool: &PgPool, emails: &[String]) -> Result<Vec<EmailUser>> {
+    if emails.is_empty() {
+        return Ok(vec![]);
+    }
+    let rows = sqlx::query!(
+        r#"SELECT lower(e.email::text) AS "email!",u.id,u.username::text AS "username!",u.name,
+        u.avatar_path,u.is_bot
+        FROM user_emails e JOIN users u ON u.id=e.user_id
+        WHERE e.email=ANY($1::text[]::citext[]) AND e.verified_at IS NOT NULL
+        AND u.state='active'"#,
+        emails
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| EmailUser {
+            email: r.email,
+            user: UserRef {
+                id: r.id,
+                username: r.username,
+                name: r.name,
+                avatar_path: r.avatar_path,
+                is_bot: r.is_bot,
+            },
+        })
+        .collect())
+}
+
+/// Leave the direct members of this group or project out of a lookup.
+#[derive(Clone, Copy)]
+pub struct Exclude<'a> {
+    pub source_type: &'a str,
+    pub source_id: i64,
+}
+
+/// Active, non-bot users for pickers, ordered by lowercased username in byte order
+/// (`USING ~<~`, the order of the `users_lookup_username` text_pattern_ops index) and
+/// paged by that key (`after`, exclusive). A non-empty `prefix` (lowercased by the caller)
+/// keeps users whose username or name starts with it; byte-wise ranges so the
+/// `users_lookup_*` indexes serve it with a generic plan too. An empty prefix walks the
+/// username index in order from the cursor (an index condition: every username is
+/// non-empty, so `~>~ ''` holds for the first page) and stops after `limit` rows. `exclude` drops the direct
+/// members of one group or project (an anti-join on the membership key).
+pub async fn lookup(
+    pool: &PgPool,
+    prefix: &str,
+    after: Option<&str>,
+    exclude: Option<Exclude<'_>>,
+    limit: i64,
+) -> Result<Vec<UserRef>> {
+    let (kind, source) = exclude.map_or((None, None), |e| (Some(e.source_type), Some(e.source_id)));
+    if prefix.is_empty() {
+        return sqlx::query_as!(
+            UserRef,
+            r#"SELECT u.id,u.username::text AS "username!",u.name,u.avatar_path,u.is_bot FROM users u
+            WHERE u.state='active' AND NOT u.is_bot
+            AND lower(u.username::text) ~>~ coalesce($1::text,'')
+            AND ($2::text IS NULL OR NOT EXISTS (SELECT FROM members m
+                WHERE m.source_type=$2 AND m.source_id=$3 AND m.user_id=u.id))
+            ORDER BY lower(u.username::text) USING ~<~ LIMIT $4"#,
+            after,
+            kind,
+            source,
+            limit
+        )
+        .fetch_all(pool)
+        .await;
+    }
     sqlx::query_as!(
         UserRef,
-        r#"SELECT id,username::text AS "username!",name,avatar_path,is_bot FROM users
-        WHERE state='active' AND NOT is_bot
-        AND ((lower(username::text) ~>=~ $1 AND lower(username::text) ~<~ ($1 || chr(1114111)))
-          OR (lower(name) ~>=~ $1 AND lower(name) ~<~ ($1 || chr(1114111))))
-        ORDER BY lower(username::text) LIMIT $2"#,
+        r#"SELECT u.id,u.username::text AS "username!",u.name,u.avatar_path,u.is_bot FROM users u
+        WHERE u.state='active' AND NOT u.is_bot
+        AND ((lower(u.username::text) ~>=~ $1 AND lower(u.username::text) ~<~ ($1 || chr(1114111)))
+          OR (lower(u.name) ~>=~ $1 AND lower(u.name) ~<~ ($1 || chr(1114111))))
+        AND lower(u.username::text) ~>~ coalesce($2::text,'')
+        AND ($3::text IS NULL OR NOT EXISTS (SELECT FROM members m
+            WHERE m.source_type=$3 AND m.source_id=$4 AND m.user_id=u.id))
+        ORDER BY lower(u.username::text) USING ~<~ LIMIT $5"#,
         prefix,
+        after,
+        kind,
+        source,
         limit
     )
     .fetch_all(pool)
@@ -709,6 +791,55 @@ pub struct AssignableMember {
     pub name: String,
     pub avatar_path: Option<String>,
     pub access_level: i16,
+}
+
+/// The people who can be picked in a project (`project = Some`) or a group (`None`): active
+/// human members of it and of every ancestor group, with their highest access level,
+/// ordered by lowercased username in byte order and paged by it (`after`, exclusive).
+/// `namespace_id` is the project's namespace or the group's own. `pattern` is an ILIKE
+/// pattern on username or name. One statement: the memberships are read per source
+/// through the membership key (a lateral join over at most eleven sources, materialized
+/// so a generic plan cannot start from the users table), then joined to their users.
+pub async fn assignable_users(
+    pool: &PgPool,
+    project: Option<i64>,
+    namespace_id: i64,
+    pattern: Option<&str>,
+    after: Option<&str>,
+    limit: i64,
+) -> Result<Vec<AssignableMember>> {
+    sqlx::query_as!(
+        AssignableMember,
+        r#"WITH RECURSIVE ancestors(id,parent_id) AS (
+            SELECT id,parent_id FROM namespaces WHERE id=$2
+            UNION ALL
+            SELECT n.id,n.parent_id FROM ancestors a JOIN namespaces n ON n.id=a.parent_id
+        ), grants AS (
+            SELECT 'group'::text AS kind,g.id FROM ancestors a JOIN groups g ON g.namespace_id=a.id
+            WHERE g.deleted_at IS NULL
+            UNION ALL SELECT 'project',$1::bigint WHERE $1::bigint IS NOT NULL
+        ), levels AS MATERIALIZED (
+            SELECT m.user_id,max(m.access_level) AS level FROM grants s
+            CROSS JOIN LATERAL (SELECT user_id,access_level FROM members m
+                WHERE m.source_type=s.kind AND m.source_id=s.id
+                AND (m.expires_at IS NULL OR m.expires_at>now())) m
+            GROUP BY m.user_id
+        )
+        SELECT u.id,u.username::text AS "username!",u.name,u.avatar_path,
+        l.level::smallint AS "access_level!"
+        FROM levels l JOIN users u ON u.id=l.user_id
+        WHERE u.state='active' AND NOT u.is_bot
+        AND lower(u.username::text) ~>~ coalesce($4::text,'')
+        AND ($3::text IS NULL OR u.username::text ILIKE $3 OR u.name ILIKE $3)
+        ORDER BY lower(u.username::text) USING ~<~ LIMIT $5"#,
+        project,
+        namespace_id,
+        pattern,
+        after,
+        limit
+    )
+    .fetch_all(pool)
+    .await
 }
 
 /// Active human members of a project including ancestor-group members, by user id after

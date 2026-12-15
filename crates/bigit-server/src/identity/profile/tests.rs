@@ -6,6 +6,7 @@ use axum::{
     http::Request,
 };
 use serde_json::{Value, json};
+use std::io::Cursor;
 use tower::ServiceExt;
 
 async fn call(
@@ -368,6 +369,245 @@ async fn avatar_upload_and_serving(pool: PgPool) {
             .await
             .status(),
         404
+    );
+}
+
+/// A looping GIF of `frames` solid frames with a comment extension (metadata to strip).
+fn animated_gif(w: u16, h: u16, frames: usize, delay: u16) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut e = gif::Encoder::new(&mut out, w, h, &[]).unwrap();
+        e.set_repeat(gif::Repeat::Infinite).unwrap();
+        for i in 0..frames {
+            let shade = (i * 41 % 256) as u8;
+            let mut rgba: Vec<u8> = (0..usize::from(w) * usize::from(h))
+                .flat_map(|_| [shade, 90, 255 - shade, 255])
+                .collect();
+            let mut f = gif::Frame::from_rgba_speed(w, h, &mut rgba, 30);
+            f.delay = delay;
+            e.write_frame(&f).unwrap();
+        }
+    }
+    // A comment extension right after the logical screen and its global palette (the
+    // encoder writes a two-entry one even when given none).
+    let at = 13
+        + if out[10] & 0x80 != 0 {
+            3 << ((out[10] & 7) + 1)
+        } else {
+            0
+        };
+    let mut tagged = out[..at].to_vec();
+    tagged.extend_from_slice(b"\x21\xfe\x10secret-metadata!\x00");
+    tagged.extend_from_slice(&out[at..]);
+    tagged
+}
+
+fn gif_frames(bytes: &[u8]) -> Vec<u16> {
+    let mut o = gif::DecodeOptions::new();
+    o.set_color_output(gif::ColorOutput::RGBA);
+    let mut d = o.read_info(bytes).unwrap();
+    let mut delays = vec![];
+    while let Some(f) = d.read_next_frame().unwrap() {
+        delays.push(f.delay);
+    }
+    delays
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn animated_avatar_upload_and_serving(pool: PgPool) {
+    let me = signed_in(&pool, false, false).await;
+    let viewer = signed_in(&pool, false, false).await;
+    let original = animated_gif(24, 24, 4, 1);
+    assert!(original.windows(15).any(|w| w == b"secret-metadata"));
+    let user = ok(api(
+        &pool,
+        "PATCH",
+        "/user",
+        Some(&me),
+        json!({"avatar_gif": STANDARD.encode(&original)}),
+    )
+    .await)
+    .await;
+    let path = user["avatar_path"].as_str().unwrap().to_owned();
+    assert!(path.starts_with(&format!("/-/avatars/{}?v=", me.user_id)));
+    let resp = call(&pool, "GET", &path, Some(&viewer), Value::Null, &[]).await;
+    assert_eq!(resp.status(), 200);
+    let h = resp.headers();
+    assert_eq!(h[header::CONTENT_TYPE], "image/gif");
+    assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(
+        h[header::CONTENT_SECURITY_POLICY],
+        "default-src 'none'; sandbox"
+    );
+    assert_eq!(h[header::CACHE_CONTROL], "private, max-age=3600");
+    let etag = h[header::ETAG].to_str().unwrap().to_owned();
+    let body = bytes(resp).await;
+    // Re-encoded by the server: frames and (clamped) delays kept, metadata gone.
+    assert_ne!(body, original);
+    assert!(!body.windows(15).any(|w| w == b"secret-metadata"));
+    assert_eq!(gif_frames(&body), vec![2, 2, 2, 2]);
+    // The still is the first frame as a PNG, with its own entity tag.
+    let still = format!("{path}&still=1");
+    let resp = call(&pool, "GET", &still, Some(&viewer), Value::Null, &[]).await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.headers()[header::CONTENT_TYPE], "image/png");
+    let still_tag = resp.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert_ne!(still_tag, etag);
+    for (query, status) in [("still=true", 200), ("still=0", 200), ("still=yes", 400)] {
+        let uri = format!("{path}&{query}");
+        let resp = call(&pool, "GET", &uri, Some(&viewer), Value::Null, &[]).await;
+        assert_eq!(resp.status(), status, "{query}");
+    }
+    assert_eq!(decode(&bytes(resp).await).0.width, 24);
+    for (uri, tag) in [(&path, &etag), (&still, &still_tag)] {
+        let cached = call(
+            &pool,
+            "GET",
+            uri,
+            Some(&viewer),
+            Value::Null,
+            &[("if-none-match", tag.as_str())],
+        )
+        .await;
+        assert_eq!(cached.status(), 304, "{uri}");
+    }
+    // The animation's tag does not validate the still, and the reverse.
+    let crossed = call(
+        &pool,
+        "GET",
+        &still,
+        Some(&viewer),
+        Value::Null,
+        &[("if-none-match", etag.as_str())],
+    )
+    .await;
+    assert_eq!(crossed.status(), 200);
+    // A PNG avatar's still is the same PNG.
+    let single = ok(api(
+        &pool,
+        "PATCH",
+        "/user",
+        Some(&me),
+        json!({"avatar_gif": STANDARD.encode(animated_gif(8, 8, 1, 10))}),
+    )
+    .await)
+    .await;
+    let single = single["avatar_path"].as_str().unwrap().to_owned();
+    assert_ne!(single, path);
+    let resp = call(&pool, "GET", &single, Some(&viewer), Value::Null, &[]).await;
+    assert_eq!(resp.headers()[header::CONTENT_TYPE], "image/png");
+    // Limits: 413 above the encoded size, 400 for everything else refused.
+    let mut huge = animated_gif(8, 8, 2, 10);
+    huge.resize(bigit_core::avatar::GIF_BYTES + 1, 0);
+    let refused = [
+        (json!({"avatar_gif": STANDARD.encode(&huge)}), 413),
+        (
+            json!({"avatar_gif": STANDARD.encode(animated_gif(600, 8, 2, 10))}),
+            400,
+        ),
+        (
+            json!({"avatar_gif": STANDARD.encode(animated_gif(2, 2, 121, 2))}),
+            400,
+        ),
+        (
+            json!({"avatar_gif": STANDARD.encode(animated_gif(2, 2, 3, 3000))}),
+            400,
+        ),
+        (
+            json!({"avatar_gif": STANDARD.encode(&original[..original.len() - 3])}),
+            400,
+        ),
+        (
+            json!({"avatar_gif": STANDARD.encode([&original[..], b"trailing"].concat())}),
+            400,
+        ),
+        (
+            json!({"avatar_gif": STANDARD.encode(image(8, 8, png::ColorType::Rgba, false))}),
+            400,
+        ),
+        (json!({"avatar_gif": "%%% not base64"}), 400),
+        // At most one of avatar_png, avatar_gif and remove_avatar.
+        (
+            json!({"avatar_gif": STANDARD.encode(&original), "remove_avatar": true}),
+            400,
+        ),
+        (
+            json!({"avatar_gif": STANDARD.encode(&original), "avatar_png": STANDARD.encode(image(8, 8, png::ColorType::Rgba, false))}),
+            400,
+        ),
+    ];
+    // Uploads share the STRICT bucket (10 per 15 minutes); start the limit checks afresh.
+    sqlx::query!("DELETE FROM rate_limit_buckets")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (body, status) in refused {
+        assert_eq!(
+            api(&pool, "PATCH", "/user", Some(&me), body).await.status(),
+            status
+        );
+    }
+    // Nobody else changes my avatar: anonymous is refused, and another user's PATCH
+    // only ever changes their own account.
+    assert_eq!(
+        call(
+            &pool,
+            "PATCH",
+            "/api/v1/user",
+            None,
+            json!({"avatar_gif": STANDARD.encode(&original)}),
+            &[]
+        )
+        .await
+        .status(),
+        401
+    );
+    let theirs = ok(api(
+        &pool,
+        "PATCH",
+        "/user",
+        Some(&viewer),
+        json!({"avatar_gif": STANDARD.encode(&original)}),
+    )
+    .await)
+    .await;
+    assert!(
+        theirs["avatar_path"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("/-/avatars/{}?", viewer.user_id))
+    );
+    let mine = call(&pool, "GET", &single, Some(&me), Value::Null, &[]).await;
+    assert_eq!(mine.status(), 200);
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn impersonation_cannot_change_the_avatar(pool: PgPool) {
+    let admin = signed_in(&pool, true, true).await;
+    let target = signed_in(&pool, false, false).await;
+    let resp = api(
+        &pool,
+        "POST",
+        &format!("/admin/users/{}/impersonate", target.user_id),
+        Some(&admin),
+        json!({}),
+    )
+    .await;
+    assert_eq!(resp.status(), 204);
+    let session = crate::identity::tests::cookies(&resp, target.user_id);
+    let body = json!({"avatar_gif": STANDARD.encode(animated_gif(8, 8, 2, 10))});
+    assert_eq!(
+        api(&pool, "PATCH", "/user", Some(&session), body)
+            .await
+            .status(),
+        403
+    );
+    assert_eq!(
+        db::account(&pool, target.user_id)
+            .await
+            .unwrap()
+            .avatar_path,
+        None
     );
 }
 

@@ -9,6 +9,7 @@ import { api, read, type Models } from "@/lib/api/client";
 import { Form, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
+import { GitAuthor } from "@/features/shared/avatar";
 import { useGitPages } from "./pages";
 import { RefField } from "./ref-selector";
 import { link, type Project, type Browse } from "./model";
@@ -66,8 +67,13 @@ function CommitRow({
         <Link href={href} className="font-semibold hover:underline">
           {commit.title || commit.id.slice(0, 8)}
         </Link>
-        <p className="text-xs text-muted">
-          {commit.author_name} ·{" "}
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted">
+          <GitAuthor
+            user={commit.author_user}
+            name={commit.author_name}
+            className="font-medium text-zinc-900 dark:text-zinc-100"
+          />{" "}
+          ·{" "}
           <time dateTime={commit.authored_at}>
             {format.dateTime(commit.authored_at)}
           </time>
@@ -229,8 +235,27 @@ export function CommitView({
           <h2 className="text-lg font-semibold wrap-anywhere">{data.title}</h2>
           <Signature project={project} sha={data.id} />
         </div>
-        <span className="wrap-anywhere">
-          {data.author_name} · {format.dateTime(data.authored_at)}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1 wrap-anywhere">
+          <GitAuthor
+            user={data.author_user}
+            name={data.author_name}
+            size={24}
+            className="font-medium"
+          />{" "}
+          authored {format.dateTime(data.authored_at)}
+          {(data.committer_name !== data.author_name ||
+            data.committer_email !== data.author_email) && (
+            <>
+              {" "}
+              · committed by{" "}
+              <GitAuthor
+                user={data.committer_user}
+                name={data.committer_name}
+                size={24}
+                className="font-medium"
+              />
+            </>
+          )}
         </span>
         <code className="wrap-anywhere">{data.id}</code>
         {data.message.includes("\n") && (
@@ -375,7 +400,14 @@ export function Blame({ browse }: { browse: Browse }) {
                 title={range.commit.title}
                 href={link(project, "commit", range.commit.id)}
               >
-                {range.commit.id.slice(0, 8)} · {range.commit.author_name}
+                <span className="flex items-center gap-1.5">
+                  {range.commit.id.slice(0, 8)} ·{" "}
+                  <GitAuthor
+                    user={range.commit.author_user}
+                    name={range.commit.author_name}
+                    size={16}
+                  />
+                </span>
               </Link>
               <pre className="text-[13px] leading-6">
                 {range.lines.map((line, i) => (

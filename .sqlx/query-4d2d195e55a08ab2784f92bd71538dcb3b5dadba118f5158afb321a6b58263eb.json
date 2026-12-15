@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mirrors SET created_by=$2 WHERE created_by=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d2d195e55a08ab2784f92bd71538dcb3b5dadba118f5158afb321a6b58263eb"
+}

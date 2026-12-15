@@ -1,17 +1,5 @@
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Result};
-pub struct User {
-    pub id: i64,
-    pub username: String,
-    pub email: String,
-    pub name: String,
-    pub is_admin: bool,
-    pub state: String,
-    pub totp_enabled: bool,
-}
-pub async fn users(pool: &PgPool, after: i64, limit: i64) -> Result<Vec<User>> {
-    sqlx::query_as!(User,r#"SELECT id,username::text AS "username!",email::text AS "email!",name,is_admin,state,(totp_enabled_at IS NOT NULL) AS "totp_enabled!" FROM users WHERE id>$1 AND NOT is_bot ORDER BY id LIMIT $2"#,after,limit).fetch_all(pool).await
-}
 async fn audit(
     tx: &mut PgConnection,
     actor: i64,
@@ -29,20 +17,33 @@ pub enum Change {
     Unblock,
     Reset,
 }
-pub async fn change(pool: &PgPool, actor: i64, id: i64, op: Change) -> Result<bool> {
+/// Block, unblock or reset the factors of another account. Blocking takes the
+/// administrator locks of `admin_users`, so the last active administrator is never blocked.
+pub async fn change(
+    pool: &PgPool,
+    actor: i64,
+    id: i64,
+    op: Change,
+) -> Result<std::result::Result<(), crate::admin_users::Refusal>> {
+    use crate::admin_users::Refusal;
     if id == actor {
-        return Ok(false);
+        return Ok(Err(Refusal::Myself));
     }
     let mut tx = pool.begin().await?;
     // Audit chain before the user's row (DECISIONS.md, audit lock order).
     crate::audit_chain::lock(&mut tx).await?;
+    if matches!(op, Change::Block)
+        && let Some(refusal) = crate::admin_users::guard_block(&mut tx, actor, id).await?
+    {
+        return Ok(Err(refusal));
+    }
     let (action,affected)=match op {
  Change::Block=>("admin.block",sqlx::query!("UPDATE users SET state='blocked',updated_at=now() WHERE id=$1 AND state='active' AND NOT is_bot",id).execute(&mut *tx).await?),
  Change::Unblock=>("admin.unblock",sqlx::query!("UPDATE users SET state='active',updated_at=now() WHERE id=$1 AND state='blocked' AND NOT is_bot",id).execute(&mut *tx).await?),
  Change::Reset=>("admin.reset_2fa",sqlx::query!("UPDATE users SET totp_secret_enc=NULL,totp_enabled_at=NULL,totp_last_step=NULL,updated_at=now() WHERE id=$1 AND state='active' AND NOT is_bot",id).execute(&mut *tx).await?)
  };
     if affected.rows_affected() != 1 {
-        return Ok(false);
+        return Ok(Err(Refusal::NotFound));
     }
     if matches!(op, Change::Reset) {
         crate::identity::notify(&mut tx, id, "factors_reset").await?;
@@ -78,7 +79,7 @@ pub async fn change(pool: &PgPool, actor: i64, id: i64, op: Change) -> Result<bo
     )
     .await?;
     tx.commit().await?;
-    Ok(true)
+    Ok(Ok(()))
 }
 pub async fn settings(pool: &PgPool) -> Result<Option<Value>> {
     Ok(

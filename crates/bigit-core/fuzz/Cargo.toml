@@ -1,5 +1,5 @@
 # cargo-fuzz targets for bigit-core (docs/SECURITY.md §10): repository path and ref name
-# validation. Not a workspace member:
+# validation, and the avatar decoders (PNG stills, animated GIFs). Not a workspace member:
 #   cargo +nightly fuzz run <target>
 # from crates/bigit-core (needs nightly and `cargo install cargo-fuzz`).
 [package]
@@ -19,7 +19,10 @@ libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
 
 [dependencies]
 libfuzzer-sys = { version = "0.4", default-features = false }
-bigit-core = { path = ".." }
+bigit-core = { path = "..", features = ["avatar"] }
+# Decodes the fuzzer's re-encoded output again to check its invariants.
+gif = "0.13"
+png = "0.18"
 
 # Keep this crate out of the main workspace.
 [workspace]
@@ -28,6 +31,13 @@ members = ["."]
 [[bin]]
 name = "repo_paths"
 path = "fuzz_targets/repo_paths.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "avatar"
+path = "fuzz_targets/avatar.rs"
 test = false
 doc = false
 bench = false

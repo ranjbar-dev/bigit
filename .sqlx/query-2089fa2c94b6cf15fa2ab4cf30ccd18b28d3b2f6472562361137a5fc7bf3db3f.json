@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.source_type AS \"source_type!\",m.source_id AS \"source_id!\",x.full_path AS \"full_path!\",x.name AS \"name!\",\n        m.access_level AS \"access_level!\",\n        to_char(m.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"expires_at?\"\n        FROM members m\n        CROSS JOIN LATERAL (\n            SELECT n.full_path::text AS full_path,g.name FROM groups g JOIN namespaces n ON n.id=g.namespace_id\n            WHERE m.source_type='group' AND g.id=m.source_id AND g.deleted_at IS NULL\n            UNION ALL\n            SELECT p.full_path::text,p.name FROM projects p\n            WHERE m.source_type='project' AND p.id=m.source_id AND p.deleted_at IS NULL\n        ) x\n        WHERE m.user_id=$1\n        ORDER BY x.full_path LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "source_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "source_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "access_level!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "access_level"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "2089fa2c94b6cf15fa2ab4cf30ccd18b28d3b2f6472562361137a5fc7bf3db3f"
+}

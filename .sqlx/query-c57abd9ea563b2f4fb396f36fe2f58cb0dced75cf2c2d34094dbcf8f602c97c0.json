@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 'group' AS \"kind!\",g.id AS \"id!\",n.full_path::text AS \"full_path!\"\n        FROM members m JOIN groups g ON g.id=m.source_id AND g.deleted_at IS NULL\n        JOIN namespaces n ON n.id=g.namespace_id\n        WHERE m.user_id=$1 AND m.source_type='group' AND m.access_level=50\n        AND (m.expires_at IS NULL OR m.expires_at>now())\n        AND NOT EXISTS (\n            WITH RECURSIVE anc(id,parent_id) AS (\n                SELECT n.id,n.parent_id\n                UNION ALL\n                SELECT x.id,x.parent_id FROM anc JOIN namespaces x ON x.id=anc.parent_id\n            )\n            SELECT 1 FROM anc JOIN groups ag ON ag.namespace_id=anc.id AND ag.deleted_at IS NULL\n            JOIN members o ON o.source_type='group' AND o.source_id=ag.id AND o.access_level=50\n                AND o.user_id<>$1 AND (o.expires_at IS NULL OR o.expires_at>now())\n            JOIN users ou ON ou.id=o.user_id AND ou.state='active'\n        )\n        UNION ALL\n        SELECT 'project',p.id,p.full_path::text FROM namespaces un\n        JOIN projects p ON p.namespace_id=un.id AND p.deleted_at IS NULL\n        WHERE un.kind='user' AND un.owner_user_id=$1\n        ORDER BY 3 LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c57abd9ea563b2f4fb396f36fe2f58cb0dced75cf2c2d34094dbcf8f602c97c0"
+}

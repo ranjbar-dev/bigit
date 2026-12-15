@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -16,7 +17,6 @@ import { Alert, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { Breadcrumbs, NotFound, TimeAgo } from "@/features/issues/components";
 import { isNotFound, projectLink, type Project } from "@/features/issues/model";
-import { UserAvatar } from "@/features/profile/avatar";
 import { api, complete } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import {
@@ -156,10 +156,7 @@ function Header({
             {pipeline.user && (
               <span className="flex items-center gap-1.5 text-muted">
                 created by
-                <UserAvatar
-                  user={{ ...pipeline.user, avatar_path: null }}
-                  size={20}
-                />
+                <UserAvatar user={pipeline.user} size={20} />
                 <span className="font-medium text-zinc-950 dark:text-zinc-50">
                   {pipeline.user.name}
                 </span>

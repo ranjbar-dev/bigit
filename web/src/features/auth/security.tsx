@@ -7,12 +7,12 @@ import { usePages, LoadMore } from "@/features/shared/pages";
 import { z } from "zod";
 import { ShieldCheck, Monitor } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, Form, Panel, Section, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { AdminArea, Directory } from "@/features/admin/area";
 import { useAccount } from "./account";
 import { CurrentPassword, sudo } from "./sudo";
 import { Passkeys } from "./passkeys";
@@ -140,56 +140,48 @@ const inviteSchema = z.object({
     ),
   email: z.email().max(254),
 });
-export function AdminUsers() {
+/**
+ * Admin area → Users → New user (`/-/admin/users/new`): send a single-use invitation.
+ * The user list is the default view of `/-/admin/users`; inviting is a secondary action.
+ */
+export function NewUser() {
   const { data } = useAccount();
-  const [manage, setManage] = useState(false);
   const [created, setCreated] = useState<Models["User"]>();
   if (!data?.is_admin) return <NotFound what="page" />;
-  if (manage)
-    return (
-      <AdminArea
-        title="Users"
-        actions={
-          <Button
-            onClick={() => {
-              setManage(false);
-            }}
-          >
-            Invite a user
-          </Button>
-        }
-      >
-        <Directory />
-      </AdminArea>
-    );
   return (
     <Section
-      title="Invite a user"
+      title="New user"
+      description="Send a single-use invitation link to a new account."
       actions={
-        <Button
-          variant="outline"
-          onClick={() => {
-            setManage(true);
-          }}
-        >
-          Manage users
+        <Button asChild variant="outline">
+          <Link href="/-/admin/users">Back to users</Link>
         </Button>
       }
-      description="Send a single-use invitation link to a new account."
     >
       <Panel className="max-w-xl">
         {created ? (
           <div role="status" className="grid gap-3">
             <p>Invitation sent to {created.email}.</p>
             <p className="font-mono">User ID {created.id}</p>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setCreated(undefined);
-              }}
-            >
-              Invite another user
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline">
+                <Link
+                  href={
+                    "/-/admin/users/" + encodeURIComponent(created.username)
+                  }
+                >
+                  View @{created.username}
+                </Link>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setCreated(undefined);
+                }}
+              >
+                Invite another user
+              </Button>
+            </div>
           </div>
         ) : (
           <Form

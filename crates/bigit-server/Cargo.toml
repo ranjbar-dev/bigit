@@ -10,7 +10,7 @@ workspace = true
 [dependencies]
 webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui", "danger-allow-state-serialisation"] }
 bigit-git = { version = "=0.1.0", path = "../bigit-git" }
-bigit-core = { workspace = true, features = ["net"] }
+bigit-core = { workspace = true, features = ["net", "avatar"] }
 bigit-db.workspace = true
 axum = "0.8"
 tower = { version = "0.5", features = ["util","limit"] }
@@ -57,3 +57,4 @@ ed25519-dalek = { version = "3", default-features = false, features = ["pem", "p
 serde_cbor_2 = "0.13"
 totp-rs = { version = "5", features = ["otpauth"] }
 sqlx = {version="0.9.1",default-features=false,features=["postgres","runtime-tokio","macros","migrate"]}
+gif = "0.13"

@@ -70,12 +70,8 @@ import {
   readAll,
   type IssueFilters,
 } from "@/features/issues/model";
-import {
-  useAssignable,
-  useLabels,
-  type Owner,
-} from "@/features/issues/queries";
-import { UserAvatar } from "@/features/profile/avatar";
+import { useLabels, type Owner } from "@/features/issues/queries";
+import { AvatarStack } from "@/features/shared/avatar";
 import { Alert, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useFormat } from "@/features/shared/format";
@@ -341,12 +337,7 @@ function BoardView({
     queryFn: () => getLists(owner, board.id, filters),
   });
   const labels = useLabels(owner);
-  const project = owner.kind === "project" ? owner.item : undefined;
   const milestones = useBoardMilestones(owner);
-  const people = useAssignable(
-    project ?? ({ id: 0 } as Models["Project"]),
-    !!project,
-  );
   const shown = useMemo(
     () => orderLists(lists.data ?? [], board),
     [lists.data, board],
@@ -469,7 +460,10 @@ function BoardView({
         choices={{
           labels: labels.data ?? [],
           milestones: (milestones.data ?? []).map((m) => m.title),
-          people: (people.data ?? []).map((p) => p.username),
+          people: {
+            source: { kind: owner.kind, id: owner.item.id },
+            pinMe: owner.item.access_level >= 10,
+          },
         }}
       />
       <p aria-live="polite" role="status" className="sr-only">
@@ -1345,22 +1339,12 @@ function CardBody({
           </span>
         )}
         {issue.assignees.length > 0 && (
-          <span
-            className="ml-auto flex -space-x-1.5"
-            title={issue.assignees.map((a) => a.name).join(", ")}
-          >
-            {issue.assignees.slice(0, 3).map((person) => (
-              <UserAvatar
-                key={person.id}
-                user={person}
-                size={20}
-                className="ring-2 ring-panel"
-              />
-            ))}
-            <span className="sr-only">
-              Assigned to {issue.assignees.map((a) => a.name).join(", ")}
-            </span>
-          </span>
+          <AvatarStack
+            users={issue.assignees}
+            size={20}
+            label="Assigned to"
+            className="ml-auto"
+          />
         )}
       </div>
     </article>

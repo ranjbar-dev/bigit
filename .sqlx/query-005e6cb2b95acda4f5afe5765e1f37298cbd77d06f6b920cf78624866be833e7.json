@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET totp_enabled_at=now(),totp_secret_enc='\\x00' WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "005e6cb2b95acda4f5afe5765e1f37298cbd77d06f6b920cf78624866be833e7"
+}

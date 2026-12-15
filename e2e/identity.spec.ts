@@ -23,6 +23,7 @@ import {
   authorizeForm,
 } from "./account";
 import type { components } from "../web/src/lib/api/schema";
+import { chooseUser } from "./user-picker";
 
 type User = components["schemas"]["User"];
 type Project = components["schemas"]["Project"];
@@ -73,7 +74,7 @@ const choose = (page: Page, name: string, label: string) =>
   page.getByRole("combobox", { name, exact: true }).selectOption({ label });
 
 async function invite(page: Page, admin: Account, person: Account) {
-  await page.goto("/-/admin/users");
+  await page.goto("/-/admin/users/new");
   await field(page, "Username").fill(person.username);
   await field(page, "Name").fill(person.username);
   await field(page, "Email").fill(person.email);
@@ -231,12 +232,22 @@ test("invite, secure an account and grant access to a private nested project", a
       await ownerPage.waitForURL(
         "/" + created.full_path + "/-/settings/members",
       );
-      await field(ownerPage, "User ID").fill(String(memberId));
+      // The list of users is shown before typing; the search narrows it.
+      await chooseUser(ownerPage, "User", member.username);
+      await expect(
+        ownerPage.getByRole("list", { name: "Selected: User" }),
+      ).toContainText("@" + member.username);
       await choose(ownerPage, "Access level", "Developer");
       await submit(ownerPage, "Add member");
       await expect(
         ownerPage.getByText("@" + member.username, { exact: true }),
       ).toBeVisible();
+      // Every member row shows the person's avatar (here the initials fallback).
+      const row = ownerPage
+        .getByRole("list", { name: "Members" })
+        .getByRole("listitem")
+        .filter({ hasText: "@" + member.username });
+      await expect(row.locator("[data-avatar]")).toHaveCount(1);
       expect(await status(memberPage, resource)).toBe(200);
       expect((await request.get(resource)).status()).toBe(404);
       await memberPage.goto("/" + created.full_path);

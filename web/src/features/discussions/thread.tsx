@@ -158,9 +158,12 @@ function SystemNote({ note }: { note: Note }) {
         <History size={13} aria-hidden />
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 leading-7">
-        <strong className="font-semibold text-zinc-950 dark:text-zinc-50">
-          {note.author.name}
-        </strong>
+        <span className="inline-flex items-center gap-1.5 self-center">
+          <UserAvatar user={note.author} size={16} />
+          <strong className="font-semibold text-zinc-950 dark:text-zinc-50">
+            {note.author.name}
+          </strong>
+        </span>
         <RenderedMarkdown
           html={note.body_html}
           className="[&_p]:my-0 [&>*]:inline"

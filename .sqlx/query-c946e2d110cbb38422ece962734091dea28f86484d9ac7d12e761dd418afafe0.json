@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM namespaces WHERE kind='user' AND owner_user_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c946e2d110cbb38422ece962734091dea28f86484d9ac7d12e761dd418afafe0"
+}

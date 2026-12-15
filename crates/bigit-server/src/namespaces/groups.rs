@@ -12,19 +12,20 @@ pub(super) fn register(mut app: Router) -> Router {
     api::transfer_group(app, transfer)
 }
 
-/// `GET /groups/{id}`; an old path of a renamed or moved group answers 308 to the new one
-/// once the caller is authorized for the group as it is now.
+/// `GET /groups/{id}`: members, and limited viewers (a direct membership inside the
+/// group); an old path of a renamed or moved group answers 308 to the new one once the
+/// caller may see the group as it is now.
 pub(super) async fn get(a: Authorized, id: String) -> Result<Response> {
     let key = lookup(&id)?;
     let by_path = matches!(key, Lookup::Path(_));
-    match a.group(key, Action::Read).await {
+    match a.visible_group(key).await {
         Ok(group) => Ok(Json(group_json(group)).into_response()),
         Err(HIDDEN) if by_path => {
             let target = lifecycle::redirect(&a.pool, &id)
                 .await
                 .map_err(|_| DB)?
                 .ok_or(HIDDEN)?;
-            let group = a.group(Lookup::Id(target), Action::Read).await?;
+            let group = a.visible_group(Lookup::Id(target)).await?;
             let location = format!("/api/v1/groups/{}", group.full_path.replace('/', "%2F"));
             Ok((Status::PERMANENT_REDIRECT, [("location", location)]).into_response())
         }

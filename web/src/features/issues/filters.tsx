@@ -12,12 +12,73 @@ import {
   type Sort,
 } from "./model";
 import { LabelPicker } from "./pickers";
+import {
+  UserPicker,
+  type PickerUser,
+  type UserSource,
+} from "@/features/users/user-picker";
+
+/** Where the author and assignee filters find people. */
+export type People = { source: UserSource; pinMe?: boolean };
 
 type Choices = {
   labels: Label[];
   milestones: string[];
-  people: string[];
+  people: People;
 };
+
+/** "Any"/"None" choices of a person filter, stored as `None`/`Any`. */
+export function presenceChoices(noun: string): PickerUser[] {
+  return [
+    { id: -1, username: "Any", name: "Any " + noun, special: true },
+    { id: -2, username: "None", name: "No " + noun, special: true },
+  ];
+}
+
+/**
+ * A filter on one person (author, assignee or reviewer): the shared user
+ * picker over the project's or group's members. `value` is the username in
+ * the address bar (or `None`/`Any` among `specials`).
+ */
+export function PersonFilter({
+  label,
+  value,
+  onChange,
+  people,
+  specials = [],
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  people: People;
+  specials?: PickerUser[];
+}) {
+  const id = useId();
+  const special = specials.find((choice) => choice.username === value);
+  const chosen: PickerUser[] = special
+    ? [special]
+    : value
+      ? [{ id: 0, username: value, name: value }]
+      : [];
+  return (
+    <div className="grid min-w-0 content-start gap-1.5">
+      <label htmlFor={id} className="font-medium">
+        {label}
+      </label>
+      <UserPicker
+        id={id}
+        label={label}
+        source={people.source}
+        pinMe={people.pinMe}
+        specials={specials}
+        value={chosen}
+        onChange={(users) => {
+          onChange(users.at(0)?.username ?? "");
+        }}
+      />
+    </div>
+  );
+}
 
 const PRESENCE_TEXT: Record<string, string> = { None: "None", Any: "Any" };
 
@@ -362,8 +423,6 @@ function FilterPanel({
         ? "yes"
         : "no",
   );
-  const people = useId();
-  const clean = (value: string) => value.trim().replace(/^@/, "") || undefined;
   return (
     <form
       aria-label="Filter issues"
@@ -371,8 +430,8 @@ function FilterPanel({
       onSubmit={(event) => {
         event.preventDefault();
         onApply({
-          author: clean(author),
-          assignee: clean(assignee),
+          author: author || undefined,
+          assignee: assignee || undefined,
           labels: labelMode ? [labelMode] : labels,
           milestone: milestone || undefined,
           confidential:
@@ -384,39 +443,20 @@ function FilterPanel({
         });
       }}
     >
-      <datalist id={people}>
-        {choices.people.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="grid gap-1.5">
-          <span className="font-medium">Author</span>
-          <Input
-            value={author}
-            list={people}
-            placeholder="Username"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={64}
-            onChange={(event) => {
-              setAuthor(event.target.value);
-            }}
-          />
-        </label>
-        <label className="grid gap-1.5">
-          <span className="font-medium">Assignee</span>
-          <Select
-            value={assignee === "None" || assignee === "Any" ? assignee : ""}
-            onChange={(event) => {
-              setAssignee(event.target.value);
-            }}
-          >
-            <option value="">Anyone or no one</option>
-            <option value="Any">Any assignee</option>
-            <option value="None">No assignee</option>
-          </Select>
-        </label>
+        <PersonFilter
+          label="Author"
+          value={author}
+          onChange={setAuthor}
+          people={choices.people}
+        />
+        <PersonFilter
+          label="Assignee"
+          value={assignee}
+          onChange={setAssignee}
+          people={choices.people}
+          specials={presenceChoices("assignee")}
+        />
         <label className="grid gap-1.5">
           <span className="font-medium">Milestone</span>
           <Select
@@ -449,22 +489,6 @@ function FilterPanel({
           </Select>
         </label>
       </div>
-      {assignee !== "None" && assignee !== "Any" && (
-        <label className="grid gap-1.5 sm:max-w-sm">
-          <span className="font-medium">Assignee username</span>
-          <Input
-            value={assignee}
-            list={people}
-            placeholder="Username"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={64}
-            onChange={(event) => {
-              setAssignee(event.target.value);
-            }}
-          />
-        </label>
-      )}
       <div className="grid gap-2">
         <label className="grid gap-1.5 sm:max-w-sm">
           <span className="font-medium">Labels</span>

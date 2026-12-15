@@ -1,4 +1,5 @@
 "use client";
+import { UserLink } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -86,7 +87,12 @@ export function MergeWidget({
           />
           <p>
             <strong>Closed</strong>
-            {mr.closed_by ? " by " + mr.closed_by.name : ""}
+            {mr.closed_by && (
+              <>
+                {" "}
+                by <UserLink user={mr.closed_by} size={16} />
+              </>
+            )}
             {mr.closed_at && (
               <>
                 {" "}
@@ -221,7 +227,7 @@ function Approvals({
                 <UserAvatar
                   key={approval.user.id}
                   user={approval.user}
-                  size={22}
+                  size={24}
                   className="ring-2 ring-panel"
                 />
               ))}
@@ -602,7 +608,12 @@ function Merged({ project, mr }: { project: Project; mr: MergeRequest }) {
         />
         <p className="min-w-0">
           <strong>Merged</strong>
-          {mr.merged_by ? " by " + mr.merged_by.name : ""}
+          {mr.merged_by && (
+            <>
+              {" "}
+              by <UserLink user={mr.merged_by} size={16} />
+            </>
+          )}
           {mr.merged_at && (
             <>
               {" "}

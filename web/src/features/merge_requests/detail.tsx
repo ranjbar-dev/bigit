@@ -1,4 +1,5 @@
 "use client";
+import { GitAuthor } from "@/features/shared/avatar";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -616,9 +617,13 @@ function Commits() {
               >
                 {commit.title}
               </Link>
-              <span className="text-xs text-muted">
-                {commit.author_name} authored{" "}
-                <TimeAgo value={commit.authored_date} />
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted">
+                <GitAuthor
+                  user={commit.author_user}
+                  name={commit.author_name}
+                  className="font-medium text-zinc-900 dark:text-zinc-100"
+                />{" "}
+                authored <TimeAgo value={commit.authored_date} />
               </span>
             </div>
             <Link

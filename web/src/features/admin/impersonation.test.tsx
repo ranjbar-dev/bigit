@@ -7,13 +7,16 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, it, expect, vi } from "vitest";
-import { Directory } from "./area";
+import { UsersList } from "./users/list";
 import { Shell } from "@/features/shell/shell";
 import { Sessions } from "@/features/auth/security";
 import { Form } from "@/features/shared/form";
 import { api, ApiFailure } from "@/lib/api/client";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ push: vi.fn() }),
+}));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -28,31 +31,66 @@ function page(data: unknown[]) {
   return { pages: [{ data }], pageParams: [0] };
 }
 
+function user(id: number, username: string, extra: Record<string, unknown>) {
+  return {
+    id,
+    username,
+    name: username,
+    email: username + "@example.org",
+    is_admin: false,
+    state: "active",
+    is_bot: false,
+    totp_enabled: false,
+    two_factor_enabled: false,
+    avatar_path: null,
+    created_at: "2026-12-01T00:00:00Z",
+    last_sign_in_at: null,
+    ...extra,
+  };
+}
+
 it("requires confirmation and only offers impersonation for active non-admin users", async () => {
   const client = cache();
   client.setQueryData(["user"], { id: 7, is_admin: true });
   client.setQueryData(
-    ["admin", "users"],
+    ["admin", "users", "all", "", "desc"],
     page([
-      { id: 7, username: "me", is_admin: true, state: "active" },
-      { id: 8, username: "admin", is_admin: true, state: "active" },
-      { id: 9, username: "invited", is_admin: false, state: "pending" },
-      { id: 10, username: "blocked", is_admin: false, state: "blocked" },
-      { id: 11, username: "member", is_admin: false, state: "active" },
+      user(7, "me", { is_admin: true }),
+      user(8, "admin", { is_admin: true }),
+      user(9, "invited", { state: "pending" }),
+      user(10, "blocked", { state: "blocked" }),
+      user(11, "member", {}),
     ]),
   );
   const post = vi.spyOn(api, "POST").mockRejectedValue(new ApiFailure(403));
   render(
     <QueryClientProvider client={client}>
-      <Directory />
+      <UsersList />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Impersonate" }));
+  const menus = screen.getAllByRole("button", { name: /^User actions for/ });
+  // Not offered for yourself, other administrators, pending or blocked users.
+  for (const trigger of menus) {
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    const items = screen
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    expect(items.includes("Impersonate")).toBe(
+      trigger.textContent.endsWith("@member"),
+    );
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  }
+  const member = screen.getByRole("button", {
+    name: "User actions for @member",
+  });
+  fireEvent.pointerDown(member, { button: 0, ctrlKey: false });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Impersonate" }));
   expect(screen.getByText("Impersonate @member?")).toBeDefined();
   expect(screen.getByText(/at most 10 minutes/)).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Impersonate" }));
+  fireEvent.pointerDown(member, { button: 0, ctrlKey: false });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Impersonate" }));
   fireEvent.click(
     screen.getByRole("button", { name: "Start read-only session" }),
   );

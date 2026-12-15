@@ -1,4 +1,5 @@
 "use client";
+import { GitAuthor } from "@/features/shared/avatar";
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -274,9 +275,11 @@ function LastChange({ project, slug }: { project: Project; slug: string }) {
   return (
     <p className="text-sm text-muted">
       Last edited by{" "}
-      <span className="font-medium text-zinc-950 dark:text-zinc-50">
-        {last.data.author_name}
-      </span>{" "}
+      <GitAuthor
+        user={last.data.author_user}
+        name={last.data.author_name}
+        className="font-medium text-zinc-950 dark:text-zinc-50"
+      />{" "}
       <TimeAgo value={last.data.authored_at} />
     </p>
   );
@@ -887,7 +890,12 @@ function History({ project, slug }: { project: Project; slug: string }) {
                           </span>
                         )}
                       </td>
-                      <td className="p-3">{commit.author_name}</td>
+                      <td className="p-3">
+                        <GitAuthor
+                          user={commit.author_user}
+                          name={commit.author_name}
+                        />
+                      </td>
                       <td className="p-3 wrap-anywhere">{commit.title}</td>
                       <td className="p-3 text-muted">
                         <TimeAgo value={commit.authored_at} />

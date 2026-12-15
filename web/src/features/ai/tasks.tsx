@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar } from "@/features/shared/avatar";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CircleSlash, RotateCw, Settings, Sparkles } from "lucide-react";
@@ -56,8 +57,17 @@ function TargetLink({ project, task }: { project: Project; task: AiTask }) {
 
 function Requester({ task }: { task: AiTask }) {
   return (
-    <span className="wrap-anywhere" title={task.requested_by.name}>
-      @{task.requested_by.username || "unknown"}
+    <span
+      className="inline-flex min-w-0 items-center gap-1.5 wrap-anywhere"
+      title={task.requested_by.name || undefined}
+    >
+      <UserAvatar
+        user={task.requested_by.username ? task.requested_by : null}
+        size={20}
+      />
+      {task.requested_by.username
+        ? "@" + task.requested_by.username
+        : "Deleted user"}
     </span>
   );
 }

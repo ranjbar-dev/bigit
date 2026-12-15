@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { api, ApiFailure } from "@/lib/api/client";
 import { makeUser } from "@/features/profile/testing";
-import { AdminUsers } from "./security";
+import { NewUser } from "./security";
 import { noticeSudoEnd } from "./sudo";
 
 afterEach(() => {
@@ -37,7 +37,7 @@ function renderInvite() {
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <AdminUsers />
+      <NewUser />
     </QueryClientProvider>,
   );
   fireEvent.change(screen.getByLabelText("Username"), {
@@ -178,7 +178,7 @@ it("asks for the password again when the server ends sudo mode early", async () 
   );
   render(
     <QueryClientProvider client={client}>
-      <AdminUsers />
+      <NewUser />
     </QueryClientProvider>,
   );
   expect(screen.queryByLabelText("Current password")).toBeNull();

@@ -51,6 +51,46 @@ function png(width: number, height: number, rgb: [number, number, number]) {
   ]);
 }
 
+/**
+ * A real looping GIF: `frames` solid frames of `size` × `size` from a 4-colour
+ * palette. LZW data is written with a clear code before every two pixels so
+ * the code size stays at 3 bits (valid, just not compressed).
+ */
+function gif(size: number, frames: number[], delayCs: number) {
+  const bytes: number[] = [...Buffer.from("GIF89a", "latin1")];
+  bytes.push(size & 255, size >> 8, size & 255, size >> 8, 0x81, 0, 0);
+  bytes.push(...[220, 38, 38], ...[37, 99, 235], ...[22, 163, 74], ...[0, 0, 0]);
+  bytes.push(0x21, 0xff, 11, ...Buffer.from("NETSCAPE2.0", "latin1"), 3, 1, 0, 0, 0);
+  for (const colour of frames) {
+    bytes.push(0x21, 0xf9, 4, 0, delayCs & 255, delayCs >> 8, 0, 0);
+    bytes.push(0x2c, 0, 0, 0, 0, size & 255, size >> 8, size & 255, size >> 8, 0);
+    const codes: number[] = [];
+    for (let i = 0; i < size * size; i += 2) codes.push(4, colour, colour);
+    codes.push(5);
+    const data: number[] = [];
+    let buffer = 0;
+    let bits = 0;
+    for (const code of codes) {
+      buffer |= code << bits;
+      bits += 3;
+      while (bits >= 8) {
+        data.push(buffer & 255);
+        buffer >>= 8;
+        bits -= 8;
+      }
+    }
+    if (bits) data.push(buffer & 255);
+    bytes.push(2);
+    for (let i = 0; i < data.length; i += 255) {
+      const block = data.slice(i, i + 255);
+      bytes.push(block.length, ...block);
+    }
+    bytes.push(0);
+  }
+  bytes.push(0x3b);
+  return Buffer.from(bytes);
+}
+
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const MAILPIT = "http://127.0.0.1:8025/api/v1";
@@ -315,6 +355,77 @@ test("an avatar is previewed, saved, served, shown in the top bar and removed", 
   await expect(page.getByRole("button", { name: "Remove avatar" })).toHaveCount(
     0,
   );
+});
+
+test("an animated GIF avatar stays animated and has a still frame", async () => {
+  await page.goto("/-/profile");
+  await field(page, "Upload avatar").setInputFiles({
+    name: "wave.gif",
+    mimeType: "image/gif",
+    buffer: gif(16, [0, 1, 2], 1),
+  });
+  await expect(
+    page.getByText("Animated preview at 16 × 16 pixels"),
+  ).toBeVisible();
+  await submit(page, "Save avatar");
+  await expect(page.getByText("Avatar updated")).toBeVisible();
+  const path = (await me(page))?.avatar_path ?? "";
+  const fetched = (src: string) =>
+    page.evaluate(async (url) => {
+      const response = await fetch(url, { cache: "no-store" });
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return {
+        status: response.status,
+        type: response.headers.get("content-type"),
+        nosniff: response.headers.get("x-content-type-options"),
+        head: Array.from(bytes.slice(0, 4)),
+        size: bytes.length,
+      };
+    }, src);
+  const animated = await fetched(path);
+  expect(animated).toMatchObject({
+    status: 200,
+    type: "image/gif",
+    nosniff: "nosniff",
+    head: [0x47, 0x49, 0x46, 0x38],
+  });
+  const still = await fetched(path + "&still=1");
+  expect(still).toMatchObject({
+    status: 200,
+    type: "image/png",
+    head: [0x89, 0x50, 0x4e, 0x47],
+  });
+  // The top bar (32 px) plays the animation; reduced motion gets the still.
+  const trigger = page.getByRole("button", {
+    name: "User menu for @" + owner.username,
+  });
+  await expect(trigger.locator("img")).toHaveAttribute(
+    "src",
+    new RegExp(escape(path) + "$"),
+  );
+  await expect(trigger.locator("source")).toHaveAttribute(
+    "media",
+    "(prefers-reduced-motion: reduce)",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect
+    .poll(() =>
+      trigger
+        .locator("img")
+        .evaluate((img: HTMLImageElement) => img.currentSrc),
+    )
+    .toMatch(/still=1$/);
+  await page.emulateMedia({ reducedMotion: null });
+  // Each limit is explained before anything is sent.
+  await field(page, "Replace avatar").setInputFiles({
+    name: "long.gif",
+    mimeType: "image/gif",
+    buffer: gif(4, Array<number>(121).fill(0), 2),
+  });
+  await expect(page.getByRole("alert")).toContainText("120 frames");
+  await submit(page, "Remove avatar");
+  await expect(page.getByText("Avatar removed")).toBeVisible();
 });
 
 test("the notification level persists after a reload", async () => {

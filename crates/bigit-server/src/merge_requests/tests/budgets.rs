@@ -54,5 +54,8 @@ async fn merge_request_reads_stay_within_statement_budgets(
     within(&pool, s, &f.mr(6), 14).await;
     within(&pool, s, &format!("{}/discussions", f.mr(6)), 10).await;
     within(&pool, s, &format!("{}/changes", f.mr(6)), 5).await;
+    // Authentication, project, merge request, latest version, and one batch that matches
+    // every commit's author and committer to accounts.
+    within(&pool, s, &format!("{}/commits", f.mr(6)), 5).await;
     pool.close().await;
 }

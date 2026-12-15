@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar, UserHandle } from "@/features/shared/avatar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,7 +20,6 @@ import { Alert, describeFailure, Panel, Section } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { TimeAgo } from "@/features/issues/components";
-import { UserAvatar } from "@/features/profile/avatar";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { splitHighlights } from "./highlight";
@@ -181,8 +181,8 @@ function Results({ data }: { data: SearchResults }) {
                 </Link>
                 <span className="text-xs text-muted">
                   {issue.project_path}#{issue.iid} · opened{" "}
-                  <TimeAgo value={issue.created_at} /> by @
-                  {issue.author.username}
+                  <TimeAgo value={issue.created_at} /> by{" "}
+                  <UserHandle user={issue.author} />
                   {issue.confidential && " · Confidential"}
                 </span>
               </div>
@@ -216,7 +216,8 @@ function Results({ data }: { data: SearchResults }) {
                   {mr.project_path}!{mr.iid} ·{" "}
                   <span className="font-mono">{mr.source_branch}</span> →{" "}
                   <span className="font-mono">{mr.target_branch}</span> · opened{" "}
-                  <TimeAgo value={mr.created_at} /> by @{mr.author.username}
+                  <TimeAgo value={mr.created_at} /> by{" "}
+                  <UserHandle user={mr.author} />
                 </span>
               </div>
               <State state={mr.state} />
@@ -232,10 +233,7 @@ function Results({ data }: { data: SearchResults }) {
         >
           {data.users.map((user) => (
             <li key={user.id} className="flex items-center gap-3 p-4">
-              <UserAvatar
-                user={{ ...user, avatar_path: user.avatar_path ?? null }}
-                size={32}
-              />
+              <UserAvatar user={user} size={32} />
               <div className="grid min-w-0 gap-0.5">
                 <span className="font-semibold wrap-anywhere">{user.name}</span>
                 <span className="text-xs text-muted">@{user.username}</span>

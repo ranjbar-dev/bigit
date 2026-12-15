@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notes(discussion_id,author_id,body_md) VALUES($1,$2,'A comment')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc76e97250b654d6ce58e0cf2694d4a6016c9d15a79509f527fd658dab609744"
+}

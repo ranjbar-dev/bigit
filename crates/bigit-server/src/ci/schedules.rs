@@ -80,8 +80,9 @@ async fn schedule_view(pool: &PgPool, s: sdb::Schedule) -> Result<api::PipelineS
             .zip(s.owner_username)
             .map(|(id, username)| api::CiUser {
                 id,
-                name: username.clone(),
+                name: s.owner_name.unwrap_or_else(|| username.clone()),
                 username,
+                avatar_path: s.owner_avatar_path,
             }),
         last_pipeline_id: s.last_pipeline_id,
         last_pipeline_status: s.last_pipeline_status,
@@ -443,8 +444,9 @@ fn trigger_view(t: sdb::Trigger, token: Option<String>) -> api::TriggerToken {
         token_prefix: t.token_prefix,
         owner: api::CiUser {
             id: t.owner_id,
-            name: t.owner_username.clone(),
+            name: t.owner_name,
             username: t.owner_username,
+            avatar_path: t.owner_avatar_path,
         },
         last_used: t.last_used_at,
         created_at: t.created_at,

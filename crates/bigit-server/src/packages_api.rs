@@ -17,6 +17,8 @@ pub struct PackageUser {
     pub id: i64,
     pub username: String,
     pub name: String,
+    #[serde(default)]
+    pub avatar_path: Option<String>,
 }
 
 /// The pipeline whose job published the package (`CI_JOB_TOKEN`).

@@ -234,6 +234,21 @@ impl Authorized {
         }
         Ok(project)
     }
+    /// A group the viewer may see at all: a role on it, or limited visibility through a
+    /// direct membership inside it (`policy::GroupView`). Only read endpoints that hold
+    /// nothing beyond what limited viewers may see use this; everything else goes through
+    /// [`Self::group`], which still requires a role.
+    pub(crate) async fn visible_group(&self, key: Lookup<'_>) -> Result<db::Group> {
+        let row = db::group(&self.pool, self.viewer, key)
+            .await
+            .map_err(|_| DB)?
+            .ok_or(HIDDEN)?;
+        if policy::GroupView::of(row.level, row.limited).can_read() {
+            Ok(row)
+        } else {
+            Err(HIDDEN)
+        }
+    }
     async fn group(&self, key: Lookup<'_>, action: Action) -> Result<db::Group> {
         let row = db::group(&self.pool, self.viewer, key)
             .await
@@ -317,6 +332,7 @@ fn group_json(g: db::Group) -> Group {
         full_path: g.full_path,
         parent_id: g.parent_id,
         description: g.description,
+        limited: g.limited,
     }
 }
 fn project_json(p: db::Project) -> Project {
@@ -349,6 +365,9 @@ fn member_json(m: db::Member) -> Member {
     Member {
         user_id: m.user_id,
         username: m.username,
+        name: m.name,
+        avatar_path: m.avatar_path,
+        is_bot: m.is_bot,
         access_level: m.access_level,
     }
 }
@@ -548,7 +567,13 @@ async fn members(
     page: Page,
     uri: OriginalUri,
 ) -> Result<Response> {
-    let id = a.source(kind, &key, Action::Read).await?;
+    // Group members are listed to limited viewers too (GitLab `read_group_member` comes
+    // with `read_group`); project members need a role or an internal project as before.
+    let id = if kind == "group" {
+        a.visible_group(lookup(&key)?).await?.id
+    } else {
+        a.source(kind, &key, Action::Read).await?
+    };
     let (after, limit) = page.bounds()?;
     let rows = db::members(&a.pool, kind, id, after, limit)
         .await

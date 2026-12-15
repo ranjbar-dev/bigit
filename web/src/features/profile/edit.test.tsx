@@ -10,9 +10,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, type Models } from "@/lib/api/client";
 import { EditProfile } from "./edit";
 import {
+  MAX_GIF_BYTES,
   MAX_SOURCE_BYTES,
   checkAvatarFile,
+  checkGif,
   encodeAvatar,
+  inspectGif,
   squareCrop,
   toBase64,
 } from "./avatar-image";
@@ -193,4 +196,117 @@ it("removes the current avatar", async () => {
     expect(screen.queryByRole("button", { name: "Remove avatar" })).toBeNull();
   });
   expect(screen.getByLabelText("Upload avatar")).toBeDefined();
+});
+
+/** A GIF's block structure (pixel data is not decoded by `inspectGif`). */
+function gif(
+  width: number,
+  height: number,
+  delays: number[],
+  extra: number[] = [],
+) {
+  const bytes = [
+    ...Array.from("GIF89a", (c) => c.charCodeAt(0)),
+    width & 255,
+    width >> 8,
+    height & 255,
+    height >> 8,
+    0x80,
+    0,
+    0,
+    ...[0, 0, 0, 255, 255, 255],
+    // A comment extension is skipped.
+    0x21,
+    0xfe,
+    3,
+    104,
+    105,
+    33,
+    0,
+  ];
+  for (const delay of delays)
+    bytes.push(
+      ...[0x21, 0xf9, 4, 0, delay & 255, delay >> 8, 0, 0],
+      ...[
+        0x2c,
+        0,
+        0,
+        0,
+        0,
+        width & 255,
+        width >> 8,
+        height & 255,
+        height >> 8,
+        0,
+      ],
+      ...[2, 2, 0x4c, 0x01, 0],
+    );
+  return new Uint8Array([...bytes, 0x3b, ...extra]);
+}
+
+it("reads a GIF's frames and checks the animated avatar limits", () => {
+  const info = inspectGif(gif(64, 48, [1, 10, 10]));
+  // Delays under 20 ms count as 20 ms, as the server stores them.
+  expect(info).toEqual({
+    width: 64,
+    height: 48,
+    frames: 3,
+    pixels: 3 * 64 * 48,
+    durationMs: 20 + 100 + 100,
+  });
+  expect(inspectGif(gif(8, 8, [10, 10], [0]))).toBeUndefined();
+  expect(inspectGif(gif(8, 8, [10]).slice(0, 30))).toBeUndefined();
+  expect(inspectGif(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBeUndefined();
+  const ok = { width: 64, height: 64, frames: 2, pixels: 2, durationMs: 40 };
+  expect(checkGif(100, ok)).toBeUndefined();
+  expect(checkGif(MAX_GIF_BYTES + 1, ok)).toMatch(/2 MB/);
+  expect(checkGif(100, { ...ok, width: 513 })).toMatch(/512 × 512/);
+  expect(checkGif(100, { ...ok, frames: 121 })).toMatch(/120 frames/);
+  expect(checkGif(100, { ...ok, pixels: 64 * 512 * 512 + 1 })).toMatch(
+    /too many pixels/,
+  );
+  expect(checkGif(100, { ...ok, durationMs: 60_001 })).toMatch(/60 seconds/);
+});
+
+it("keeps an animated GIF animated and uploads it as GIF", async () => {
+  const patch = patchReturns(makeUser({ avatar_path: "/-/avatars/4" }));
+  renderPage(makeUser());
+  const bytes = gif(32, 32, [10, 10]);
+  choose(new File([bytes], "wave.gif", { type: "image/gif" }));
+  expect(
+    await screen.findByText(/Animated preview at 32 × 32 pixels/),
+  ).toBeDefined();
+  // Not flattened in the browser: the original GIF is sent for the server to re-encode.
+  expect(encodeAvatar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
+  await waitFor(() => {
+    expect(patch).toHaveBeenCalledWith("/api/v1/user", {
+      body: { avatar_gif: btoa(String.fromCharCode(...bytes)) },
+    });
+  });
+});
+
+it("explains which animated GIF limit a file breaks", async () => {
+  const patch = patchReturns(makeUser());
+  renderPage(makeUser());
+  choose(
+    new File([gif(8, 8, Array<number>(121).fill(2))], "long.gif", {
+      type: "image/gif",
+    }),
+  );
+  expect((await screen.findByRole("alert")).textContent).toMatch(/120 frames/);
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it("flattens a single-frame GIF to PNG in the browser", async () => {
+  vi.mocked(encodeAvatar).mockResolvedValue({
+    blob: new Blob(["png"], { type: "image/png" }),
+    base64: "cG5n",
+    size: 8,
+  });
+  renderPage(makeUser());
+  const still = new File([gif(8, 8, [0])], "dot.gif", { type: "image/gif" });
+  choose(still);
+  expect(await screen.findByText(/^Preview at 8 × 8 pixels/)).toBeDefined();
+  expect(encodeAvatar).toHaveBeenCalledWith(still);
 });

@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -21,8 +22,8 @@ import { Alert, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
+import { PersonFilter } from "@/features/issues/filters";
 import { projectLink, type Project } from "@/features/issues/model";
-import { UserAvatar } from "@/features/profile/avatar";
 import { RefField } from "@/features/repository/ref-selector";
 import { link } from "@/features/repository/model";
 import { api, read } from "@/lib/api/client";
@@ -248,13 +249,11 @@ export function PipelineRow({
       </div>
       <div className="hidden lg:block">
         {pipeline.user && (
-          <span title={"Triggered by " + pipeline.user.name}>
-            <UserAvatar
-              user={{ ...pipeline.user, avatar_path: null }}
-              size={26}
-            />
-            <span className="sr-only">Triggered by {pipeline.user.name}</span>
-          </span>
+          <UserAvatar
+            user={pipeline.user}
+            size={24}
+            alone={"Triggered by " + pipeline.user.name}
+          />
         )}
       </div>
       <MiniGraph project={project} pipeline={pipeline} />
@@ -285,9 +284,11 @@ export function PipelineRow({
 }
 
 function Filters({
+  project,
   filters,
   apply,
 }: {
+  project: Project;
   filters: PipelineFilters;
   apply: (filters: PipelineFilters) => void;
 }) {
@@ -348,10 +349,30 @@ function Filters({
           }}
         />
       </label>
+      <div className="w-full sm:w-64">
+        <PersonFilter
+          label="Trigger author"
+          value={filters.username ?? ""}
+          onChange={(username) => {
+            apply({
+              ...filters,
+              ref: ref.trim() || undefined,
+              username: username || undefined,
+            });
+          }}
+          people={{
+            source: { kind: "project", id: project.id },
+            pinMe: project.access_level >= 10,
+          }}
+        />
+      </div>
       <Button type="submit" variant="outline">
         Filter
       </Button>
-      {(filters.status || filters.source || filters.ref) && (
+      {(filters.status ||
+        filters.source ||
+        filters.ref ||
+        filters.username) && (
         <Button
           type="button"
           variant="ghost"
@@ -375,7 +396,12 @@ export function PipelineList({ project }: { project: Project }) {
   const filters = parsePipelineFilters(new URLSearchParams(params.toString()));
   const list = usePipelines(project, filters);
   const can = ciPermissions(project);
-  const filtered = !!(filters.status || filters.source || filters.ref);
+  const filtered = !!(
+    filters.status ||
+    filters.source ||
+    filters.ref ||
+    filters.username
+  );
   const config = useCiConfig(project);
   useLivePipelines(
     project,
@@ -407,6 +433,7 @@ export function PipelineList({ project }: { project: Project }) {
       </div>
       <Filters
         key={pipelineFilterSearch(filters)}
+        project={project}
         filters={filters}
         apply={(next) => {
           router.push(pathname + pipelineFilterSearch(next));

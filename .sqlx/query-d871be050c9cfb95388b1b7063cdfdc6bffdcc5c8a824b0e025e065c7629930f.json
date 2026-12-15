@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET closed_by_id=$2 WHERE closed_by_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d871be050c9cfb95388b1b7063cdfdc6bffdcc5c8a824b0e025e065c7629930f"
+}

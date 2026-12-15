@@ -1,4 +1,5 @@
 "use client";
+import { AvatarStack, UserLink } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -13,10 +14,9 @@ import {
   SearchX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
+import { Select } from "@/components/ui/input";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { UserAvatar } from "@/features/profile/avatar";
 import { api, failure } from "@/lib/api/client";
 import {
   Breadcrumbs,
@@ -27,7 +27,10 @@ import {
 import {
   commonTokens,
   FilterShell,
+  PersonFilter,
+  presenceChoices,
   type FilterToken,
+  type People,
 } from "@/features/issues/filters";
 import { LabelPicker } from "@/features/issues/pickers";
 import {
@@ -36,12 +39,7 @@ import {
   type Label,
   type Project,
 } from "@/features/issues/model";
-import {
-  useActiveMilestones,
-  useAssignable,
-  useLabels,
-  type Candidate,
-} from "@/features/issues/queries";
+import { useActiveMilestones, useLabels } from "@/features/issues/queries";
 import { mrKeys, useBranches, useMrStatistics } from "./api";
 import { BranchName, DraftBadge, MrStateBadge } from "./components";
 import {
@@ -97,7 +95,10 @@ export function MergeRequestList({ project }: { project: Project }) {
   }));
   const labels = useLabels({ kind: "project", item: project });
   const milestones = useActiveMilestones(project);
-  const people = useAssignable(project);
+  const people = {
+    source: { kind: "project", id: project.id },
+    pinMe: project.access_level >= 10,
+  } as const;
   const branches = useBranches(project);
   const canCreate = project.access_level >= DEVELOPER && !project.archived;
   return (
@@ -137,7 +138,7 @@ export function MergeRequestList({ project }: { project: Project }) {
         choices={{
           labels: labels.data ?? [],
           milestones: (milestones.data ?? []).map((m) => m.title),
-          people: people.data ?? [],
+          people,
           branches: (branches.data ?? []).map((b) => b.name),
         }}
       />
@@ -267,7 +268,8 @@ export function MrRow({
           </span>
           <span aria-hidden>·</span>
           <span>
-            created <TimeAgo value={mr.created_at} /> by {mr.author.name}{" "}
+            created <TimeAgo value={mr.created_at} /> by{" "}
+            <UserLink user={mr.author} size={16} />{" "}
             <BotChip user={mr.author} className="align-middle" />
           </span>
           <span className="inline-flex min-w-0 items-center gap-1">
@@ -302,7 +304,7 @@ export function MrRow({
             <MrStateBadge state={mr.state} />
           )}
           <Avatars people={mr.assignees} label="Assigned to" />
-          <Avatars people={reviewers} label="Reviewers:" />
+          <Avatars people={reviewers} label="Reviewers" />
           <span className="inline-flex items-center gap-1" title="Comments">
             <MessageSquare size={14} aria-hidden />
             {mr.user_notes_count}
@@ -324,29 +326,13 @@ function Avatars({
   people: MergeRequest["assignees"];
   label: string;
 }) {
-  if (!people.length) return null;
-  const names = people.map((p) => p.name).join(", ");
-  return (
-    <span className="flex -space-x-1.5" title={label + " " + names}>
-      {people.slice(0, 3).map((person) => (
-        <UserAvatar
-          key={person.id}
-          user={person}
-          size={22}
-          className="ring-2 ring-panel"
-        />
-      ))}
-      <span className="sr-only">
-        {label} {names}
-      </span>
-    </span>
-  );
+  return <AvatarStack users={people} label={label} />;
 }
 
 type Choices = {
   labels: Label[];
   milestones: string[];
-  people: Pick<Candidate, "username">[];
+  people: People;
   branches: string[];
 };
 const PRESENCE: Record<string, string> = { None: "None", Any: "Any" };
@@ -452,32 +438,6 @@ function MrFilterPanel({
     filters.draft === undefined ? "" : filters.draft ? "yes" : "no",
   );
   const [target, setTarget] = useState(filters.target ?? "");
-  const people = (
-    value: string,
-    set: (value: string) => void,
-    noun: string,
-  ) => (
-    <Select
-      value={value}
-      onChange={(event) => {
-        set(event.target.value);
-      }}
-    >
-      <option value="">Anyone or no one</option>
-      <option value="Any">Any {noun}</option>
-      <option value="None">No {noun}</option>
-      {[
-        ...new Set([
-          ...choices.people.map((p) => p.username),
-          ...(value && !PRESENCE[value] ? [value] : []),
-        ]),
-      ].map((username) => (
-        <option key={username} value={username}>
-          @{username}
-        </option>
-      ))}
-    </Select>
-  );
   return (
     <form
       aria-label="Filter merge requests"
@@ -485,7 +445,7 @@ function MrFilterPanel({
       onSubmit={(event) => {
         event.preventDefault();
         onApply({
-          author: author.trim().replace(/^@/, "") || undefined,
+          author: author || undefined,
           assignee: assignee || undefined,
           reviewer: reviewer || undefined,
           labels: labelMode ? [labelMode] : labels,
@@ -496,27 +456,26 @@ function MrFilterPanel({
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="grid gap-1.5">
-          <span className="font-medium">Author</span>
-          <Input
-            value={author}
-            placeholder="Username"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={64}
-            onChange={(event) => {
-              setAuthor(event.target.value);
-            }}
-          />
-        </label>
-        <label className="grid gap-1.5">
-          <span className="font-medium">Assignee</span>
-          {people(assignee, setAssignee, "assignee")}
-        </label>
-        <label className="grid gap-1.5">
-          <span className="font-medium">Reviewer</span>
-          {people(reviewer, setReviewer, "reviewer")}
-        </label>
+        <PersonFilter
+          label="Author"
+          value={author}
+          onChange={setAuthor}
+          people={choices.people}
+        />
+        <PersonFilter
+          label="Assignee"
+          value={assignee}
+          onChange={setAssignee}
+          people={choices.people}
+          specials={presenceChoices("assignee")}
+        />
+        <PersonFilter
+          label="Reviewer"
+          value={reviewer}
+          onChange={setReviewer}
+          people={choices.people}
+          specials={presenceChoices("reviewer")}
+        />
         <label className="grid gap-1.5">
           <span className="font-medium">Milestone</span>
           <Select

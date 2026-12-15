@@ -1,6 +1,7 @@
 //! A group's projects and subgroups (GitLab: the group overview's "Subgroups and
 //! projects"; `GET /groups/:id/projects` and `GET /groups/:id/subgroups`). The group must
-//! be readable (Guest+, 404 otherwise); the lists hold only what the caller can see.
+//! be visible (Guest+, or limited visibility through a membership inside it; 404
+//! otherwise); the lists hold only what the caller can see, filtered in SQL.
 use super::*;
 use db::children::{self as list, ProjectFilter, ProjectOrder};
 
@@ -68,7 +69,7 @@ async fn projects(
     Query(p): Query<ProjectParams>,
     uri: OriginalUri,
 ) -> Result<Response> {
-    let group = a.group(lookup(&id)?, Action::Read).await?;
+    let group = a.visible_group(lookup(&id)?).await?;
     let order = order(p.order_by.as_deref(), p.sort.as_deref())?;
     let (after, size) = bounds(p.cursor, p.per_page)?;
     let pattern = search(p.search.as_deref())?;
@@ -95,7 +96,7 @@ async fn subgroups(
     Query(p): Query<SubgroupParams>,
     uri: OriginalUri,
 ) -> Result<Response> {
-    let group = a.group(lookup(&id)?, Action::Read).await?;
+    let group = a.visible_group(lookup(&id)?).await?;
     let (after, size) = bounds(p.cursor, p.per_page)?;
     let pattern = search(p.search.as_deref())?;
     let rows = list::subgroups(

@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/features/shared/form";
 import { useFormat } from "@/features/shared/format";
-import { UserAvatar } from "@/features/profile/avatar";
+import { UserLink, type AvatarSize } from "@/features/shared/avatar";
 import { cn } from "@/lib/utils";
 import { labelScope, type Label, type UserRef } from "./model";
 
@@ -107,23 +107,15 @@ export function TimeAgo({ value, prefix }: { value: string; prefix?: string }) {
   );
 }
 
+/** A user with avatar and name (see `UserLink`). */
 export function Person({
   user,
-  avatar = true,
   size = 20,
 }: {
   user: UserRef;
-  avatar?: boolean;
-  size?: number;
+  size?: AvatarSize;
 }) {
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
-      {avatar && <UserAvatar user={user} size={size} />}
-      <span className="truncate font-medium" title={"@" + user.username}>
-        {user.name || "@" + user.username}
-      </span>
-    </span>
-  );
+  return <UserLink user={user} size={size} />;
 }
 
 /** Breadcrumb trail: namespace segments, then page crumbs (last is current). */

@@ -6,6 +6,7 @@ mod authorization_tests;
 mod boards;
 mod browse;
 mod ci;
+mod commit_users;
 mod events;
 mod identity;
 mod imports;

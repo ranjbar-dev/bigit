@@ -219,3 +219,142 @@ async fn internal_code_is_hidden_from_anonymous_callers(pool: PgPool) {
         );
     }
 }
+
+async fn json_of(
+    pool: &PgPool,
+    url: &str,
+    session: Option<&crate::identity::tests::TestSession>,
+) -> Value {
+    let response = request(pool, "GET", url, session, None, Value::Null).await;
+    assert_eq!(response.status(), 200, "{url}");
+    serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap()
+}
+
+/// Commit authors resolve to accounts through verified addresses only, in one batch, never
+/// for anonymous viewers and never exposing an address the commit did not already show.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn commit_authors_resolve_to_accounts_by_verified_email(pool: PgPool) {
+    sqlx::query!("SELECT setval(pg_get_serial_sequence('projects','id'),99023,false)")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let owner = signed_in(&pool, false, true).await;
+    let author = signed_in(&pool, false, false).await;
+    let viewer = signed_in(&pool, false, false).await;
+    let team = db::create_group(&pool, owner.user_id, None, "Team".into(), "team")
+        .await
+        .unwrap();
+    let id = db::create_project(
+        &pool,
+        owner.user_id,
+        team,
+        "App".into(),
+        "app",
+        "internal".into(),
+    )
+    .await
+    .unwrap()
+    .id;
+    let dir = tempfile::tempdir().unwrap();
+    let _guard = storage::test_storage(id, dir.path());
+    let root = repo::initialize(
+        dir.path(),
+        id,
+        Some(&repo::Seed {
+            name: "App".into(),
+            username: "Developer".into(),
+            email: "Dev@Example.test".into(),
+            gitignore: None,
+            license: None,
+            readme: true,
+        }),
+    )
+    .unwrap();
+    let sha = Reader::open(&root)
+        .unwrap()
+        .resolve("main")
+        .unwrap()
+        .to_string();
+    let base = format!("/projects/{id}/repository");
+    let list = format!("{base}/commits");
+    let primary = sqlx::query_scalar!(
+        r#"SELECT email::text AS "email!" FROM users WHERE id=$1"#,
+        author.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // No account owns the address yet.
+    assert_eq!(
+        json_of(&pool, &list, Some(&viewer)).await[0]["author_user"],
+        Value::Null
+    );
+    // An unverified secondary address does not claim the commits.
+    sqlx::query!(
+        "INSERT INTO user_emails(user_id,email) VALUES($1,'dev@example.test')",
+        author.user_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        json_of(&pool, &list, Some(&viewer)).await[0]["author_user"],
+        Value::Null
+    );
+    // Verified (matched case-insensitively): every commit view names the account.
+    sqlx::query!("UPDATE user_emails SET verified_at=now() WHERE email='dev@example.test'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for url in [
+        list.clone(),
+        format!("{base}/commits/{sha}"),
+        format!("{base}/blame/README.md"),
+    ] {
+        let body = json_of(&pool, &url, Some(&viewer)).await;
+        let commit = if url.contains("/blame/") {
+            body[0]["commit"].clone()
+        } else if body.is_array() {
+            body[0].clone()
+        } else {
+            body.clone()
+        };
+        for field in ["author_user", "committer_user"] {
+            assert_eq!(commit[field]["id"], author.user_id, "{url} {field}");
+            assert_eq!(
+                commit[field]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .collect::<Vec<_>>(),
+                ["avatar_path", "id", "is_bot", "name", "username"],
+                "{url}: no address or private field"
+            );
+        }
+        // The account's own primary address never leaks through the match.
+        assert!(!body.to_string().contains(&primary), "{url}");
+    }
+    // Anonymous callers never get matches (they cannot reach code here, but the resolver
+    // refuses them on its own as well).
+    let found = crate::commit_users::resolve(&pool, 0, ["dev@example.test"])
+        .await
+        .unwrap();
+    assert!(found.get("dev@example.test").is_none());
+    let found = crate::commit_users::resolve(&pool, viewer.user_id, ["DEV@example.TEST"])
+        .await
+        .unwrap();
+    assert_eq!(found.get("dev@example.test").unwrap().id, author.user_id);
+    // Blocked accounts are not shown.
+    sqlx::query!(
+        "UPDATE users SET state='blocked' WHERE id=$1",
+        author.user_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        json_of(&pool, &list, Some(&viewer)).await[0]["author_user"],
+        Value::Null
+    );
+}

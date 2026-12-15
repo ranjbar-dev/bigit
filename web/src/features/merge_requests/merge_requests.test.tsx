@@ -14,6 +14,7 @@ import { makeUser } from "@/features/profile/testing";
 import type { Project } from "@/features/issues/model";
 import { Changes } from "./diffs";
 import { MrFilterBar } from "./list";
+import { MrSidebar } from "./sidebar";
 import {
   blockedReason,
   linePosition,
@@ -290,7 +291,11 @@ describe("model", () => {
 });
 
 describe("MrFilterBar", () => {
-  it("shows the merge request tokens and applies the draft filter", () => {
+  it("shows the merge request tokens and applies the draft filter", async () => {
+    vi.spyOn(api, "GET").mockResolvedValue({
+      response: new Response(null, { status: 200 }),
+      data: [],
+    });
     const onChange = vi.fn();
     const filters = parseMrFilters(
       new URLSearchParams("reviewer_username=bob&target_branch=release"),
@@ -302,7 +307,7 @@ describe("MrFilterBar", () => {
         choices={{
           labels: [],
           milestones: [],
-          people: [{ username: "bob" }],
+          people: { source: { kind: "project", id: 7 } },
           branches: ["main", "release"],
         }}
       />,
@@ -324,9 +329,15 @@ describe("MrFilterBar", () => {
     fireEvent.change(within(form).getByLabelText("Draft"), {
       target: { value: "yes" },
     });
-    fireEvent.change(within(form).getByLabelText("Assignee"), {
-      target: { value: "None" },
-    });
+    // The reviewer from the address bar is shown as the current choice.
+    expect(
+      within(form).getByRole("list", { name: "Selected: Reviewer" })
+        .textContent,
+    ).toContain("@bob");
+    fireEvent.focus(within(form).getByRole("combobox", { name: "Assignee" }));
+    fireEvent.click(
+      await within(form).findByRole("option", { name: "No assignee" }),
+    );
     fireEvent.click(
       within(form).getByRole("button", { name: "Apply filters" }),
     );
@@ -337,6 +348,38 @@ describe("MrFilterBar", () => {
         reviewer: "bob",
       }),
     );
+  });
+});
+
+describe("MrSidebar reviewers", () => {
+  it("picks reviewers from the project's people and keeps Guests out", async () => {
+    mockGet({
+      "/api/v1/projects/{id}/users": () =>
+        ok([
+          { ...ada, avatar_path: null, access_level: 30 },
+          { id: 8, username: "gus", name: "Gus Guest", access_level: 10 },
+        ]),
+      "/api/v1/projects/{id}/merge_requests/{iid}/approvals": () =>
+        ok(approvals()),
+    });
+    const patch = vi.spyOn(api, "PATCH").mockResolvedValue(ok(mr));
+    mount(<MrSidebar project={project} mr={mr} me={4} participants={[bob]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit reviewers" }));
+    const list = await screen.findByRole("listbox", { name: "Reviewers" });
+    await within(list).findByRole("option", { name: /@gus/ });
+    const [me, guest] = within(list).getAllByRole("option");
+    expect(me.textContent).toContain("You");
+    expect(guest.getAttribute("aria-disabled")).toBe("true");
+    expect(guest.textContent).toContain("Guests cannot review");
+    fireEvent.click(guest);
+    expect(patch).not.toHaveBeenCalled();
+    fireEvent.click(me);
+    await waitFor(() => {
+      expect(patch).toHaveBeenCalledWith(
+        "/api/v1/projects/{id}/merge_requests/{iid}",
+        { params: { path: { id: "7", iid: 3 } }, body: { reviewer_ids: [4] } },
+      );
+    });
   });
 });
 

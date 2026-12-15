@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE invitations SET invited_by=NULL WHERE invited_by=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f0e84078e7dd8fdbbfb0688056c47e4f6c75da16f614dbf153378c5ed47b010"
+}

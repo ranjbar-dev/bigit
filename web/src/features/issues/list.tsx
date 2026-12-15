@@ -1,4 +1,5 @@
 "use client";
+import { AvatarStack, UserLink } from "@/features/shared/avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -20,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import { useFormat } from "@/features/shared/format";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
-import { UserAvatar } from "@/features/profile/avatar";
 import { api, ApiFailure } from "@/lib/api/client";
 import {
   Breadcrumbs,
@@ -45,13 +45,7 @@ import {
   type IssueState,
   type Project,
 } from "./model";
-import {
-  keys,
-  useActiveMilestones,
-  useAssignable,
-  useLabels,
-  useStatistics,
-} from "./queries";
+import { keys, useActiveMilestones, useLabels, useStatistics } from "./queries";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -85,7 +79,10 @@ export function IssueList({ project }: { project: Project }) {
   const totals = useStatistics(project);
   const labels = useLabels({ kind: "project", item: project });
   const milestones = useActiveMilestones(project);
-  const people = useAssignable(project);
+  const people = {
+    source: { kind: "project", id: project.id },
+    pinMe: project.access_level >= 10,
+  } as const;
   const counts = statistics.data;
   const tabs: { value: IssueState; label: string; count?: number }[] = [
     { value: "opened", label: "Open", count: counts?.opened },
@@ -161,7 +158,7 @@ export function IssueList({ project }: { project: Project }) {
             choices={{
               labels: labels.data ?? [],
               milestones: (milestones.data ?? []).map((m) => m.title),
-              people: (people.data ?? []).map((p) => p.username),
+              people,
             }}
           />
           {list.isPending ? (
@@ -176,7 +173,6 @@ export function IssueList({ project }: { project: Project }) {
                   selected={selected}
                   labels={labels.data ?? []}
                   milestones={milestones.data ?? []}
-                  people={people.data ?? []}
                   onDone={() => {
                     setBulk(false);
                     setSelected([]);
@@ -352,7 +348,8 @@ export function IssueRow({
           </span>
           <span aria-hidden>·</span>
           <span>
-            created <TimeAgo value={issue.created_at} /> by {issue.author.name}
+            created <TimeAgo value={issue.created_at} /> by{" "}
+            <UserLink user={issue.author} size={16} />
           </span>
           {issue.milestone && (
             <span className="inline-flex items-center gap-1">
@@ -391,22 +388,7 @@ export function IssueRow({
             <StateBadge state="closed" />
           )}
           {issue.assignees.length > 0 && (
-            <span
-              className="flex -space-x-1.5"
-              title={issue.assignees.map((a) => a.name).join(", ")}
-            >
-              {issue.assignees.slice(0, 3).map((person) => (
-                <UserAvatar
-                  key={person.id}
-                  user={person}
-                  size={22}
-                  className="ring-2 ring-panel"
-                />
-              ))}
-              <span className="sr-only">
-                Assigned to {issue.assignees.map((a) => a.name).join(", ")}
-              </span>
-            </span>
+            <AvatarStack users={issue.assignees} label="Assigned to" />
           )}
           {issue.upvotes > 0 && (
             <span className="inline-flex items-center gap-1" title="Upvotes">

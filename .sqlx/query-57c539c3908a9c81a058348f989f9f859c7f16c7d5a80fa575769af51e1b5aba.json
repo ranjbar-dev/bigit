@@ -1,0 +1,202 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.id,k.project_id,k.package_type,k.name,k.normalized_name,k.version,k.status,\n registry_time(k.created_at) AS \"created_at!\",registry_time(k.updated_at) AS \"updated_at!\",\n k.creator_id,\n (SELECT u.username::text FROM users u WHERE u.id=k.creator_id) AS \"creator_username?\",\n (SELECT u.name FROM users u WHERE u.id=k.creator_id) AS \"creator_name?\",\n (SELECT u.avatar_path FROM users u WHERE u.id=k.creator_id) AS \"creator_avatar_path?\",\n k.pipeline_id,\n (SELECT c.iid FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_iid?\",\n (SELECT c.status FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_status?\",\n (SELECT c.ref FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_ref?\",\n (SELECT c.sha FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_sha?\",\n (SELECT count(*) FROM package_files f WHERE f.package_id=k.id) AS \"files_count!\",\n (SELECT coalesce(sum(f.size),0)::bigint FROM package_files f WHERE f.package_id=k.id) AS \"size!\"\n FROM packages k WHERE k.project_id=$1 AND k.id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "package_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "package_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "normalized_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "normalized_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "updated_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "creator_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "creator_username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "creator_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "creator_avatar_path?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "packages",
+            "name": "pipeline_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "pipeline_iid?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "pipeline_status?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "pipeline_ref?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "pipeline_sha?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "files_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "57c539c3908a9c81a058348f989f9f859c7f16c7d5a80fa575769af51e1b5aba"
+}

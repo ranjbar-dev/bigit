@@ -104,22 +104,44 @@ async fn group_children_authorization_matrix(pool: PgPool) {
     let outsider_token = tokens::token_of(&pool, outsider.user_id, &["read_api"], "live").await;
 
     // Hidden group: anonymous, a signed-in non-member (although the group holds an
-    // internal project), a member of one of its projects only, a Guest of a subgroup
-    // only, and a non-member's token all get 404, by id and by path.
+    // internal project) and a non-member's token all get 404, by id and by path.
     for key in [team["id"].to_string(), "team".to_owned()] {
         for suffix in ["projects", "subgroups"] {
             let path = format!("/groups/{key}/{suffix}");
             for (session, token) in [
                 (None, None),
                 (Some(&outsider), None),
-                (Some(&project_member), None),
-                (Some(&sub_guest), None),
                 (None, Some(outsider_token.as_str())),
             ] {
                 assert_eq!(list(&pool, &path, session, token).await.0, 404, "{path}");
             }
         }
     }
+    // A member of one of its projects only, and a Guest of a subgroup only, see the group
+    // limited (`limited_groups.rs`): their own project or subgroup, plus internal
+    // projects any signed-in user sees.
+    let (status, body, _) = list(
+        &pool,
+        "/groups/team/projects?order_by=name",
+        Some(&project_member),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(names(&body), ["alpha", "beta"]);
+    let (_, body, _) = list(&pool, "/groups/team/subgroups", Some(&project_member), None).await;
+    assert!(body.as_array().unwrap().is_empty());
+    let (status, body, _) = list(&pool, "/groups/team/subgroups", Some(&sub_guest), None).await;
+    assert_eq!(status, 200);
+    assert_eq!(names(&body), ["sub"]);
+    let (_, body, _) = list(
+        &pool,
+        "/groups/team/projects?order_by=name",
+        Some(&sub_guest),
+        None,
+    )
+    .await;
+    assert_eq!(names(&body), ["beta"]);
     assert_eq!(
         list(&pool, "/groups/999999/projects", Some(&owner), None)
             .await

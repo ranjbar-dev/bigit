@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod ai;
+#[cfg(feature = "avatar")]
+pub mod avatar;
 pub mod config;
 pub mod issues;
 pub mod merge_requests;

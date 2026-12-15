@@ -1,4 +1,5 @@
 "use client";
+import { UserAvatar, type AvatarUser } from "@/features/shared/avatar";
 import {
   useCallback,
   useEffect,
@@ -77,6 +78,8 @@ type Candidate = {
   insert: string;
   name: string;
   bot?: boolean;
+  /** People get their avatar in the list. */
+  user?: AvatarUser;
 };
 
 const PER_PAGE = 8;
@@ -222,6 +225,7 @@ export function MentionSuggestions({
             .map((member) => ({
               insert: "@" + member.username,
               name: member.name,
+              user: member,
             })),
         ].slice(0, PER_PAGE)
       : (items.data ?? []);
@@ -362,6 +366,7 @@ export function MentionSuggestions({
                 className="text-violet-600 dark:text-violet-300"
               />
             )}
+            {candidate.user && <UserAvatar user={candidate.user} size={20} />}
             <span className="font-medium">{candidate.insert}</span>
             <span className="min-w-0 truncate text-muted">
               {candidate.name}
