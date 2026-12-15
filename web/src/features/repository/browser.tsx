@@ -302,7 +302,7 @@ export function Tree({ browse, home }: { browse: Browse; home: boolean }) {
   const { project, path, revision } = browse;
   const list = useTree(browse);
   const [details, setDetails] = useState("");
-  if (list.isPending) return <Loading />;
+  if (list.isPending) return <Loading variant="page" />;
   if (list.error) return <Retry error={list.error} refetch={list.refetch} />;
   if (!list.items.length)
     return (
@@ -411,8 +411,9 @@ export function Tree({ browse, home }: { browse: Browse; home: boolean }) {
         </ul>
       </Panel>
       <LoadMore list={list} />
-      {home && <Languages project={project} />}
       {readme && <FileView browse={{ ...browse, path: readme.path }} preview />}
+      {/* After the README: languages load on their own and must not push it down. */}
+      {home && <Languages project={project} />}
     </>
   );
 }

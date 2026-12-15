@@ -106,7 +106,14 @@ export function History({
         },
       }),
   );
-  if (list.isPending) return <Loading variant="page" />;
+  // The latest-commit strip is one row: reserve a row, not a page, so the
+  // file list below it does not move when the commit arrives.
+  if (list.isPending)
+    return latest ? (
+      <Loading variant="inline" className="min-h-[4.5rem] justify-center" />
+    ) : (
+      <Loading variant="page" />
+    );
   if (list.error) return <Retry error={list.error} refetch={list.refetch} />;
   if (!list.items.length)
     return <p className="text-muted">No commits for this revision.</p>;
