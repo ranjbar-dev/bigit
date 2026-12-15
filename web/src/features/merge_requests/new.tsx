@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, GitCommitHorizontal } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { MarkdownEditor } from "@/features/markdown/editor";
 import { TemplatePicker } from "@/features/templates/picker";
 import { markdownTooLong } from "@/features/markdown/format";
@@ -33,7 +33,8 @@ import {
   useLabels,
 } from "@/features/issues/queries";
 import { link } from "@/features/repository/model";
-import { mrKeys, useBranches } from "./api";
+import { RefField } from "@/features/repository/ref-selector";
+import { mrKeys } from "./api";
 import { mrFailure } from "./failures";
 import { DEVELOPER, diffStats, mrLink, titleFromBranch } from "./model";
 
@@ -60,7 +61,6 @@ export function NewMergeRequest({ project }: { project: Project }) {
   const router = useRouter();
   const client = useQueryClient();
   const format = useFormat();
-  const branches = useBranches(project);
   const [source, setSource] = useState(
     params.get("merge_request[source_branch]") ?? "",
   );
@@ -168,7 +168,6 @@ export function NewMergeRequest({ project }: { project: Project }) {
       setError(mrFailure(failure, "create"));
     }
   }
-  const names = (branches.data ?? []).map((b) => b.name);
   const chosenLabels = (labelList.data ?? []).filter((l) =>
     labels.includes(l.name),
   );
@@ -190,22 +189,14 @@ export function NewMergeRequest({ project }: { project: Project }) {
     value: string,
     set: (value: string) => void,
   ) => (
-    <label className="grid min-w-0 flex-1 gap-1.5">
-      <span className="font-medium">{label}</span>
-      <Select
-        value={value}
-        onChange={(event) => {
-          set(event.target.value);
-        }}
-      >
-        <option value="">Select a branch</option>
-        {[...new Set([...names, ...(value ? [value] : [])])].map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </Select>
-    </label>
+    <RefField
+      className="flex-1"
+      project={project}
+      label={label}
+      tags={false}
+      value={value}
+      onSelect={set}
+    />
   );
   return (
     <div className="grid min-w-0 gap-5">
@@ -223,9 +214,6 @@ export function NewMergeRequest({ project }: { project: Project }) {
           />
           {branchSelect("Target branch", target, setTarget)}
         </div>
-        {branches.isError && (
-          <Retry error={branches.error} refetch={branches.refetch} />
-        )}
         {source && source === target && (
           <Alert>Choose different source and target branches.</Alert>
         )}
