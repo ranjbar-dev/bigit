@@ -387,15 +387,34 @@ export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
   );
 }
 
+/**
+ * The project or group at `path`. An old path of a renamed or moved one
+ * answers 308 to its current API URL (API.md); only this lookup follows that
+ * redirect, and only within this origin's API, so the page can then replace
+ * the old URL with the canonical one.
+ */
 async function resolve(path: string): Promise<Resource> {
   const params = { path: { id: path } };
+  const follow = { params, redirect: "follow" as const };
+  const sameApi = (response: Response) => {
+    if (!response.redirected) return;
+    const url = new URL(response.url);
+    if (
+      url.origin !== window.location.origin ||
+      !url.pathname.startsWith("/api/v1/")
+    )
+      throw new ApiFailure(502);
+  };
   if (path.includes("/")) {
-    const project = await api.GET("/api/v1/projects/{id}", { params });
+    const project = await api.GET("/api/v1/projects/{id}", follow);
+    sameApi(project.response);
     if (project.data) return project.data;
     if (project.response.status !== 404)
       throw new ApiFailure(project.response.status);
   }
-  return read(api.GET("/api/v1/groups/{id}", { params }));
+  const group = await api.GET("/api/v1/groups/{id}", follow);
+  sameApi(group.response);
+  return read(Promise.resolve(group));
 }
 
 function Members({ item }: { item: Resource }) {

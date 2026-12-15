@@ -105,3 +105,51 @@ it("requires a token scope before reauthenticating", async () => {
   expect((await screen.findByRole("alert")).textContent).toMatch(/scope/);
   expect(post).not.toHaveBeenCalled();
 });
+
+const moved: Models["Group"] = {
+  id: 7,
+  require_2fa: false,
+  grace_days: 0,
+  namespace_id: 8,
+  name: "Moved group",
+  full_path: "moved",
+  access_level: 10,
+};
+function redirectedTo(url: string) {
+  return vi.spyOn(api, "GET").mockResolvedValue({
+    data: moved,
+    response: new Proxy(new Response(JSON.stringify(moved)), {
+      get: (target, key) =>
+        key === "redirected"
+          ? true
+          : key === "url"
+            ? url
+            : (Reflect.get(target, key, target) as unknown),
+    }),
+  });
+}
+it("follows an old group path's redirect to the group as it is now", async () => {
+  const get = redirectedTo(window.location.origin + "/api/v1/groups/moved");
+  render(
+    <QueryClientProvider client={cache()}>
+      <Overview path="old" members={false} />
+    </QueryClientProvider>,
+  );
+  expect(
+    await screen.findByRole("heading", { name: "Moved group" }),
+  ).toBeTruthy();
+  expect(get).toHaveBeenCalledWith(
+    "/api/v1/groups/{id}",
+    expect.objectContaining({ redirect: "follow" }),
+  );
+});
+it("refuses a redirect that leaves this origin's API", async () => {
+  redirectedTo("https://elsewhere.example/api/v1/groups/moved");
+  render(
+    <QueryClientProvider client={cache()}>
+      <Overview path="old" members={false} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Moved group" })).toBeNull();
+});
