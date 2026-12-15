@@ -335,6 +335,8 @@ where
     F: FnOnce(i64, &str) -> Option<String>,
 {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let Some((admins, t)) = lock(&mut tx, actor, id).await? else {
         return Ok(Err(Refusal::NotFound));
     };
@@ -576,6 +578,8 @@ pub async fn resend_invite(
     nonce: &str,
 ) -> Result<bool> {
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let Some(email) = sqlx::query_scalar!(
         r#"SELECT email::text AS "email!" FROM users WHERE id=$1 AND state='pending' AND NOT is_bot FOR UPDATE"#,
         id
@@ -627,6 +631,8 @@ pub async fn delete(
         return Ok(Err(Refusal::Myself));
     }
     let mut tx = pool.begin().await?;
+    // Audit chain before the user's row (DECISIONS.md, audit lock order).
+    crate::audit_chain::lock(&mut tx).await?;
     let Some((admins, t)) = lock(&mut tx, actor, id).await? else {
         return Ok(Err(Refusal::NotFound));
     };
