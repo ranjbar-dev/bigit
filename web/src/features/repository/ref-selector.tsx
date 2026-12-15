@@ -1,4 +1,5 @@
 "use client";
+import { Spinner } from "@/components/ui/spinner";
 import {
   useEffect,
   useId,
@@ -542,8 +543,12 @@ export function RefSelector({
           )}
           <p
             role="status"
-            className={cn("text-muted", status ? "px-2 py-1.5" : "sr-only")}
+            className={cn(
+              "text-muted",
+              status ? "flex items-center gap-2 px-2 py-1.5" : "sr-only",
+            )}
           >
+            {status.startsWith("Loading") && <Spinner size="sm" />}
             {status}
           </p>
           {footer && (
