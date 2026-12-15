@@ -779,6 +779,9 @@ test("admin pages (sudo)", async ({ browser, baseURL }) => {
   );
   for (const sub of [
     "users",
+    "users/new",
+    "users/" + owner.username,
+    "users/" + owner.username + "/edit",
     "settings",
     "settings/network",
     "audit",

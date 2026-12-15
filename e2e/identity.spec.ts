@@ -73,7 +73,7 @@ const choose = (page: Page, name: string, label: string) =>
   page.getByRole("combobox", { name, exact: true }).selectOption({ label });
 
 async function invite(page: Page, admin: Account, person: Account) {
-  await page.goto("/-/admin/users");
+  await page.goto("/-/admin/users/new");
   await field(page, "Username").fill(person.username);
   await field(page, "Name").fill(person.username);
   await field(page, "Email").fill(person.email);
