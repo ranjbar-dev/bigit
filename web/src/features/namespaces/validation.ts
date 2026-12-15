@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApiFailure } from "@/lib/api/client";
 export const slug = z
   .string()
   .regex(
@@ -18,3 +19,11 @@ export const projectSchema = common.extend({
   namespace_id: id,
   visibility: z.enum(["private", "internal"]),
 });
+
+/** A form's message for a 409: the server's detail, else `message`. */
+export function conflict(message: string) {
+  return (failure: unknown) =>
+    failure instanceof ApiFailure && failure.status === 409
+      ? (failure.detail ?? message)
+      : undefined;
+}

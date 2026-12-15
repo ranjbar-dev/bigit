@@ -1,12 +1,24 @@
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { api, ApiFailure, type Models } from "@/lib/api/client";
+import { navigate } from "@/features/shared/navigate";
 import { Overview } from "./resources";
 import { Restore } from "./settings";
 
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/features/shared/navigate", () => ({ navigate: vi.fn() }));
+
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   vi.restoreAllMocks();
 });
 const project: Models["Project"] = {
@@ -78,6 +90,7 @@ function setup({
       <Overview path={item.full_path} members={members} settings={!members} />
     </QueryClientProvider>,
   );
+  return client;
 }
 function click(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
@@ -85,14 +98,99 @@ function click(name: string) {
 function fill(name: string, value: string) {
   fireEvent.change(screen.getByLabelText(name), { target: { value } });
 }
-it("does not expose project settings to maintainers", () => {
+function advanced() {
+  click("Expand Advanced");
+}
+function ok<T>(data: T) {
+  return { response: new Response(), data };
+}
+it.each([10, 20, 30])(
+  "does not expose project settings to access level %i",
+  (access_level) => {
+    setup({ access_level });
+    expect(
+      screen.getByRole("heading", { name: "Page not found" }),
+    ).toBeDefined();
+    expect(screen.queryByRole("button")).toBeNull();
+  },
+);
+it("shows Maintainers the page without the Owner-only blocks", () => {
   setup({ access_level: 40 });
-  expect(screen.getByRole("heading", { name: "Page not found" })).toBeDefined();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "General settings" }),
+  ).toBeDefined();
+  expect(screen.getByText("Release")).toBeDefined();
+  expect(screen.queryByLabelText("Project name")).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>("Project ID").value).toBe("7");
+  expect(screen.queryByRole("button", { name: "Expand Advanced" })).toBeNull();
+  expect(screen.queryByText("Project visibility")).toBeNull();
 });
-it("only allows an archived project to be unarchived", () => {
+it("shows the read-only description", () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(["resource", project.full_path], {
+    ...project,
+    description: "Ships releases",
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <Overview path={project.full_path} members={false} settings />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("Ships releases")).toBeDefined();
+});
+it("offers an archived project Unarchive and Delete only", () => {
   setup({ archived: true });
-  expect(screen.getByRole("button").textContent).toBe("Unarchive project");
+  expect(screen.queryByLabelText("Project name")).toBeNull();
+  advanced();
+  expect(
+    screen.getByRole("button", { name: "Unarchive project" }),
+  ).toBeDefined();
+  expect(screen.getByRole("button", { name: "Delete project" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Change path" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Transfer project" })).toBeNull();
+});
+it("saves the name on the page with a toast and a cache update", async () => {
+  const updated = { ...project, name: "Releases" };
+  const patch = vi.spyOn(api, "PATCH").mockResolvedValue(ok(updated));
+  const client = setup();
+  fill("Project name", "Releases");
+  fireEvent.click(
+    screen
+      .getAllByRole("button", { name: "Save changes" })
+      .at(0) as HTMLElement,
+  );
+  await waitFor(() => {
+    expect(toast.success).toHaveBeenCalledWith(
+      "Project 'Releases' was updated.",
+    );
+  });
+  expect(patch).toHaveBeenCalledWith("/api/v1/projects/{id}", {
+    params: { path: { id: 7 } },
+    body: { name: "Releases" },
+  });
+  expect(client.getQueryData(["resource", "team/release"])).toEqual(updated);
+  expect(navigate).not.toHaveBeenCalled();
+});
+it("changes the visibility", async () => {
+  const patch = vi
+    .spyOn(api, "PATCH")
+    .mockResolvedValue(ok({ ...project, visibility: "internal" }));
+  setup();
+  click("Expand Visibility, project features, permissions");
+  fill("Project visibility", "internal");
+  fireEvent.click(
+    screen
+      .getAllByRole("button", { name: "Save changes" })
+      .at(1) as HTMLElement,
+  );
+  await waitFor(() => {
+    expect(patch).toHaveBeenCalledWith("/api/v1/projects/{id}", {
+      params: { path: { id: 7 } },
+      body: { visibility: "internal" },
+    });
+  });
 });
 it("blocks all archived project membership changes", () => {
   setup({ archived: true, members: true });
@@ -134,31 +232,67 @@ it("confirms removal before sending DELETE", async () => {
     { params: { path: { id: 7, user_id: 2 } } },
   );
 });
-it("only submits changed settings", async () => {
-  const patch = vi.spyOn(api, "PATCH").mockRejectedValue(new ApiFailure(409));
+it("asks again before changing the path, then moves to the new URL", async () => {
+  const patch = vi
+    .spyOn(api, "PATCH")
+    .mockRejectedValueOnce(new ApiFailure(409))
+    .mockResolvedValueOnce(ok({ ...project, full_path: "team/renamed" }));
   setup();
-  fill("Project path", "renamed");
-  click("Save changes");
-  expect(await screen.findByRole("alert")).toBeDefined();
-  expect(patch).toHaveBeenCalledWith("/api/v1/projects/{id}", {
+  advanced();
+  fill("Path", "Renamed");
+  click("Change path");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/lowercase/);
+  fill("Path", "renamed");
+  click("Change path");
+  await screen.findByRole("button", { name: "Confirm path change" });
+  expect(patch).not.toHaveBeenCalled();
+  click("Confirm path change");
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /path may be taken/,
+  );
+  click("Confirm path change");
+  await waitFor(() => {
+    expect(navigate).toHaveBeenCalledWith("/team/renamed/-/settings/general");
+  });
+  expect(patch).toHaveBeenLastCalledWith("/api/v1/projects/{id}", {
     params: { path: { id: 7 } },
     body: { path: "renamed" },
   });
+});
+it("archives on the page", async () => {
+  const post = vi
+    .spyOn(api, "POST")
+    .mockResolvedValue(ok({ ...project, archived: true }));
+  const client = setup();
+  advanced();
+  click("Archive project");
+  await waitFor(() => {
+    expect(toast.success).toHaveBeenCalledWith("Project archived.");
+  });
+  expect(post).toHaveBeenCalledWith("/api/v1/projects/{id}/archive", {
+    params: { path: { id: 7 } },
+  });
+  expect(
+    client.getQueryData<Models["Project"]>(["resource", "team/release"])
+      ?.archived,
+  ).toBe(true);
 });
 it("requires the full project path then sudo before deletion", async () => {
   const remove = vi.spyOn(api, "DELETE");
   const post = vi.spyOn(api, "POST").mockRejectedValue(new ApiFailure(401));
   setup();
-  click("Delete project");
-  fill("Confirm project path", "other/release");
+  advanced();
+  const confirm = () =>
+    screen.getAllByLabelText("Confirm project path").at(-1) as HTMLElement;
+  fireEvent.change(confirm(), { target: { value: "other/release" } });
   fill("Current password", crypto.randomUUID());
-  click("Confirm deletion");
+  click("Delete project");
   expect((await screen.findByRole("alert")).textContent).toMatch(
     /full project path/,
   );
   expect(post).not.toHaveBeenCalled();
-  fill("Confirm project path", project.full_path);
-  click("Confirm deletion");
+  fireEvent.change(confirm(), { target: { value: project.full_path } });
+  click("Delete project");
   expect(await screen.findByText(/credentials or session/)).toBeDefined();
   expect(post.mock.calls[0]?.[0]).toBe("/api/v1/auth/sudo");
   expect(remove).not.toHaveBeenCalled();
@@ -166,17 +300,19 @@ it("requires the full project path then sudo before deletion", async () => {
 it("only transfers to a different owned namespace", async () => {
   const post = vi.spyOn(api, "POST").mockRejectedValue(new ApiFailure(409));
   setup();
-  click("Transfer project");
-  expect(
-    screen.getAllByRole("option").map((opt) => opt.textContent),
-  ).not.toContain("other");
-  expect(
-    screen.getAllByRole("option").map((opt) => opt.textContent),
-  ).not.toContain("team");
+  advanced();
+  const options = screen.getAllByRole("option").map((opt) => opt.textContent);
+  expect(options).not.toContain("other");
+  expect(options).not.toContain("team");
   fill("Destination group", "14");
-  fill("Confirm project path", project.full_path);
-  click("Confirm transfer");
-  expect(await screen.findByRole("alert")).toBeDefined();
+  const confirms = screen.getAllByLabelText("Confirm project path");
+  fireEvent.change(confirms[0], {
+    target: { value: project.full_path },
+  });
+  click("Transfer project");
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /already have a project/,
+  );
   expect(post).toHaveBeenCalledWith("/api/v1/projects/{id}/transfer", {
     params: { path: { id: 7 } },
     body: { namespace_id: 14 },

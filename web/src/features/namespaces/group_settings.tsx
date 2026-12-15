@@ -18,8 +18,8 @@ import { CurrentPassword, sudo } from "@/features/auth/sudo";
 import { Policy, policyFields } from "@/features/admin/area";
 import { navigate } from "@/features/shared/navigate";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
-import { api, ApiFailure, complete, read, type Models } from "@/lib/api/client";
-import { id as numericId, slug } from "./validation";
+import { api, complete, read, type Models } from "@/lib/api/client";
+import { conflict, id as numericId, slug } from "./validation";
 
 type Group = Models["Group"];
 
@@ -47,13 +47,6 @@ export function useGroupCache() {
   return (group: Group) => {
     client.setQueryData(["resource", group.full_path], group);
   };
-}
-
-function conflict(message: string) {
-  return (failure: unknown) =>
-    failure instanceof ApiFailure && failure.status === 409
-      ? (failure.detail ?? message)
-      : undefined;
 }
 
 const textarea =

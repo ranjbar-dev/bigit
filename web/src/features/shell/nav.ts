@@ -263,7 +263,7 @@ function projectSections(input: NavInput, project: Project): NavSection[] {
       icon: Settings,
       routes: /^settings\/(?!members$)/,
       items: [
-        ...(owner
+        ...(maintainer
           ? [
               {
                 label: "General",

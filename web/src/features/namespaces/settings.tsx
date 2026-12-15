@@ -2,6 +2,8 @@
 import { NotFound } from "@/features/issues/components";
 import { z } from "zod";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { api, read, complete, type Models } from "@/lib/api/client";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -15,13 +17,16 @@ import {
 } from "@/features/shared/form";
 import { CurrentPassword, sudo } from "@/features/auth/sudo";
 import { usePages, LoadMore } from "@/features/shared/pages";
-import { id, projectSchema } from "./validation";
+import { navigate } from "@/features/shared/navigate";
+import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
+import { CopyField } from "@/features/content/ui";
+import { conflict, id, projectSchema, slug } from "./validation";
 
 type Project = Models["Project"];
 
-function showProject(project: Project) {
-  location.replace("/" + project.full_path);
-}
+const MAINTAINER = 40;
+const OWNER = 50;
+
 export function Restore({ projectId }: { projectId?: string }) {
   return (
     <Section
@@ -42,7 +47,7 @@ export function Restore({ projectId }: { projectId?: string }) {
                 params: { path: { id: id.parse(fields.id) } },
               }),
             );
-            showProject(project);
+            navigate("/" + project.full_path, { replace: true });
           }}
         >
           <Field label="Project ID">
@@ -59,6 +64,14 @@ export function Restore({ projectId }: { projectId?: string }) {
       </Panel>
     </Section>
   );
+}
+
+/** The project in the shell's cache (sidebar, header) and on this page. */
+function useProjectCache() {
+  const client = useQueryClient();
+  return (project: Project) => {
+    client.setQueryData(["resource", project.full_path], project);
+  };
 }
 
 function ConfirmPath({ project }: { project: Project }) {
@@ -85,6 +98,202 @@ function verify(project: Project, input: unknown) {
     )
     .parse(input);
 }
+
+const changed = conflict(
+  "The project could not be changed: the path may be taken, or the project changed in the meantime. Reload and try again.",
+);
+
+function Naming({
+  project,
+  editable,
+}: {
+  project: Project;
+  editable: boolean;
+}) {
+  const cache = useProjectCache();
+  const description = project.description?.trim();
+  const details = (
+    <>
+      <CopyField label="Project ID" value={String(project.id)} />
+      {description && (
+        <div className="grid gap-1.5">
+          <h3 className="text-sm font-medium">Project description</h3>
+          <p className="text-sm whitespace-pre-wrap wrap-anywhere">
+            {description}
+          </p>
+        </div>
+      )}
+    </>
+  );
+  if (!editable)
+    return (
+      <div className="grid max-w-2xl gap-5">
+        <div className="grid gap-1.5">
+          <h3 className="text-sm font-medium">Project name</h3>
+          <p className="wrap-anywhere">{project.name}</p>
+        </div>
+        {details}
+      </div>
+    );
+  return (
+    <Form
+      label="Naming"
+      submit="Save changes"
+      className="max-w-2xl"
+      describe={changed}
+      onSave={async (fields) => {
+        const { name } = projectSchema.pick({ name: true }).parse(fields);
+        if (name === project.name) {
+          toast.success("No changes to save.");
+          return;
+        }
+        const updated = await read(
+          api.PATCH("/api/v1/projects/{id}", {
+            params: { path: { id: project.id } },
+            body: { name },
+          }),
+        );
+        cache(updated);
+        toast.success("Project '" + updated.name + "' was updated.");
+      }}
+    >
+      <Field label="Project name">
+        <Input
+          name="name"
+          required
+          maxLength={128}
+          autoComplete="off"
+          defaultValue={project.name}
+        />
+      </Field>
+      {details}
+    </Form>
+  );
+}
+
+function Visibility({ project }: { project: Project }) {
+  const cache = useProjectCache();
+  return (
+    <Form
+      label="Visibility"
+      submit="Save changes"
+      className="max-w-2xl"
+      describe={changed}
+      onSave={async (fields) => {
+        const { visibility } = projectSchema
+          .pick({ visibility: true })
+          .parse(fields);
+        if (visibility === project.visibility) {
+          toast.success("No changes to save.");
+          return;
+        }
+        const updated = await read(
+          api.PATCH("/api/v1/projects/{id}", {
+            params: { path: { id: project.id } },
+            body: { visibility },
+          }),
+        );
+        cache(updated);
+        toast.success("Project '" + updated.name + "' was updated.");
+      }}
+    >
+      <Field
+        label="Project visibility"
+        hint="Private projects are visible to members only. Everyone signed in can view internal projects."
+      >
+        <Select name="visibility" defaultValue={project.visibility}>
+          <option value="private">Private</option>
+          <option value="internal">Internal</option>
+        </Select>
+      </Field>
+    </Form>
+  );
+}
+
+function ChangePath({ project }: { project: Project }) {
+  const segments = project.full_path.split("/");
+  const current = segments.at(-1) ?? "";
+  const prefix = segments.slice(0, -1).join("/") + "/";
+  const [pending, setPending] = useState<string>();
+  const cache = useProjectCache();
+  return (
+    <div className="grid max-w-2xl gap-4">
+      <h3 className="font-semibold">Change path</h3>
+      <p
+        role="note"
+        className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
+      >
+        Changing the path changes the project URL and the URLs of its
+        repository. The old URLs redirect to the new ones, but update your local
+        repositories&rsquo; remotes and any links you keep elsewhere.
+      </p>
+      {pending === undefined ? (
+        <Form
+          label="Change path"
+          submit="Change path"
+          onSave={(fields) => {
+            const path = slug.safeParse(fields.path);
+            if (!path.success) return Promise.reject(path.error);
+            if (path.data === current) toast.success("No changes to save.");
+            else setPending(path.data);
+            return Promise.resolve();
+          }}
+        >
+          <Field
+            label="Path"
+            hint={
+              "/" +
+              prefix +
+              "… Use lowercase letters, numbers, hyphens and underscores."
+            }
+          >
+            <Input
+              name="path"
+              required
+              maxLength={63}
+              spellCheck={false}
+              autoComplete="off"
+              className="font-mono"
+              defaultValue={current}
+            />
+          </Field>
+        </Form>
+      ) : (
+        <Form
+          label="Confirm path change"
+          submit="Confirm path change"
+          describe={changed}
+          onSave={async () => {
+            const updated = await read(
+              api.PATCH("/api/v1/projects/{id}", {
+                params: { path: { id: project.id } },
+                body: { path: pending },
+              }),
+            );
+            cache(updated);
+            toast.success("Project path changed.");
+            navigate("/" + updated.full_path + "/-/settings/general");
+          }}
+        >
+          <p className="wrap-anywhere">
+            Move the project from <code>{project.full_path}</code> to{" "}
+            <code>{prefix + pending}</code>?
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setPending(undefined);
+            }}
+          >
+            Cancel
+          </Button>
+        </Form>
+      )}
+    </div>
+  );
+}
+
 function Transfer({ project }: { project: Project }) {
   const groups = usePages<Models["Group"]>(["group", "list"], (query) =>
     api.GET("/api/v1/groups", { params: { query } }),
@@ -94,28 +303,33 @@ function Transfer({ project }: { project: Project }) {
   if (groups.isPending) return <Skeleton />;
   const options = groups.items.filter(
     (group) =>
-      group.namespace_id !== project.namespace_id && group.access_level === 50,
+      group.namespace_id !== project.namespace_id &&
+      group.access_level === OWNER,
   );
   return (
-    <div className="grid gap-4">
-      <p className="text-muted">
+    <div className="grid max-w-2xl gap-4">
+      <h3 className="font-semibold">Transfer project</h3>
+      <p className="text-sm text-muted">
         Moving the project changes its URL and inherited access. Members of the
         destination group will inherit access.
       </p>
       {options.length ? (
         <Form
-          submit="Confirm transfer"
+          label="Transfer project"
+          submit="Transfer project"
+          describe={conflict(
+            "The project can’t move there: the destination may already have a project with this path.",
+          )}
           onSave={async (fields) => {
             const namespace_id = id.parse(fields.namespace_id);
             verify(project, fields.confirm);
-            showProject(
-              await read(
-                api.POST("/api/v1/projects/{id}/transfer", {
-                  params: { path: { id: project.id } },
-                  body: { namespace_id },
-                }),
-              ),
+            const moved = await read(
+              api.POST("/api/v1/projects/{id}/transfer", {
+                params: { path: { id: project.id } },
+                body: { namespace_id },
+              }),
             );
+            navigate("/" + moved.full_path);
           }}
         >
           <Field label="Destination group">
@@ -140,163 +354,123 @@ function Transfer({ project }: { project: Project }) {
   );
 }
 
-export function Settings({ project }: { project: Project }) {
-  const [action, setAction] = useState<"transfer" | "archive" | "delete">();
+function Archive({ project }: { project: Project }) {
+  const cache = useProjectCache();
   const params = { path: { id: project.id } };
-  if (project.access_level !== 50) return <NotFound what="page" />;
-  if (project.archived)
-    return (
-      <Panel className="max-w-xl">
-        <Form
-          submit="Unarchive project"
-          onSave={async () => {
-            showProject(
-              await read(
-                api.POST("/api/v1/projects/{id}/unarchive", { params }),
-              ),
-            );
-          }}
-        >
-          <h2 className="font-semibold">Archived project</h2>
-          <p>Unarchive this project to allow changes again.</p>
-        </Form>
-      </Panel>
-    );
+  const archived = project.archived;
   return (
-    <>
-      <Panel className="max-w-2xl">
-        <Form
-          submit="Save changes"
-          onSave={async (fields) => {
-            const value = projectSchema
-              .omit({ namespace_id: true })
-              .parse(fields);
-            const body: Models["UpdateProject"] = {};
-            if (value.name !== project.name) body.name = value.name;
-            if (value.path !== project.full_path.split("/").at(-1))
-              body.path = value.path;
-            if (value.visibility !== project.visibility)
-              body.visibility = value.visibility;
-            if (!Object.keys(body).length) {
-              showProject(project);
-              return;
-            }
-            showProject(
-              await read(api.PATCH("/api/v1/projects/{id}", { params, body })),
-            );
-          }}
+    <div className="grid max-w-2xl gap-4">
+      <h3 className="font-semibold">
+        {archived ? "Unarchive project" : "Archive project"}
+      </h3>
+      <p className="text-sm text-muted">
+        {archived
+          ? "Unarchive this project to allow pushes, comments and setting changes again."
+          : "Archiving makes this project read-only until an owner unarchives it: nobody can push, comment or change settings."}
+      </p>
+      <Form
+        label={archived ? "Unarchive project" : "Archive project"}
+        submit={archived ? "Unarchive project" : "Archive project"}
+        onSave={async () => {
+          const updated = await read(
+            api.POST(
+              archived
+                ? "/api/v1/projects/{id}/unarchive"
+                : "/api/v1/projects/{id}/archive",
+              { params },
+            ),
+          );
+          cache(updated);
+          toast.success(archived ? "Project unarchived." : "Project archived.");
+        }}
+      />
+    </div>
+  );
+}
+
+function Delete({ project }: { project: Project }) {
+  return (
+    <div className="grid max-w-2xl gap-4 rounded-xl border border-red-500/40 p-4">
+      <h3 className="font-semibold text-red-700 dark:text-red-300">
+        Delete project
+      </h3>
+      <p className="text-sm">
+        This deletes project{" "}
+        <strong className="wrap-anywhere">{project.name}</strong> (ID{" "}
+        {project.id}) with its repository, issues, merge requests and pipelines.
+        Owners can restore it within seven days; after that it is removed for
+        good.
+      </p>
+      <Form
+        label="Delete project"
+        submit="Delete project"
+        onSave={async (fields) => {
+          verify(project, fields.confirm);
+          await sudo(fields.password);
+          await complete(
+            api.DELETE("/api/v1/projects/{id}", {
+              params: { path: { id: project.id } },
+            }),
+          );
+          navigate("/projects/restore?id=" + String(project.id), {
+            replace: true,
+          });
+        }}
+      >
+        <ConfirmPath project={project} />
+        <CurrentPassword />
+      </Form>
+    </div>
+  );
+}
+
+/**
+ * `/<project>/-/settings/general` (GitLab: Settings > General). Maintainers
+ * see the page; the name, visibility and Advanced need Owner, like the API.
+ */
+export function Settings({ project }: { project: Project }) {
+  if (project.access_level < MAINTAINER) return <NotFound what="page" />;
+  const owner = project.access_level >= OWNER;
+  const archived = project.archived;
+  return (
+    <SettingsPage path={project.full_path} page="General">
+      {archived && (
+        <p role="note" className="rounded-lg border border-line p-3 text-sm">
+          This project is archived and read-only. Unarchive it under Advanced to
+          change its settings.
+        </p>
+      )}
+      <SettingsBlock
+        id="naming"
+        title="Naming"
+        description="Update your project name and see its ID and description."
+        open
+      >
+        <Naming project={project} editable={owner && !archived} />
+      </SettingsBlock>
+      {owner && !archived && (
+        <SettingsBlock
+          id="permissions"
+          title="Visibility, project features, permissions"
+          description="Choose the visibility level and turn project features on or off."
         >
-          <h2 className="text-lg font-semibold">General settings</h2>
-          <Field label="Project name">
-            <Input
-              name="name"
-              required
-              maxLength={128}
-              defaultValue={project.name}
-            />
-          </Field>
-          <Field
-            label="Project path"
-            hint="Changing this path changes the project URL. Old paths redirect to the new location."
-          >
-            <Input
-              name="path"
-              className="font-mono"
-              required
-              maxLength={63}
-              defaultValue={project.full_path.split("/").at(-1)}
-            />
-          </Field>
-          <Field
-            label="Visibility"
-            hint="Everyone signed in can view internal projects."
-          >
-            <Select name="visibility" defaultValue={project.visibility}>
-              <option value="private">Private</option>
-              <option value="internal">Internal</option>
-            </Select>
-          </Field>
-        </Form>
-      </Panel>
-      <Panel className="grid max-w-2xl gap-5">
-        <h2 className="text-lg font-semibold">Advanced</h2>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            aria-expanded={action === "archive"}
-            onClick={() => {
-              setAction("archive");
-            }}
-          >
-            Archive project
-          </Button>
-          <Button
-            variant="outline"
-            aria-expanded={action === "transfer"}
-            onClick={() => {
-              setAction("transfer");
-            }}
-          >
-            Transfer project
-          </Button>
-          <Button
-            className="text-red-700 dark:text-red-300"
-            variant="outline"
-            aria-expanded={action === "delete"}
-            onClick={() => {
-              setAction("delete");
-            }}
-          >
-            Delete project
-          </Button>
-        </div>
-        {action === "archive" && (
-          <Form
-            submit="Confirm archive"
-            onSave={async () => {
-              showProject(
-                await read(
-                  api.POST("/api/v1/projects/{id}/archive", { params }),
-                ),
-              );
-            }}
-          >
-            <p>
-              Archiving makes this project read-only until an owner unarchives
-              it.
-            </p>
-          </Form>
-        )}
-        {action === "transfer" && <Transfer project={project} />}
-        {action === "delete" && (
-          <Form
-            submit="Confirm deletion"
-            onSave={async (fields) => {
-              verify(project, fields.confirm);
-              await sudo(fields.password);
-              await complete(api.DELETE("/api/v1/projects/{id}", { params }));
-              location.replace("/projects/restore?id=" + String(project.id));
-            }}
-          >
-            <p>
-              Project #{project.id} will become inaccessible. Owners can restore
-              it for seven days.
-            </p>
-            <ConfirmPath project={project} />
-            <CurrentPassword />
-          </Form>
-        )}
-        {action && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setAction(undefined);
-            }}
-          >
-            Cancel
-          </Button>
-        )}
-      </Panel>
-    </>
+          <Visibility project={project} />
+        </SettingsBlock>
+      )}
+      {owner && (
+        <SettingsBlock
+          id="advanced"
+          title="Advanced"
+          description="Change the path, archive, transfer or delete this project."
+        >
+          <div className="grid gap-8">
+            {!archived && <ChangePath project={project} />}
+            <Archive project={project} />
+            {!archived && <Transfer project={project} />}
+            <Delete project={project} />
+          </div>
+        </SettingsBlock>
+      )}
+    </SettingsPage>
   );
 }

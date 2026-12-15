@@ -59,7 +59,7 @@ The project overview page shows the repository: the branch switcher, **Find file
 
 There is no public visibility: everyone must sign in. On an internal project, signed-in users who are not members can read the code, issues and merge requests, create issues and comment. Your access level then shows as **Internal access**.
 
-An Owner can change the visibility under **Project settings**.
+An Owner can change the visibility under **Settings > General**.
 
 ## Members and roles
 
@@ -103,34 +103,48 @@ Instance administrators manage users and instance settings. They don't automatic
 
 ## Project settings
 
-Project settings are split across pages in the sidebar's **Settings** section (**Members** is under **Manage**):
+Project settings are split across pages in the sidebar's **Settings** section (**Members** is under **Manage**). Each page shows its sections collapsed; select **Expand** to open one.
 
 | Page | Path | Who |
 |---|---|---|
-| **Project settings** | `/<group>/<project>/-/settings/general` | Owner |
+| **General** | `/<group>/<project>/-/settings/general` | Maintainer (Owners also rename, change visibility and see **Advanced**) |
 | **Project members** | `/<group>/<project>/-/settings/members` | Everyone can view, Owners manage |
-| **Repository settings** (protected branches and tags) | `/<group>/<project>/-/settings/repository` | Maintainer |
-| **Merge request settings** | `/<group>/<project>/-/settings/merge_requests` | Maintainer (others see them read-only) |
-| **CI/CD settings** | `/<group>/<project>/-/settings/ci_cd` | Maintainer |
-| **Project tokens** | `/<group>/<project>/-/settings/access_tokens` | Owner |
+| **Repository** | `/<group>/<project>/-/settings/repository` | Maintainer |
+| **Merge requests** | `/<group>/<project>/-/settings/merge_requests` | Maintainer (others see them read-only) |
+| **CI/CD** | `/<group>/<project>/-/settings/ci_cd` | Maintainer |
+| **Access tokens** | `/<group>/<project>/-/settings/access_tokens` | Owner |
 
-Merge request settings are described in [Merge request settings](merge-requests.md#merge-request-settings), and CI/CD settings in [CI/CD](ci-cd.md).
+Merge request settings are described in [Merge request settings](merge-requests.md#merge-request-settings), CI/CD settings in [CI/CD](ci-cd.md), and repository settings in [Repositories](repositories.md#repository-settings).
 
-### Rename a project or change its path
+**General settings** has three sections:
 
-1. Open **Project settings**.
-2. Under **General settings**, change the **Project name**, the **Project path** or the **Visibility**.
-3. Select **Save changes**.
+- **Naming**: the **Project name** (Owners can change it), the **Project ID** with a copy button, and the project description.
+- **Visibility, project features, permissions**: the **Project visibility** (Owners).
+- **Advanced** (Owners): change the path, archive, transfer or delete the project.
 
-Changing the path changes the project's URL. Links to the old path redirect to the new location, and the old path stays reserved so another project can't take it over.
+Changes are saved on the page; a message confirms them.
+
+### Rename a project or change its visibility
+
+1. Open **Settings > General**.
+2. Under **Naming**, change the **Project name** and select **Save changes**.
+3. To change the visibility, expand **Visibility, project features, permissions**, choose the **Project visibility** and select **Save changes**.
+
+### Change the project path
+
+1. Open **Settings > General** and expand **Advanced**.
+2. Under **Change path**, enter the new **Path** and select **Change path**.
+3. Check the old and new paths and select **Confirm path change**.
+
+Changing the path changes the project's URL. Links to the old path redirect to the new location, and the old path stays reserved so another project can't take it over. Update your local Git remotes.
 
 ### Transfer a project
 
 You need the Owner role on the project and on the destination group.
 
-1. Open **Project settings** and, under **Advanced**, select **Transfer project**.
-2. Choose the **Destination group**.
-3. Type the project's full path to confirm and select **Confirm transfer**.
+1. Open **Settings > General** and expand **Advanced**.
+2. Under **Transfer project**, choose the **Destination group**.
+3. Type the project's full path to confirm and select **Transfer project**.
 
 The project gets a new URL, and members of the destination group inherit access to it.
 
@@ -138,17 +152,17 @@ The project gets a new URL, and members of the destination group inherit access 
 
 Archiving makes a project read-only: nobody can push, comment or change settings until it is unarchived.
 
-1. Open **Project settings** and, under **Advanced**, select **Archive project**.
-2. Select **Confirm archive**.
+1. Open **Settings > General** and expand **Advanced**.
+2. Select **Archive project**.
 
-To unarchive, open **Project settings** again and select **Unarchive project**.
+To unarchive, open the same section and select **Unarchive project**. An archived project can still be deleted.
 
 ### Delete and restore a project
 
 Deletion is soft: an Owner can restore a deleted project for seven days.
 
-1. Open **Project settings** and, under **Advanced**, select **Delete project**.
-2. Type the project's full path, enter your current password, and select **Confirm deletion**.
+1. Open **Settings > General** and expand **Advanced**.
+2. Under **Delete project**, type the project's full path, enter your current password, and select **Delete project**.
 3. Note the project ID that BiGit shows. You need it to restore the project.
 
 To restore it within seven days:

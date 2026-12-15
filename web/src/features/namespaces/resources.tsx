@@ -640,10 +640,8 @@ export function Overview({
     return <GroupGeneralSettings key={item.id} group={item} />;
   if (route.length && !members && !("visibility" in item))
     return <NotFound what="page" />;
-  if (
-    (settings || tokens) &&
-    (!("visibility" in item) || item.access_level !== 50)
-  )
+  if (settings && "visibility" in item) return <Settings project={item} />;
+  if (tokens && (!("visibility" in item) || item.access_level !== 50))
     return <NotFound what="page" />;
   const full = "/" + item.full_path;
   const segments = item.full_path.split("/");
@@ -667,7 +665,7 @@ export function Overview({
                 <Link
                   href={href}
                   aria-current={
-                    href === full && !route.length && !members && !settings
+                    href === full && !route.length && !members
                       ? "page"
                       : undefined
                   }
@@ -678,16 +676,14 @@ export function Overview({
               </li>
             );
           })}
-          {(members || settings || tokens || mergeSettings) && (
+          {(members || tokens || mergeSettings) && (
             <li className="flex gap-2" aria-current="page">
               <ChevronRight aria-hidden size={12} />
               {tokens
                 ? "Access tokens"
                 : mergeSettings
                   ? "Merge request settings"
-                  : settings
-                    ? "General settings"
-                    : "Members"}
+                  : "Members"}
             </li>
           )}
         </ol>
@@ -703,17 +699,15 @@ export function Overview({
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            {!settings && item.access_level === 50 && (
+            {item.access_level >= ("visibility" in item ? 40 : 50) && (
               <Button variant="outline" asChild>
                 <Link href={full + "/-/settings/general"}>Settings</Link>
               </Button>
             )}
             <Button variant="outline" asChild>
-              <Link
-                href={members || settings ? full : full + "/-/settings/members"}
-              >
+              <Link href={members ? full : full + "/-/settings/members"}>
                 <Users />
-                {members || settings ? "Overview" : "Members"}
+                {members ? "Overview" : "Members"}
               </Link>
             </Button>
           </div>
@@ -723,8 +717,6 @@ export function Overview({
           <ProjectTokens key={item.id} project={item} />
         ) : mergeSettings && "visibility" in item ? (
           <MergeRequestSettings key={item.id} project={item} />
-        ) : settings && "visibility" in item ? (
-          <Settings project={item} />
         ) : members ? (
           <Members item={item} />
         ) : "visibility" in item ? (
