@@ -66,7 +66,7 @@ async function theme(page: Page, scheme: Theme) {
   }, scheme === "dark");
 }
 
-/** Waits until no loading skeleton or busy region is left on the page. */
+/** Waits until no loading spinner or busy region is left on the page. */
 async function settled(page: Page) {
   await expect
     .soft(
