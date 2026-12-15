@@ -36,6 +36,11 @@ pub struct Snippet {
     /// Clone URL path relative to the instance (`/snippets/<id>.git` or
     /// `/<project>/snippets/<id>.git`).
     pub repository_path: String,
+    /// HTTPS clone URL on the instance's external URL (GitLab's `http_url_to_repo`).
+    pub http_url_to_repo: String,
+    /// SSH clone URL (`git@<host>:<path>.git`, or `ssh://git@<host>:<port>/<path>.git`
+    /// off port 22), like a project's `ssh_url_to_repo`.
+    pub ssh_url_to_repo: String,
     pub created_at: String,
     pub updated_at: String,
 }

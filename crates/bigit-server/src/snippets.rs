@@ -203,16 +203,20 @@ async fn views(a: &Authorized, rows: Vec<db::Snippet>) -> Result<Vec<api::Snippe
         .await?
         .pop()
         .unwrap_or_default();
-        let (raw_base, repository_path) = match &project {
+        let (raw_base, repository) = match &project {
             Some((pid, p)) => (
                 format!("/api/v1/projects/{pid}/snippets/{}", s.id),
-                format!("/{p}/snippets/{}.git", s.id),
+                format!("{p}/snippets/{}", s.id),
             ),
             None => (
                 format!("/api/v1/snippets/{}", s.id),
-                format!("/snippets/{}.git", s.id),
+                format!("snippets/{}", s.id),
             ),
         };
+        let repository_path = format!("/{repository}.git");
+        // From the configured external URL and SSH host, never from the request.
+        let http_url_to_repo = crate::namespaces::clone_urls::http(&repository);
+        let ssh_url_to_repo = crate::namespaces::clone_urls::ssh(&repository);
         out.push(api::Snippet {
             files: s
                 .file_paths
@@ -231,6 +235,8 @@ async fn views(a: &Authorized, rows: Vec<db::Snippet>) -> Result<Vec<api::Snippe
             project_id: s.project_id,
             head_sha: s.head_sha,
             repository_path,
+            http_url_to_repo,
+            ssh_url_to_repo,
             created_at: s.created_at,
             updated_at: s.updated_at,
         });

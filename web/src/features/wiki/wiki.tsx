@@ -511,7 +511,9 @@ function GitAccess({ project }: { project: Project }) {
           locally, then push your changes back. Use a personal access token with
           HTTPS, or a registered SSH key.
         </p>
-        <CloneFields path={project.full_path + ".wiki.git"} project={project} />
+        <CloneFields
+          urls={cloneUrls(project.full_path + ".wiki.git", project)}
+        />
         <h2 className="font-semibold">Start editing locally</h2>
         <pre
           tabIndex={0}
@@ -532,7 +534,7 @@ function GitAccess({ project }: { project: Project }) {
 /** The wiki's SSH clone URL, or HTTPS when the instance offers no SSH URL. */
 function wikiCloneUrl(project: Project) {
   const urls = cloneUrls(project.full_path + ".wiki.git", project);
-  return urls.SSH ?? urls.HTTPS;
+  return urls.SSH ?? urls.HTTPS ?? "";
 }
 
 /** Create (no `slug`, or a slug without a page) or edit a page. */

@@ -29,20 +29,21 @@ export function cloneBases(project: CloneSource) {
   };
 }
 
+export type CloneUrls = { HTTPS?: string; SSH?: string };
+
 /**
  * Clone URLs of a repository path such as `group/p.wiki.git`, built from the
- * project's clone URLs. Without a project (personal snippets) HTTPS uses this
- * page's origin and there is no SSH URL to offer.
+ * project's clone URLs (the API's external URL and SSH host; never this
+ * page's origin, which can differ from the configured one).
  */
-export function cloneUrls(repositoryPath: string, project?: CloneSource) {
+export function cloneUrls(
+  repositoryPath: string,
+  project: CloneSource,
+): CloneUrls {
   const path = repositoryPath.replace(/^\/+/, "");
-  const bases: { https?: string; ssh?: string } = project
-    ? cloneBases(project)
-    : {};
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const urls: { HTTPS: string; SSH?: string } = {
-    HTTPS: (bases.https ?? origin) + "/" + path,
-  };
+  const bases = cloneBases(project);
+  const urls: CloneUrls = {};
+  if (bases.https) urls.HTTPS = bases.https + "/" + path;
   if (bases.ssh) urls.SSH = bases.ssh + path;
   return urls;
 }
@@ -94,19 +95,20 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Clone with HTTPS / SSH fields for a repository path such as `group/p.wiki.git`. */
-export function CloneFields({
-  path,
-  project,
-}: {
-  path: string;
-  project?: CloneSource;
-}) {
+/** Clone with HTTPS / SSH fields, from the API's clone URLs. */
+export function CloneFields({ urls }: { urls: CloneUrls }) {
   return (
     <div className="grid gap-3">
-      {Object.entries(cloneUrls(path, project)).map(([method, url]) => (
-        <CopyField key={method} label={"Clone with " + method} value={url} />
-      ))}
+      {Object.entries(urls).map(
+        ([method, url]) =>
+          url && (
+            <CopyField
+              key={method}
+              label={"Clone with " + method}
+              value={url}
+            />
+          ),
+      )}
     </div>
   );
 }

@@ -7513,6 +7513,8 @@ export interface components {
             files: components["schemas"]["SnippetFile"][];
             /** @description The current commit of the snippet repository. */
             head_sha?: string | null;
+            /** @description HTTPS clone URL on the instance's external URL (GitLab's `http_url_to_repo`). */
+            http_url_to_repo: string;
             /** Format: int64 */
             id: number;
             /**
@@ -7525,6 +7527,11 @@ export interface components {
              *     `/<project>/snippets/<id>.git`).
              */
             repository_path: string;
+            /**
+             * @description SSH clone URL (`git@<host>:<path>.git`, or `ssh://git@<host>:<port>/<path>.git`
+             *     off port 22), like a project's `ssh_url_to_repo`.
+             */
+            ssh_url_to_repo: string;
             title: string;
             updated_at: string;
             /** @description `private` or `internal` */

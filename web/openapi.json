@@ -31013,6 +31013,8 @@
           "author",
           "files",
           "repository_path",
+          "http_url_to_repo",
+          "ssh_url_to_repo",
           "created_at",
           "updated_at"
         ],
@@ -31042,6 +31044,10 @@
             ],
             "description": "The current commit of the snippet repository."
           },
+          "http_url_to_repo": {
+            "type": "string",
+            "description": "HTTPS clone URL on the instance's external URL (GitLab's `http_url_to_repo`)."
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -31057,6 +31063,10 @@
           "repository_path": {
             "type": "string",
             "description": "Clone URL path relative to the instance (`/snippets/<id>.git` or\n`/<project>/snippets/<id>.git`)."
+          },
+          "ssh_url_to_repo": {
+            "type": "string",
+            "description": "SSH clone URL (`git@<host>:<path>.git`, or `ssh://git@<host>:<port>/<path>.git`\noff port 22), like a project's `ssh_url_to_repo`."
           },
           "title": {
             "type": "string"

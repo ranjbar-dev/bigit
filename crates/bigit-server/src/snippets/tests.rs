@@ -47,6 +47,17 @@ async fn personal_snippets_visibility_versions_and_raw(pool: PgPool) {
     assert_eq!(created["visibility"], "private");
     assert_eq!(created["files"].as_array().unwrap().len(), 2);
     assert_eq!(created["repository_path"], "/snippets/88001.git");
+    // Clone URLs come from the configured external URL and SSH host, not the request.
+    assert_eq!(
+        created["http_url_to_repo"],
+        format!("{}/snippets/88001.git", bigit_mail::origin())
+    );
+    let ssh = created["ssh_url_to_repo"].as_str().unwrap();
+    assert!(
+        ssh.starts_with("git@") || ssh.starts_with("ssh://git@"),
+        "{ssh}"
+    );
+    assert!(ssh.ends_with("snippets/88001.git"), "{ssh}");
     assert!(
         created["description_html"]
             .as_str()
@@ -292,6 +303,20 @@ async fn project_snippet_matrix_and_visibility(pool: PgPool) {
     assert_eq!(
         created["repository_path"],
         format!("/team/app/snippets/{}.git", created["id"])
+    );
+    assert_eq!(
+        created["http_url_to_repo"],
+        format!(
+            "{}/team/app/snippets/{}.git",
+            bigit_mail::origin(),
+            created["id"]
+        )
+    );
+    assert!(
+        created["ssh_url_to_repo"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("team/app/snippets/{}.git", created["id"]))
     );
     let one = format!("{snippets}/{}", created["id"]);
     ok(&pool, "GET", &snippets, &w.guest, Value::Null).await;
