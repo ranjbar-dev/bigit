@@ -24,7 +24,7 @@
   - Top bar: logo, global search (`/`), command palette (`⌘K`), "+" create menu, to-dos, avatar menu (with **Help** and **Keyboard shortcuts**).
   - Left sidebar: context-aware (project, group, admin, user settings, or "Your work"). It can collapse to icons. See "Sidebar navigation" below.
   - Content: max width 1280 px, except for diffs and logs, which use the full width.
-- Every list has empty states with a call to action, loading skeletons (no spinners for page loads), and error boundaries with a retry action.
+- Every list has empty states with a call to action, a loading spinner (see "Loading and transitions"), and error boundaries with a retry action.
 - Accessibility: Radix primitives, a visible focus ring, `aria-live` for pipeline status changes, WCAG AA color contrast in both themes.
   - `e2e/a11y.spec.ts` runs axe (WCAG 2.0/2.1 A and AA, WCAG 2.2 AA target size, best practices) on every route family, in light and dark, at 1280 and 375 px, and with the command palette, shortcuts dialog, a dropdown menu, the ref selector (also at 375 px), a modal and a toast open. The assertion is zero violations; nothing is excluded. It also checks for no sideways scrolling at 375 px, the keyboard paths below, error states with retry, and that a hidden project reads the same as a missing one.
   - Accessible names start with the visible text (WCAG 2.5.3 label in name), preferably by naming a control from its content plus `sr-only` text rather than `aria-label`: for example "Commands: open command palette", "main, Switch branch or tag" and "Issues 3 open". Keyboard hints in a control (`kbd`) are `aria-hidden` and exposed through `aria-keyshortcuts`.
@@ -35,6 +35,28 @@
   - A page a user may not see renders the same "Page not found" as a missing one. A page whose data fails to load shows its title as the `h1`, the error and "Try again".
   - Settings pages use `SettingsPage` and `SettingsBlock` (`features/shared/settings.tsx`): breadcrumbs ending in "Settings › <page>", the `h1` "<page> settings" and collapsed Expand blocks, each with a one-line description; an Expand button's name carries its block title in `sr-only` text ("Expand Protected tags").
   - `RenderedMarkdown` passes a memoized `{ __html }`: Next.js's bundled React replaces inner HTML when the object changes, which dropped the task boxes' names and state on every re-render.
+
+## Loading and transitions
+
+- **Spinners only, no skeletons or shimmer.** Every loading state uses `Loading` from `web/src/components/ui/spinner.tsx`; nothing else draws a placeholder (no `animate-pulse`, gradients or grey boxes). It is a `role="status"` region whose text starts with "Loading" (`label`, e.g. "Loading issues"), present for assistive technology from the start.
+  - `variant="page"`: a whole page's or list's content, centred in a region about a screen tall (`min-h-[60dvh]`). Route `loading.tsx`, `dynamic()` fallbacks, Suspense fallbacks and list pages use it.
+  - `variant="panel"` (default): a panel, tab or section, centred in `min-h-56`; pass a `min-h-*` class when the content's usual height is known.
+  - `variant="inline"`: a line or small block (popovers, previews), no reserved height.
+  - Buttons that are busy use `<Button pending>`: disabled, a small spinner over the label, which stays (invisible) so the width and accessible name do not change. "Load more" works the same way. No "Please wait…" or "Loading…" labels.
+  - The spinner graphic (`Spinner`, sizes `sm`/`md`/`lg`) is decorative (`aria-hidden`) and drawn in `currentColor`.
+- **Short delay.** The spinner fades in after 180 ms (`SPINNER_DELAY_MS`, `useDelayed`), so fast responses never flash it; the region keeps its space meanwhile.
+- **No jump after loading.**
+  - The shell (top bar, sidebar) stays mounted; only the content region shows a spinner. While the account loads, the top bar keeps the signed-in layout's slots empty so its controls do not move.
+  - Breadcrumbs, page titles, tabs and filter bars render at once in their final place; only the data region below them waits. Banners must not mount late above content: reserve their space or overlay them.
+  - The loading region reserves the space of its content (see the variants); avatars, images, icons and badges have fixed dimensions; counts sit in a fixed-width, `tabular-nums` slot.
+  - `scrollbar-gutter: stable` on `<html>`, so the scrollbar appearing does not shift the page sideways (and modals' scroll lock does not add its width again).
+  - Data already on screen stays while it refetches or a filter, search, sort or page changes: TanStack Query `placeholderData` (`keepPreviousData`, or `keepWithin(key, scope)` / `usePages(…, { scope })` from `features/shared/pages.tsx`, which keep it only for the same resource). Mark the kept region `aria-busy={query.isPlaceholderData}`; it dims slightly after the spinner delay. "Load more" appends below what is shown.
+  - The web fonts swap in late (`font-display: swap`); metric-matched local fallbacks ("Inter Fallback", "JetBrains Mono Fallback" in `globals.css`, computed as `next/font` does) take the same space, so the swap does not move text.
+- **Fade transitions.**
+  - A client-side route change (including tabs that are their own routes) fades the content region in (`RouteFade` in `web/src/components/ui/route-fade.tsx`, Web Animations API): 150 ms, ease-out, opacity only, no sliding or scaling. The shell does not fade.
+  - A full page load cross-fades through a CSS cross-document view transition (`@view-transition` in `globals.css`, where the browser supports it); the header and sidebar are named parts that do not fade.
+  - Content that replaces a spinner fades in the same way (the `Loading` region fades in the elements that take its place).
+  - Under `prefers-reduced-motion: reduce` nothing fades and the spinner stands still with its "Loading" text visible.
 
 ## Brand
 
@@ -83,7 +105,7 @@ BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, 
 - **Same URLs:** GitLab-style paths (`/<group>/<project>/-/merge_requests/<iid>`, `/-/tree/<ref>/…`, `/-/pipelines/<id>`, etc.) so links and muscle memory carry over.
 - **Same vocabulary:** merge request (not pull request), pipeline, job, stage, runner, milestone, label, to-do, protected branch, access level names (Guest, Reporter, Developer, Maintainer, Owner), `!iid` for MRs and `#iid` for issues.
 - **Same workflows and shortcuts:** MR tabs (Overview, Commits, Pipelines, Changes), merge widget, issue boards, pipeline graph, and GitLab keyboard shortcuts (`g p`, `g i`, `g m`, `t`, `/`).
-- **Modern look:** a clean, dense, modern UI built from shadcn/ui and Tailwind with BiGit's own design system (below): crisp typography, consistent spacing, smooth but minimal transitions, skeleton loading, dark mode, and a command palette. Do not copy GitLab's visual assets, logos, icons, or branding.
+- **Modern look:** a clean, dense, modern UI built from shadcn/ui and Tailwind with BiGit's own design system (below): crisp typography, consistent spacing, smooth but minimal transitions (opacity fades), spinner loading, dark mode, and a command palette. Do not copy GitLab's visual assets, logos, icons, or branding.
 - When unsure how a page should be organized, match where GitLab puts it, then simplify. The GitLab FOSS source (`app/views`, `app/assets/javascripts`) and <https://docs.gitlab.com> are the reference; see `AGENTS.md` → "Use open-source GitLab as the reference implementation".
 
 ## Routes (App Router)
@@ -221,5 +243,5 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 ## Performance budgets
 
 - First load JS on project pages is under 200 KB gzipped. Shiki, CodeMirror, and the diff virtualizer are dynamically imported.
-- Route transitions use RSC streaming and `loading.tsx` skeletons.
+- Route transitions use RSC streaming and a `loading.tsx` spinner (see "Loading and transitions").
 - Images use `next/image` with avatars served from `/-/avatars/` (Caddy → bigit-server).
