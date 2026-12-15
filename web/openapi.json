@@ -22,6 +22,15 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "still",
+            "in": "query",
+            "description": "`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -39,6 +48,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "Not modified"
           },
           "400": {
             "description": "Invalid input"
@@ -21436,6 +21448,9 @@
           "404": {
             "description": "Not found"
           },
+          "413": {
+            "description": "Avatar upload too large"
+          },
           "429": {
             "description": "Rate limited"
           }
@@ -23549,6 +23564,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -23801,6 +23822,17 @@
         "properties": {
           "action": {
             "type": "string"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The acting account, when it still exists."
+              }
+            ]
           },
           "actor_id": {
             "type": [
@@ -24224,6 +24256,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -24599,6 +24637,17 @@
           "author_name": {
             "type": "string"
           },
+          "author_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `author_email` as a verified address; `null` when none\nmatches and always `null` for anonymous viewers."
+              }
+            ]
+          },
           "authored_at": {
             "type": "string"
           },
@@ -24610,6 +24659,17 @@
           },
           "committer_name": {
             "type": "string"
+          },
+          "committer_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `committer_email` as a verified address (as `author_user`)."
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -27983,12 +28043,26 @@
         "required": [
           "user_id",
           "username",
+          "name",
           "access_level"
         ],
         "properties": {
           "access_level": {
             "type": "integer",
             "format": "int32"
+          },
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "A bot account (project/deploy token users appear in project member lists)."
+          },
+          "name": {
+            "type": "string"
           },
           "user_id": {
             "type": "integer",
@@ -28365,6 +28439,17 @@
           "author_name": {
             "type": "string"
           },
+          "author_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `author_email` as a verified address; `null` when none\nmatches and always `null` for anonymous viewers."
+              }
+            ]
+          },
           "authored_date": {
             "type": "string"
           },
@@ -28376,6 +28461,17 @@
           },
           "committer_name": {
             "type": "string"
+          },
+          "committer_user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef",
+                "description": "The active account owning `committer_email` as a verified address (as `author_user`)."
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -29351,6 +29447,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -30509,6 +30611,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -31169,6 +31277,12 @@
           "name"
         ],
         "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -33128,11 +33242,19 @@
       "UpdateProfile": {
         "type": "object",
         "properties": {
+          "avatar_gif": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Base64 GIF, may be animated: at most 2 MiB (413 above), a canvas of at most 512 px\nper side, 120 frames, 64 × 512 × 512 frame pixels in total and 60 s per loop. Frame\ndelays under 20 ms are raised to 20 ms. The server decodes every frame and writes a\nnew GIF (and a PNG of the first frame); a single frame is stored as a PNG. At most one\nof `avatar_png`, `avatar_gif` and `remove_avatar`."
+          },
           "avatar_png": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Base64 PNG still: at most 512 KiB and 512 px per side, not animated."
           },
           "locale": {
             "type": [

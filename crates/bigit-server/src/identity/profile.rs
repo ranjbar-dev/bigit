@@ -4,10 +4,13 @@ use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bigit_core::profile as rules;
 use bigit_db::profile::{self as store, Avatar, Changes, Confirmation};
-use std::io::Cursor;
 
 pub(super) fn register(mut router: Router) -> Router {
-    router = api::update_profile(router, update);
+    // A base64 GIF of 2 MiB is about 2.8 MB of JSON: above axum's 2 MB default.
+    router = router.merge(
+        api::update_profile(Router::new(), update)
+            .layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+    );
     router = api::avatar(router, avatar);
     router = api::change_email(router, change_email);
     router = api::confirm_email(router, confirm_email);
@@ -17,73 +20,26 @@ pub(super) fn register(mut router: Router) -> Router {
 }
 
 const BAD: Status = Status::BAD_REQUEST;
-pub(crate) const AVATAR_BYTES: usize = 512 * 1024;
-pub(crate) const AVATAR_SIDE: u32 = 512;
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
-
-/// Strictly validate an uploaded PNG and re-encode its pixels into a fresh file.
-/// Only IHDR, IDAT and IEND survive, so metadata and ancillary chunks are dropped.
-/// Declared dimensions are checked before any pixel data is inflated, and the
-/// decoder allocation budget is capped, so compression bombs are rejected early.
-pub(crate) fn reencode_avatar(input: &[u8]) -> Option<Vec<u8>> {
-    if input.len() > AVATAR_BYTES
-        || input.len() < 33
-        || &input[..8] != PNG_SIGNATURE
-        || &input[8..16] != b"\0\0\0\x0dIHDR"
-    {
-        return None;
-    }
-    let side = |at: usize| {
-        input
-            .get(at..at + 4)?
-            .try_into()
-            .ok()
-            .map(u32::from_be_bytes)
-    };
-    let (width, height) = (side(16)?, side(20)?);
-    if !(1..=AVATAR_SIDE).contains(&width) || !(1..=AVATAR_SIDE).contains(&height) {
-        return None;
-    }
-    // Largest legitimate need: one 16-bit RGBA frame plus row buffers.
-    let budget = (AVATAR_SIDE * AVATAR_SIDE * 8) as usize + (1 << 20);
-    let mut decoder =
-        png::Decoder::new_with_limits(Cursor::new(input), png::Limits { bytes: budget });
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    decoder.set_ignore_text_chunk(true);
-    decoder.set_ignore_iccp_chunk(true);
-    let mut reader = decoder.read_info().ok()?;
-    let info = reader.info();
-    if info.width != width || info.height != height || info.animation_control.is_some() {
-        return None;
-    }
-    let size = reader.output_buffer_size()?;
-    if size > (AVATAR_SIDE * AVATAR_SIDE * 4) as usize {
-        return None;
-    }
-    let mut pixels = vec![0; size];
-    let frame = reader.next_frame(&mut pixels).ok()?;
-    reader.finish().ok()?;
-    if frame.bit_depth != png::BitDepth::Eight || frame.width != width || frame.height != height {
-        return None;
-    }
-    let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, width, height);
-    encoder.set_color(frame.color_type);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_compression(png::Compression::Balanced);
-    let mut writer = encoder.write_header().ok()?;
-    writer
-        .write_image_data(pixels.get(..frame.buffer_size())?)
-        .ok()?;
-    writer.finish().ok()?;
-    (out.len() <= AVATAR_BYTES).then_some(out)
-}
+use bigit_core::avatar::{self as codec, Refusal};
+pub(crate) use bigit_core::avatar::{PNG_BYTES as AVATAR_BYTES, reencode_png as reencode_avatar};
 
 fn decode_avatar(encoded: &str) -> Option<Vec<u8>> {
     if encoded.len() > AVATAR_BYTES.div_ceil(3) * 4 {
         return None;
     }
     reencode_avatar(&STANDARD.decode(encoded).ok()?)
+}
+
+/// An animated upload: 413 over the size limit, 400 for anything else refused.
+fn decode_gif(encoded: &str) -> Result<codec::Avatar, Status> {
+    if encoded.len() > codec::GIF_BYTES.div_ceil(3) * 4 {
+        return Err(Status::PAYLOAD_TOO_LARGE);
+    }
+    let bytes = STANDARD.decode(encoded).map_err(|_| BAD)?;
+    codec::reencode_gif(&bytes).map_err(|e| match e {
+        Refusal::TooLarge => Status::PAYLOAD_TOO_LARGE,
+        _ => BAD,
+    })
 }
 
 async fn respond(auth: &Authorized<Authenticated>) -> ApiResult<Json<User>> {
@@ -118,19 +74,40 @@ async fn update(
         .map(|l| rules::locale(l).ok_or(BAD))
         .transpose()?;
     let remove = input.remove_avatar.unwrap_or(false);
-    let png = match input.avatar_png {
-        Some(_) if remove => return Err(BAD),
-        Some(encoded) => {
+    if usize::from(remove)
+        + usize::from(input.avatar_png.is_some())
+        + usize::from(input.avatar_gif.is_some())
+        > 1
+    {
+        return Err(BAD);
+    }
+    // Decoding runs on a blocking thread; the GIF codec also has its own time budget.
+    let image = match (input.avatar_png, input.avatar_gif) {
+        (Some(encoded), _) => {
             auth.limit("avatar", &id.to_string()).await?;
             let png = tokio::task::spawn_blocking(move || decode_avatar(&encoded))
                 .await
                 .map_err(internal)?;
-            Some(png.ok_or(BAD)?)
+            Some(codec::Avatar {
+                png: png.ok_or(BAD)?,
+                gif: None,
+            })
         }
-        None => None,
+        (None, Some(encoded)) => {
+            auth.limit("avatar", &id.to_string()).await?;
+            Some(
+                tokio::task::spawn_blocking(move || decode_gif(&encoded))
+                    .await
+                    .map_err(internal)??,
+            )
+        }
+        (None, None) => None,
     };
-    let avatar = match (&png, remove) {
-        (Some(png), _) => Avatar::Replace(png),
+    let avatar = match (&image, remove) {
+        (Some(image), _) => Avatar::Replace {
+            png: &image.png,
+            gif: image.gif.as_deref(),
+        },
         (None, true) => Avatar::Remove,
         (None, false) => Avatar::Keep,
     };
@@ -153,32 +130,60 @@ async fn update(
 
 /// Any signed-in user may see any avatar, as avatars appear in member lists,
 /// authorship and activity. Anonymous requests are rejected by the extractor.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AvatarQuery {
+    /// The content version in `avatar_path`; only busts caches.
+    #[serde(rename = "v")]
+    _version: Option<String>,
+    /// The PNG still of an animated avatar: `1` (as `avatar_path`-based URLs use) or `true`.
+    #[serde(default, deserialize_with = "flag")]
+    still: bool,
+}
+
+/// `1`/`true` and `0`/`false`; anything else is a 400 like any bad query.
+fn flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    match <std::borrow::Cow<'de, str> as serde::Deserialize>::deserialize(d)?.as_ref() {
+        "1" | "true" => Ok(true),
+        "0" | "false" => Ok(false),
+        _ => Err(serde::de::Error::custom("expected 1 or true")),
+    }
+}
+
 async fn avatar(
     auth: Authorized<Authenticated>,
     Path(id): Path<i64>,
+    Query(q): Query<AvatarQuery>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     auth.principal()?;
+    let still = q.still;
+    // The still has its own entity tag (`<version>-s`), as its bytes may differ.
+    let suffix = if still { "-s" } else { "" };
     let known = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
         .map(|v| v.trim().trim_start_matches("W/").trim_matches('"'))
+        .and_then(|v| v.strip_suffix(suffix))
         .filter(|v| v.len() == 16 && v.bytes().all(|b| b.is_ascii_hexdigit()));
-    let image = store::avatar(&auth.pool, id, known)
+    let image = store::avatar(&auth.pool, id, known, still)
         .await
         .map_err(internal)?
         .ok_or(Status::NOT_FOUND)?;
-    let etag = HeaderValue::from_str(&format!("\"{}\"", image.version)).map_err(internal)?;
-    let mut response = match image.png {
-        Some(png) => (
+    let etag =
+        HeaderValue::from_str(&format!("\"{}{suffix}\"", image.version)).map_err(internal)?;
+    let (kind, file) = if image.gif {
+        ("image/gif", "inline; filename=\"avatar.gif\"")
+    } else {
+        ("image/png", "inline; filename=\"avatar.png\"")
+    };
+    let mut response = match image.bytes {
+        Some(bytes) => (
             [
-                (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
-                (
-                    header::CONTENT_DISPOSITION,
-                    HeaderValue::from_static("inline; filename=\"avatar.png\""),
-                ),
+                (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
+                (header::CONTENT_DISPOSITION, HeaderValue::from_static(file)),
             ],
-            png,
+            bytes,
         )
             .into_response(),
         None => Status::NOT_MODIFIED.into_response(),

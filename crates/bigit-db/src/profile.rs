@@ -23,7 +23,11 @@ async fn audit(
 
 pub enum Avatar<'a> {
     Keep,
-    Replace(&'a [u8]),
+    /// A re-encoded PNG still and, for an animated avatar, the re-encoded GIF.
+    Replace {
+        png: &'a [u8],
+        gif: Option<&'a [u8]>,
+    },
     Remove,
 }
 
@@ -38,16 +42,17 @@ pub struct Changes<'a> {
 /// Returns false if the account is not active.
 pub async fn update(pool: &PgPool, id: i64, changes: &Changes<'_>) -> Result<bool> {
     let mut tx = pool.begin().await?;
-    let (png, remove) = match changes.avatar {
-        Avatar::Keep => (None, false),
-        Avatar::Replace(png) => (Some(png), false),
-        Avatar::Remove => (None, true),
+    let (png, gif, remove) = match changes.avatar {
+        Avatar::Keep => (None, None, false),
+        Avatar::Replace { png, gif } => (Some(png), gif, false),
+        Avatar::Remove => (None, None, true),
     };
-    // The version suffix busts caches whenever the image changes.
+    // The version suffix busts caches whenever the image changes (the animation, if any,
+    // includes the still).
     let updated = sqlx::query!(
         "UPDATE users SET name=coalesce($2,name),theme=coalesce($3,theme),locale=coalesce($4,locale),
         avatar_path=CASE WHEN $5 THEN NULL
-            WHEN $6::bytea IS NOT NULL THEN '/-/avatars/'||id||'?v='||left(encode(sha256($6::bytea),'hex'),16)
+            WHEN $6::bytea IS NOT NULL THEN '/-/avatars/'||id||'?v='||left(encode(sha256(coalesce($7::bytea,$6::bytea)),'hex'),16)
             ELSE avatar_path END,updated_at=now()
         WHERE id=$1 AND state='active' RETURNING id",
         id,
@@ -55,7 +60,8 @@ pub async fn update(pool: &PgPool, id: i64, changes: &Changes<'_>) -> Result<boo
         changes.theme,
         changes.locale,
         remove,
-        png
+        png,
+        gif
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -64,10 +70,11 @@ pub async fn update(pool: &PgPool, id: i64, changes: &Changes<'_>) -> Result<boo
     }
     if let Some(png) = png {
         sqlx::query!(
-            "INSERT INTO user_avatars(user_id,png) VALUES($1,$2)
-            ON CONFLICT(user_id) DO UPDATE SET png=excluded.png",
+            "INSERT INTO user_avatars(user_id,png,gif) VALUES($1,$2,$3)
+            ON CONFLICT(user_id) DO UPDATE SET png=excluded.png,gif=excluded.gif",
             id,
-            png
+            png,
+            gif
         )
         .execute(&mut *tx)
         .await?;
@@ -95,18 +102,29 @@ pub async fn update(pool: &PgPool, id: i64, changes: &Changes<'_>) -> Result<boo
 pub struct AvatarImage {
     pub version: String,
     /// Absent when the caller already holds this version.
-    pub png: Option<Vec<u8>>,
+    pub bytes: Option<Vec<u8>>,
+    /// `bytes` is the animated GIF (otherwise a PNG).
+    pub gif: bool,
 }
 
-pub async fn avatar(pool: &PgPool, id: i64, known: Option<&str>) -> Result<Option<AvatarImage>> {
+/// The avatar of user `id`: the animation when there is one, or the PNG still (`still`).
+pub async fn avatar(
+    pool: &PgPool,
+    id: i64,
+    known: Option<&str>,
+    still: bool,
+) -> Result<Option<AvatarImage>> {
     sqlx::query_as!(
         AvatarImage,
         r#"SELECT split_part(u.avatar_path,'?v=',2) AS "version!",
-        CASE WHEN split_part(u.avatar_path,'?v=',2) IS DISTINCT FROM $2 THEN a.png END AS png
+        CASE WHEN split_part(u.avatar_path,'?v=',2) IS DISTINCT FROM $2
+            THEN CASE WHEN $3 THEN a.png ELSE coalesce(a.gif,a.png) END END AS bytes,
+        (a.gif IS NOT NULL AND NOT $3) AS "gif!"
         FROM users u JOIN user_avatars a ON a.user_id=u.id
         WHERE u.id=$1 AND u.avatar_path IS NOT NULL"#,
         id,
-        known
+        known,
+        still
     )
     .fetch_optional(pool)
     .await

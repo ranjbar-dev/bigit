@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT j.id,j.pipeline_id,j.project_id,j.name,s.name AS stage,j.stage_position,j.status,j.when_,j.allow_failure,\n j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,\n (SELECT r.description FROM ci_runners r WHERE r.id=j.runner_id) AS \"runner_description?\",\n (SELECT r.tags FROM ci_runners r WHERE r.id=j.runner_id) AS \"runner_tags?\",j.user_id,\n (SELECT u.username::text FROM users u WHERE u.id=j.user_id) AS \"username?\",\n (SELECT u.name FROM users u WHERE u.id=j.user_id) AS \"user_name?\",\n j.failure_reason,j.exit_code,j.coverage::float8 AS coverage,j.trace_size,(j.erased_at IS NOT NULL) AS \"erased!\",\n to_char(j.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(j.queued_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS queued_at,\n to_char(j.started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS started_at,\n to_char(j.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS finished_at,\n to_char(j.run_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS run_at,\n extract(epoch FROM coalesce(j.finished_at,now())-j.started_at)::float8 AS duration_s,\n p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,\n (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive') AS \"artifact_size?\",\n (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM ci_job_artifacts a\n  WHERE a.job_id=j.id AND a.kind='archive') AS artifact_expire_at,j.timeout_s,\n extract(epoch FROM coalesce(j.started_at,now())-j.queued_at)::float8 AS queued_duration_s,\n (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='junit') AS \"junit_size?\",\n (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM ci_job_artifacts a\n  WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at\n FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id\n WHERE j.project_id=$1 AND j.id<$2 AND j.executor_kind<>'agent' AND p.source<>'ai'\n AND (cardinality($3::text[])=0 OR j.status=ANY($3))\n AND (NOT $4 OR EXISTS(SELECT 1 FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive'))\n ORDER BY j.id DESC LIMIT $5",
+  "query": "SELECT j.id,j.pipeline_id,j.project_id,j.name,s.name AS stage,j.stage_position,j.status,j.when_,j.allow_failure,\n j.retried,j.retried_from_id,j.needs,j.tags,j.protected,j.runner_id,\n (SELECT r.description FROM ci_runners r WHERE r.id=j.runner_id) AS \"runner_description?\",\n (SELECT r.tags FROM ci_runners r WHERE r.id=j.runner_id) AS \"runner_tags?\",j.user_id,\n (SELECT u.username::text FROM users u WHERE u.id=j.user_id) AS \"username?\",\n (SELECT u.name FROM users u WHERE u.id=j.user_id) AS \"user_name?\",\n (SELECT u.avatar_path FROM users u WHERE u.id=j.user_id) AS \"user_avatar_path?\",\n j.failure_reason,j.exit_code,j.coverage::float8 AS coverage,j.trace_size,(j.erased_at IS NOT NULL) AS \"erased!\",\n to_char(j.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(j.queued_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS queued_at,\n to_char(j.started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS started_at,\n to_char(j.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS finished_at,\n to_char(j.run_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS run_at,\n extract(epoch FROM coalesce(j.finished_at,now())-j.started_at)::float8 AS duration_s,\n p.ref AS ref_name,p.sha,p.iid AS pipeline_iid,\n (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='archive') AS \"artifact_size?\",\n (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM ci_job_artifacts a\n  WHERE a.job_id=j.id AND a.kind='archive') AS artifact_expire_at,j.timeout_s,\n extract(epoch FROM coalesce(j.started_at,now())-j.queued_at)::float8 AS queued_duration_s,\n (SELECT a.size FROM ci_job_artifacts a WHERE a.job_id=j.id AND a.kind='junit') AS \"junit_size?\",\n (SELECT to_char(a.expire_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM ci_job_artifacts a\n  WHERE a.job_id=j.id AND a.kind='junit') AS junit_expire_at\n FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id JOIN ci_pipelines p ON p.id=j.pipeline_id\n WHERE j.project_id=$1 AND j.pipeline_id=$2 AND j.executor_kind<>'agent' AND ($3 OR NOT j.retried) ORDER BY j.stage_position,j.id",
   "describe": {
     "columns": [
       {
@@ -205,6 +205,12 @@
       },
       {
         "ordinal": 20,
+        "name": "user_avatar_path?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
         "name": "failure_reason",
         "type_info": "Text",
         "origin": {
@@ -215,7 +221,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "exit_code",
         "type_info": "Int4",
         "origin": {
@@ -226,13 +232,13 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "coverage",
         "type_info": "Float8",
         "origin": "Expression"
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "trace_size",
         "type_info": "Int8",
         "origin": {
@@ -243,49 +249,49 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "erased!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "queued_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "started_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 28,
+        "ordinal": 29,
         "name": "finished_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 29,
+        "ordinal": 30,
         "name": "run_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 30,
+        "ordinal": 31,
         "name": "duration_s",
         "type_info": "Float8",
         "origin": "Expression"
       },
       {
-        "ordinal": 31,
+        "ordinal": 32,
         "name": "ref_name",
         "type_info": "Text",
         "origin": {
@@ -296,7 +302,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 33,
         "name": "sha",
         "type_info": "Text",
         "origin": {
@@ -307,7 +313,7 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 34,
         "name": "pipeline_iid",
         "type_info": "Int8",
         "origin": {
@@ -318,19 +324,19 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 35,
         "name": "artifact_size?",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 35,
+        "ordinal": 36,
         "name": "artifact_expire_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 36,
+        "ordinal": 37,
         "name": "timeout_s",
         "type_info": "Int4",
         "origin": {
@@ -341,19 +347,19 @@
         }
       },
       {
-        "ordinal": 37,
+        "ordinal": 38,
         "name": "queued_duration_s",
         "type_info": "Float8",
         "origin": "Expression"
       },
       {
-        "ordinal": 38,
+        "ordinal": 39,
         "name": "junit_size?",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 39,
+        "ordinal": 40,
         "name": "junit_expire_at",
         "type_info": "Text",
         "origin": "Expression"
@@ -363,9 +369,7 @@
       "Left": [
         "Int8",
         "Int8",
-        "TextArray",
-        "Bool",
-        "Int8"
+        "Bool"
       ]
     },
     "nullable": [
@@ -387,6 +391,7 @@
       null,
       null,
       true,
+      null,
       null,
       null,
       true,
@@ -411,5 +416,5 @@
       null
     ]
   },
-  "hash": "6c1b8b1bdfccf66f49911dd9459e54d7db113ec8def86fbe9cef9fa2e30a46a8"
+  "hash": "e15c8abb133d395840640d1291d212742c02899c5ba44c5e1c2e127f9725b3c3"
 }

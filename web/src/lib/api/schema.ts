@@ -5176,6 +5176,7 @@ export interface components {
         };
         /** @description A user reference. */
         AiUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -5256,6 +5257,7 @@ export interface components {
         };
         AuditEvent: {
             action: string;
+            actor?: null | components["schemas"]["UserRef"];
             /** Format: int64 */
             actor_id?: number | null;
             details: unknown;
@@ -5383,6 +5385,7 @@ export interface components {
             ci_config_path: string;
         };
         CiUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -5479,10 +5482,12 @@ export interface components {
         Commit: {
             author_email: string;
             author_name: string;
+            author_user?: null | components["schemas"]["UserRef"];
             authored_at: string;
             committed_at: string;
             committer_email: string;
             committer_name: string;
+            committer_user?: null | components["schemas"]["UserRef"];
             id: string;
             message: string;
             parent_ids: string[];
@@ -6475,6 +6480,10 @@ export interface components {
         Member: {
             /** Format: int32 */
             access_level: number;
+            avatar_path?: string | null;
+            /** @description A bot account (project/deploy token users appear in project member lists). */
+            is_bot?: boolean;
+            name: string;
             /** Format: int64 */
             user_id: number;
             username: string;
@@ -6581,10 +6590,12 @@ export interface components {
         MergeRequestCommit: {
             author_email: string;
             author_name: string;
+            author_user?: null | components["schemas"]["UserRef"];
             authored_date: string;
             committed_date: string;
             committer_email: string;
             committer_name: string;
+            committer_user?: null | components["schemas"]["UserRef"];
             id: string;
             message: string;
             parent_ids: string[];
@@ -6938,6 +6949,7 @@ export interface components {
             packages_enabled: boolean;
         };
         PackageUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -7328,6 +7340,7 @@ export interface components {
             token: string;
         };
         RegistryUser: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -7501,6 +7514,7 @@ export interface components {
             variable_type: string;
         };
         SearchAuthor: {
+            avatar_path?: string | null;
             /** Format: int64 */
             id: number;
             name: string;
@@ -8074,6 +8088,15 @@ export interface components {
             username?: string | null;
         };
         UpdateProfile: {
+            /**
+             * @description Base64 GIF, may be animated: at most 2 MiB (413 above), a canvas of at most 512 px
+             *     per side, 120 frames, 64 × 512 × 512 frame pixels in total and 60 s per loop. Frame
+             *     delays under 20 ms are raised to 20 ms. The server decodes every frame and writes a
+             *     new GIF (and a PNG of the first frame); a single frame is stored as a PNG. At most one
+             *     of `avatar_png`, `avatar_gif` and `remove_avatar`.
+             */
+            avatar_gif?: string | null;
+            /** @description Base64 PNG still: at most 512 KiB and 512 px per side, not animated. */
             avatar_png?: string | null;
             locale?: string | null;
             name?: string | null;
@@ -8269,7 +8292,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     avatar: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one) */
+                still?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -8285,6 +8311,13 @@ export interface operations {
                 content: {
                     "image/png": number[];
                 };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Invalid input */
             400: {
@@ -27741,6 +27774,13 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Avatar upload too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

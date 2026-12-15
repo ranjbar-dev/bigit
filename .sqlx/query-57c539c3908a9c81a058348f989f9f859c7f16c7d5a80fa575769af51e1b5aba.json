@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT k.id,k.project_id,k.package_type,k.name,k.normalized_name,k.version,k.status,\n registry_time(k.created_at) AS \"created_at!\",registry_time(k.updated_at) AS \"updated_at!\",\n k.creator_id,\n (SELECT u.username::text FROM users u WHERE u.id=k.creator_id) AS \"creator_username?\",\n (SELECT u.name FROM users u WHERE u.id=k.creator_id) AS \"creator_name?\",\n k.pipeline_id,\n (SELECT c.iid FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_iid?\",\n (SELECT c.status FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_status?\",\n (SELECT c.ref FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_ref?\",\n (SELECT c.sha FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_sha?\",\n (SELECT count(*) FROM package_files f WHERE f.package_id=k.id) AS \"files_count!\",\n (SELECT coalesce(sum(f.size),0)::bigint FROM package_files f WHERE f.package_id=k.id) AS \"size!\"\n FROM packages k WHERE k.project_id=$1 AND k.id=$2",
+  "query": "SELECT k.id,k.project_id,k.package_type,k.name,k.normalized_name,k.version,k.status,\n registry_time(k.created_at) AS \"created_at!\",registry_time(k.updated_at) AS \"updated_at!\",\n k.creator_id,\n (SELECT u.username::text FROM users u WHERE u.id=k.creator_id) AS \"creator_username?\",\n (SELECT u.name FROM users u WHERE u.id=k.creator_id) AS \"creator_name?\",\n (SELECT u.avatar_path FROM users u WHERE u.id=k.creator_id) AS \"creator_avatar_path?\",\n k.pipeline_id,\n (SELECT c.iid FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_iid?\",\n (SELECT c.status FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_status?\",\n (SELECT c.ref FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_ref?\",\n (SELECT c.sha FROM ci_pipelines c WHERE c.id=k.pipeline_id) AS \"pipeline_sha?\",\n (SELECT count(*) FROM package_files f WHERE f.package_id=k.id) AS \"files_count!\",\n (SELECT coalesce(sum(f.size),0)::bigint FROM package_files f WHERE f.package_id=k.id) AS \"size!\"\n FROM packages k WHERE k.project_id=$1 AND k.id=$2",
   "describe": {
     "columns": [
       {
@@ -117,6 +117,12 @@
       },
       {
         "ordinal": 12,
+        "name": "creator_avatar_path?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
         "name": "pipeline_id",
         "type_info": "Int8",
         "origin": {
@@ -127,37 +133,37 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "pipeline_iid?",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "pipeline_status?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "pipeline_ref?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "pipeline_sha?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "files_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "size!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -182,6 +188,7 @@
       true,
       null,
       null,
+      null,
       true,
       null,
       null,
@@ -191,5 +198,5 @@
       null
     ]
   },
-  "hash": "752016daa9fa874f581ba26d1ab9e2d649d006d9fa5df92e721e2b5933c8be41"
+  "hash": "57c539c3908a9c81a058348f989f9f859c7f16c7d5a80fa575769af51e1b5aba"
 }

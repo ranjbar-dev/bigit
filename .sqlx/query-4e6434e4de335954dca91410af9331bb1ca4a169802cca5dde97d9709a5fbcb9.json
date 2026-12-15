@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id,p.iid,p.project_id,p.ref AS ref_name,p.tag,p.sha,p.before_sha,p.source,p.status,p.warnings,\n p.protected,p.name,p.yaml_errors,p.mr_id,(SELECT m.iid FROM merge_requests m WHERE m.id=p.mr_id) AS \"mr_iid?\",\n p.schedule_id,p.user_id,(SELECT u.username::text FROM users u WHERE u.id=p.user_id) AS \"username?\",\n (SELECT u.name FROM users u WHERE u.id=p.user_id) AS \"user_name?\",\n to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n to_char(p.started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS started_at,\n to_char(p.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS finished_at,\n p.duration_s,extract(epoch FROM p.started_at-p.created_at)::int AS queued_duration_s,\n (SELECT avg(c.coverage)::float8 FROM ci_jobs c WHERE c.pipeline_id=p.id AND NOT c.retried AND c.coverage IS NOT NULL) AS coverage,\n p.info,NULL::bytea AS variables_enc\n FROM ci_pipelines p\n WHERE p.project_id=$1 AND p.id<$2 AND p.source<>'ai' AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.ref=$4)\n AND ($5::text IS NULL OR p.sha=$5) AND ($6::text IS NULL OR p.source=$6) AND ($7::bigint IS NULL OR p.mr_id=$7)\n AND ($9::text IS NULL OR p.user_id=(SELECT u.id FROM users u WHERE u.username=$9::text::citext))\n ORDER BY p.id DESC LIMIT $8",
+  "query": "SELECT p.id,p.iid,p.project_id,p.ref AS ref_name,p.tag,p.sha,p.before_sha,p.source,p.status,p.warnings,\n p.protected,p.name,p.yaml_errors,p.mr_id,(SELECT m.iid FROM merge_requests m WHERE m.id=p.mr_id) AS \"mr_iid?\",\n p.schedule_id,p.user_id,(SELECT u.username::text FROM users u WHERE u.id=p.user_id) AS \"username?\",\n (SELECT u.name FROM users u WHERE u.id=p.user_id) AS \"user_name?\",\n (SELECT u.avatar_path FROM users u WHERE u.id=p.user_id) AS \"user_avatar_path?\",\n to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n to_char(p.started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS started_at,\n to_char(p.finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS finished_at,\n p.duration_s,extract(epoch FROM p.started_at-p.created_at)::int AS queued_duration_s,\n (SELECT avg(c.coverage)::float8 FROM ci_jobs c WHERE c.pipeline_id=p.id AND NOT c.retried AND c.coverage IS NOT NULL) AS coverage,\n p.info,p.variables_enc\n FROM ci_pipelines p\n WHERE p.project_id=$1 AND p.id=$2 AND p.source<>'ai'",
   "describe": {
     "columns": [
       {
@@ -199,30 +199,36 @@
       },
       {
         "ordinal": 19,
-        "name": "created_at!",
+        "name": "user_avatar_path?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 20,
-        "name": "updated_at!",
+        "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 21,
-        "name": "started_at",
+        "name": "updated_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 22,
-        "name": "finished_at",
+        "name": "started_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 23,
+        "name": "finished_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 24,
         "name": "duration_s",
         "type_info": "Int4",
         "origin": {
@@ -233,19 +239,19 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "queued_duration_s",
         "type_info": "Int4",
         "origin": "Expression"
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "coverage",
         "type_info": "Float8",
         "origin": "Expression"
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "info",
         "type_info": "Jsonb",
         "origin": {
@@ -256,23 +262,21 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "variables_enc",
         "type_info": "Bytea",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "variables_enc"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
-        "Int8",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Int8",
-        "Int8",
-        "Text"
+        "Int8"
       ]
     },
     "nullable": [
@@ -299,12 +303,13 @@
       null,
       null,
       null,
+      null,
       true,
       null,
       null,
       false,
-      null
+      true
     ]
   },
-  "hash": "ce1b6dae8093e883b87558993d10f79014e7212a4a9266b9cafd4bae3a965cf7"
+  "hash": "4e6434e4de335954dca91410af9331bb1ca4a169802cca5dde97d9709a5fbcb9"
 }

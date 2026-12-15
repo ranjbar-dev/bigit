@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id,s.project_id,s.description,s.ref AS ref_name,s.cron,s.cron_timezone,s.active,\n to_char(s.next_run_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS next_run_at,s.owner_id,\n (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS \"owner_username?\",s.last_pipeline_id,\n (SELECT p.status FROM ci_pipelines p WHERE p.id=s.last_pipeline_id) AS \"last_pipeline_status?\",s.deactivated_reason,\n to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\"\n FROM ci_pipeline_schedules s\n WHERE s.project_id=$1 AND s.id=$2",
+  "query": "SELECT s.id,s.project_id,s.description,s.ref AS ref_name,s.cron,s.cron_timezone,s.active,\n to_char(s.next_run_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS next_run_at,s.owner_id,\n (SELECT u.username::text FROM users u WHERE u.id=s.owner_id) AS \"owner_username?\",\n (SELECT u.name FROM users u WHERE u.id=s.owner_id) AS \"owner_name?\",(SELECT u.avatar_path FROM users u WHERE u.id=s.owner_id) AS \"owner_avatar_path?\",s.last_pipeline_id,\n (SELECT p.status FROM ci_pipelines p WHERE p.id=s.last_pipeline_id) AS \"last_pipeline_status?\",s.deactivated_reason,\n to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\"\n FROM ci_pipeline_schedules s\n WHERE s.project_id=$1 AND s.id>$2 ORDER BY s.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -105,6 +105,18 @@
       },
       {
         "ordinal": 10,
+        "name": "owner_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "owner_avatar_path?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
         "name": "last_pipeline_id",
         "type_info": "Int8",
         "origin": {
@@ -115,13 +127,13 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "last_pipeline_status?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "deactivated_reason",
         "type_info": "Text",
         "origin": {
@@ -132,13 +144,13 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "updated_at!",
         "type_info": "Text",
         "origin": "Expression"
@@ -146,6 +158,7 @@
     ],
     "parameters": {
       "Left": [
+        "Int8",
         "Int8",
         "Int8"
       ]
@@ -161,6 +174,8 @@
       null,
       true,
       null,
+      null,
+      null,
       true,
       null,
       true,
@@ -168,5 +183,5 @@
       null
     ]
   },
-  "hash": "8cb474078042d5e96dd0dbd37a3ea9674e442aba01c0e03c1667deb1a3087c6f"
+  "hash": "fbb389f7bae9d8dc2023afff934d273ec23587293d1cde4539df26b787262343"
 }

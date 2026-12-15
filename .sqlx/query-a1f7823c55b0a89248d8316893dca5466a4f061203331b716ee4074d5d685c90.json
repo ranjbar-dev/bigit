@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.name AS \"name!\",t.manifest_digest AS digest,m.media_type,m.size,\n CASE WHEN m.config_digest IS NULL THEN\n   (SELECT coalesce(sum(c.content_size),0)::bigint FROM registry_manifest_references r\n    JOIN registry_manifests c ON c.repository_id=r.repository_id AND c.digest=r.digest\n    WHERE r.repository_id=m.repository_id AND r.manifest_digest=m.digest AND r.kind='manifest')\n ELSE m.content_size END AS \"total_size!\",\n m.artifact_type,m.subject_digest,m.config,m.annotations,registry_time(t.pushed_at) AS \"pushed_at!\",t.pushed_by,\n (SELECT u.username::text FROM users u WHERE u.id=t.pushed_by) AS \"pushed_by_username?\",\n (SELECT u.name FROM users u WHERE u.id=t.pushed_by) AS \"pushed_by_name?\",\n registry_time(t.last_pulled_at) AS \"last_pulled_at?\",(m.signatures_checked_at IS NOT NULL) AS \"signatures_checked!\"\n FROM registry_tags t JOIN registry_manifests m ON m.repository_id=t.repository_id AND m.digest=t.manifest_digest\n WHERE t.repository_id=$1 AND t.name=$2",
+  "query": "SELECT t.name AS \"name!\",t.manifest_digest AS digest,m.media_type,m.size,\n CASE WHEN m.config_digest IS NULL THEN\n   (SELECT coalesce(sum(c.content_size),0)::bigint FROM registry_manifest_references r\n    JOIN registry_manifests c ON c.repository_id=r.repository_id AND c.digest=r.digest\n    WHERE r.repository_id=m.repository_id AND r.manifest_digest=m.digest AND r.kind='manifest')\n ELSE m.content_size END AS \"total_size!\",\n m.artifact_type,m.subject_digest,m.config,m.annotations,registry_time(t.pushed_at) AS \"pushed_at!\",t.pushed_by,\n (SELECT u.username::text FROM users u WHERE u.id=t.pushed_by) AS \"pushed_by_username?\",\n (SELECT u.name FROM users u WHERE u.id=t.pushed_by) AS \"pushed_by_name?\",\n (SELECT u.avatar_path FROM users u WHERE u.id=t.pushed_by) AS \"pushed_by_avatar_path?\",\n registry_time(t.last_pulled_at) AS \"last_pulled_at?\",(m.signatures_checked_at IS NOT NULL) AS \"signatures_checked!\"\n FROM registry_tags t JOIN registry_manifests m ON m.repository_id=t.repository_id AND m.digest=t.manifest_digest\n WHERE t.repository_id=$1 AND t.name=$2",
   "describe": {
     "columns": [
       {
@@ -128,12 +128,18 @@
       },
       {
         "ordinal": 13,
-        "name": "last_pulled_at?",
+        "name": "pushed_by_avatar_path?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 14,
+        "name": "last_pulled_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
         "name": "signatures_checked!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -160,8 +166,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "4d10bbabc202a33a71502adb9588d853e7490d8351b78000c5a65d0345333f2d"
+  "hash": "a1f7823c55b0a89248d8316893dca5466a4f061203331b716ee4074d5d685c90"
 }

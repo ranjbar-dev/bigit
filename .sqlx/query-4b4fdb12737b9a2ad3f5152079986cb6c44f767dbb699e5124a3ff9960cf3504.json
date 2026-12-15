@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET name=coalesce($2,name),theme=coalesce($3,theme),locale=coalesce($4,locale),\n        avatar_path=CASE WHEN $5 THEN NULL\n            WHEN $6::bytea IS NOT NULL THEN '/-/avatars/'||id||'?v='||left(encode(sha256(coalesce($7::bytea,$6::bytea)),'hex'),16)\n            ELSE avatar_path END,updated_at=now()\n        WHERE id=$1 AND state='active' RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4b4fdb12737b9a2ad3f5152079986cb6c44f767dbb699e5124a3ff9960cf3504"
+}
