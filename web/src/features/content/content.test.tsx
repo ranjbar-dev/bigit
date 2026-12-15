@@ -496,7 +496,10 @@ describe("imports", () => {
     ]);
   });
 
-  it("shows the status and follows it with live events, not polling", async () => {
+  it("polls a running import only while live updates are not delivered", async () => {
+    // jsdom has no EventSource: no stream carries `project:<id>:import`, so
+    // the running import is checked every 5 s (with a stream, its events
+    // refetch it instead; see features/live/connection.test.ts).
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const get = vi
       .spyOn(api, "GET")
@@ -519,15 +522,16 @@ describe("imports", () => {
     );
     await screen.findByText("Import importing");
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(get).toHaveBeenCalledTimes(1);
-    // A `project:<id>:import` event invalidates the status (features/live).
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: ["import", project.id] });
+      await vi.advanceTimersByTimeAsync(5_000);
     });
     await screen.findByText("Import failed");
     screen.getByText("The remote repository could not be read.");
+    expect(get).toHaveBeenCalledTimes(2);
+    // Settled: no more checks.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(get).toHaveBeenCalledTimes(2);
   });
 
   it("links to the project when finished", () => {

@@ -10,7 +10,7 @@ import {
 import { toast } from "sonner";
 import { api, ApiFailure, failure, read } from "@/lib/api/client";
 import { describeFailure, rateLimited } from "@/features/shared/form";
-import { useLiveUpdates } from "@/features/shared/events";
+import { useLiveFallback, useLiveUpdates } from "@/features/shared/events";
 import { LogModel } from "@/features/ci/log";
 import {
   canReadAi,
@@ -104,7 +104,10 @@ export function useStartTask(project: { id: number }) {
 
 /**
  * Refreshes the tasks of `jobs` (their agent jobs' `job:<id>` topics) and
- * calls `onChange` for each update; a resync refreshes everything.
+ * calls `onChange` for each update; a resync refreshes everything. The topics
+ * come from tasks already loaded, so they catch up once the stream carries
+ * them. While an active task is not followed live (no job yet, or the stream
+ * is refused or reconnecting) the tasks are checked every few seconds.
  */
 export function useLiveTasks(
   project: { id: number },
@@ -112,14 +115,31 @@ export function useLiveTasks(
   onChange?: (topic: string, change: string) => void,
 ) {
   const client = useQueryClient();
-  const topics = tasks
-    .filter((task) => isActiveTask(task) && task.job_id)
+  const active = tasks.filter((task) => isActiveTask(task));
+  const topics = active
+    .filter((task) => task.job_id)
     .slice(0, 40)
     .map((task) => "job:" + String(task.job_id));
-  useLiveUpdates(topics, ({ topic, change }) => {
-    void invalidateTasks(client, project.id);
-    onChange?.(topic, change);
-  });
+  useLiveUpdates(
+    topics,
+    ({ topic, change }) => {
+      void invalidateTasks(client, project.id);
+      onChange?.(topic, change);
+    },
+    { catchUp: true },
+  );
+  const followed = active.length > 0 && topics.length === active.length;
+  const poll = useLiveFallback(followed ? topics : [], active.length > 0);
+  useEffect(() => {
+    if (!poll) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible")
+        void invalidateTasks(client, project.id);
+    }, poll);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [poll, client, project.id]);
 }
 
 /** One task, refreshed live while it runs. */

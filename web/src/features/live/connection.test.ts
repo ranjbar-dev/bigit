@@ -218,4 +218,51 @@ describe("LiveConnection", () => {
     sources[1].emit("update", { topic: 1 });
     expect(seen).toEqual([]);
   });
+  it("catches up a subscription once its topics are carried", () => {
+    const live = connection();
+    const area: LiveUpdate[] = [];
+    live.subscribe(["project:1"], (u) => area.push(u));
+    vi.advanceTimersByTime(100);
+    sources[0].emit("ready");
+    // A task's job topic, learned from loaded data: one resync once carried.
+    const job: LiveUpdate[] = [];
+    live.subscribe(["job:7"], (u) => job.push(u), { catchUp: true });
+    vi.advanceTimersByTime(100);
+    expect(live.carries(["job:7"])).toBe(false);
+    sources[1].emit("ready");
+    expect(live.carries(["job:7", "project:1"])).toBe(true);
+    expect(job).toEqual([{ topic: "job:7", change: "resync" }]);
+    // Plain subscriptions are not refetched by a topic change.
+    expect(area).toEqual([]);
+    sources[1].emit("update", { topic: "job:7", change: "updated" });
+    expect(job).toHaveLength(2);
+    // Already carried: the catch-up comes on the next tick.
+    const again: LiveUpdate[] = [];
+    live.subscribe(["job:7"], (u) => again.push(u), { catchUp: true });
+    vi.advanceTimersByTime(0);
+    expect(again).toEqual([{ topic: "job:7", change: "resync" }]);
+  });
+
+  it("reports a refused stream as down until one delivers", () => {
+    const live = connection();
+    let changes = 0;
+    live.watch(() => {
+      changes += 1;
+    });
+    live.subscribe(["project:1"], () => {});
+    vi.advanceTimersByTime(100);
+    expect(live.down()).toBe(false);
+    // Refused (per-user cap): closed before it was ready.
+    sources[0].fail(2);
+    expect(live.down()).toBe(true);
+    expect(live.down(5000)).toBe(false);
+    vi.advanceTimersByTime(5000);
+    expect(live.down(5000)).toBe(true);
+    expect(live.carries(["project:1"])).toBe(false);
+    expect(changes).toBeGreaterThan(0);
+    const last = sources.at(-1);
+    last?.emit("ready");
+    expect(live.down()).toBe(false);
+    expect(live.carries(["project:1"])).toBe(true);
+  });
 });

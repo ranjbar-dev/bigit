@@ -30,6 +30,7 @@ import {
 import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { useFormat } from "@/features/shared/format";
+import { useLiveFallback } from "@/features/shared/events";
 import { LoadMore } from "@/features/shared/pages";
 import { Breadcrumbs, TimeAgo } from "@/features/issues/components";
 import type { Group, Project } from "@/features/issues/model";
@@ -709,7 +710,11 @@ export function HookList({ scope }: { scope: HookScope }) {
   );
 }
 
-function useDeliveries(scope: HookScope, hook: number) {
+/** The area topic whose events refresh the delivery log (features/live). */
+const hooksTopic = (scope: HookScope) =>
+  scope.kind + ":" + String(scope.id) + ":webhooks";
+
+function useDeliveries(scope: HookScope, hook: number, poll: number | false) {
   return useInfiniteQuery({
     queryKey: hookKeys.deliveries(scope, hook),
     initialPageParam: undefined as number | undefined,
@@ -724,6 +729,14 @@ function useDeliveries(scope: HookScope, hook: number) {
       };
     },
     getNextPageParam: (page) => page.next,
+    // Outcomes arrive as events; while those are not delivered, pending
+    // deliveries are checked every few seconds instead.
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) =>
+        page.rows.some((row) => row.status === "pending"),
+      )
+        ? poll
+        : false,
   });
 }
 
@@ -735,7 +748,8 @@ export function DeliveryLog({
   scope: HookScope;
   hook: number;
 }) {
-  const deliveries = useDeliveries(scope, hook);
+  const poll = useLiveFallback([hooksTopic(scope)], true);
+  const deliveries = useDeliveries(scope, hook, poll);
   const items = deliveries.data?.pages.flatMap((page) => page.rows) ?? [];
   return (
     <Panel className="grid gap-3 p-0 sm:p-0">
@@ -1004,9 +1018,14 @@ export function DeliveryDetail({
   const client = useQueryClient();
   const hydrated = useHydrated();
   const format = useFormat();
+  // Outcomes arrive as events; while those are not delivered, a pending
+  // delivery is checked every few seconds instead.
+  const poll = useLiveFallback([hooksTopic(scope)], true);
   const delivery = useQuery({
     queryKey: hookKeys.delivery(scope, hook, id),
     queryFn: () => getDelivery(scope, hook, id),
+    refetchInterval: (query) =>
+      query.state.data?.status === "pending" ? poll : false,
   });
   const again = useMutation({
     mutationFn: () => redeliver(scope, hook, id),

@@ -13,11 +13,16 @@ import { isNotFound, type Project } from "@/features/issues/model";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { api, read } from "@/lib/api/client";
+import { useLiveFallback } from "@/features/shared/events";
 import { cn } from "@/lib/utils";
 import { STAGES, STATUS_TEXT, statRows, type ImportStatus } from "./model";
 
 /** `GET /projects/:id/import`, refetched on every change of the import. */
 export function useImportStatus(projectId: number) {
+  const poll = useLiveFallback(
+    ["project:" + String(projectId) + ":import"],
+    true,
+  );
   return useQuery({
     queryKey: ["import", projectId],
     queryFn: () =>
@@ -26,7 +31,14 @@ export function useImportStatus(projectId: number) {
           params: { path: { id: String(projectId) } },
         }),
       ),
-    // Progress arrives as `project:<id>:import` events (features/live).
+    // Progress arrives as `project:<id>:import` events (features/live); while
+    // those are not delivered, a running import is checked every few seconds.
+    refetchInterval: (query) => {
+      const status = query.state.data?.import_status;
+      return status && status !== "finished" && status !== "failed"
+        ? poll
+        : false;
+    },
     retry: (count, error) => !isNotFound(error) && count < 2,
   });
 }
