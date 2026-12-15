@@ -100,13 +100,18 @@ export class Invalidator {
     for (const query of active) {
       // Refetch through an observer that can fetch: some components only
       // read a query another one loads (`queryFn: skipToken`), and the
-      // query's own options may be theirs. A fetch already running is kept.
+      // query's own options may be theirs. A fetch already running is kept,
+      // but it may have started before this change: fetch once more after it.
       const loader = query.observers.find(
         (observer) =>
           observer.options.queryFn !== undefined &&
           observer.options.queryFn !== skipToken,
       );
-      void loader?.refetch({ cancelRefetch: false });
+      if (!loader) continue;
+      const running = query.state.fetchStatus === "fetching";
+      void loader.refetch({ cancelRefetch: false }).then(() => {
+        if (running) void loader.refetch({ cancelRefetch: false });
+      });
     }
   }
 }

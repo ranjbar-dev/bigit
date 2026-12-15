@@ -40,6 +40,7 @@ export type Options = {
 
 const CLOSED = 2;
 const CONNECTING = 0;
+const OPEN = 1;
 
 type Subscription = {
   topics: string[];
@@ -47,6 +48,20 @@ type Subscription = {
   /** Lower numbers keep their topics when there are more than the server cap. */
   priority: number;
   order: number;
+  /** Report one `resync` once a ready stream carries all its topics. */
+  catchUp: boolean;
+  /** A ready stream has carried all its topics since it subscribed. */
+  live: boolean;
+};
+
+export type SubscribeOptions = {
+  priority?: number;
+  /**
+   * The caller loaded its data before subscribing (it learned the topic from
+   * that data), so changes between the load and the moment the stream carries
+   * the topic would be lost: report one `resync` as soon as it is carried.
+   */
+  catchUp?: boolean;
 };
 
 type Stream = {
@@ -76,6 +91,10 @@ export class LiveConnection {
   /** Closed while the tab is hidden for long, or offline. */
   private paused = false;
   private gap = false;
+  /** Listeners of `carries` and `down` (see `watch`). */
+  private readonly watchers = new Set<() => void>();
+  /** Since when no stream delivers although topics are followed (ms epoch). */
+  private downSince?: number;
 
   constructor(options: Options) {
     this.options = {
@@ -90,17 +109,53 @@ export class LiveConnection {
   }
 
   /** Follow `topics`; returns the unsubscribe function. */
-  subscribe(topics: string[], handle: Handler, priority = 1): () => void {
+  subscribe(
+    topics: string[],
+    handle: Handler,
+    options: SubscribeOptions | number = {},
+  ): () => void {
+    const { priority = 1, catchUp = false } =
+      typeof options === "number" ? { priority: options } : options;
     const subscription: Subscription = {
       topics: [...new Set(topics)],
       handle,
       priority,
       order: this.order++,
+      catchUp,
+      live: false,
     };
     this.subscriptions.add(subscription);
     this.schedule();
+    // Already carried by the ready stream: catch up right away.
+    if (catchUp && this.carries(subscription.topics))
+      setTimeout(() => {
+        if (this.subscriptions.has(subscription)) this.catchUp();
+      }, 0);
     return () => {
       if (this.subscriptions.delete(subscription)) this.schedule();
+    };
+  }
+
+  /** Whether a ready stream delivers every one of `topics` now. */
+  carries(topics: string[]): boolean {
+    const stream = this.current;
+    if (!stream?.ready || stream.source.readyState !== OPEN) return false;
+    return topics.every((topic) => stream.topics.includes(topic));
+  }
+
+  /**
+   * Whether the tab follows topics but no stream has delivered them for
+   * `ms` (refused, failed or reconnecting); a hidden, paused tab is not down.
+   */
+  down(ms = 0, now = Date.now()): boolean {
+    return this.downSince !== undefined && now - this.downSince >= ms;
+  }
+
+  /** Called whenever `carries` or `down` may have changed; returns unwatch. */
+  watch(listener: () => void): () => void {
+    this.watchers.add(listener);
+    return () => {
+      this.watchers.delete(listener);
     };
   }
 
@@ -219,9 +274,10 @@ export class LiveConnection {
       }
       if (this.current !== stream) return;
       this.attempt = 0;
-      this.options.onReady?.(stream.topics);
+      this.announce(stream.topics);
       // No replay: whatever happened while disconnected must be refetched.
       if (gap) this.resyncAll();
+      else this.catchUp();
     });
     source.addEventListener("resync", () => {
       if (this.current === stream) this.resyncAll();
@@ -234,7 +290,7 @@ export class LiveConnection {
     source.addEventListener("error", () => {
       if (source.readyState === CONNECTING) {
         // The browser reconnects by itself; the next `ready` resyncs.
-        if (stream.ready) this.options.onReady?.([]);
+        if (stream.ready) this.announce([], true);
         return;
       }
       if (source.readyState !== CLOSED) return;
@@ -246,7 +302,11 @@ export class LiveConnection {
       if (this.current === stream) {
         this.current = undefined;
         this.gap = true;
-        this.options.onReady?.([]);
+        this.announce([], true);
+      } else if (!this.current && this.downSince === undefined) {
+        // Refused before it ever delivered: nothing follows the topics.
+        this.downSince = Date.now();
+        this.notify();
       }
       if (this.next) return;
       if (stream.replacing && this.current && !stream.ready) {
@@ -283,7 +343,7 @@ export class LiveConnection {
     if (was) {
       // Whatever changes while closed is unknown when the stream reopens.
       this.gap = true;
-      this.options.onReady?.([]);
+      this.announce([], !this.paused && this.subscriptions.size > 0);
     }
   }
 
@@ -294,9 +354,34 @@ export class LiveConnection {
   }
 
   private resyncAll() {
-    for (const subscription of [...this.subscriptions])
+    for (const subscription of [...this.subscriptions]) {
+      if (this.carries(subscription.topics)) subscription.live = true;
       for (const topic of subscription.topics)
         subscription.handle({ topic, change: "resync" });
+    }
+  }
+
+  /** One `resync` for each catch-up subscription the stream now carries. */
+  private catchUp() {
+    for (const subscription of [...this.subscriptions]) {
+      if (!subscription.catchUp || subscription.live) continue;
+      if (!this.carries(subscription.topics)) continue;
+      subscription.live = true;
+      for (const topic of subscription.topics)
+        subscription.handle({ topic, change: "resync" });
+    }
+  }
+
+  /** Report the delivering stream's topics (`[]` and `down` when none). */
+  private announce(topics: string[], down = false) {
+    if (down) this.downSince ??= Date.now();
+    else this.downSince = undefined;
+    this.options.onReady?.(topics);
+    this.notify();
+  }
+
+  private notify() {
+    for (const listener of [...this.watchers]) listener();
   }
 }
 

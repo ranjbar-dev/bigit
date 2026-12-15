@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Project } from "@/features/issues/model";
 import { api, read } from "@/lib/api/client";
+import { useLiveFallback } from "@/features/shared/events";
 import { scanInProgress, type RegistryTag } from "./model";
 
 export const registryKeys = {
@@ -47,6 +48,10 @@ export function useTagDetail(
   repository: number,
   tag: string,
 ) {
+  const poll = useLiveFallback(
+    ["project:" + String(project.id) + ":registry"],
+    true,
+  );
   return useQuery({
     queryKey: registryKeys.tag(project.id, repository, tag),
     queryFn: () =>
@@ -60,7 +65,17 @@ export function useTagDetail(
           },
         ),
       ),
-    // Scan and signature results arrive as `project:<id>:registry` events.
+    // Scan and signature results arrive as `project:<id>:registry` events;
+    // while those are not delivered, a running scan is checked every 5 s.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return data &&
+        (scanInProgress(data.tag.scan) ||
+          data.manifests.some((entry) => scanInProgress(entry.scan)) ||
+          data.tag.signature.status === "pending")
+        ? poll
+        : false;
+    },
   });
 }
 

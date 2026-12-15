@@ -23,6 +23,7 @@ import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { Confirm, failureText } from "@/features/content/ui";
 import { api, ApiFailure, complete, read } from "@/lib/api/client";
+import { useLiveFallback } from "@/features/shared/events";
 import { cn } from "@/lib/utils";
 import {
   emptyForm,
@@ -38,6 +39,10 @@ const key = (project: number) => ["mirrors", project] as const;
 /** `/-/settings/mirroring` (GitLab: Settings > Repository > Mirroring repositories). */
 export function Mirroring({ project }: { project: Project }) {
   const client = useQueryClient();
+  const poll = useLiveFallback(
+    ["project:" + String(project.id) + ":mirrors"],
+    true,
+  );
   const mirrors = useQuery({
     queryKey: key(project.id),
     enabled: project.access_level >= 40,
@@ -47,7 +52,16 @@ export function Mirroring({ project }: { project: Project }) {
           params: { path: { id: String(project.id) } },
         }),
       ),
-    // A running update reports its progress as `project:<id>:mirrors` events.
+    // A running update reports its progress as `project:<id>:mirrors` events;
+    // while those are not delivered it is checked every few seconds.
+    refetchInterval: (query) =>
+      query.state.data?.some(
+        (mirror) =>
+          mirror.update_status === "scheduled" ||
+          mirror.update_status === "started",
+      )
+        ? poll
+        : false,
   });
   const [editing, setEditing] = useState<number>();
   const trail = [{ label: "Settings" }, { label: "Mirroring repositories" }];
