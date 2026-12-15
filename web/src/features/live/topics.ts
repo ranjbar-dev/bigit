@@ -285,6 +285,8 @@ function projectFamilies(route: string[]): Family[] {
           return ["webhooks", "settings"];
         case "repository":
           return ["settings", "mirrors", "repository"];
+        case "mirroring":
+          return ["mirrors", "settings", "repository"];
         case "ci_cd":
           return ["settings", "runners", "pipelines"];
         case "registry":

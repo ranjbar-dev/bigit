@@ -142,6 +142,8 @@ describe("route topics", () => {
       expect.arrayContaining(["project:5:runners", "instance:runners"]),
     );
     expect(at("/a/b/-/settings/webhooks/1")).toContain("project:5:webhooks");
+    // The mirroring settings page shows each mirror's last update.
+    expect(at("/a/b/-/settings/mirroring")).toContain("project:5:mirrors");
     expect(at("/a/b/-/container_registry/1")).toContain("project:5:registry");
     expect(at("/a/b/-/wikis/home")).toContain("project:5:wiki");
     expect(at("/a/b/-/ai/tasks")).toContain("project:5:ai_tasks");
