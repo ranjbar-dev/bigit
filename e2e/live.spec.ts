@@ -186,23 +186,27 @@ test("another member's new issue shows in the open issue list", async () => {
   ).toBeVisible({ timeout: 15000 });
   await marked.unchanged();
 
-  // The assignee's to-do counter counts up wherever they are.
-  await other.goto("/");
-  await following(other, "todos");
-  const counter = await mark(other);
-  const before = await get<{ pending: number }>(other, "/todos/count");
+  // The assignee's to-do counter counts up wherever they are. The to-do goes
+  // to the first pooled account: issues.spec.ts reads the second one's list.
+  await page.goto("/");
+  await following(page, "todos");
+  const counter = await mark(page);
+  const owned = await get<Schema["User"]>(page, "/user");
+  const before = await get<{ pending: number }>(page, "/todos/count");
   const issue = await mutate<Schema["Issue"]>(
-    page,
+    other,
     "/projects/" + String(project.id) + "/issues",
     {
       title: "Assigned " + suffix,
-      assignee_ids: [me.id],
+      assignee_ids: [owned.id],
     } satisfies Schema["CreateIssue"],
   );
   expect(issue.iid).toBeGreaterThan(1);
   await expect(
-    other.getByRole("link", {
-      name: "To-Do List (" + String(before.pending + 1) + " pending)",
+    page.getByRole("link", {
+      name: new RegExp(
+        "^To-Do List\\s*" + String(before.pending + 1) + "\\s*pending$",
+      ),
     }),
   ).toBeVisible({ timeout: 15000 });
   await counter.unchanged();
