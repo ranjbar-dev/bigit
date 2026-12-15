@@ -128,7 +128,11 @@ export function MergeRequestDetail({
   return (
     <ReviewProvider project={project} mr={mr.data} me={account.data.id}>
       <div className="grid min-w-0 gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs
+          path={project.full_path}
+          trail={trail}
+          title={[mr.data.title + " (!" + String(iid) + ")", "Merge requests"]}
+        />
         <IssuableShortcuts />
         {tab === "diffs" && <DiffShortcuts />}
         <Header project={project} mr={mr.data} me={account.data.id} />

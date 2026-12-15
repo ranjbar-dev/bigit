@@ -63,7 +63,11 @@ export function NewIssue({ project }: { project: Project }) {
   if (project.archived)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs
+          path={project.full_path}
+          trail={trail}
+          title={["New issue", "Issues"]}
+        />
         <NotFound
           what="page"
           back={{
@@ -113,7 +117,11 @@ export function NewIssue({ project }: { project: Project }) {
   const chosenMilestone = milestones.data?.find((m) => m.id === milestone);
   return (
     <div className="grid min-w-0 gap-5">
-      <Breadcrumbs path={project.full_path} trail={trail} />
+      <Breadcrumbs
+        path={project.full_path}
+        trail={trail}
+        title={["New issue", "Issues"]}
+      />
       <h1 className="text-2xl font-semibold tracking-tight">New issue</h1>
       <form
         aria-label="New issue"

@@ -389,17 +389,18 @@ export function AiTaskDetail({
     { label: "AI tasks", href: tasksLink(project) },
     { label: "#" + String(id) },
   ];
+  const title = ["AI task #" + String(id), "AI tasks"];
   if (task.isPending)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs path={project.full_path} trail={trail} title={title} />
         <Loading />
       </div>
     );
   if (task.isError)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs path={project.full_path} trail={trail} title={title} />
         {isNotFound(task.error) ? (
           <NotFound
             what="AI task"
@@ -418,7 +419,7 @@ export function AiTaskDetail({
   const cost = formatCost(data.cost_usd);
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-      <Breadcrumbs path={project.full_path} trail={trail} />
+      <Breadcrumbs path={project.full_path} trail={trail} title={title} />
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
         <div className="grid min-w-0 gap-2">
           <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">

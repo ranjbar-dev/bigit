@@ -119,7 +119,11 @@ export function NewMergeRequest({ project }: { project: Project }) {
   if (project.archived || project.access_level < DEVELOPER)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs
+          path={project.full_path}
+          trail={trail}
+          title={["New merge request", "Merge requests"]}
+        />
         <NotFound
           what="page"
           back={{
@@ -196,7 +200,11 @@ export function NewMergeRequest({ project }: { project: Project }) {
   );
   return (
     <div className="grid min-w-0 gap-5">
-      <Breadcrumbs path={project.full_path} trail={trail} />
+      <Breadcrumbs
+        path={project.full_path}
+        trail={trail}
+        title={["New merge request", "Merge requests"]}
+      />
       <h1 className="text-2xl font-semibold tracking-tight">
         New merge request
       </h1>

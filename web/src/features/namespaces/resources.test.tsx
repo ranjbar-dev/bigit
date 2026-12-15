@@ -240,3 +240,40 @@ it("lists a limited group's members without management controls", () => {
   expect(screen.queryByRole("button", { name: /Edit role/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
 });
+
+it("titles the tab after the project, and Members after the page", () => {
+  const client = cache();
+  const group: Models["Group"] = {
+    id: 3,
+    namespace_id: 3,
+    name: "Team",
+    full_path: "team",
+    grace_days: 7,
+    require_2fa: false,
+    access_level: 50,
+  };
+  client.setQueryData(["resource", "team"], group);
+  client.setQueryData(
+    ["members", "/api/v1/groups/{id}/members", group.id],
+    page([]),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <Overview path="team" members />
+    </QueryClientProvider>,
+  );
+  expect(document.title).toBe("Members · team · BiGit");
+});
+
+it("titles the new project page", () => {
+  vi.spyOn(api, "GET").mockResolvedValue({
+    response: new Response(),
+    data: [],
+  });
+  render(
+    <QueryClientProvider client={cache()}>
+      <Create kind="project" />
+    </QueryClientProvider>,
+  );
+  expect(document.title).toBe("New project · BiGit");
+});

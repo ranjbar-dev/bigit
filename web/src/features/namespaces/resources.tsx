@@ -35,6 +35,7 @@ import { Field, Form, Section, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
 import { SettingsPage } from "@/features/shared/settings";
+import { titlePath, usePageTitle } from "@/features/shared/title";
 
 const Repository = dynamic(
   () =>
@@ -194,6 +195,7 @@ function ResourceList({ items }: { items: Resource[] }) {
 }
 export function Dashboard({ kind }: { kind: Kind }) {
   const isGroup = kind === "group";
+  usePageTitle(isGroup ? "Explore groups" : "Projects");
   const data = usePages<Resource>([kind, "list"], (query) =>
     api.GET(isGroup ? "/api/v1/groups" : "/api/v1/projects", {
       params: { query },
@@ -254,6 +256,7 @@ export function Dashboard({ kind }: { kind: Kind }) {
 }
 
 export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
+  usePageTitle("New " + kind);
   const user = useAccount();
   const list = usePages<Models["Group"]>(["group", "list"], (query) =>
     api.GET("/api/v1/groups", { params: { query } }),
@@ -421,6 +424,12 @@ async function resolve(path: string): Promise<Resource> {
   const group = await api.GET("/api/v1/groups/{id}", follow);
   sameApi(group.response);
   return read(Promise.resolve(group));
+}
+
+/** Sets the tab title from a branch that cannot call the hook itself. */
+function Title({ parts }: { parts: string[] }) {
+  usePageTitle(...parts);
+  return null;
 }
 
 function Members({ item }: { item: Resource }) {
@@ -727,6 +736,9 @@ export function Overview({
   const segments = item.full_path.split("/");
   return (
     <div className="grid min-w-0 gap-5">
+      {(members || !("visibility" in item)) && (
+        <Title parts={[members ? "Members" : "", titlePath(item.full_path)]} />
+      )}
       <nav aria-label="Breadcrumb">
         <ol className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <li>

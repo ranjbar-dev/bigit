@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
 import { makeUser } from "@/features/profile/testing";
+import { Breadcrumbs } from "./components";
 import { FilterBar } from "./filters";
 import { IssueList } from "./list";
 import { parseFilters, type Issue, type Label, type Project } from "./model";
@@ -340,4 +341,31 @@ it("assigns people from the picker in the issue sidebar", async () => {
       .getQueryData<Issue>(["issue", 7, 1])
       ?.assignees.map((a) => a.username),
   ).toEqual(["ada"]);
+});
+
+it("titles the tab from the breadcrumb trail, then the namespace", () => {
+  render(
+    <Breadcrumbs
+      path="eng/web"
+      trail={[
+        { label: "Pipelines", href: "/eng/web/-/pipelines" },
+        { label: "#4", href: "/eng/web/-/pipelines/4" },
+        { label: "deploy" },
+      ]}
+    />,
+  );
+  expect(document.title).toBe("deploy · #4 · Pipelines · eng / web · BiGit");
+});
+
+it("lets a page replace the trail part of the tab title", () => {
+  render(
+    <Breadcrumbs
+      path="eng/web"
+      trail={[{ label: "Issues", href: "/eng/web/-/issues" }, { label: "#3" }]}
+      title={["Fix the login (#3)", "Issues"]}
+    />,
+  );
+  expect(document.title).toBe(
+    "Fix the login (#3) · Issues · eng / web · BiGit",
+  );
 });

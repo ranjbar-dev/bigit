@@ -66,6 +66,11 @@ export function ArtifactsBrowser({
             : [{ label: "Job #" + String(id), href: jobLink(project, id) }]),
           { label: "Artifacts" },
         ]}
+        title={[
+          "Artifacts",
+          (job.data?.name ?? "Job") + " (#" + String(id) + ")",
+          "Jobs",
+        ]}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid gap-1">

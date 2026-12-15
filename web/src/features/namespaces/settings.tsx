@@ -13,6 +13,7 @@ import { CurrentPassword, sudo } from "@/features/auth/sudo";
 import { usePages, LoadMore } from "@/features/shared/pages";
 import { navigate } from "@/features/shared/navigate";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
+import { usePageTitle } from "@/features/shared/title";
 import { CopyField } from "@/features/content/ui";
 import { conflict, id, projectSchema, slug } from "./validation";
 import { ProjectFeatures } from "./features";
@@ -23,6 +24,7 @@ const MAINTAINER = 40;
 const OWNER = 50;
 
 export function Restore({ projectId }: { projectId?: string }) {
+  usePageTitle("Restore project");
   return (
     <Section
       title="Restore project"

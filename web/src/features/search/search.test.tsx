@@ -7,11 +7,12 @@ import { api, type Models } from "@/lib/api/client";
 import { splitHighlights } from "./highlight";
 import { lineChunks, parseSearch, resultLinks, searchHref } from "./model";
 import { PaletteSearch, parseReference } from "./navigation";
-import { HighlightedLine } from "./page";
+import { HighlightedLine, SearchPage } from "./page";
 
+const url = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/search",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(url.query),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -284,5 +285,29 @@ describe("command palette search", () => {
       screen.getByText("Search for “widget” in all of BiGit"),
     ).toBeTruthy();
     expect(screen.queryByText(/in this project/)).toBeNull();
+  });
+});
+
+describe("tab title", () => {
+  const client = () =>
+    new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  it("names the search and the query", () => {
+    vi.spyOn(api, "GET").mockReturnValue(new Promise(() => undefined));
+    url.query = "";
+    render(
+      <QueryClientProvider client={client()}>
+        <SearchPage />
+      </QueryClientProvider>,
+    );
+    expect(document.title).toBe("Search · BiGit");
+    cleanup();
+    url.query = "search=widget";
+    render(
+      <QueryClientProvider client={client()}>
+        <SearchPage />
+      </QueryClientProvider>,
+    );
+    expect(document.title).toBe("widget · Search · BiGit");
+    url.query = "";
   });
 });

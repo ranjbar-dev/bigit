@@ -658,6 +658,11 @@ export function ReleaseEditor({
             : []),
           { label: release ? "Edit" : "New" },
         ]}
+        title={
+          release
+            ? ["Edit release", release.tag_name, "Releases"]
+            : ["New release", "Releases"]
+        }
       />
       <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
       {!canWrite(project) ? (

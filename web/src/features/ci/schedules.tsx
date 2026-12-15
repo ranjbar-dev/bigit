@@ -411,17 +411,26 @@ export function ScheduleForm({
     },
     { label: id === undefined ? "New schedule" : "Edit" },
   ];
+  const heading = id === undefined ? "New schedule" : "Edit schedule";
   if (id !== undefined && existing.isPending)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs
+          path={project.full_path}
+          trail={trail}
+          title={[heading, "Pipeline schedules"]}
+        />
         <Loading />
       </div>
     );
   if (id !== undefined && existing.isError)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs
+          path={project.full_path}
+          trail={trail}
+          title={[heading, "Pipeline schedules"]}
+        />
         {isNotFound(existing.error) ? (
           <NotFound what="schedule" />
         ) : (
@@ -431,7 +440,11 @@ export function ScheduleForm({
     );
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-      <Breadcrumbs path={project.full_path} trail={trail} />
+      <Breadcrumbs
+        path={project.full_path}
+        trail={trail}
+        title={[heading, "Pipeline schedules"]}
+      />
       <h1 className="text-2xl font-semibold tracking-tight">
         {id === undefined ? "New schedule" : "Edit pipeline schedule"}
       </h1>

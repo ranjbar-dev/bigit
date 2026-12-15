@@ -1,4 +1,5 @@
 "use client";
+import { titlePath, usePageTitle } from "@/features/shared/title";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -118,14 +119,27 @@ export function Person({
   return <UserLink user={user} size={size} />;
 }
 
-/** Breadcrumb trail: namespace segments, then page crumbs (last is current). */
+/**
+ * Breadcrumb trail: namespace segments, then page crumbs (last is current).
+ * It also names the browser tab: the trail from the current page outwards,
+ * then the namespace (`#4 · Pipelines · group / project · BiGit`). `title`
+ * replaces the trail in that name (an issue's title instead of its number).
+ */
 export function Breadcrumbs({
   path,
   trail,
+  title,
 }: {
   path: string;
   trail: { label: string; href?: string }[];
+  title?: string | string[];
 }) {
+  usePageTitle(
+    ...(title === undefined
+      ? trail.map((crumb) => crumb.label).reverse()
+      : [title].flat()),
+    titlePath(path),
+  );
   const segments = path.split("/");
   const crumbs = [
     ...segments.map((name, i) => ({

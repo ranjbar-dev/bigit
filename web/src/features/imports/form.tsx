@@ -13,6 +13,7 @@ import { LoadMore, usePages } from "@/features/shared/pages";
 import { failureText } from "@/features/content/ui";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/features/shared/title";
 import { importBody } from "./model";
 
 type Source = "url" | "gitlab";
@@ -46,6 +47,7 @@ export function NewProjectTabs({ active }: { active: "blank" | "import" }) {
 
 /** `/projects/import`: a repository by URL, or a project from a GitLab instance. */
 export function ImportProject({ parent }: { parent?: string }) {
+  usePageTitle("Import project", "New project");
   const router = useRouter();
   const hydrated = useHydrated();
   const user = useAccount();

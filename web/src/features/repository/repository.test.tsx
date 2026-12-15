@@ -307,3 +307,18 @@ it("switches the ref from the dropdown and keeps the view and path", async () =>
   expect(repositoryView("/group/release/-/settings/general")).toBe("tree");
   expect(repositoryView(null)).toBe("tree");
 });
+
+it("titles the tab after the file, ref and project", () => {
+  mount(
+    <Repository
+      project={project}
+      route={["blob", "main", "src", "README.md"]}
+    />,
+  );
+  expect(document.title).toBe("src/README.md · main · group / release · BiGit");
+});
+
+it("titles the branches page", () => {
+  mount(<Repository project={project} route={["branches"]} />);
+  expect(document.title).toBe("Branches · group / release · BiGit");
+});

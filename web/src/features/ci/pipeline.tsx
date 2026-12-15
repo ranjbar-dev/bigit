@@ -477,14 +477,22 @@ export function PipelineDetail({
   if (pipeline.isPending)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs
+          path={project.full_path}
+          trail={trail}
+          title={["Pipeline #" + String(id), "Pipelines"]}
+        />
         <Loading />
       </div>
     );
   if (pipeline.isError)
     return (
       <div className="grid gap-5">
-        <Breadcrumbs path={project.full_path} trail={trail} />
+        <Breadcrumbs
+          path={project.full_path}
+          trail={trail}
+          title={["Pipeline #" + String(id), "Pipelines"]}
+        />
         {isNotFound(pipeline.error) ? (
           <NotFound
             what="pipeline"
@@ -504,7 +512,11 @@ export function PipelineDetail({
     );
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-      <Breadcrumbs path={project.full_path} trail={trail} />
+      <Breadcrumbs
+        path={project.full_path}
+        trail={trail}
+        title={["Pipeline #" + String(id), "Pipelines"]}
+      />
       <Header project={project} pipeline={pipeline.data} />
       {pipeline.data.yaml_errors && (
         <section

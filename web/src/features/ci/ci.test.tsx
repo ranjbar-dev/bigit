@@ -15,6 +15,7 @@ import type { Project } from "@/features/issues/model";
 import { MergeWidget } from "@/features/merge_requests/widget";
 import { ciKeys, findCiConfig } from "./api";
 import { CommitPipeline } from "./commit";
+import { PipelineDetail } from "./pipeline";
 import { describeCron } from "./cron";
 import {
   linkPath,
@@ -1023,5 +1024,23 @@ describe("merge request pipeline", () => {
     expect(
       within(widget()).queryByRole("group", { name: "Pipeline" }),
     ).toBeNull();
+  });
+});
+
+describe("tab title", () => {
+  it("names a pipeline page by its number", () => {
+    vi.spyOn(api, "GET").mockResolvedValue({
+      response: new Response(null, { status: 404 }),
+      error: {},
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <PipelineDetail project={project} id={4} tab="pipeline" />
+      </QueryClientProvider>,
+    );
+    expect(document.title).toBe("Pipeline #4 · Pipelines · eng / web · BiGit");
   });
 });

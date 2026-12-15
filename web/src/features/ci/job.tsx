@@ -538,6 +538,7 @@ export function JobPage({ project, id }: { project: Project; id: number }) {
           },
           { label: data.name },
         ]}
+        title={[data.name + " (#" + String(id) + ")", "Jobs"]}
       />
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
         <div className="grid min-w-0 gap-2">

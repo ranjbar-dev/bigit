@@ -13,6 +13,7 @@ import { api, type Models } from "@/lib/api/client";
 import { makeUser } from "@/features/profile/testing";
 import type { Project } from "@/features/issues/model";
 import { Changes } from "./diffs";
+import { MergeRequestDetail } from "./detail";
 import { MrFilterBar } from "./list";
 import { MrSidebar } from "./sidebar";
 import {
@@ -808,5 +809,13 @@ describe("Changes", () => {
         expect.stringMatching(/can’t be applied/),
       );
     });
+  });
+});
+
+describe("tab title", () => {
+  it("starts from the merge request number while it loads", () => {
+    mockGet({});
+    mount(<MergeRequestDetail project={project} iid={3} tab="overview" />);
+    expect(document.title).toBe("!3 · Merge requests · eng / web · BiGit");
   });
 });

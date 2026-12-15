@@ -12,6 +12,7 @@ import { CurrentPassword, sudo } from "@/features/auth/sudo";
 import { Policy, policyFields } from "@/features/admin/area";
 import { navigate } from "@/features/shared/navigate";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
+import { usePageTitle } from "@/features/shared/title";
 import { api, complete, read, type Models } from "@/lib/api/client";
 import { conflict, id as numericId, slug } from "./validation";
 
@@ -346,6 +347,7 @@ function Delete({ group }: { group: Group }) {
 
 /** `/groups/restore[?id=]`: restore a group deleted within the last 7 days. */
 export function GroupRestore({ groupId }: { groupId?: string }) {
+  usePageTitle("Restore group");
   return (
     <Section
       title="Restore group"

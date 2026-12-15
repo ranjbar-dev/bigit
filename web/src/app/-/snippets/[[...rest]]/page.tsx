@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { PersonalSnippets } from "@/features/snippets/pages";
 
+export const metadata = { title: "Snippets · BiGit" };
+
 export default async function Page({
   params,
 }: {

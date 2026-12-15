@@ -345,7 +345,19 @@ export function MilestoneEditor({ owner, id }: { owner: Owner; id?: number }) {
         ]
       : [{ label: "New" }]),
   ];
-  const head = <Breadcrumbs path={owner.item.full_path} trail={trail} />;
+  const head = (
+    <Breadcrumbs
+      path={owner.item.full_path}
+      trail={trail}
+      title={
+        id
+          ? ["Edit milestone", existing.data?.title, "Milestones"].filter(
+              (part): part is string => Boolean(part),
+            )
+          : ["New milestone", "Milestones"]
+      }
+    />
+  );
   if (!writable(owner))
     return (
       <div className="grid gap-5">

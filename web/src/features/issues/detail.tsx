@@ -118,7 +118,11 @@ export function IssueDetail({
     people.set(person.id, person);
   return (
     <div className="grid min-w-0 gap-5">
-      <Breadcrumbs path={project.full_path} trail={trail} />
+      <Breadcrumbs
+        path={project.full_path}
+        trail={trail}
+        title={[item.title + " (#" + String(iid) + ")", "Issues"]}
+      />
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         <div className="grid min-w-0 gap-6">
           <IssuableShortcuts />

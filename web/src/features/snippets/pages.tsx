@@ -35,6 +35,7 @@ import { Source } from "@/features/repository/file";
 import { Alert, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
+import { usePageTitle } from "@/features/shared/title";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import {
   CloneFields,
@@ -144,12 +145,35 @@ function SnippetRoutes({ scope, route }: { scope: Scope; route: string[] }) {
   );
 }
 
-function crumbs(scope: Scope, ...rest: { label: string; href?: string }[]) {
+/** Sets the tab title of a personal-snippet view (project views get it from `Breadcrumbs`). */
+function TabTitle({ parts }: { parts: string[] }) {
+  usePageTitle(...parts);
+  return null;
+}
+
+/** `$3`, or `Title ($3)` once the snippet is loaded. */
+const snippetName = (id: number, title?: string) =>
+  title ? `${title} ($${String(id)})` : "$" + String(id);
+
+function crumbs(
+  scope: Scope,
+  rest: { label: string; href?: string }[] = [],
+  title?: string[],
+) {
   const trail = [{ label: "Snippets", href: base(scope) }, ...rest];
   return scope.project ? (
-    <Breadcrumbs path={scope.project.full_path} trail={trail} />
+    <Breadcrumbs
+      path={scope.project.full_path}
+      trail={trail}
+      title={title && [...title, "Snippets"]}
+    />
   ) : (
     <nav aria-label="Breadcrumb">
+      <TabTitle
+        parts={
+          title ? [...title, "Snippets"] : trail.map((c) => c.label).reverse()
+        }
+      />
       <ol className="flex flex-wrap items-center gap-2 text-xs text-muted">
         {trail.map((crumb, i) => (
           <li key={i} className="flex items-center gap-2">
@@ -338,7 +362,7 @@ function SnippetView({ scope, id }: { scope: Scope; id: number }) {
   if (snippet.isError)
     return isNotFound(snippet.error) ? (
       <div className="grid gap-5">
-        {crumbs(scope, { label: "$" + String(id) })}
+        {crumbs(scope, [{ label: "$" + String(id) }])}
         <NotFound
           what="snippet"
           back={{ href: base(scope), label: "Back to snippets" }}
@@ -351,7 +375,11 @@ function SnippetView({ scope, id }: { scope: Scope; id: number }) {
   const manage = canManage(data, account.data?.id, scope.project);
   return (
     <div className="grid min-w-0 gap-5">
-      {crumbs(scope, { label: "$" + String(data.id) })}
+      {crumbs(
+        scope,
+        [{ label: "$" + String(data.id) }],
+        [snippetName(data.id, data.title)],
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid min-w-0 gap-1.5">
           <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
@@ -538,7 +566,7 @@ function EditSnippet({ scope, id }: { scope: Scope; id: number }) {
   if (account.data && !canManage(snippet, account.data.id, scope.project))
     return (
       <div className="grid gap-5">
-        {crumbs(scope, { label: "$" + String(id) })}
+        {crumbs(scope, [{ label: "$" + String(id) }])}
         <Alert>
           Only the author{scope.project ? " or a maintainer" : ""} can edit this
           snippet.
@@ -689,15 +717,18 @@ export function SnippetForm({
     <div className="grid min-w-0 gap-5">
       {crumbs(
         scope,
-        ...(snippet
-          ? [
-              {
-                label: "$" + String(snippet.id),
-                href: snippetLink(snippet, scope.project?.full_path),
-              },
-            ]
-          : []),
-        { label: snippet ? "Edit" : "New" },
+        [
+          ...(snippet
+            ? [
+                {
+                  label: "$" + String(snippet.id),
+                  href: snippetLink(snippet, scope.project?.full_path),
+                },
+              ]
+            : []),
+          { label: snippet ? "Edit" : "New" },
+        ],
+        snippet ? [heading, snippetName(snippet.id, snippet.title)] : [heading],
       )}
       <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
       <form

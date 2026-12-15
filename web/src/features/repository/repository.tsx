@@ -12,7 +12,42 @@ import { link, type Project } from "./model";
 import { FileView } from "./file";
 import { History, Blame, CommitView, Compare } from "./history";
 import { Refs } from "./refs";
+import { titlePath, usePageTitle } from "@/features/shared/title";
 import { AddMenu } from "@/features/editor/actions";
+
+function Title({ parts }: { parts: string[] }) {
+  usePageTitle(...parts);
+  return null;
+}
+
+/** The tab title of a repository view; a commit sets its own once loaded. */
+function viewTitle(
+  view: string,
+  revision: string,
+  path: string,
+  home: boolean,
+  where: string,
+) {
+  switch (view) {
+    case "tree":
+      return home ? [where] : [path || "Files", revision, where];
+    case "blob":
+    case "raw":
+      return [path, revision, where];
+    case "blame":
+      return [path, "Blame", revision, where];
+    case "commits":
+      return ["Commits", revision, where];
+    case "branches":
+      return ["Branches", where];
+    case "tags":
+      return ["Tags", where];
+    case "compare":
+      return ["Compare revisions", where];
+    default:
+      return [where];
+  }
+}
 
 export function Repository({
   project,
@@ -64,6 +99,17 @@ export function Repository({
   ];
   return (
     <div className="grid min-w-0 gap-5">
+      {view !== "commit" && (
+        <Title
+          parts={viewTitle(
+            view,
+            revision,
+            path,
+            !route.length,
+            titlePath(project.full_path),
+          )}
+        />
+      )}
       <nav
         aria-label="Repository"
         className="flex gap-4 overflow-x-auto border-b border-line"

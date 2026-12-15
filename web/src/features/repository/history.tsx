@@ -11,6 +11,7 @@ import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
 import { CommitPipeline } from "@/features/ci/commit";
 import { GitAuthor } from "@/features/shared/avatar";
+import { titlePath, usePageTitle } from "@/features/shared/title";
 import { useGitPages } from "./pages";
 import { RefField } from "./ref-selector";
 import { link, type Project, type Browse } from "./model";
@@ -226,6 +227,11 @@ export function CommitView({
         }),
       ),
   });
+  usePageTitle(
+    commit.data && commit.data.title + " (" + commit.data.id.slice(0, 8) + ")",
+    "Commits",
+    titlePath(project.full_path),
+  );
   if (commit.error)
     return <Retry error={commit.error} refetch={commit.refetch} />;
   if (!commit.data) return <Loading variant="page" />;

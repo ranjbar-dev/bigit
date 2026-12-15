@@ -22,6 +22,7 @@ import { useHydrated } from "@/features/shared/hydrated";
 import { TimeAgo } from "@/features/issues/components";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/features/shared/title";
 import { splitHighlights } from "./highlight";
 import {
   CODE_FILTERS,
@@ -305,6 +306,7 @@ export function SearchPage() {
     setText(params.search);
   }, [params.search]);
   const query = params.search.trim();
+  usePageTitle(query, "Search");
   const results = useQuery<SearchResults>({
     queryKey: ["search", params],
     enabled: query.length > 0,
