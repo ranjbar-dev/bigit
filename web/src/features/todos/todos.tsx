@@ -9,12 +9,8 @@ import {
 import { CheckCheck, ListTodo } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  describeFailure,
-  Panel,
-  Retry,
-  Skeleton,
-} from "@/features/shared/form";
+import { describeFailure, Panel, Retry } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { UserAvatar } from "@/features/profile/avatar";
 import { CountTabs, StateBadge, TimeAgo } from "@/features/issues/components";
@@ -153,7 +149,7 @@ export function TodosPage() {
         />
       </div>
       {list.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
       ) : list.items.length ? (

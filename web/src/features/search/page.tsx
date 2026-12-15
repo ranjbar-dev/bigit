@@ -15,13 +15,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Alert,
-  describeFailure,
-  Panel,
-  Section,
-  Skeleton,
-} from "@/features/shared/form";
+import { Alert, describeFailure, Panel, Section } from "@/features/shared/form";
+import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { TimeAgo } from "@/features/issues/components";
 import { UserAvatar } from "@/features/profile/avatar";
@@ -312,9 +307,16 @@ export function SearchPage() {
     setText(params.search);
   }, [params.search]);
   const query = params.search.trim();
-  const results = useQuery({
+  const results = useQuery<SearchResults>({
     queryKey: ["search", params],
     enabled: query.length > 0,
+    // Paging or a new term keeps the results of the same scope on screen
+    // until the new ones arrive (another scope renders differently).
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey[1] as typeof params | undefined)?.scope ===
+      params.scope
+        ? previous
+        : undefined,
     staleTime: 30000,
     queryFn: ({ signal }) =>
       read(
@@ -423,7 +425,7 @@ export function SearchPage() {
           </p>
         </Panel>
       ) : results.isPending ? (
-        <Skeleton />
+        <Loading variant="page" />
       ) : failure ? (
         failure instanceof ApiFailure && failure.status === 503 ? (
           <Panel className="grid justify-items-center gap-2 py-12 text-center">
@@ -467,7 +469,7 @@ export function SearchPage() {
           </div>
         )
       ) : count(results.data) ? (
-        <div className="grid gap-4">
+        <div className="grid gap-4" aria-busy={results.isPlaceholderData}>
           <p className="text-sm text-muted" role="status">
             Showing results {(params.page - 1) * PER_PAGE + 1}–
             {(params.page - 1) * PER_PAGE + count(results.data)} for{" "}
