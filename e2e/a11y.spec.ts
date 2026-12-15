@@ -19,6 +19,7 @@ import { confidential } from "./account";
 import { personalToken } from "./m5-m6";
 import { call, setup, type Schema } from "./m7";
 import { pool, signedIn } from "./pool";
+import { openRefSelector, refSelector } from "./ref-selector";
 
 /**
  * M9 accessibility audit. Seeds a project with content (issue with a comment,
@@ -28,8 +29,8 @@ import { pool, signedIn } from "./pool";
  * docs/FRONTEND.md, in light and dark themes at 1280 and 375 px. The
  * assertion is zero violations, and no audited page may scroll sideways at
  * 375 px. Also covers the open states (command palette, shortcuts dialog,
- * dropdown menu, modal dialog, toast), a keyboard pass, empty states by role,
- * API failure states, hidden resources and the sudo prompt.
+ * dropdown menu, ref selector, modal dialog, toast), a keyboard pass, empty
+ * states by role, API failure states, hidden resources and the sudo prompt.
  *
  * With `BIGIT_A11Y_REPORT=<file>` it appends one JSON line per scan (page,
  * theme, width and the violations found).
@@ -772,7 +773,7 @@ test("admin pages (sudo)", async ({ browser, baseURL }) => {
   await admin.context().close();
 });
 
-test("open states: palette, shortcuts, menu, dialog, toast", async () => {
+test("open states: palette, shortcuts, menu, ref selector, dialog, toast", async () => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(base);
   await settled(page);
@@ -803,6 +804,22 @@ test("open states: palette, shortcuts, menu, dialog, toast", async () => {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(menuButton).toBeFocused();
+  // Ref selector dropdown of the repository pages, wide and on a phone.
+  await page.goto(base + "/-/tree/main");
+  await settled(page);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const search = await openRefSelector(page, "Switch branch or tag");
+    await search.fill("ma");
+    await expect(
+      page.getByRole("option", { name: /^main( |$)/ }),
+    ).toBeVisible();
+    await audit(page, "ref selector " + String(width), { keepViewport: true });
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveCount(0);
+    await expect(refSelector(page, "Switch branch or tag")).toBeFocused();
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   // Modal dialog and toast: add a CI/CD variable.
   await page.goto(base + "/-/settings/ci_cd#variables");
   await settled(page);
@@ -837,6 +854,18 @@ test("keyboard: overlays close on Escape and return focus", async () => {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(trigger).toBeFocused();
+  // The ref selector: arrow key opens it, typing searches, Enter switches the
+  // ref and keeps the view.
+  await page.goto(base + "/-/commits/main");
+  await settled(page);
+  await refSelector(page, "Switch branch or tag").focus();
+  await page.keyboard.press("ArrowDown");
+  const refSearch = page.getByRole("combobox", { name: /^Search branches/ });
+  await expect(refSearch).toBeFocused();
+  await page.keyboard.type("feature");
+  await expect(refSearch).toHaveAttribute("aria-activedescendant", /option/);
+  await page.keyboard.press("Enter");
+  await page.waitForURL(base + "/-/commits/feature");
   // The skip link is the first stop and moves focus to the content.
   await page.goto(base);
   await settled(page);

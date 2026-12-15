@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, setup, shots, type Schema } from "./m7";
+import { expectRef } from "./ref-selector";
 
 // The whole suite runs these beside other specs on one stack: allow for load.
 const expect = baseExpect.configure({ timeout: 15000 });
@@ -40,7 +41,7 @@ test("a release is created with a new tag and an asset link", async () => {
   await expect(
     form().getByText("This tag doesn’t exist yet: it is created with the release."),
   ).toBeVisible();
-  await expect(form().getByLabel("Create from")).toHaveValue("main");
+  await expectRef(form(), "Create from", "main");
   await form().getByLabel("Release title").fill("First release");
   await form().getByLabel("1.0").check();
   await form().getByLabel("Release notes").fill("The **first** one.");
