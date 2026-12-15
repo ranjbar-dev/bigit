@@ -1,4 +1,5 @@
 "use client";
+import { Loading } from "@/components/ui/spinner";
 import { useContext, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
@@ -13,7 +14,6 @@ import {
   Panel,
   ReadOnlySession,
   Retry,
-  Skeleton,
 } from "@/features/shared/form";
 import { useFormat } from "@/features/shared/format";
 import { LoadMore, usePages } from "@/features/shared/pages";
@@ -253,7 +253,7 @@ export function DeployKeys({ project }: { project: Project }) {
         />
       )}
       {keys.isPending ? (
-        <Skeleton />
+        <Loading variant="panel" />
       ) : keys.isError ? (
         <Retry error={keys.error} refetch={keys.refetch} />
       ) : keys.items.length ? (

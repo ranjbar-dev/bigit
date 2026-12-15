@@ -1,18 +1,12 @@
 "use client";
+import { Loading } from "@/components/ui/spinner";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Input, Select } from "@/components/ui/input";
 import { NotFound } from "@/features/issues/components";
 import { CopyField } from "@/features/content/ui";
-import {
-  Field,
-  Form,
-  Panel,
-  Retry,
-  Section,
-  Skeleton,
-} from "@/features/shared/form";
+import { Field, Form, Panel, Retry, Section } from "@/features/shared/form";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { CurrentPassword, sudo } from "@/features/auth/sudo";
 import { Policy, policyFields } from "@/features/admin/area";
@@ -249,7 +243,7 @@ function Transfer({ group }: { group: Group }) {
   const groups = usePages<Group>(["group", "list"], (query) =>
     api.GET("/api/v1/groups", { params: { query } }),
   );
-  if (groups.isPending) return <Skeleton />;
+  if (groups.isPending) return <Loading variant="page" />;
   if (groups.isError)
     return <Retry error={groups.error} refetch={groups.refetch} />;
   const targets = transferTargets(group, groups.items);

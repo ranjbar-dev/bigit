@@ -103,12 +103,12 @@ const RepositorySettings = dynamic(
     import("@/features/repository/settings").then(
       (module) => module.RepositorySettings,
     ),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const GroupGeneralSettings = dynamic(
   () =>
     import("./group_settings").then((module) => module.GroupGeneralSettings),
-  { loading: () => <Skeleton /> },
+  { loading: () => <Loading variant="page" /> },
 );
 const ContentPages = dynamic(
   () =>
