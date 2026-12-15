@@ -13,7 +13,8 @@
 //! the listed namespaces, so a foreign id cannot probe hidden names.
 //!
 //! Subgroups: direct children that are not deleted and on which the viewer has a group
-//! grant (inherited from an ancestor or direct), ordered by name and id.
+//! grant (inherited from an ancestor or direct), or that hold one of the viewer's direct
+//! memberships (limited visibility), ordered by name and id.
 use super::{Group, Project};
 use sqlx::{PgPool, Result};
 
@@ -188,6 +189,11 @@ pub async fn projects(
 
 /// One page of the group's direct subgroups the viewer can see, by name; `after` is the
 /// last group id of the previous page (looked up among the group's children only).
+///
+/// A subgroup is listed when the viewer has a role on it (an inherited or direct group
+/// grant), or, with no role, when one of the viewer's direct memberships lies inside it
+/// (`member_paths`; listed with `limited`). The second set is derived from the viewer's
+/// membership paths (the child segment below the parent), not by testing every child.
 pub async fn subgroups(
     pool: &PgPool,
     parent: &Group,
@@ -198,13 +204,19 @@ pub async fn subgroups(
 ) -> Result<Vec<Group>> {
     sqlx::query_as!(
         Group,
-        r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days AS grace_days,g.namespace_id,g.name,
-        n.full_path::text AS "full_path!",$3::bigint AS "parent_id?",n.depth,a.level AS "level!",
-        g.description,g.visibility
+        r#"WITH inside AS MATERIALIZED (
+            SELECT DISTINCT ($7::text||'/'||split_part(substr(m.path,length($7::text)+2),'/',1))::citext AS path
+            FROM member_paths($2) m WHERE left(m.path,length($7::text)+1)=$7::text||'/'
+        )
+        SELECT g.id,g.require_2fa,g.two_factor_grace_days AS grace_days,g.namespace_id,g.name,
+        n.full_path::text AS "full_path!",$3::bigint AS "parent_id?",n.depth,
+        coalesce(a.level,0)::smallint AS "level!",g.description,g.visibility,
+        (coalesce(a.level,0)<10) AS "limited!"
         FROM namespaces n JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL
-        JOIN (SELECT namespace_id,max(level) AS level FROM group_grants($2) GROUP BY namespace_id) a
-          ON a.namespace_id=n.id AND a.level>=10
+        LEFT JOIN (SELECT namespace_id,max(level) AS level FROM group_grants($2) GROUP BY namespace_id) a
+          ON a.namespace_id=n.id
         WHERE n.parent_id=$1
+        AND (a.level>=10 OR n.full_path IN (SELECT path FROM inside))
         AND ($4::text IS NULL OR g.name ILIKE $4 OR n.path::text ILIKE $4)
         AND ($5::bigint IS NULL OR (g.name,g.id)>((SELECT c.name FROM groups c
              JOIN namespaces cn ON cn.id=c.namespace_id WHERE c.id=$5 AND cn.parent_id=$1),$5))
@@ -214,7 +226,8 @@ pub async fn subgroups(
         parent.id,
         search,
         after,
-        limit
+        limit,
+        &parent.full_path
     )
     .fetch_all(pool)
     .await

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE members SET expires_at=NULL WHERE source_type='project' AND source_id=$1 AND user_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8067462b186fc29bd2ad5ee910f508e80b82b27101cab20aa9dc3a1293cdf2c5"
+}

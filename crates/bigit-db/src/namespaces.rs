@@ -17,6 +17,10 @@ pub struct Group {
     pub level: i16,
     pub description: String,
     pub visibility: String,
+    /// The viewer has no role in the group (`level` 0) but may see it in a limited way,
+    /// because they are a direct member of a project or group inside it (`member_paths`;
+    /// docs/SECURITY.md "Limited group visibility"). Never set together with a role.
+    pub limited: bool,
 }
 pub struct Project {
     pub default_branch: String,
@@ -88,7 +92,7 @@ pub fn is_conflict(e: &sqlx::Error) -> bool {
 }
 
 pub async fn groups(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Result<Vec<Group>> {
-    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,a.level as "level!",g.description,g.visibility
+    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,a.level as "level!",g.description,g.visibility,false AS "limited!"
         FROM group_grants($1) a JOIN groups g ON g.id=a.group_id
         JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
         WHERE g.id>$2 ORDER BY g.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
@@ -130,10 +134,21 @@ impl<'a> Lookup<'a> {
 }
 pub async fn group(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option<Group>> {
     let (id, path, ns) = key.parts();
-    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,
-        effective_level($1,n.id,NULL) as "level!",g.description,g.visibility FROM groups g JOIN namespaces n ON g.namespace_id=n.id
+    // `limited` holds only without a role (Rust clears it otherwise), so the SQL returns
+    // the raw test: a strict path prefix of one of the viewer's direct memberships (the
+    // same ancestry test as group transfer and delete). Both expressions sit in the select
+    // list, so they run for the matching row only.
+    let row = sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,
+        effective_level($1,n.id,NULL) as "level!",g.description,g.visibility,
+        EXISTS(SELECT 1 FROM member_paths($1) m
+            WHERE left(m.path,length(n.full_path::text)+1)=n.full_path::text||'/') AS "limited!"
+        FROM groups g JOIN namespaces n ON g.namespace_id=n.id
         LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
-        WHERE g.deleted_at IS NULL AND (g.id=$2 OR n.full_path=$3::text::citext OR n.id=$4)"#,viewer,id,path,ns).fetch_optional(pool).await
+        WHERE g.deleted_at IS NULL AND (g.id=$2 OR n.full_path=$3::text::citext OR n.id=$4)"#,viewer,id,path,ns).fetch_optional(pool).await?;
+    Ok(row.map(|g| Group {
+        limited: g.limited && g.level < 10,
+        ..g
+    }))
 }
 pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option<Project>> {
     let (id, path, _) = key.parts();
@@ -205,6 +220,7 @@ pub async fn create_group(
         level: 50,
         description: String::new(),
         visibility: "private".into(),
+        limited: false,
     })
 }
 

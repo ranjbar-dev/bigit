@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.id,g.require_2fa,g.two_factor_grace_days AS grace_days,g.namespace_id,g.name,\n        n.full_path::text AS \"full_path!\",$3::bigint AS \"parent_id?\",n.depth,a.level AS \"level!\",\n        g.description,g.visibility\n        FROM namespaces n JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n        JOIN (SELECT namespace_id,max(level) AS level FROM group_grants($2) GROUP BY namespace_id) a\n          ON a.namespace_id=n.id AND a.level>=10\n        WHERE n.parent_id=$1\n        AND ($4::text IS NULL OR g.name ILIKE $4 OR n.path::text ILIKE $4)\n        AND ($5::bigint IS NULL OR (g.name,g.id)>((SELECT c.name FROM groups c\n             JOIN namespaces cn ON cn.id=c.namespace_id WHERE c.id=$5 AND cn.parent_id=$1),$5))\n        ORDER BY g.name,g.id LIMIT $6",
+  "query": "SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as \"full_path!\",parent.id as \"parent_id?\",n.depth,\n        effective_level($1,n.id,NULL) as \"level!\",g.description,g.visibility,\n        EXISTS(SELECT 1 FROM member_paths($1) m\n            WHERE left(m.path,length(n.full_path::text)+1)=n.full_path::text||'/') AS \"limited!\"\n        FROM groups g JOIN namespaces n ON g.namespace_id=n.id\n        LEFT JOIN groups parent ON parent.namespace_id=n.parent_id\n        WHERE g.deleted_at IS NULL AND (g.id=$2 OR n.full_path=$3::text::citext OR n.id=$4)",
   "describe": {
     "columns": [
       {
@@ -68,7 +68,12 @@
         "ordinal": 6,
         "name": "parent_id?",
         "type_info": "Int8",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "groups",
+            "name": "id"
+          }
+        }
       },
       {
         "ordinal": 7,
@@ -108,15 +113,19 @@
             "name": "visibility"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "limited!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
         "Int8",
-        "Int8",
         "Text",
-        "Int8",
         "Int8"
       ]
     },
@@ -127,12 +136,13 @@
       false,
       false,
       null,
-      null,
+      true,
       false,
       null,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "1038eaad5b7e1b68f45101424950568394e06d2189f20c167a4c650b8b4dbd89"
+  "hash": "a17ff1c8ddc17d735249554e3503f96614cc59ebeab7bd41466a22a04b3f6ca5"
 }
