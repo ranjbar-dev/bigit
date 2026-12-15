@@ -1,14 +1,15 @@
 "use client";
+import { useState } from "react";
 import { useFormat } from "@/features/shared/format";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, GitCommitHorizontal } from "lucide-react";
 import { z } from "zod";
 import { api, read, type Models } from "@/lib/api/client";
-import { Field, Form, Panel, Retry, Skeleton } from "@/features/shared/form";
-import { Input } from "@/components/ui/input";
+import { Form, Panel, Retry, Skeleton } from "@/features/shared/form";
 import { LoadMore } from "@/features/shared/pages";
 import { useGitPages } from "./pages";
+import { RefField } from "./ref-selector";
 import { link, type Project, type Browse } from "./model";
 
 type Commit = Models["Commit"];
@@ -268,6 +269,8 @@ export function Compare({
   pair?: string;
 }) {
   const [from, to] = pair?.split("...") ?? [project.default_branch, ""];
+  const [source, setSource] = useState(from);
+  const [target, setTarget] = useState(to);
   const result = useQuery({
     queryKey: ["compare", project.id, from, to],
     enabled: !!pair,
@@ -293,12 +296,22 @@ export function Compare({
             );
           }}
         >
-          <Field label="From">
-            <Input name="from" defaultValue={from} required />
-          </Field>
-          <Field label="To">
-            <Input name="to" defaultValue={to} required />
-          </Field>
+          <RefField
+            project={project}
+            label="From"
+            name="from"
+            commits
+            value={source}
+            onSelect={setSource}
+          />
+          <RefField
+            project={project}
+            label="To"
+            name="to"
+            commits
+            value={target}
+            onSelect={setTarget}
+          />
         </Form>
       </Panel>
       {pair &&
