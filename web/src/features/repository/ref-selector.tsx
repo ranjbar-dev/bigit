@@ -367,7 +367,10 @@ export function RefSelector({
         }}
       >
         <Icon aria-hidden className="shrink-0" />
+        {/* The name is one text node, "<ref>, <label>": as separate flex
+            items Chrome joins the ref and the label with an extra space. */}
         <span
+          aria-hidden
           className={cn(
             "min-w-0 truncate",
             block ? "flex-1 text-left" : "max-w-48",
@@ -376,7 +379,7 @@ export function RefSelector({
         >
           {value || placeholder}
         </span>
-        <span className="sr-only">, {label}</span>
+        <span className="sr-only">{(value || placeholder) + ", " + label}</span>
         <ChevronDown
           aria-hidden
           className={cn("shrink-0 text-muted", block && "ml-auto")}
