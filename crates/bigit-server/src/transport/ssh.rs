@@ -1,6 +1,6 @@
 use super::*;
 use russh::{
-    Channel, ChannelId, MethodKind, MethodSet,
+    Channel, ChannelId, MethodKind, MethodSet, Pty,
     keys::{Algorithm, PrivateKey},
     server::{self, Auth, ChannelOpenHandle, Msg, Server, Session, VerifiedPublicKey},
 };
@@ -89,12 +89,28 @@ fn parse(command: &[u8]) -> Option<(Service, &str)> {
     Some((Service::parse(name)?, path))
 }
 impl Connection {
-    async fn authorize(&self, command: &[u8]) -> Option<Authorized<Access>> {
-        let (service, path) = parse(command)?;
-        // Recheck key validity when opening a pack, even on an idle connection.
-        let principal = db::ssh_user(&self.pool, self.fingerprint.as_ref()?)
+    /// Rechecks key validity on every request, even on an idle connection.
+    async fn principal(&self) -> Option<db::SshPrincipal> {
+        db::ssh_user(&self.pool, self.fingerprint.as_ref()?)
+            .await
+            .ok()?
+    }
+
+    /// The greeting for `ssh -T`. Deploy keys are anonymous, as in GitLab.
+    async fn welcome(&self) -> Option<String> {
+        let principal = self.principal().await?;
+        if principal.deploy_project.is_some() {
+            return Some("Welcome to BiGit, Anonymous!\n".into());
+        }
+        let name = bigit_db::registry::active_user(&self.pool, principal.user)
             .await
             .ok()??;
+        Some(format!("Welcome to BiGit, @{name}!\n"))
+    }
+
+    async fn authorize(&self, command: &[u8]) -> Option<Authorized<Access>> {
+        let (service, path) = parse(command)?;
+        let principal = self.principal().await?;
         let user = principal.user;
         let target = super::content::target(path)?;
         let (id, repo) = if matches!(target, super::content::Target::Project(_)) {
@@ -185,12 +201,38 @@ impl server::Handler for Connection {
             session.channel_failure(id)
         }
     }
+    /// No terminals. Refuse explicitly: clients match replies to requests in order.
+    async fn pty_request(
+        &mut self,
+        id: ChannelId,
+        _: &str,
+        _: u32,
+        _: u32,
+        _: u32,
+        _: u32,
+        _: &[(Pty, u32)],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_failure(id)
+    }
+    /// There is no shell: greet the key's owner and close, like GitLab.
     async fn shell_request(
         &mut self,
         id: ChannelId,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        session.channel_failure(id)?;
+        let Some(channel) = self.channel.take().filter(|c| c.id() == id) else {
+            return session.channel_failure(id);
+        };
+        let Some(text) = self.welcome().await else {
+            session.channel_failure(id)?;
+            return session.close(id);
+        };
+        session.channel_success(id)?;
+        session.data(id, text)?;
+        session.exit_status_request(id, 0)?;
+        session.eof(id)?;
+        drop(channel);
         session.close(id)
     }
     async fn exec_request(
@@ -203,11 +245,7 @@ impl server::Handler for Connection {
             return session.channel_failure(id);
         };
         if let Some((path, write)) = lfs::parse_authenticate(data) {
-            let principal = match self.fingerprint.as_ref() {
-                Some(fingerprint) => db::ssh_user(&self.pool, fingerprint).await.ok().flatten(),
-                None => None,
-            };
-            let reply = match principal {
+            let reply = match self.principal().await {
                 // LFS for a deploy key: only its own project (checked against the path).
                 Some(p) if p.deploy_project.is_some() => {
                     match db::project_id(&self.pool, path).await.ok().flatten() {

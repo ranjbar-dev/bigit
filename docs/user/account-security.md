@@ -144,6 +144,8 @@ Before your first SSH connection, check that you are talking to the real server.
 
 If they differ, or SSH warns that the host key changed, cancel the connection and check with your administrator through a trusted channel.
 
+Once your key is added, the same command replies `Welcome to BiGit, @your-username!` and closes the connection. BiGit offers no shell. A deploy key is greeted as `Anonymous`.
+
 ## GPG keys and signed commits
 
 BiGit checks GPG and SSH commit signatures and shows a badge on the commit page and on the newest commit in a list: **Verified** or **Unverified**.

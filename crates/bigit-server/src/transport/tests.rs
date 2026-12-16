@@ -135,6 +135,21 @@ pub(super) async fn generate(dir: &Path, name: &str) -> russh::keys::PrivateKey 
     russh::keys::PrivateKey::read_openssh_file(&path).unwrap()
 }
 
+/// Opens a session without a command, as `ssh` (`-T` or `-tt`) does.
+async fn greeting(dir: &Path, addr: std::net::SocketAddr, tty: &str) -> std::process::Output {
+    Command::new("ssh")
+        .args([tty, "-F", "none", "-i", "client"])
+        .args(["-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes"])
+        .args(["-o", "StrictHostKeyChecking=yes"])
+        .args(["-o", "UserKnownHostsFile=known_hosts"])
+        .args(["-p", &addr.port().to_string(), "git@127.0.0.1"])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .unwrap()
+}
+
 async fn clone_git(dir: &Path, url: &str, dest: &str, auth: Option<&str>) -> bool {
     git_client(dir, &["clone", url, dest], auth).await
 }
@@ -190,6 +205,8 @@ async fn real_git_http_and_ssh_clone(pool: PgPool) {
     let auth = credential(&pool, user, "read_repository").await;
     assert!(!clone_git(root, &http_url, "denied-http", Some(&auth)).await);
     assert!(!clone_git(root, &url, "unregistered", None).await);
+    let refused = greeting(root, addr, "-T").await;
+    assert!(!refused.status.success() && refused.stdout.is_empty());
     let parsed =
         bigit_git::parse_ssh("integration", &key.public_key().to_openssh().unwrap(), None).unwrap();
     bigit_db::keys::add_ssh(
@@ -204,6 +221,19 @@ async fn real_git_http_and_ssh_clone(pool: PgPool) {
     .await
     .unwrap()
     .unwrap();
+    let name = bigit_db::registry::active_user(&pool, user)
+        .await
+        .unwrap()
+        .unwrap();
+    let output = greeting(root, addr, "-T").await;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("Welcome to BiGit, @{name}!\n")
+    );
+    // A forced terminal is refused, not left waiting for a reply.
+    let output = greeting(root, addr, "-tt").await;
+    assert!(String::from_utf8_lossy(&output.stderr).contains("PTY allocation request failed"));
     assert!(!clone_git(root, &url, "denied-ssh", None).await);
     ns::add_member(&pool, owner, "group", group.id, user, 20)
         .await
@@ -576,6 +606,9 @@ async fn real_git_deploy_key_clone_is_project_bound(pool: PgPool) {
     .unwrap();
     let own = format!("ssh://git@{addr}/dev/team/demo.git");
     assert!(clone_git(root, &own, "own", None).await);
+    let output = greeting(root, addr, "-T").await;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"Welcome to BiGit, Anonymous!\n");
     assert!(
         !clone_git(
             root,
