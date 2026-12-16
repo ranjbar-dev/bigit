@@ -100,7 +100,10 @@ pub(crate) async fn basic(
         }
         return Err(Status::UNAUTHORIZED);
     }
-    if !identity::throttle(pool, &key(login), identity::Limit::STRICT)
+    // Git sends the password with every request, about three per push: only failures may
+    // use up the limit, so an accepted password returns its attempt below.
+    let bucket = key(login);
+    if !identity::throttle(pool, &bucket, identity::Limit::STRICT)
         .await
         .map_err(|_| ERROR)?
         .allowed
@@ -128,6 +131,7 @@ pub(crate) async fn basic(
             .await
             .map_err(|_| ERROR)?
         {
+            identity::refund(pool, &bucket).await.map_err(|_| ERROR)?;
             return Ok(r.id);
         }
     } else {

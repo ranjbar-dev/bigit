@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rate_limit_buckets SET tokens=greatest(tokens-1,0) WHERE key=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "faed9cbeef6fce54ee98159ab10d988a9408117dae98c825cf1aacbcdfd7ecbc"
+}

@@ -412,6 +412,18 @@ pub async fn throttle(pool: &PgPool, key: &str, limit: Limit) -> Result<Window> 
     }
 }
 
+/// Gives back one attempt taken by [`throttle`], for a bucket that limits failures only.
+/// Taking it first and returning it on success keeps parallel guesses within the limit.
+pub async fn refund(pool: &PgPool, key: &str) -> Result<()> {
+    sqlx::query!(
+        "UPDATE rate_limit_buckets SET tokens=greatest(tokens-1,0) WHERE key=$1",
+        key
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn credentials(pool: &PgPool, login: &str) -> Result<Option<Credentials>> {
     sqlx::query_as!(Credentials,r#"SELECT id,password_hash,
        (state='active' AND NOT is_bot AND (locked_until IS NULL OR locked_until<=now())) AS "active!",

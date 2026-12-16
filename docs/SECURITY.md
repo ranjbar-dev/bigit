@@ -18,6 +18,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 - **Passwords:** Argon2id with `m=64MiB, t=3, p=1`, parameters versioned in the hash string, and rehash on login if the parameters change. At least 12 characters and at most 128, plus a check against the top-100k breached password list bundled in the binary.
 - **Login:** responses take a constant time (dummy hash for unknown users) and never reveal whether a user exists.
   - Rate limits: 10 attempts per 15 minutes per IP plus username. After 20 failures the account is soft-locked for 30 minutes, and the user gets an email.
+  - Git and LFS over HTTPS send the password with every request, so there only failed attempts use up the limit. An attempt is taken before the password is checked and returned when it is accepted, so parallel guesses stay within the limit; once it is used up, even the correct password is refused until the window ends.
 - **TOTP:** SHA-1, 6 digits, 30 s period, ±1 step accepted. Each code is single-use, tracked by the last used step. The secret is AEAD-encrypted. There are 10 recovery codes, hashed.
 - **WebAuthn:** webauthn-rs with RP ID `bigit.nshub.net`. Discoverable credentials are used for passkeys, and user verification is preferred.
 - **2FA enforcement:** the instance or group flag forces users through 2FA setup after the grace period. While 2FA is enabled, Git over HTTPS refuses passwords and requires a PAT.

@@ -646,3 +646,42 @@ async fn real_git_deploy_key_clone_is_project_bound(pool: PgPool) {
     );
     assert!(!clone_git(root, &own, "removed", None).await);
 }
+
+/// Git sends the password with every request: correct ones never use up the limit, wrong
+/// ones still do, and an exhausted limit refuses even the correct password.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn only_failed_passwords_use_up_the_git_limit(pool: PgPool) {
+    let user = signed_in(&pool, false, false).await.user_id;
+    let password = bigit_crypto::token().unwrap();
+    let hash = bigit_crypto::hash_password(password.clone()).await.unwrap();
+    sqlx::query!(
+        "UPDATE users SET password_hash=$2,email_verified_at=now() WHERE id=$1",
+        user,
+        hash.expose_secret()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let name = bigit_db::registry::active_user(&pool, user)
+        .await
+        .unwrap()
+        .unwrap();
+    let wrong = bigit_crypto::token().unwrap();
+    let attempt = |secret: &SecretString| {
+        crate::refs::basic(&pool, &name, secret.clone(), "192.0.2.1", true, 0)
+    };
+    for _ in 0..25 {
+        assert_eq!(attempt(&password).await, Ok(user));
+    }
+    for _ in 0..5 {
+        assert_eq!(attempt(&wrong).await, Err(Status::UNAUTHORIZED));
+    }
+    // A success returns its own attempt only, never the failures before it.
+    assert_eq!(attempt(&password).await, Ok(user));
+    for _ in 0..5 {
+        assert_eq!(attempt(&wrong).await, Err(Status::UNAUTHORIZED));
+    }
+    for secret in [&wrong, &password] {
+        assert_eq!(attempt(secret).await, Err(Status::TOO_MANY_REQUESTS));
+    }
+}
