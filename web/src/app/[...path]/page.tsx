@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Overview } from "@/features/namespaces/resources";
-import { repositoryRoute } from "@/features/repository/model";
+import { decodeRoute, repositoryRoute } from "@/features/repository/model";
 import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
 import { ciRoute } from "@/features/ci/model";
@@ -13,7 +13,8 @@ export default async function Resource({
 }: {
   params: Promise<{ path: string[] }>;
 }) {
-  const { path } = await params;
+  const path = decodeRoute((await params).path);
+  if (!path) notFound();
   const index = path.indexOf("-");
   const parts = index < 0 ? path : path.slice(0, index);
   const route = index < 0 ? [] : path.slice(index + 1);

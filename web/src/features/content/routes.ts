@@ -65,10 +65,8 @@ const id = (value: string | undefined) =>
 export function safe(parts: string[]) {
   return parts.every(
     (part) =>
-      part.length > 0 &&
       part.length <= 1024 &&
-      part !== "." &&
-      part !== ".." &&
+      part.split("/").every((name) => !["", ".", ".."].includes(name)) &&
       !/[\p{Cc}\\]/u.test(part),
   );
 }

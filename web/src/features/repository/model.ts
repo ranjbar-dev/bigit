@@ -16,6 +16,17 @@ export function link(
       .join("/")
   );
 }
+/**
+ * The URL segments of a page. Next.js passes them percent-encoded, so `feat%2Fone`
+ * must become `feat/one`; undefined when an escape is malformed.
+ */
+export function decodeRoute(segments: string[]) {
+  try {
+    return segments.map(decodeURIComponent);
+  } catch {
+    return undefined;
+  }
+}
 const forbidden = /[\p{Cc}\\]/u;
 export function validParts(parts: string[]) {
   return parts.every(
