@@ -817,7 +817,7 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Decision:** `GET /projects/:id/repository/checksums?sha=` (same access as source archives) returns a `sha256sum -c` manifest of every regular file of the revision, offered as **SHA256SUMS** beside the zip and tar.gz downloads. It is computed on request, and each file's Git object ID is recomputed from the same bytes; a mismatch answers 422 and is logged. `RepositoryFile` gained `sha256`, shown on the file page (files up to the 1 MiB preview limit).
 - **Consequences:** nothing is stored, so existing repositories are covered without a migration. A run reads the whole revision: at most 2 run at once (then 429), each limited to 120 seconds (then 413). Per-file checksums were chosen over a checksum of the archive, whose compressed bytes can change with the Git version. Checksums cover the content stored in Git (LFS pointers, no line-ending conversion), skip symbolic links and submodules, and are not signed.
 
-## 2026-12-17 - Security review of c67e01f: files withheld from AI agents, redaction, import origin, registry orphans
+## 2026-12-16 - Security review of c67e01f: files withheld from AI agents, redaction, import origin, registry orphans
 - **Context:** an external static review found no critical or high issue and five smaller ones. All five were confirmed in the code.
 - **Decision:**
   - F-01, F-02: the runner's `prepare` helper removes sensitive files and agent instruction and settings files from the sandbox checkout (`bigit_core::ai::withheld_path`) and marks them `skip-worktree`. The CLIs also start with project settings, project MCP servers and project documents off.

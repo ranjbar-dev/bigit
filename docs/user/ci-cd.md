@@ -232,6 +232,8 @@ When the same key is defined more than once, the later source in this list wins:
 
 Values are write-only: after you save a variable, BiGit never shows its value again. To change it, edit the variable and enter a new value; leave the field empty to keep the current one.
 
+A project's **Variables** list also shows the variables it gets from its groups, with a **Group** flag and a link to the group that defines them. Change them in that group's CI/CD settings. **Overridden** means that a variable with the same key and environment scope in the project, or in a closer group, is used instead.
+
 > Masking reduces the risk of leaks, but a job script can still send a value elsewhere. Use protected variables for secrets that only trusted branches need.
 
 ## Runners

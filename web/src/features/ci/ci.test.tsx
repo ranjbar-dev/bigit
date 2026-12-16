@@ -58,7 +58,7 @@ import {
   successRate,
   testDuration,
 } from "./tests";
-import { variableSchema, type VariableDraft } from "./variables";
+import { Variables, variableSchema, type VariableDraft } from "./variables";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/eng/web/-/merge_requests/3",
@@ -563,6 +563,57 @@ describe("lint mapping", () => {
     ).toEqual([
       ["build", 2],
       ["test", 1],
+    ]);
+  });
+});
+
+describe("inherited variables", () => {
+  const entry = (key: string, extra: object = {}) => ({
+    key,
+    variable_type: "env_var",
+    protected: false,
+    masked: false,
+    raw: true,
+    environment_scope: "*",
+    description: null,
+    ...extra,
+  });
+  it("lists group variables read-only, flagged and linked to their group", async () => {
+    vi.spyOn(api, "GET").mockImplementation(((path: string) =>
+      Promise.resolve({
+        response: new Response(),
+        data: path.endsWith("/inherited_variables")
+          ? [
+              entry("SSH_KEY", { group_path: "eng" }),
+              entry("SSH_IP", { group_path: "eng" }),
+              entry("SSH_IP", { group_path: "eng/ops" }),
+              entry("OWN", { group_path: "eng" }),
+            ]
+          : [entry("OWN")],
+      })) as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Variables scope={{ kind: "project", id: 7 }} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("SSH_KEY");
+    const rows = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => ({
+        key: row.querySelector("code")?.textContent,
+        group: row.querySelector("a")?.getAttribute("href"),
+        overridden: row.textContent.includes("Overridden"),
+        editable: !!row.querySelector("button"),
+      }));
+    const eng = "/eng/-/settings/ci_cd";
+    const ops = "/eng/ops/-/settings/ci_cd";
+    expect(rows).toEqual([
+      { key: "OWN", group: undefined, overridden: false, editable: true },
+      { key: "SSH_IP", group: ops, overridden: false, editable: false },
+      { key: "SSH_KEY", group: eng, overridden: false, editable: false },
+      { key: "SSH_IP", group: eng, overridden: true, editable: false },
+      { key: "OWN", group: eng, overridden: true, editable: false },
     ]);
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, X } from "lucide-react";
@@ -40,6 +41,17 @@ function list(scope: VariableScope) {
       });
     return api.GET("/api/v1/admin/ci/variables", { params: { query } });
   });
+}
+
+function listInherited(project: number) {
+  return readAll<Models["InheritedCiVariable"]>((cursor) =>
+    api.GET("/api/v1/projects/{id}/inherited_variables", {
+      params: {
+        path: { id: String(project) },
+        query: cursor ? { after: cursor } : undefined,
+      },
+    }),
+  );
 }
 
 function create(scope: VariableScope, body: Models["CiVariableInput"]) {
@@ -498,6 +510,26 @@ function Flag({ children }: { children: string }) {
   );
 }
 
+type Inherited = Models["InheritedCiVariable"];
+const variableId = (v: Pick<CiVariable, "key" | "environment_scope">) =>
+  v.key + "\u0000" + v.environment_scope;
+
+/**
+ * Group variables, closest group first, each with whether the project or a closer
+ * group defines the same key and environment scope.
+ */
+export function inheritedRows(own: CiVariable[], inherited: Inherited[]) {
+  const seen = new Set(own.map(variableId));
+  const depth = (v: Inherited) => v.group_path.split("/").length;
+  return inherited
+    .toSorted((a, b) => depth(b) - depth(a))
+    .map((variable) => {
+      const overridden = seen.has(variableId(variable));
+      seen.add(variableId(variable));
+      return { variable, overridden };
+    });
+}
+
 /** GitLab's CI/CD variables table for a project, a group or the instance. */
 export function Variables({
   scope,
@@ -508,7 +540,23 @@ export function Variables({
 }) {
   const variables = useQuery({
     queryKey: scopeKey(scope),
-    queryFn: () => list(scope),
+    queryFn: async () => {
+      const [own, inherited] = await Promise.all([
+        list(scope),
+        scope.kind === "project" ? listInherited(scope.id) : [],
+      ]);
+      return [
+        ...own.map((variable) => ({
+          variable,
+          group: undefined,
+          overridden: false,
+        })),
+        ...inheritedRows(own, inherited).map((row) => ({
+          ...row,
+          group: row.variable.group_path,
+        })),
+      ];
+    },
   });
   const [dialog, setDialog] = useState<{
     variable?: CiVariable;
@@ -559,8 +607,8 @@ export function Variables({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {variables.data.map((variable) => (
-                <tr key={variable.key + "\u0000" + variable.environment_scope}>
+              {variables.data.map(({ variable, group, overridden }) => (
+                <tr key={(group ?? "") + "\u0000" + variableId(variable)}>
                   <td className="p-3">
                     <div className="grid gap-1">
                       <code className="font-mono font-semibold wrap-anywhere">
@@ -571,11 +619,21 @@ export function Variables({
                           {variable.description}
                         </span>
                       )}
-                      <span className="flex flex-wrap gap-1">
+                      <span className="flex flex-wrap items-center gap-1">
+                        {group && <Flag>Group</Flag>}
+                        {overridden && <Flag>Overridden</Flag>}
                         {variable.variable_type === "file" && <Flag>File</Flag>}
                         {variable.protected && <Flag>Protected</Flag>}
                         {variable.masked && <Flag>Masked</Flag>}
                         {!variable.raw && <Flag>Expanded</Flag>}
+                        {group && (
+                          <Link
+                            className="text-xs text-accent wrap-anywhere hover:underline"
+                            href={"/" + group + "/-/settings/ci_cd"}
+                          >
+                            {group}
+                          </Link>
+                        )}
                       </span>
                     </div>
                   </td>
@@ -588,7 +646,7 @@ export function Variables({
                     </td>
                   )}
                   <td className="p-3 text-right">
-                    {editable && (
+                    {editable && !group && (
                       <Button
                         variant="ghost"
                         size="icon"

@@ -30,6 +30,7 @@ pub(crate) fn register(mut app: axum::Router) -> axum::Router {
     app = api::reset_group_registration_token(app, reset_group_token);
     app = api::reset_instance_registration_token(app, reset_instance_token);
     app = api::project_variables(app, project_variables);
+    app = api::inherited_variables(app, inherited_variables);
     app = api::create_project_variable(app, create_project_variable);
     app = api::update_project_variable(app, update_project_variable);
     app = api::delete_project_variable(app, delete_project_variable);
@@ -570,6 +571,39 @@ async fn project_variables(
 ) -> Result<Json<Vec<api::CiVariable>>> {
     let ctx = project(&a, &id, MAINTAINER).await?;
     list_variables(&a.pool, "project", ctx.project.id, q.after).await
+}
+/// Names and flags of the group variables the project's jobs get, for the people who manage
+/// its own variables. They may have no role in those groups, so nothing else is shown.
+async fn inherited_variables(
+    a: Authorized,
+    Path(id): Path<String>,
+    Query(q): Query<After>,
+) -> Result<Response> {
+    let ctx = project(&a, &id, MAINTAINER).await?;
+    let rows = vdb::inherited(&a.pool, ctx.project.id, q.after.unwrap_or(0), 100)
+        .await
+        .map_err(internal)?;
+    let next = (rows.len() == 100).then(|| rows[99].id);
+    let body: Vec<_> = rows
+        .into_iter()
+        .map(|v| api::InheritedCiVariable {
+            key: v.key,
+            variable_type: v.var_type,
+            protected: v.protected,
+            masked: v.masked,
+            raw: v.raw,
+            environment_scope: v.environment_scope,
+            description: v.description,
+            group_path: v.group_path,
+        })
+        .collect();
+    let mut response = Json(body).into_response();
+    if let Some(next) = next {
+        response
+            .headers_mut()
+            .insert("x-next-cursor", axum::http::HeaderValue::from(next));
+    }
+    Ok(response)
 }
 async fn create_project_variable(
     a: Authorized,

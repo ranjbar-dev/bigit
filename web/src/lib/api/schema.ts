@@ -1615,6 +1615,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/inherited_variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inherited_variables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/issues": {
         parameters: {
             query?: never;
@@ -6201,6 +6217,19 @@ export interface components {
         ImportedProject: {
             import: components["schemas"]["ImportStatus"];
             project: components["schemas"]["Project"];
+        };
+        /** @description A variable a project gets from one of its groups. */
+        InheritedCiVariable: {
+            description?: string | null;
+            environment_scope: string;
+            /** @description Full path of the group that defines it. */
+            group_path: string;
+            key: string;
+            masked: boolean;
+            protected: boolean;
+            raw: boolean;
+            /** @description `env_var` or `file` */
+            variable_type: string;
         };
         Invite: {
             email: string;
@@ -15663,6 +15692,43 @@ export interface operations {
                 };
             };
             /** @description Not found, no access, or not imported */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    inherited_variables: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InheritedCiVariable"][];
+                };
+            };
+            /** @description Maintainer role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
             404: {
                 headers: {
                     [name: string]: unknown;

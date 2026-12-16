@@ -404,6 +404,22 @@ pub struct CiVariable {
     pub description: Option<String>,
 }
 
+/// A variable a project gets from one of its groups.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InheritedCiVariable {
+    pub key: String,
+    /// `env_var` or `file`
+    pub variable_type: String,
+    pub protected: bool,
+    pub masked: bool,
+    pub raw: bool,
+    pub environment_scope: String,
+    pub description: Option<String>,
+    /// Full path of the group that defines it.
+    pub group_path: String,
+}
+
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CiVariableInput {
@@ -1274,6 +1290,17 @@ endpoint!(
     )
 );
 endpoint!(
+    inherited_variables,
+    get,
+    "/api/v1/projects/{id}/inherited_variables",
+    params(("id" = String, Path), ("after" = Option<i64>, Query)),
+    responses(
+        (status = 200, body = Vec<InheritedCiVariable>),
+        (status = 403, description = "Maintainer role required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
     create_project_variable,
     post,
     "/api/v1/projects/{id}/variables",
@@ -1886,6 +1913,7 @@ endpoint!(
         reset_group_registration_token,
         reset_instance_registration_token,
         project_variables,
+        inherited_variables,
         create_project_variable,
         update_project_variable,
         delete_project_variable,
@@ -1952,6 +1980,7 @@ endpoint!(
         UpdateRunner,
         RegistrationToken,
         CiVariable,
+        InheritedCiVariable,
         CiVariableInput,
         CiVariableUpdate,
         ScheduleVariable,

@@ -1,0 +1,121 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id,v.key,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope,\n  n.full_path::text AS \"group_path!\"\n FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id\n WHERE v.scope_type='group' AND v.id>$2\n  AND v.scope_id=ANY(ancestor_group_ids((SELECT p.namespace_id FROM projects p WHERE p.id=$1)))\n ORDER BY v.id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "masked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "masked"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "protected",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "protected"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "raw",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "raw"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "var_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "var_type"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "environment_scope",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "environment_scope"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "group_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "989ed1dc102aab644050bb95361cc78f4e4b4afac0ba6c6df02f1bf027f2d09a"
+}

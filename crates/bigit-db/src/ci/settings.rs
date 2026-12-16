@@ -41,6 +41,43 @@ pub async fn variables(
     .await
 }
 
+/// A group variable as the projects below it see it: never its value.
+#[derive(Clone, Debug)]
+pub struct InheritedVariable {
+    pub id: i64,
+    pub key: String,
+    pub description: Option<String>,
+    pub masked: bool,
+    pub protected: bool,
+    pub raw: bool,
+    pub var_type: String,
+    pub environment_scope: String,
+    pub group_path: String,
+}
+
+/// The variables `project` inherits from its groups, at any depth, keyset on id.
+pub async fn inherited(
+    pool: &PgPool,
+    project: i64,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<InheritedVariable>> {
+    sqlx::query_as!(
+        InheritedVariable,
+        r#"SELECT v.id,v.key,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope,
+  n.full_path::text AS "group_path!"
+ FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id
+ WHERE v.scope_type='group' AND v.id>$2
+  AND v.scope_id=ANY(ancestor_group_ids((SELECT p.namespace_id FROM projects p WHERE p.id=$1)))
+ ORDER BY v.id LIMIT $3"#,
+        project,
+        after,
+        limit
+    )
+    .fetch_all(pool)
+    .await
+}
+
 /// The variables a job of `project` sees, lowest precedence first: instance, groups (root
 /// first), project.
 pub async fn effective(pool: &PgPool, project: i64, namespace: i64) -> Result<Vec<VariableRow>> {

@@ -3407,3 +3407,61 @@ fn badge_escapes_and_cron_rejects_garbage() {
         Some(86_400)
     );
 }
+
+/// A project's Maintainers see which variables its groups give it, never their values.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn projects_list_the_variables_of_their_groups(pool: PgPool) {
+    let f = fixture(&pool, 97141, "team", PIPE).await;
+    let outsider = signed_in(&pool, false, false).await;
+    let other = bigit_db::namespaces::create_group(
+        &pool,
+        outsider.user_id,
+        None,
+        "Elsewhere".into(),
+        "elsewhere",
+    )
+    .await
+    .unwrap()
+    .id;
+    ok(
+        &pool,
+        "POST",
+        &format!("/groups/{}/variables", f.group_id),
+        &f.owner,
+        json!({"key":"SSH_KEY","value":"hunter2-hunter2","masked":true,"description":"Deploy"}),
+    )
+    .await;
+    ok(
+        &pool,
+        "POST",
+        &format!("/groups/{other}/variables"),
+        &outsider,
+        json!({"key":"FOREIGN","value":"x"}),
+    )
+    .await;
+    ok(
+        &pool,
+        "POST",
+        &format!("{}/variables", f.base),
+        &f.maintainer,
+        json!({"key":"OWN","value":"x"}),
+    )
+    .await;
+    let url = format!("{}/inherited_variables", f.base);
+    let list = ok(&pool, "GET", &url, &f.maintainer, json!(null)).await;
+    assert_eq!(
+        list,
+        json!([{"key":"SSH_KEY","variable_type":"env_var","protected":false,"masked":true,
+            "raw":false,"environment_scope":"*","description":"Deploy","group_path":"team"}])
+    );
+    for (session, expected) in [
+        (None, 404),
+        (Some(&outsider), 404),
+        (Some(&f.developer), 403),
+    ] {
+        assert_eq!(
+            code(&pool, "GET", &url, session, json!(null)).await,
+            expected
+        );
+    }
+}

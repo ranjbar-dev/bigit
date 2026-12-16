@@ -7886,6 +7886,52 @@
         }
       }
     },
+    "/api/v1/projects/{id}/inherited_variables": {
+      "get": {
+        "tags": [],
+        "operationId": "inherited_variables",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InheritedCiVariable"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Maintainer role required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/issues": {
       "get": {
         "tags": [],
@@ -27101,6 +27147,51 @@
           },
           "project": {
             "$ref": "#/components/schemas/Project"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InheritedCiVariable": {
+        "type": "object",
+        "description": "A variable a project gets from one of its groups.",
+        "required": [
+          "key",
+          "variable_type",
+          "protected",
+          "masked",
+          "raw",
+          "environment_scope",
+          "group_path"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "environment_scope": {
+            "type": "string"
+          },
+          "group_path": {
+            "type": "string",
+            "description": "Full path of the group that defines it."
+          },
+          "key": {
+            "type": "string"
+          },
+          "masked": {
+            "type": "boolean"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "raw": {
+            "type": "boolean"
+          },
+          "variable_type": {
+            "type": "string",
+            "description": "`env_var` or `file`"
           }
         },
         "additionalProperties": false
