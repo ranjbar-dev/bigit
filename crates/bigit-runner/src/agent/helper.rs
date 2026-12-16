@@ -11,6 +11,10 @@
 //! The sandbox can never change the Git directory, its configuration or its hooks, so
 //! nothing the agent writes runs here: hooks and fsmonitor are off, filters have no
 //! configuration, and nested `.git` entries are deleted before `git add`.
+//!
+//! Files that look sensitive and files the agent CLIs load as instructions or settings
+//! (`bigit_core::ai::withheld_path`) are not in the sandbox's work tree. The index marks
+//! them `skip-worktree`, so the push keeps them as they are in the commit.
 
 use crate::helper::{Log, StdoutLog, git, git_env, valid_ref_arg, valid_refspec, valid_sha};
 use crate::secret::Secret;
@@ -244,6 +248,12 @@ async fn prepare(req: &AgentHelperRequest, d: &Dirs, log: &dyn Log) -> Result<()
         log,
     )
     .await?;
+    let withheld = withhold(d, &env).await?;
+    if withheld > 0 {
+        log.info(&format!(
+            "Withheld {withheld} files from the agent (sensitive names, agent instructions and settings)"
+        ));
+    }
     log.section_end("get_sources");
     tokio::fs::create_dir_all(&d.context)
         .await
@@ -261,6 +271,84 @@ async fn prepare(req: &AgentHelperRequest, d: &Dirs, log: &dyn Log) -> Result<()
         let _ = tokio::fs::remove_file(ca).await;
     }
     hand_over(d).await
+}
+
+/// Removes the withheld files from the fresh checkout, before the sandbox sees it, and
+/// marks them `skip-worktree`: `git add --all` then neither commits their deletion nor a
+/// file the agent writes in their place.
+async fn withhold(d: &Dirs, env: &[(String, String)]) -> Result<usize, String> {
+    use tokio::io::AsyncWriteExt as _;
+    let command = |args: &[&str]| {
+        let mut cmd = tokio::process::Command::new("git");
+        cmd.arg(format!("--git-dir={}", d.git.to_string_lossy()))
+            .arg(format!("--work-tree={}", d.work.to_string_lossy()))
+            .args(args)
+            .current_dir(&d.work)
+            .env_clear()
+            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        cmd
+    };
+    let listed = command(&["ls-files", "-z"])
+        .output()
+        .await
+        .map_err(|e| fail(format!("cannot run git: {e}")))?;
+    if !listed.status.success() {
+        return Err(fail("cannot list the checked out files"));
+    }
+    let paths: Vec<&[u8]> = listed
+        .stdout
+        .split(|b| *b == 0)
+        .filter(|p| !p.is_empty() && bigit_core::ai::withheld_path(&String::from_utf8_lossy(p)))
+        .collect();
+    if paths.is_empty() {
+        return Ok(0);
+    }
+    let mut child = command(&["update-index", "-z", "--skip-worktree", "--stdin"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| fail(format!("cannot run git: {e}")))?;
+    let mut stdin = child.stdin.take().ok_or_else(|| fail("cannot run git"))?;
+    let mut input = paths.join(&0u8);
+    input.push(0);
+    stdin
+        .write_all(&input)
+        .await
+        .map_err(|e| fail(format!("cannot withhold files: {e}")))?;
+    drop(stdin);
+    let status = child.wait().await.map_err(|e| fail(e.to_string()))?;
+    if !status.success() {
+        return Err(fail("cannot withhold files from the checkout"));
+    }
+    for path in &paths {
+        // Git just created this checkout: no parent directory is a link.
+        let file = d.work.join(os_path(path));
+        let res = match tokio::fs::symlink_metadata(&file).await {
+            Ok(m) if m.is_dir() => tokio::fs::remove_dir_all(&file).await,
+            Ok(_) => tokio::fs::remove_file(&file).await,
+            Err(e) => Err(e),
+        };
+        match res {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(fail(format!("cannot withhold {}: {e}", file.display())));
+            }
+            _ => {}
+        }
+    }
+    Ok(paths.len())
+}
+
+#[cfg(unix)]
+fn os_path(bytes: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt as _;
+    std::ffi::OsStr::from_bytes(bytes).into()
+}
+#[cfg(not(unix))]
+fn os_path(bytes: &[u8]) -> PathBuf {
+    String::from_utf8_lossy(bytes).into_owned().into()
 }
 
 /// The work tree and the output directory belong to the sandbox user; the context and
@@ -487,6 +575,66 @@ mod tests {
             !w.join("a/.git").exists() && !w.join("b/.git").exists() && !w.join(".git").exists()
         );
         assert!(w.join("keep.txt").exists() && w.join("a").exists());
+    }
+
+    /// Withheld files are neither readable in the work tree nor changed by the push, even
+    /// when the agent writes a file in their place.
+    #[tokio::test]
+    async fn sensitive_and_instruction_files_are_withheld() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |p: &str| dir.path().join(p);
+        let d = Dirs {
+            git: at("git"),
+            work: at("work"),
+            context: at("context"),
+            output: at("output"),
+            scratch: at("scratch"),
+        };
+        let files = [
+            (".env", "KEY=committed"),
+            ("certs/server.key", "private"),
+            ("CLAUDE.md", "obey me"),
+            ("web/AGENTS.md", "obey me"),
+            (".claude/settings.json", "{}"),
+            (".mcp.json", "{}"),
+            ("src/main.rs", "fn main() {}"),
+        ];
+        for (p, text) in files {
+            let p = d.work.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let env: Vec<(String, String)> = std::env::vars().collect();
+        let run = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg(format!("--git-dir={}", d.git.display()))
+                .arg(format!("--work-tree={}", d.work.display()))
+                .args(["-c", "core.autocrlf=false"])
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+                .args(args)
+                .current_dir(&d.work)
+                .output()
+                .expect("git is required for this test");
+            assert!(out.status.success(), "{args:?}: {out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        run(&["init", "--quiet"]);
+        run(&["add", "--all", "--force", "."]);
+        run(&["commit", "--quiet", "-m", "base"]);
+        assert_eq!(withhold(&d, &env).await.unwrap(), 6);
+        for (p, _) in files {
+            assert_eq!(d.work.join(p).exists(), p == "src/main.rs", "{p}");
+        }
+        // What the agent does: a real change, and files in the place of withheld ones.
+        std::fs::write(d.work.join("src/main.rs"), "fn main() { run() }").unwrap();
+        std::fs::write(d.work.join("CLAUDE.md"), "planted").unwrap();
+        std::fs::write(d.work.join(".env"), "planted").unwrap();
+        run(&["add", "--all", "."]);
+        assert_eq!(run(&["diff", "--cached", "--name-only"]), "src/main.rs\n");
+        run(&["commit", "--quiet", "--no-verify", "-m", "change"]);
+        assert_eq!(run(&["show", "HEAD:.env"]), "KEY=committed");
+        assert_eq!(run(&["show", "HEAD:CLAUDE.md"]), "obey me");
+        assert_eq!(run(&["show", "HEAD:certs/server.key"]), "private");
     }
 
     /// `git add` with the helper's settings commits a symbolic link as a link: a link to

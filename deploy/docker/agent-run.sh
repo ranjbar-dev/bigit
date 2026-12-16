@@ -48,7 +48,11 @@ claude)
         tools="Read,Grep,Glob,LS"
         mode=default
     fi
+    # The checkout holds no instruction or settings files (the helper withholds them);
+    # these flags also keep the CLI from loading any from the work tree.
     exec claude -p \
+        --setting-sources user \
+        --strict-mcp-config \
         --output-format json \
         --max-turns "$turns" \
         --permission-mode "$mode" \
@@ -85,7 +89,9 @@ EOF
     else
         sandbox=read-only
     fi
+    # As for Claude: no AGENTS.md from the work tree.
     exec codex exec \
+        -c project_doc_max_bytes=0 \
         --json \
         --skip-git-repo-check \
         --sandbox "$sandbox" \

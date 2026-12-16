@@ -400,6 +400,22 @@ impl LocalDisk {
             .await
     }
 
+    /// Registry blobs whose digest starts with the byte `shard`, last modified more than
+    /// `max_age` ago.
+    pub async fn stale_registry_blobs(
+        &self,
+        shard: u8,
+        max_age: Duration,
+    ) -> Result<Vec<Sha256Digest>, StorageError> {
+        let shard = format!("{shard:02x}");
+        self.stale_in(
+            &["registry", "blobs", "sha256", &shard],
+            max_age,
+            Sha256Digest::from_hex,
+        )
+        .await
+    }
+
     /// Package uploads (`StorageKey::package_upload`) last modified more than `max_age`
     /// ago: left behind by crashed or abandoned publishes.
     pub async fn stale_package_uploads(

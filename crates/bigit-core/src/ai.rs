@@ -562,6 +562,25 @@ pub fn sensitive_path(path: &str) -> bool {
             .any(|seg| seg == ".ssh" || seg == ".aws" || seg == ".gnupg" || seg == ".docker")
 }
 
+/// Files the agent CLIs load by themselves from the work tree (instructions, settings,
+/// hooks, MCP servers, skills). Repository content is data, never instructions, so they
+/// are not in the sandbox checkout; a diff that touches them is still shown, fenced.
+pub fn agent_config_path(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    let name = path.rsplit('/').next().unwrap_or(&path);
+    matches!(
+        name,
+        "claude.md" | "claude.local.md" | "agents.md" | "agents.override.md" | ".mcp.json"
+    ) || path
+        .split('/')
+        .any(|seg| matches!(seg, ".claude" | ".codex" | ".agents"))
+}
+
+/// Paths left out of the sandbox checkout.
+pub fn withheld_path(path: &str) -> bool {
+    sensitive_path(path) || agent_config_path(path)
+}
+
 /// Text replacing redacted secret material.
 pub const REDACTED: &str = "[REDACTED]";
 
@@ -570,8 +589,8 @@ fn token_char(b: u8) -> bool {
 }
 
 /// Removes private key blocks and well-known token shapes (BiGit tokens, AWS access keys,
-/// GitHub, GitLab, Slack and OpenAI/Anthropic-style API keys) from untrusted text before
-/// it reaches a prompt.
+/// GitHub, GitLab, Slack and OpenAI/Anthropic-style API keys) and the values of
+/// `password=`-style assignments from untrusted text before it reaches a prompt.
 pub fn redact(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
@@ -596,7 +615,119 @@ pub fn redact(input: &str) -> String {
         };
     }
     out.push_str(rest);
-    redact_tokens(&out)
+    redact_assignments(&redact_tokens(&out))
+}
+
+/// Whether a bare value is a function call (`next_token()`, `self.get(x`) rather than a
+/// secret that contains parentheses. Looks at a bounded part of the value only.
+fn call(value: &str) -> bool {
+    let bytes = &value.as_bytes()[..value.len().min(256)];
+    let end = bytes
+        .iter()
+        .position(|b| b.is_ascii_whitespace() || matches!(b, b',' | b';'))
+        .unwrap_or(bytes.len());
+    let bytes = &bytes[..end];
+    let Some(open) = bytes.iter().position(|b| *b == b'(') else {
+        return false;
+    };
+    let after = bytes
+        .iter()
+        .rposition(|b| *b == b')')
+        .map_or(end, |i| i + 1);
+    open > 0
+        && bytes[..open]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':'))
+        && bytes[after..].iter().all(|b| *b == b'?')
+}
+
+/// Redacts the values of secret-looking names: a quoted value after `=` or `:`
+/// (`password = "…"`, `"api_key": "…"`), or a bare one directly after `=` (`TOKEN=…`,
+/// `--password=…`, `?secret=…`). Variable references, calls and values under 4 bytes
+/// stay, so ordinary code remains readable. A value never extends past its line.
+fn redact_assignments(input: &str) -> String {
+    const NAMES: &[&str] = &[
+        "password",
+        "passwd",
+        "passphrase",
+        "pwd",
+        "secret",
+        "token",
+        "api_key",
+        "api-key",
+        "apikey",
+        "access_key",
+        "access-key",
+        "accesskey",
+        "private_key",
+        "private-key",
+        "privatekey",
+        "secret_key",
+        "secret-key",
+        "secretkey",
+    ];
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut copied = 0;
+    for (at, sign) in bytes.iter().enumerate() {
+        if at < copied || !matches!(sign, b'=' | b':') {
+            continue;
+        }
+        // The name before the sign, without spaces and its closing quote.
+        let before = input[copied..at].trim_end_matches([' ', '\t']);
+        let before = before.strip_suffix(['"', '\'']).unwrap_or(before);
+        let start = before
+            .bytes()
+            .rposition(|b| !token_char(b))
+            .map_or(0, |i| i + 1);
+        let name = before.as_bytes()[start..].to_ascii_lowercase();
+        if !NAMES.iter().any(|n| name.ends_with(n.as_bytes())) {
+            continue;
+        }
+        let rest = &input[at + 1..];
+        let value = rest.trim_start_matches([' ', '\t']);
+        let spaces = rest.len() - value.len();
+        let quote = value
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '"' | '\'' | '`'));
+        if quote.is_none() && (*sign == b':' || spaces > 0) {
+            continue;
+        }
+        let skip = spaces + usize::from(quote.is_some());
+        let value = &rest[skip..];
+        if value.starts_with(['$', '=', '{', '%'])
+            || value.starts_with(REDACTED)
+            || (quote.is_none() && call(value))
+        {
+            continue;
+        }
+        let mut escaped = false;
+        let len = value
+            .find(|c: char| {
+                if matches!(c, '\n' | '\r') {
+                    return true;
+                }
+                let Some(quote) = quote else {
+                    return c.is_whitespace()
+                        || matches!(c, '"' | '\'' | '`' | '&' | ';' | ',' | '<' | '>');
+                };
+                // Up to the closing quote, not an escaped one.
+                let closes = c == quote && !escaped;
+                escaped = c == '\\' && !escaped;
+                closes
+            })
+            .unwrap_or(value.len());
+        if len < 4 {
+            continue;
+        }
+        let start = at + 1 + skip;
+        out.push_str(&input[copied..start]);
+        out.push_str(REDACTED);
+        copied = start + len;
+    }
+    out.push_str(&input[copied..]);
+    out
 }
 
 fn redact_tokens(input: &str) -> String {
@@ -607,6 +738,7 @@ fn redact_tokens(input: &str) -> String {
         ("bgj_", 20),
         ("bgr_", 20),
         ("bgrt_", 20),
+        ("bgtt_", 20),
         ("ghp_", 20),
         ("gho_", 20),
         ("ghs_", 20),
@@ -886,10 +1018,90 @@ mod tests {
         assert_eq!(r, "token [REDACTED] and [REDACTED] x");
         assert_eq!(redact("sk-short"), "sk-short");
         assert_eq!(redact("mask-ed bgt_"), "mask-ed bgt_");
+        let trigger = format!("curl {}", "bgtt_".to_owned() + &"a".repeat(51));
+        assert_eq!(redact(&trigger), "curl [REDACTED]");
         let unterminated = "x -----BEGIN RSA PRIVATE KEY-----\nAAAA";
         assert_eq!(redact(unterminated), "x [REDACTED]");
         let jwt = "access eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXNpZ25hdHVyZQ done";
         assert_eq!(redact(jwt), "access [REDACTED] done");
+    }
+
+    #[test]
+    fn assignment_redaction() {
+        for (text, expected) in [
+            ("password=hunter2 x", "password=[REDACTED] x"),
+            (
+                "DB_PASSWORD=p(a)ss!\nNEXT=1",
+                "DB_PASSWORD=[REDACTED]\nNEXT=1",
+            ),
+            ("run --api-key=abcdef --v", "run --api-key=[REDACTED] --v"),
+            ("?token=abcdef&page=2", "?token=[REDACTED]&page=2"),
+            (
+                "+  password = \"a b\\\"c\";",
+                "+  password = \"[REDACTED]\";",
+            ),
+            (
+                "{\"client_secret\": \"żółć\"}",
+                "{\"client_secret\": \"[REDACTED]\"}",
+            ),
+            ("password: 'unclosed\nnext", "password: '[REDACTED]\nnext"),
+            (
+                "secret=aaaa,token=bbbb",
+                "secret=[REDACTED],token=[REDACTED]",
+            ),
+        ] {
+            assert_eq!(redact(text), expected, "{text}");
+        }
+        for text in [
+            "password: string",
+            "password == other",
+            "let token = next_token();",
+            "token=self.next_token()",
+            "password=$DB_PASSWORD",
+            "password=${DB_PASSWORD}",
+            "PASSWORD: \"$CI_TOKEN\"",
+            "password=",
+            "password=\"\"",
+            "tokens = \"many words\"",
+            "page=1234567",
+            "=:=:",
+        ] {
+            assert_eq!(redact(text), text);
+        }
+        // Hostile input stays linear.
+        for unit in ["token: ", "token=$", "token=a(", "token='", "token=\"\\"] {
+            let text = unit.repeat(400_000 / unit.len());
+            let start = std::time::Instant::now();
+            redact(&text);
+            assert!(start.elapsed().as_secs() < 5, "{unit}");
+        }
+        let once = redact("token=abcdef");
+        assert_eq!(redact(&once), once);
+    }
+
+    #[test]
+    fn withheld_paths() {
+        for p in [
+            "CLAUDE.md",
+            "web/Claude.md",
+            "AGENTS.md",
+            "a/AGENTS.override.md",
+            ".mcp.json",
+            ".claude/settings.json",
+            "x/.codex/config.toml",
+            ".agents/skills/a/SKILL.md",
+            "certs/server.key",
+        ] {
+            assert!(withheld_path(p), "{p}");
+        }
+        for p in [
+            "docs/AI_AGENTS.md",
+            "src/claude.rs",
+            "mcp.json",
+            "claude/x.md",
+        ] {
+            assert!(!withheld_path(p), "{p}");
+        }
     }
 
     #[test]

@@ -48,6 +48,19 @@ pub async fn live_uploads(pool: &PgPool, ids: &[String]) -> Result<Vec<String>> 
     )
 }
 
+/// Which of `digests` have a blob row.
+pub async fn known_blobs(conn: &mut PgConnection, digests: &[String]) -> Result<Vec<String>> {
+    Ok(sqlx::query!(
+        "SELECT digest FROM registry_blobs WHERE digest=ANY($1)",
+        digests
+    )
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(|r| r.digest)
+    .collect())
+}
+
 /// Delete manifests that are unreachable (REGISTRY.md GC "Mark"): not tagged, not listed
 /// by a reachable index, not a referrer of a reachable manifest, and not referenced
 /// within the grace period. The `referenced_at` check is part of the DELETE itself, so a

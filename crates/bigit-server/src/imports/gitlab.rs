@@ -506,15 +506,15 @@ pub(super) async fn repository(run: &mut Run<'_>) -> Result<(), Stop> {
     let project: Project = parse(&response)?;
     let instance = target::parse(&run.import.source_url)
         .map_err(|_| Stop::Fatal("the source URL is not allowed"))?;
-    // The repository must live on the same host as the API: a source cannot point the
-    // clone (and the credentials) elsewhere.
+    // The repository must live on the same origin as the API: a source cannot point the
+    // clone (and the credentials) at another host, port or scheme.
     let url = match project.http_url_to_repo.as_deref().map(target::parse) {
-        Some(Ok(repo))
-            if repo.host_str() == instance.host_str() && repo.scheme() == instance.scheme() =>
-        {
-            repo.to_string()
+        Some(Ok(repo)) if repo.origin() == instance.origin() => repo.to_string(),
+        Some(_) => {
+            return Err(Stop::Fatal(
+                "the source repository is on another host or port",
+            ));
         }
-        Some(_) => return Err(Stop::Fatal("the source repository is on another host")),
         None => format!(
             "{}/{}.git",
             run.import.source_url,

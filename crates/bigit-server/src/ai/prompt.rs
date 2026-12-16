@@ -252,7 +252,7 @@ mod tests {
             assert!(p.contains("literal {{nonce}} and {{schema}}"), "{kind}");
             assert_eq!(p.matches("{{").count(), 2, "{kind}: unreplaced placeholder");
             assert!(p.contains("id=\"feedface\""));
-            assert!(version(kind).ends_with("v1+system v1"), "{}", version(kind));
+            assert!(version(kind).ends_with("v1+system v2"), "{}", version(kind));
         }
     }
 }

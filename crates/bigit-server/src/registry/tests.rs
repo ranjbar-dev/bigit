@@ -1604,6 +1604,33 @@ async fn garbage_collection_and_the_push_race(pool: PgPool) {
     )
     .await;
     assert_eq!(r.body, orphan);
+    // A push that failed after its file was in place leaves a file without a row. GC
+    // removes it once it is old enough, and keeps old files that have a row.
+    let lost = Digest::of(format!("lost-{}", uuid::Uuid::new_v4()).as_bytes());
+    let file = |d: &Digest| {
+        let hex = d.sha256().to_hex();
+        crate::uploads::root()
+            .join("registry/blobs/sha256")
+            .join(&hex[..2])
+            .join(hex)
+    };
+    std::fs::create_dir_all(file(&lost).parent().unwrap()).unwrap();
+    std::fs::write(file(&lost), b"lost").unwrap();
+    tasks::gc(&pool, 3600).await.unwrap().unwrap();
+    assert!(blob_file_exists(&lost).await, "within the grace period");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    for digest in [&lost, &Digest::of(&kept.layer)] {
+        std::fs::File::options()
+            .write(true)
+            .open(file(digest))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+    }
+    let swept = tasks::gc(&pool, 3600).await.unwrap().unwrap();
+    assert_eq!(swept.orphans, 1);
+    assert!(!blob_file_exists(&lost).await);
+    assert!(blob_file_exists(&Digest::of(&kept.layer)).await);
     // Only one collector runs at a time.
     let mut held = pool.acquire().await.unwrap();
     assert!(

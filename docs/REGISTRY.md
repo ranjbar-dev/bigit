@@ -45,6 +45,7 @@ The registry runs inside `bigit-server` on its own listener (`BIGIT__REGISTRY__L
   2. Links: delete repository links no remaining manifest uses, untouched for 24 h.
   3. Blobs: delete unlinked, unreferenced blobs untouched for 24 h, each under its digest lock, together with the file.
   4. Upload sessions idle for 24 h and upload files no session owns.
+  5. Blob files older than 24 h without a blob row, left by a push whose transaction failed after the file was in place; each is checked again under its digest lock.
   The registry stays online. Pushes touch `referenced_at` / `last_referenced_at` of everything they use in the transaction that records the manifest, and every GC delete re-checks those timestamps in its own `WHERE`, so a concurrent push wins (tested).
 
 ### Events

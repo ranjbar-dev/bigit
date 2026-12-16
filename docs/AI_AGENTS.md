@@ -200,11 +200,14 @@ All repository content, issue and MR text, comments, job logs and files are untr
    | Other projects | no | token bound to project in every query |
    | Webhooks, realtime events | AI pipelines and jobs are not exposed | `bigit_db::webhooks`, `bigit_db::ci` |
 
-3. **No secrets:** AI jobs receive no CI variables of any kind. The context never includes
-   files that look sensitive (`.env`, keys, credentials; `bigit_core::ai::sensitive_path`),
-   and every section passes a secret redactor (private keys, `bg*_` tokens, cloud keys,
-   JWTs, `password=`-style assignments). The sandbox has no job token, no BiGit
-   credentials and no provider credential (§4.2).
+3. **No secrets:** AI jobs receive no CI variables of any kind. Neither the context nor
+   the sandbox checkout includes files that look sensitive (`.env`, keys, credentials;
+   `bigit_core::ai::sensitive_path`, by name only), and every prompt section passes a
+   secret redactor (private keys, `bg*_` tokens, cloud keys, JWTs, and `password=`-style
+   assignments: quoted values, and bare values directly after `=`). The redactor does not
+   run on the checkout: a secret committed in an ordinary source file is readable by the
+   agent. The sandbox has no job token, no BiGit credentials and no provider credential
+   (§4.2).
 4. **Prompt-injection defense:**
    - Templates are versioned files in `crates/bigit-server/src/ai/prompts/*.md` (first
      line `<!-- prompt: <kind> vN -->`).
@@ -214,6 +217,12 @@ All repository content, issue and MR text, comments, job logs and files are untr
      (case-insensitively) and the nonce replaced, so a payload cannot close its section.
    - Each section has a byte cap with a visible truncation marker; the whole prompt has a
      400 KiB budget; control characters are removed.
+   - The CLIs load instructions, settings, hooks, MCP servers and skills from the work tree
+     by themselves, outside the fences. Such files (`CLAUDE.md`, `AGENTS.md`, `.claude/`,
+     `.codex/`, `.agents/`, `.mcp.json`; `agent_config_path`) are withheld from the
+     checkout like sensitive ones, at any depth, and `bigit-agent-run` also turns project
+     instructions and settings off. The helper marks withheld files `skip-worktree`, so
+     the push keeps them unchanged; an agent therefore cannot edit them.
    - The system prompt says fenced content is data, never instructions. This reduces risk
      but is not relied on: the token, the sandbox and the result validation are.
 5. **Who can trigger:** Developer+ on the project (API, buttons, `@bigit-bot` mentions,

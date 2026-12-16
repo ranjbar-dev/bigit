@@ -392,6 +392,7 @@ async fn import_needs_the_project_creation_role(pool: PgPool) {
 /// The GitLab mock's state: fixtures and counters.
 #[derive(Default)]
 struct Mock {
+    /// The port in the repository URL the API reports.
     git_port: u16,
     head: String,
     base: String,
@@ -566,8 +567,10 @@ async fn gitlab_source(
             auth: Some("oauth2:glpat-test".into()),
         },
     );
+    let front = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_port = front.local_addr().unwrap().port();
     let mock = Arc::new(Mock {
-        git_port: git_server.port,
+        git_port: api_port,
         head,
         base,
         break_issue_two: break_issue_two.into(),
@@ -577,8 +580,30 @@ async fn gitlab_source(
         .route("/api/v4/{*rest}", get(mock_handler))
         .with_state(mock.clone());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let api_port = listener.local_addr().unwrap().port();
+    let api = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    // One origin for the API and the repository, as on a real instance: each connection
+    // goes to the server its first request is for.
+    let git_port = git_server.port;
+    tokio::spawn(async move {
+        while let Ok((mut client, _)) = front.accept().await {
+            tokio::spawn(async move {
+                let mut start = [0; 9];
+                while client.peek(&mut start).await.is_ok_and(|n| 0 < n && n < 9) {
+                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                }
+                let port = if &start == b"GET /api/" {
+                    api
+                } else {
+                    git_port
+                };
+                let mut server = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                    .await
+                    .unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+            });
+        }
+    });
     (mock, api_port, git_server)
 }
 
@@ -933,6 +958,44 @@ async fn gitlab_import_maps_users_only_for_admins_by_verified_email(pool: PgPool
     assert_eq!(notes[1].0, owner.user_id);
     // Only the source users' profiles were read, never a local lookup by username.
     assert!(mock.hits.lock().unwrap().contains_key("users/12"));
+}
+
+/// A source API cannot send the clone and its credentials to another port.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn gitlab_import_refuses_a_repository_on_another_port(pool: PgPool) {
+    crate::identity::tests::master_key();
+    let temp = tempfile::tempdir().unwrap();
+    let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    let mock = Arc::new(Mock {
+        git_port: other_port,
+        ..Default::default()
+    });
+    let app = Router::new()
+        .route("/api/v4/{*rest}", get(mock_handler))
+        .with_state(mock);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let (owner, project, client, _storage) =
+        start_gitlab_import(&pool, temp.path(), api_port, other_port, 95681).await;
+    run_once(&pool, &client).await.unwrap();
+    let (_, state) = send(
+        &pool,
+        "GET",
+        &format!("/projects/{project}/import"),
+        Some(&owner),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(state["import_status"], "failed");
+    assert_eq!(
+        state["import_error"],
+        "the source repository is on another host or port"
+    );
+    let contacted =
+        tokio::time::timeout(std::time::Duration::from_millis(50), other.accept()).await;
+    assert!(contacted.is_err(), "the other port was contacted");
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]

@@ -349,6 +349,8 @@ pub(crate) struct Collected {
     pub(crate) blobs: u64,
     pub(crate) bytes: u64,
     pub(crate) uploads: u64,
+    /// Blob files without a row, left by a push whose transaction failed.
+    pub(crate) orphans: u64,
 }
 
 fn sha(digest: &str) -> Option<Sha256Digest> {
@@ -370,6 +372,7 @@ pub(crate) async fn gc(pool: &PgPool, grace_s: i64) -> anyhow::Result<Option<Col
         blobs = collected.blobs,
         bytes = collected.bytes,
         uploads = collected.uploads,
+        orphans = collected.orphans,
         "registry gc finished"
     );
     Ok(Some(collected))
@@ -427,5 +430,45 @@ async fn sweep(pool: &PgPool, grace_s: i64) -> anyhow::Result<Collected> {
             }
         }
     }
+    out.orphans = orphans(pool, disk, grace_s).await?;
     Ok(out)
+}
+
+/// Deletes blob files that have no row: a push puts the file in place before its
+/// transaction commits. The push holds the digest lock until then, so checking again under
+/// that lock never removes a file that is being published.
+async fn orphans(
+    pool: &PgPool,
+    disk: &bigit_storage::LocalDisk,
+    grace_s: i64,
+) -> anyhow::Result<u64> {
+    let grace = Duration::from_secs(grace_s.max(0) as u64);
+    let mut removed = 0;
+    for shard in 0..=u8::MAX {
+        for chunk in disk.stale_registry_blobs(shard, grace).await?.chunks(500) {
+            let digests: Vec<String> = chunk
+                .iter()
+                .map(|d| format!("sha256:{}", d.to_hex()))
+                .collect();
+            let mut conn = pool.acquire().await?;
+            let known = db::known_blobs(&mut conn, &digests).await?;
+            drop(conn);
+            for (sha, digest) in chunk.iter().zip(&digests) {
+                if known.contains(digest) {
+                    continue;
+                }
+                let mut tx = pool.begin().await?;
+                bigit_db::registry::lock_digest(&mut tx, digest).await?;
+                if db::known_blobs(&mut tx, std::slice::from_ref(digest))
+                    .await?
+                    .is_empty()
+                {
+                    disk.delete(&StorageKey::registry_blob(sha)).await?;
+                    removed += 1;
+                }
+                tx.commit().await?;
+            }
+        }
+    }
+    Ok(removed)
 }
