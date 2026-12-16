@@ -85,7 +85,11 @@ cd e2e && pnpm playwright test
   - Use shadcn/ui components from `web/src/components/ui`, and put feature components in `web/src/features/<area>/`.
   - Validate forms with zod schemas, deriving them from the generated API types where possible.
 - **Git:** small commits in Conventional Commits format (`feat(ci): …`, `fix(auth): …`), and one roadmap task per commit or a few commits per task.
-- **Commit and push after every task:** when a feature or task is done (its gates pass), commit it and push to `origin` (`https://github.com/ranjbar-dev/bigit.git`) right away. Do not leave finished work uncommitted or unpushed. Run `git pull --rebase` before pushing, and never force-push shared branches.
+- **Commit, push and deploy after every task:** when a feature or task is done (its gates pass), commit it and push to `origin` (`https://github.com/ranjbar-dev/bigit.git`) right away. Do not leave finished work uncommitted or unpushed. Run `git pull --rebase` before pushing, and never force-push shared branches. Then deploy the pushed commit to production; the owner has approved this for every finished change, so do not ask again:
+  ```bash
+  ssh bigit "set -e; cd /opt/bigit; git fetch -q origin; git checkout -q --detach <SHA>; deploy/release.sh"
+  ```
+  Deploy only commits whose gates pass. Afterwards check that `https://bigit.nshub.net/-/health` returns 200 and that the containers run the new SHA. If the release is unhealthy, run `deploy/release.sh rollback` and report it. `release.sh` does not update the CI runner or its helper and agent images.
 
 ## Parallel work (multiple agents)
 - **Ownership by workstream:**
@@ -105,4 +109,4 @@ cd e2e && pnpm playwright test
 - Tests are added, and the authz tests cover any new endpoints.
 - The OpenAPI and TS client are regenerated if the API changed, and the docs are updated if behavior differs from the spec.
 - The roadmap checkbox is ticked and a `docs/PROGRESS.md` entry is added.
-- The work is committed and pushed to `origin`.
+- The work is committed, pushed to `origin` and deployed to production, and the deployment is verified.
