@@ -67,6 +67,7 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
         "compare?from=main&to=main",
         "archive.zip",
         "archive.tar.gz",
+        "checksums",
         "languages",
     ] {
         let url = if path == "languages" {
@@ -85,7 +86,7 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
         }
         let response = request(&pool, "GET", &url, Some(&reporter), None, Value::Null).await;
         assert_eq!(response.status(), 200, "{path}");
-        if path.starts_with("archive") || path.ends_with("/raw") {
+        if path.starts_with("archive") || path == "checksums" || path.ends_with("/raw") {
             // BR-1: downloads carry the same sandboxing headers as uploads.
             let h = response.headers();
             assert_eq!(h["content-security-policy"], "default-src 'none'; sandbox");
@@ -96,6 +97,8 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
                 "README.md"
             } else if path.ends_with(".zip") {
                 "repository.zip"
+            } else if path == "checksums" {
+                "SHA256SUMS"
             } else {
                 "repository.tar.gz"
             };
@@ -111,12 +114,24 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
         match path {
             "archive.zip" => assert!(bytes.starts_with(b"PK")),
             "archive.tar.gz" => assert!(bytes.starts_with(&[31, 139])),
+            "checksums" => {
+                let text = std::str::from_utf8(&bytes).unwrap();
+                assert_eq!(text.lines().count(), 3);
+                let readme = bigit_git::checksum::sha256(b"# App\n");
+                assert!(text.contains(&format!("{readme}  README.md\n")));
+            }
             "files/README.md/raw" => assert_eq!(&bytes[..], b"# App\n"),
             _ => {
                 let value: Value = serde_json::from_slice(&bytes).unwrap();
                 match path {
                     "tree" => assert_eq!(value.as_array().unwrap().len(), 3),
-                    "files/README.md" => assert_eq!(value["rendered_html"], "<h1>App</h1>\n"),
+                    "files/README.md" => {
+                        assert_eq!(value["rendered_html"], "<h1>App</h1>\n");
+                        assert_eq!(
+                            value["sha256"],
+                            bigit_git::checksum::sha256(b"# App\n").as_str()
+                        );
+                    }
                     "blame/README.md" => assert_eq!(value[0]["lines"][0], "# App"),
                     "commits" => assert_eq!(value[0]["id"], sha),
                     _ if path.ends_with("/diff") => assert_eq!(value.as_array().unwrap().len(), 3),
@@ -126,6 +141,26 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
             }
         }
     }
+    // A stored file that no longer matches its object ID is reported, never hashed.
+    let blob = read::bounded(
+        repo::command(&root).args(["rev-parse", "main:README.md"]),
+        100,
+    )
+    .unwrap();
+    let other = read::bounded(
+        repo::command(&root).args(["rev-parse", "main:LICENSE"]),
+        100,
+    )
+    .unwrap();
+    let object = |id: &[u8]| {
+        let id = std::str::from_utf8(id).unwrap().trim();
+        root.join("objects").join(&id[..2]).join(&id[2..])
+    };
+    std::fs::remove_file(object(&blob)).unwrap();
+    std::fs::copy(object(&other), object(&blob)).unwrap();
+    let url = format!("{base}/checksums");
+    let response = request(&pool, "GET", &url, Some(&reporter), None, Value::Null).await;
+    assert_eq!(response.status(), 422);
     let first = request(
         &pool,
         "GET",
@@ -199,6 +234,7 @@ async fn internal_code_is_hidden_from_anonymous_callers(pool: PgPool) {
         "files/README.md/raw",
         "commits",
         "archive.zip",
+        "checksums",
         "branches",
         "tags",
     ] {

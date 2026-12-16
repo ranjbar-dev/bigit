@@ -137,6 +137,7 @@ GET  /projects/:id/repository/compare?from=&to=&straight=
 GET|POST|DELETE /projects/:id/repository/branches[/:name]
 GET|POST|DELETE /projects/:id/repository/tags[/:name]
 GET  /projects/:id/repository/archive.{zip,tar.gz}?sha=
+GET  /projects/:id/repository/checksums?sha=   → SHA256SUMS of every regular file (`sha256sum -c` format; 422 when a stored file does not match its Git object ID)
 GET|POST|PATCH|DELETE /projects/:id/protected_refs[/:pid]
 GET|POST /projects/:id/releases ; GET|PUT|DELETE /projects/:id/releases/:tag_name ; GET /releases/permalink/latest
 GET|POST /projects/:id/releases/:tag_name/assets/links ; PUT|DELETE .../assets/links/:link_id

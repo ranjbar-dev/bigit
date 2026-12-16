@@ -16,6 +16,8 @@ pub enum Error {
     Invalid,
     #[error("result too large")]
     Limit,
+    #[error("stored content does not match its object ID")]
+    Corrupt,
     #[error("repository unavailable")]
     Storage,
     #[error("I/O failure")]

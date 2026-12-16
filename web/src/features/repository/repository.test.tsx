@@ -11,7 +11,7 @@ import { api, ApiFailure } from "@/lib/api/client";
 import { Repository } from "./repository";
 import { Clone, repositoryView } from "./browser";
 import { Signature } from "./history";
-import { decode, FileView } from "./file";
+import { decode, DownloadFile, FileView } from "./file";
 import { highlight } from "./highlight";
 import { refName, ruleSchema } from "./refs";
 import { RepositorySettings } from "./settings";
@@ -167,6 +167,28 @@ it("renders only sanitized HTML from the Markdown endpoint", () => {
   mount(<FileView browse={{ ...browse, path: "README.md" }} />, cache);
   expect(screen.getByRole("heading", { name: "Welcome" })).toBeDefined();
   expect(document.querySelector("article script")).toBeNull();
+});
+it("shows the SHA-256 of a file", () => {
+  const cache = client();
+  const sha256 = "ab".repeat(32);
+  cache.setQueryData(["file", 19, "main", "a.txt"], {
+    id: "a",
+    path: "a.txt",
+    size: 1,
+    content: btoa("a"),
+    sha256,
+  });
+  mount(<FileView browse={{ ...browse, path: "a.txt" }} />, cache);
+  expect(screen.getByText(sha256)).toBeDefined();
+});
+it("reports a failed integrity check when downloading checksums", async () => {
+  const get = vi.spyOn(api, "GET").mockRejectedValue(new ApiFailure(422));
+  mount(<DownloadFile {...browse} format="SHA256SUMS" />);
+  fireEvent.click(screen.getByRole("button", { name: "SHA256SUMS" }));
+  expect(await screen.findByText(/Integrity check failed/)).toBeDefined();
+  expect(get.mock.calls[0]?.[0]).toBe(
+    "/api/v1/projects/{id}/repository/checksums",
+  );
 });
 it.each(["verified", "unverified", "unknown_key", "bad"])(
   "reports signature status %s without false positives",

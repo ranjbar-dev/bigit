@@ -17278,6 +17278,71 @@
         }
       }
     },
+    "/api/v1/projects/{id}/repository/checksums": {
+      "get": {
+        "tags": [],
+        "operationId": "checksums",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Ref conflict"
+          },
+          "413": {
+            "description": "Too large"
+          },
+          "422": {
+            "description": "A stored file does not match its Git object ID"
+          },
+          "429": {
+            "description": "Too many checksum runs"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/repository/commits": {
       "get": {
         "tags": [],
@@ -30830,6 +30895,13 @@
               "string",
               "null"
             ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hexadecimal SHA-256 of the content; null when `content` is."
           },
           "size": {
             "type": "integer",

@@ -103,6 +103,7 @@ export function Clone({ browse }: { browse: Browse }) {
             <strong className="mr-auto">Download source</strong>
             <DownloadFile {...browse} format="zip" />
             <DownloadFile {...browse} format="tar.gz" />
+            <DownloadFile {...browse} format="SHA256SUMS" />
           </div>
         </Dialog.Content>
       </Dialog.Portal>

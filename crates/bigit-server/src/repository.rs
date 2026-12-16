@@ -23,6 +23,8 @@ pub struct RepositoryFile {
     pub id: String,
     pub path: String,
     pub size: u64,
+    /// Hexadecimal SHA-256 of the content; null when `content` is.
+    pub sha256: Option<String>,
     pub encoding: String,
     pub content: Option<String>,
 }
@@ -239,6 +241,7 @@ endpoint!(
 );
 endpoint!(archive_zip,get,"/api/v1/projects/{id}/repository/archive.zip",params(("id"=String,Path),("sha"=Option<String>,Query)),responses((status=200,body=Vec<u8>,content_type="application/octet-stream"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
 endpoint!(archive_tar,get,"/api/v1/projects/{id}/repository/archive.tar.gz",params(("id"=String,Path),("sha"=Option<String>,Query)),responses((status=200,body=Vec<u8>,content_type="application/octet-stream"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(checksums,get,"/api/v1/projects/{id}/repository/checksums",params(("id"=String,Path),("sha"=Option<String>,Query)),responses((status=200,body=Vec<u8>,content_type="application/octet-stream"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large"),(status=422,description="A stored file does not match its Git object ID"),(status=429,description="Too many checksum runs")));
 endpoint!(branches,get,"/api/v1/projects/{id}/repository/branches",params(("id"=String,Path),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[RepositoryRef]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
 endpoint!(
     create_branch,
@@ -367,6 +370,7 @@ endpoint!(
         compare,
         archive_zip,
         archive_tar,
+        checksums,
         branches,
         create_branch,
         delete_branch,

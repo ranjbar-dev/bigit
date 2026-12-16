@@ -35,6 +35,22 @@ Before you accept the server's key the first time, [verify the SSH host key](acc
 
 The **Code** dialog also offers **Download source** as zip or tar.gz for the branch or tag you are viewing.
 
+### Verify file integrity
+
+**SHA256SUMS**, next to the zip and tar.gz downloads, lists the SHA-256 checksum of every file in the branch, tag or commit you are viewing. While building the list, BiGit reads every file and checks it against its Git object ID; if one does not match, you get an error instead of a list. To check your copy, save the file outside the source folder, then run this in the top folder of a clone or extracted archive:
+
+```bash
+sha256sum -c --quiet ../SHA256SUMS
+```
+
+No output means that every file matches. Check out the same commit first. Keep in mind:
+
+- Checksums cover the content stored in Git. Files that Git changes on checkout do not match, such as Windows line endings (`core.autocrlf`) and Git LFS files, which are stored as pointers.
+- Files left out of archives with `export-ignore` are reported as missing from an archive.
+- Symbolic links and submodules are not listed.
+
+The page of a file up to 1 MiB also shows its **SHA-256** below the contents.
+
 ## Browse the repository
 
 Select **Code > Repository** in the project sidebar. The repository pages have these tabs: **Files**, **Commits**, **Branches**, **Tags** and **Compare revisions**.

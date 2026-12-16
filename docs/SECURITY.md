@@ -71,6 +71,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
   - Hooks run from a fixed directory and point at the `bigit-hooks` binary only.
   - `core.hooksPath` cannot be overridden by users.
 - `receive.fsckObjects=true` is set on every repo, to reject malformed objects.
+- `GET /projects/:id/repository/checksums` returns the SHA-256 of every file of a revision (REPO-3) and recomputes each Git object ID from the same bytes. A mismatch is refused (422) and logged as an error. The list is not signed: it detects corruption and altered copies, not a compromised server; use signed commits and tags for authorship.
 - Server-side pre-receive checks: protected refs, signed-commit requirements, a maximum push size, and a block on pushing files over 100 MB unless they go through LFS.
 - Signed commit verification:
   - GPG signatures are checked against the user's keys, using pure-Rust OpenPGP (rPGP). BiGit itself enforces expiry, revocation, key flags and the key and hash algorithm policy at the signature's creation time.

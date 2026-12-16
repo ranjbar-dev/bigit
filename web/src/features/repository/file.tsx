@@ -6,37 +6,38 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { api, read, type Models } from "@/lib/api/client";
+import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Panel, Retry, Alert } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { BlobActions, LfsNotice } from "@/features/editor/actions";
 import { link, type Browse } from "./model";
 
+const sources = {
+  zip: "/api/v1/projects/{id}/repository/archive.zip",
+  "tar.gz": "/api/v1/projects/{id}/repository/archive.tar.gz",
+  SHA256SUMS: "/api/v1/projects/{id}/repository/checksums",
+} as const;
+
 export function DownloadFile({
   project,
   revision,
   path,
   format,
-}: { format?: "zip" | "tar.gz" } & Browse) {
+}: { format?: keyof typeof sources } & Browse) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   async function save() {
     setBusy(true);
-    setError(false);
+    setError("");
     try {
       const id = String(project.id);
       const blob = format
         ? await read(
-            api.GET(
-              format === "zip"
-                ? "/api/v1/projects/{id}/repository/archive.zip"
-                : "/api/v1/projects/{id}/repository/archive.tar.gz",
-              {
-                params: { path: { id }, query: { sha: revision } },
-                parseAs: "blob",
-              },
-            ),
+            api.GET(sources[format], {
+              params: { path: { id }, query: { sha: revision } },
+              parseAs: "blob",
+            }),
           )
         : await read(
             api.GET("/api/v1/projects/{id}/repository/files/{path}/raw", {
@@ -45,9 +46,11 @@ export function DownloadFile({
             }),
           );
       const a = document.createElement("a");
-      a.download = format
-        ? (project.full_path.split("/").at(-1) ?? "archive") + "." + format
-        : (path.split("/").at(-1) ?? "download");
+      a.download = !format
+        ? (path.split("/").at(-1) ?? "download")
+        : format === "SHA256SUMS"
+          ? format
+          : (project.full_path.split("/").at(-1) ?? "archive") + "." + format;
       const url = URL.createObjectURL(
         blob.slice(0, blob.size, "application/octet-stream"),
       );
@@ -56,8 +59,12 @@ export function DownloadFile({
       setTimeout(() => {
         URL.revokeObjectURL(url);
       }, 30000);
-    } catch {
-      setError(true);
+    } catch (e) {
+      setError(
+        format === "SHA256SUMS" && e instanceof ApiFailure && e.status === 422
+          ? "Integrity check failed: a stored file does not match its Git object ID. Contact an administrator."
+          : "Download failed. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -74,7 +81,7 @@ export function DownloadFile({
         <Download />
         {busy ? "Downloading…" : (format ?? "Download raw")}
       </Button>
-      {error && <Alert>Download failed. Try again.</Alert>}
+      {error && <Alert>{error}</Alert>}
     </>
   );
 }
@@ -276,6 +283,12 @@ export function FileView({
         )}
       </div>
       <Contents file={file.data} raw={raw} />
+      {!preview && file.data.sha256 && (
+        <p className="border-t border-line p-3 text-xs text-muted">
+          SHA-256{" "}
+          <code className="select-all wrap-anywhere">{file.data.sha256}</code>
+        </p>
+      )}
     </Panel>
   );
 }

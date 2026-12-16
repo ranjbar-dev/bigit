@@ -30,6 +30,7 @@ fn error(e: read::Error) -> Status {
         read::Error::Missing => MISSING,
         read::Error::Limit => LARGE,
         read::Error::Invalid => BAD,
+        read::Error::Corrupt => Status::UNPROCESSABLE_ENTITY,
         _ => ERROR,
     }
 }
@@ -44,6 +45,7 @@ pub fn register(mut r: Router) -> Router {
     r = api::commit_signature(r, signature);
     r = api::archive_zip(r, archive::<true>);
     r = api::archive_tar(r, archive::<false>);
+    r = api::checksums(r, checksums);
     r = api::blame(r, changes::blame);
     r = api::commit_diff(r, changes::diff);
     api::compare(r, changes::compare)
@@ -196,6 +198,7 @@ async fn file(
         Ok(Json(RepositoryFile {
             id: f.id,
             size: f.size,
+            sha256: f.content.as_deref().map(bigit_git::checksum::sha256),
             path,
             rendered_html,
             content: f.content.map(|v| STANDARD.encode(v)),
@@ -259,6 +262,38 @@ async fn archive<const ZIP: bool>(
             "repository.tar.gz"
         },
     )
+}
+
+/// `SHA256SUMS` of a revision. Reads every file, so few run at a time; the limit is the
+/// same refusal as for other downloads.
+async fn checksums(
+    auth: Authorized,
+    Path(id): Path<String>,
+    Query(opt): Query<Options>,
+) -> Result<Response> {
+    static RUNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let p = auth.repository(&id, 20).await?;
+    let permit = RUNS.try_acquire().map_err(|_| Status::TOO_MANY_REQUESTS)?;
+    let manifest = storage::run(move || {
+        let _permit = permit;
+        let root = storage::root(p.id)?;
+        let target = Reader::open(&root)
+            .map_err(error)?
+            .resolve(opt.sha.as_deref().unwrap_or(&p.default_branch))
+            .map_err(error)?;
+        bigit_git::checksum::manifest(&root, target).map_err(|e| {
+            if matches!(e, read::Error::Corrupt) {
+                tracing::error!(project = p.id, commit = %target, "repository integrity check failed");
+            }
+            error(e)
+        })
+    })
+    .await?;
+    Ok((
+        crate::uploads::download_headers("application/octet-stream", "SHA256SUMS"),
+        manifest,
+    )
+        .into_response())
 }
 
 /// Streams a Git command's output as a sandboxed attachment (BR-1: the same header set
