@@ -4,6 +4,7 @@
 /docker-compose.override.yml
 /Caddyfile.private
 /private-access
+/registry-access
 # Release state written by release.sh.
 /.release
 /.release.previous
