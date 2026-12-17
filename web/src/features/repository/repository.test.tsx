@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, ApiFailure } from "@/lib/api/client";
 import { Repository } from "./repository";
 import { Clone, repositoryView } from "./browser";
-import { Signature } from "./history";
+import { History, Signature } from "./history";
 import { decode, DownloadFile, FileView } from "./file";
 import { highlight } from "./highlight";
 import { refName, ruleSchema } from "./refs";
@@ -343,4 +343,43 @@ it("titles the tab after the file, ref and project", () => {
 it("titles the branches page", () => {
   mount(<Repository project={project} route={["branches"]} />);
   expect(document.title).toBe("Branches · group / release · BiGit");
+});
+it("shows the last commit as GitLab's header with copy and History", () => {
+  vi.spyOn(api, "GET").mockRejectedValue(new ApiFailure(404));
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  const sha = "699f9c57aa11bb22cc33dd44ee55ff6677889900";
+  const cache = client();
+  cache.setQueryData(
+    ["commits", 19, "main", "", true],
+    page([
+      {
+        id: sha,
+        title: "update ports to local",
+        message: "update ports to local\n\nMove every port to localhost.",
+        author_name: "Amir",
+        author_email: "amir@example.com",
+        authored_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        committed_at: new Date().toISOString(),
+        committer_name: "Amir",
+        committer_email: "amir@example.com",
+        parent_ids: [],
+      },
+    ]),
+  );
+  cache.setQueryData(["signature", 19, sha], { status: "unsigned" });
+  mount(<History browse={browse} latest />, cache);
+  expect(screen.getByText("authored", { exact: false })).toBeDefined();
+  expect(screen.getByText("3 days ago")).toBeDefined();
+  expect(screen.queryByText("Unverified")).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "History" }).getAttribute("href"),
+  ).toBe("/group/release/-/commits/main");
+  expect(screen.getByRole("link", { name: "699f9c57" })).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Copy commit SHA" }));
+  expect(writeText).toHaveBeenCalledWith(sha);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Show commit description" }),
+  );
+  expect(screen.getByText("Move every port to localhost.")).toBeDefined();
 });

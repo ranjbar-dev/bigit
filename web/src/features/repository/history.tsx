@@ -3,14 +3,21 @@ import { useState } from "react";
 import { useFormat } from "@/features/shared/format";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, GitCommitHorizontal } from "lucide-react";
+import {
+  BadgeCheck,
+  Check,
+  Copy,
+  Ellipsis,
+  GitCommitHorizontal,
+} from "lucide-react";
 import { z } from "zod";
 import { api, read, type Models } from "@/lib/api/client";
 import { Form, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
 import { CommitPipeline } from "@/features/ci/commit";
-import { GitAuthor } from "@/features/shared/avatar";
+import { GitAuthor, UserAvatar } from "@/features/shared/avatar";
+import { Button } from "@/components/ui/button";
 import { titlePath, usePageTitle } from "@/features/shared/title";
 import { useGitPages } from "./pages";
 import { RefField } from "./ref-selector";
@@ -20,7 +27,19 @@ type Commit = Models["Commit"];
 function commitPath(project: Project, sha: string) {
   return { path: { id: String(project.id), sha } };
 }
-export function Signature({ project, sha }: { project: Project; sha: string }) {
+export function Signature({
+  project,
+  sha,
+  quiet = false,
+}: {
+  project: Project;
+  sha: string;
+  /**
+   * GitLab's commit header: show a badge only for a signed commit, and
+   * nothing while it is checked, when it can't be read or when unsigned.
+   */
+  quiet?: boolean;
+}) {
   const result = useQuery({
     queryKey: ["signature", project.id, sha],
     queryFn: () =>
@@ -30,6 +49,13 @@ export function Signature({ project, sha }: { project: Project; sha: string }) {
         }),
       ),
   });
+  if (
+    quiet &&
+    (result.isPending ||
+      result.error ||
+      ["unsigned", "pending"].includes(result.data.status))
+  )
+    return null;
   if (result.isPending)
     return <span className="text-xs text-muted">Checking signature…</span>;
   if (result.error)
@@ -92,6 +118,127 @@ function CommitRow({
     </div>
   );
 }
+/** Copies a commit SHA, joined to the SHA box as in GitLab. */
+function CopySha({ sha }: { sha: string }) {
+  const [copied, setCopied] = useState(false);
+  const label = copied ? "Copied" : "Copy commit SHA";
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        void navigator.clipboard.writeText(sha).then(() => {
+          setCopied(true);
+          setTimeout(() => {
+            setCopied(false);
+          }, 1500);
+        });
+      }}
+      className="grid h-9 w-9 cursor-pointer place-items-center border-l border-line text-muted hover:bg-zinc-100 hover:text-zinc-950 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+    >
+      {copied ? (
+        <Check size={15} aria-hidden />
+      ) : (
+        <Copy size={15} aria-hidden />
+      )}
+    </button>
+  );
+}
+/**
+ * GitLab's last-commit header above a file list: author avatar, title,
+ * "<author> authored <time ago>", then the pipeline status, the signature
+ * badge (signed commits only), the short SHA with a copy button and History.
+ */
+function LatestCommit({ browse, commit }: { browse: Browse; commit: Commit }) {
+  const { project, revision, path } = browse;
+  const format = useFormat();
+  const [expanded, setExpanded] = useState(false);
+  const href = link(project, "commit", commit.id);
+  const body = commit.message
+    .slice(commit.message.indexOf("\n") + 1 || commit.message.length)
+    .trim();
+  return (
+    <Panel className="p-0 sm:p-0">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+        <UserAvatar
+          user={commit.author_user ?? { name: commit.author_name }}
+          size={32}
+        />
+        <div className="grid min-w-36 flex-1 gap-0.5 wrap-anywhere">
+          <span className="flex min-w-0 items-center gap-2">
+            <Link
+              href={href}
+              className="truncate font-semibold hover:text-accent hover:underline"
+              title={commit.title}
+            >
+              {commit.title || commit.id.slice(0, 8)}
+            </Link>
+            {body && (
+              <button
+                type="button"
+                aria-label={
+                  expanded
+                    ? "Hide commit description"
+                    : "Show commit description"
+                }
+                aria-expanded={expanded}
+                onClick={() => {
+                  setExpanded(!expanded);
+                }}
+                className="grid h-5 w-6 shrink-0 cursor-pointer place-items-center rounded border border-line text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <Ellipsis size={14} aria-hidden />
+              </button>
+            )}
+          </span>
+          <p className="truncate text-xs text-muted">
+            <span
+              className="font-medium text-zinc-900 dark:text-zinc-100"
+              title={
+                commit.author_user?.username
+                  ? "@" + commit.author_user.username
+                  : undefined
+              }
+            >
+              {commit.author_name}
+            </span>{" "}
+            authored{" "}
+            <time
+              dateTime={commit.authored_at}
+              title={format.dateTime(commit.authored_at)}
+            >
+              {format.relative(commit.authored_at)}
+            </time>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <CommitPipeline project={project} sha={commit.id} />
+          <Signature project={project} sha={commit.id} quiet />
+          <span className="inline-flex h-9 items-stretch overflow-hidden rounded-lg border border-line bg-panel">
+            <Link
+              href={href}
+              className="flex items-center px-3 font-mono text-sm hover:bg-zinc-100 hover:text-accent dark:hover:bg-zinc-800"
+            >
+              {commit.id.slice(0, 8)}
+            </Link>
+            <CopySha sha={commit.id} />
+          </span>
+          <Button asChild variant="outline" className="h-9">
+            <Link href={link(project, "commits", revision, path || undefined)}>
+              History
+            </Link>
+          </Button>
+        </div>
+      </div>
+      {expanded && body && (
+        <pre className="border-t border-line px-4 py-3 font-sans text-sm whitespace-pre-wrap text-muted wrap-anywhere">
+          {body}
+        </pre>
+      )}
+    </Panel>
+  );
+}
 export function History({
   browse,
   latest = false,
@@ -126,6 +273,8 @@ export function History({
   if (list.error) return <Retry error={list.error} refetch={list.refetch} />;
   if (!list.items.length)
     return <p className="text-muted">No commits for this revision.</p>;
+  if (latest && list.items[0])
+    return <LatestCommit browse={browse} commit={list.items[0]} />;
   return (
     <>
       <Panel className="divide-y divide-line p-0 sm:p-0">
@@ -138,7 +287,7 @@ export function History({
           />
         ))}
       </Panel>
-      {!latest && <LoadMore list={list} />}
+      <LoadMore list={list} />
     </>
   );
 }
