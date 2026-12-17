@@ -137,6 +137,32 @@ Production is reachable only from the operator's address (DECISIONS.md, "Operato
          - ./private-access:/etc/caddy/private-access:ro
    ```
 
+   **Registry-only hosts** (for example servers that only `docker pull`) get a second snippet, `registry-access`, imported by the `bigit-docker.nshub.net` block instead of `private-access`. `docker login` takes its token from `https://bigit.nshub.net/-/registry/token`, so `private-access` lets those addresses reach that one path and nothing else on the web host. Git SSH stays limited by `/etc/bigit/ssh-allow`.
+
+   ```caddyfile
+   # deploy/registry-access: operator, this server, and registry-only hosts.
+   @outside not remote_ip 203.0.113.7/32 198.51.100.20/32 192.0.2.50/32
+   handle @outside {
+   	abort
+   }
+   ```
+
+   ```caddyfile
+   # deploy/private-access: registry-only hosts may fetch a registry token only.
+   @outside {
+   	not remote_ip 203.0.113.7/32 198.51.100.20/32
+   	not {
+   		remote_ip 192.0.2.50/32
+   		path /-/registry/token
+   	}
+   }
+   handle @outside {
+   	abort
+   }
+   ```
+
+   Mount it next to `private-access` (`- ./registry-access:/etc/caddy/registry-access:ro`; owner `root:10001`, mode 0640). To add or remove a registry-only address later, edit both lists and run `docker exec bigit-caddy-1 caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile`; a new mount needs `deploy/release.sh compose up -d --no-build --no-deps --force-recreate caddy`.
+
    `release.sh` validates `Caddyfile.private` with the same bind mounts before every release, and recreates Caddy when a mounted file changes. Caddy sees real client addresses because Docker's published ports keep the source address for external IPv4 traffic. Traffic through Docker's userland proxy (for example IPv6 without `ip6tables`) arrives from a gateway address and is refused, so the allowlist fails closed.
 2. **Host firewall** (all published ports, including Git SSH on 22, which Caddy does not see). Docker's published ports bypass `ufw` and the `INPUT` chain, so filter them in the `DOCKER-USER` chain. Host admin SSH (2200) is not a Docker port; restrict it in `ufw` as usual. Example with iptables:
 
