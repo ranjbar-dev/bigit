@@ -6060,6 +6060,7 @@ export interface components {
              *     registry and every change stay hidden. Always present in responses.
              */
             limited?: boolean;
+            members?: null | components["schemas"]["MembersPreview"];
             name: string;
             /** Format: int64 */
             namespace_id: number;
@@ -6588,6 +6589,15 @@ export interface components {
             /** Format: int64 */
             user_id: number;
             username: string;
+        };
+        /**
+         * @description The first people with access to a project or group (direct and inherited, highest
+         *     role first) and how many there are in all. Only on project and group lists.
+         */
+        MembersPreview: {
+            /** Format: int64 */
+            count: number;
+            users: components["schemas"]["UserRef"][];
         };
         MergeCheck: {
             message: string;
@@ -7209,6 +7219,7 @@ export interface components {
             http_url_to_repo?: string | null;
             /** Format: int64 */
             id: number;
+            members?: null | components["schemas"]["MembersPreview"];
             /**
              * @description `merge` (merge commit), `squash` (every merge squashes into one commit on the
              *     target, no merge commit) or `ff` (fast-forward only).

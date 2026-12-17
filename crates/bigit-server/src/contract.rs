@@ -88,6 +88,15 @@ pub struct CreateGroup {
     pub parent_id: Option<i64>,
 }
 
+/// The first people with access to a project or group (direct and inherited, highest
+/// role first) and how many there are in all. Only on project and group lists.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MembersPreview {
+    pub count: i64,
+    pub users: Vec<crate::planning::UserRef>,
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
@@ -109,6 +118,9 @@ pub struct Group {
     /// registry and every change stay hidden. Always present in responses.
     #[serde(default)]
     pub limited: bool,
+    /// Only on project and group lists: who has access, for the row's avatars.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<MembersPreview>,
 }
 
 /// `PATCH /groups/{id}` (Owner). Name, path, description and visibility are group
@@ -218,6 +230,9 @@ pub struct Project {
     /// on a non-standard port). Always present in responses.
     #[serde(default)]
     pub ssh_url_to_repo: Option<String>,
+    /// Only on project and group lists: who has access, for the row's avatars.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<MembersPreview>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1708,6 +1723,7 @@ endpoint!(
         project_members
     ),
     components(schemas(
+        MembersPreview,
         WebauthnChallenge,
         RegisterPasskey,
         LoginPasskey,

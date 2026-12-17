@@ -269,6 +269,7 @@ export function AvatarStack({
   max = 3,
   size = 24,
   label,
+  total,
   className,
 }: {
   users: readonly AvatarUser[];
@@ -276,12 +277,16 @@ export function AvatarStack({
   size?: AvatarSize;
   /** Names the list, e.g. "Assignees". */
   label?: string;
+  /** How many there are when `users` is only the first few (member previews). */
+  total?: number;
   className?: string;
 }) {
   if (!users.length) return null;
+  const count = Math.max(total ?? users.length, users.length);
   // Showing "+1" in place of one avatar saves nothing.
-  const shown = users.length > max + 1 ? users.slice(0, max) : users;
+  const shown = count > max + 1 ? users.slice(0, max) : users;
   const rest = users.slice(shown.length);
+  const more = count - shown.length;
   return (
     <ul
       aria-label={label}
@@ -297,15 +302,19 @@ export function AvatarStack({
           />
         </li>
       ))}
-      {rest.length > 0 && (
+      {more > 0 && (
         <li
           className="grid place-items-center rounded-full border border-line bg-zinc-100 px-1 text-xs font-semibold text-zinc-800 ring-2 ring-panel dark:bg-zinc-800 dark:text-zinc-100"
           style={{ minWidth: size, height: size }}
-          title={rest.map(displayName).join(", ")}
+          title={
+            rest.map(displayName).join(", ") +
+            (more > rest.length ? (rest.length ? " and others" : "others") : "")
+          }
         >
-          <span aria-hidden="true">+{rest.length}</span>
+          <span aria-hidden="true">+{more}</span>
           <span className="sr-only">
-            and {rest.length} more: {rest.map(displayName).join(", ")}
+            and {more} more
+            {rest.length ? ": " + rest.map(displayName).join(", ") : ""}
           </span>
         </li>
       )}

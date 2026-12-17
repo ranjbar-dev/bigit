@@ -400,3 +400,78 @@ async fn feature_toggles_and_clone_urls(pool: PgPool) {
             .is_some()
     );
 }
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn lists_show_direct_and_inherited_members_for_avatars(pool: PgPool) {
+    let owner = signed_in(&pool, false, false).await;
+    let dev = signed_in(&pool, false, false).await;
+    let outsider = signed_in(&pool, false, false).await;
+    let team = group(&pool, &owner, "avatars").await;
+    let path = create(&pool, &owner, &team, "avatars-code").await;
+    grant(&pool, &owner, &path, &dev, 30).await;
+    let row = |list: &Value, id: &Value| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == *id)
+            .cloned()
+            .unwrap()
+    };
+    let users = |item: &Value| -> Vec<i64> {
+        item["members"]["users"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u["id"].as_i64().unwrap())
+            .collect()
+    };
+    let project_id: Value =
+        ok(request(&pool, "GET", &path, Some(&owner), None, Value::Null).await).await["id"].clone();
+    // The group owner (inherited, highest role) comes first, then the project member.
+    let projects =
+        ok(request(&pool, "GET", "/projects", Some(&dev), None, Value::Null).await).await;
+    let project = row(&projects, &project_id);
+    assert_eq!(project["members"]["count"], 2);
+    assert_eq!(users(&project), [owner.user_id, dev.user_id]);
+    assert!(project["members"]["users"][0]["username"].is_string());
+    // The group row counts only the group's own (and parent groups') members.
+    let groups = ok(request(&pool, "GET", "/groups", Some(&owner), None, Value::Null).await).await;
+    let listed = row(&groups, &team["id"]);
+    assert_eq!(users(&listed), [owner.user_id]);
+    let children = ok(request(
+        &pool,
+        "GET",
+        &format!("/groups/{}/projects", team["id"]),
+        Some(&owner),
+        None,
+        Value::Null,
+    )
+    .await)
+    .await;
+    assert_eq!(row(&children, &project_id)["members"]["count"], 2);
+    // Single-resource responses carry no preview; outsiders still list nothing.
+    let single = ok(request(&pool, "GET", &path, Some(&owner), None, Value::Null).await).await;
+    assert!(single.get("members").is_none());
+    let none = ok(request(
+        &pool,
+        "GET",
+        "/projects",
+        Some(&outsider),
+        None,
+        Value::Null,
+    )
+    .await)
+    .await;
+    assert!(
+        none.as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["id"] != project_id)
+    );
+    assert_eq!(
+        request(&pool, "GET", "/projects", None, None, Value::Null)
+            .await
+            .status(),
+        404
+    );
+}

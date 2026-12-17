@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE base(oid,nid) AS (\n            SELECT p.id,p.namespace_id FROM projects p WHERE $1='project' AND p.id=ANY($2)\n            UNION ALL\n            SELECT g.id,g.namespace_id FROM groups g WHERE $1='group' AND g.id=ANY($2)\n        ), anc(oid,nid,depth) AS (\n            SELECT oid,nid,0 FROM base\n            UNION ALL\n            SELECT a.oid,n.parent_id,a.depth+1 FROM anc a JOIN namespaces n ON n.id=a.nid\n            WHERE n.parent_id IS NOT NULL AND a.depth<20\n        ), src(oid,kind,sid) AS (\n            SELECT a.oid,'group',g.id FROM anc a\n            JOIN groups g ON g.namespace_id=a.nid AND g.deleted_at IS NULL\n            UNION ALL\n            SELECT oid,'project',oid FROM base WHERE $1='project'\n        ), eff AS (\n            SELECT s.oid,m.user_id,max(m.access_level) AS level FROM src s\n            JOIN members m ON m.source_type=s.kind AND m.source_id=s.sid\n            JOIN users u ON u.id=m.user_id AND u.state='active' AND NOT u.is_bot\n            WHERE m.expires_at IS NULL OR m.expires_at>now()\n            GROUP BY s.oid,m.user_id\n        ), ranked AS (\n            SELECT oid,user_id,\n                row_number() OVER (PARTITION BY oid ORDER BY level DESC,user_id) AS rn,\n                count(*) OVER (PARTITION BY oid) AS total\n            FROM eff\n        )\n        SELECT r.oid AS \"source_id!\",r.total AS \"total!\",u.id AS user_id,\n            u.username::text AS \"username!\",u.name,u.avatar_path,u.is_bot\n        FROM ranked r JOIN users u ON u.id=r.user_id\n        WHERE r.rn<=$3 ORDER BY r.oid,r.rn",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_path"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_bot",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_bot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      null,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "fdd9709a8ecf7b713a4080362fb86f8ddd9efc28f12479798fd6097e5505a805"
+}

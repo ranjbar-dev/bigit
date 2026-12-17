@@ -10,7 +10,7 @@ use bigit_db::{
     namespaces::{self as db, Lookup},
 };
 use bigit_server::contract::{
-    self as api, AddMember, CreateGroup, CreateProject, Group, Member, Project,
+    self as api, AddMember, CreateGroup, CreateProject, Group, Member, MembersPreview, Project,
 };
 use serde::{Deserialize, Serialize};
 
@@ -333,6 +333,7 @@ fn group_json(g: db::Group) -> Group {
         parent_id: g.parent_id,
         description: g.description,
         limited: g.limited,
+        members: None,
     }
 }
 fn project_json(p: db::Project) -> Project {
@@ -359,7 +360,53 @@ fn project_json(p: db::Project) -> Project {
         snippets_enabled: p.snippets_enabled,
         http_url_to_repo,
         ssh_url_to_repo,
+        members: None,
     }
+}
+
+/// Avatars shown on a list row.
+const PREVIEW_MEMBERS: i64 = 5;
+
+/// Fills `members` of listed projects (`kind` "project") or groups in one query.
+pub(crate) async fn attach_members<T>(
+    pool: &PgPool,
+    kind: &str,
+    items: &mut [T],
+    id: impl Fn(&T) -> i64,
+    slot: impl Fn(&mut T) -> &mut Option<MembersPreview>,
+) -> Result<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<i64> = items.iter().map(&id).collect();
+    let mut found: std::collections::HashMap<i64, MembersPreview> = Default::default();
+    for row in db::members_preview(pool, kind, &ids, PREVIEW_MEMBERS)
+        .await
+        .map_err(|_| DB)?
+    {
+        found
+            .entry(row.source_id)
+            .or_insert_with(|| MembersPreview {
+                count: row.total,
+                users: Vec::new(),
+            })
+            .users
+            .push(bigit_server::planning::UserRef {
+                id: row.user_id,
+                username: row.username,
+                name: row.name,
+                avatar_path: row.avatar_path,
+                is_bot: row.is_bot,
+            });
+    }
+    for item in items.iter_mut() {
+        let key = id(item);
+        *slot(item) = Some(found.remove(&key).unwrap_or(MembersPreview {
+            count: 0,
+            users: Vec::new(),
+        }));
+    }
+    Ok(())
 }
 fn member_json(m: db::Member) -> Member {
     Member {
@@ -550,14 +597,18 @@ async fn groups(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Re
     let rows = db::groups(&a.pool, a.viewer, after, limit)
         .await
         .map_err(|_| DB)?;
-    page.response(rows.into_iter().map(group_json).collect(), |g| g.id, uri)
+    let mut items: Vec<Group> = rows.into_iter().map(group_json).collect();
+    attach_members(&a.pool, "group", &mut items, |g| g.id, |g| &mut g.members).await?;
+    page.response(items, |g| g.id, uri)
 }
 async fn projects(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Result<Response> {
     let (after, limit) = page.bounds()?;
     let rows = db::projects(&a.pool, a.viewer, after, limit)
         .await
         .map_err(|_| DB)?;
-    page.response(rows.into_iter().map(project_json).collect(), |p| p.id, uri)
+    let mut items: Vec<Project> = rows.into_iter().map(project_json).collect();
+    attach_members(&a.pool, "project", &mut items, |p| p.id, |p| &mut p.members).await?;
+    page.response(items, |p| p.id, uri)
 }
 
 async fn members(

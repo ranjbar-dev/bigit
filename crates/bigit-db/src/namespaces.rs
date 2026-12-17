@@ -132,6 +132,66 @@ pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Res
     GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
 
+/// One member shown on a project or group list row (`total` counts them all).
+pub struct MemberPreview {
+    pub source_id: i64,
+    pub total: i64,
+    pub user_id: i64,
+    pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    pub is_bot: bool,
+}
+
+/// The people with access to each listed project or group, direct and inherited
+/// from parent groups, highest role first: at most `per` each, one query per page.
+/// Bots and inactive accounts are left out.
+pub async fn members_preview(
+    pool: &PgPool,
+    kind: &str,
+    ids: &[i64],
+    per: i64,
+) -> Result<Vec<MemberPreview>> {
+    sqlx::query_as!(
+        MemberPreview,
+        r#"WITH RECURSIVE base(oid,nid) AS (
+            SELECT p.id,p.namespace_id FROM projects p WHERE $1='project' AND p.id=ANY($2)
+            UNION ALL
+            SELECT g.id,g.namespace_id FROM groups g WHERE $1='group' AND g.id=ANY($2)
+        ), anc(oid,nid,depth) AS (
+            SELECT oid,nid,0 FROM base
+            UNION ALL
+            SELECT a.oid,n.parent_id,a.depth+1 FROM anc a JOIN namespaces n ON n.id=a.nid
+            WHERE n.parent_id IS NOT NULL AND a.depth<20
+        ), src(oid,kind,sid) AS (
+            SELECT a.oid,'group',g.id FROM anc a
+            JOIN groups g ON g.namespace_id=a.nid AND g.deleted_at IS NULL
+            UNION ALL
+            SELECT oid,'project',oid FROM base WHERE $1='project'
+        ), eff AS (
+            SELECT s.oid,m.user_id,max(m.access_level) AS level FROM src s
+            JOIN members m ON m.source_type=s.kind AND m.source_id=s.sid
+            JOIN users u ON u.id=m.user_id AND u.state='active' AND NOT u.is_bot
+            WHERE m.expires_at IS NULL OR m.expires_at>now()
+            GROUP BY s.oid,m.user_id
+        ), ranked AS (
+            SELECT oid,user_id,
+                row_number() OVER (PARTITION BY oid ORDER BY level DESC,user_id) AS rn,
+                count(*) OVER (PARTITION BY oid) AS total
+            FROM eff
+        )
+        SELECT r.oid AS "source_id!",r.total AS "total!",u.id AS user_id,
+            u.username::text AS "username!",u.name,u.avatar_path,u.is_bot
+        FROM ranked r JOIN users u ON u.id=r.user_id
+        WHERE r.rn<=$3 ORDER BY r.oid,r.rn"#,
+        kind,
+        ids,
+        per
+    )
+    .fetch_all(pool)
+    .await
+}
+
 pub enum Lookup<'a> {
     Id(i64),
     Path(&'a str),

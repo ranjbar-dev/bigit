@@ -136,3 +136,22 @@ it("stacks avatars, names each and collapses the rest", () => {
   expect(screen.getAllByRole("listitem")).toHaveLength(4);
   expect(screen.queryByText(/more/)).toBeNull();
 });
+
+it("counts members beyond the preview in the +N bubble", () => {
+  const users = ["Ada", "Bob", "Cy", "Di", "Ed"].map((name, i) => ({
+    id: i + 1,
+    username: name.toLowerCase(),
+    name,
+  }));
+  render(
+    <AvatarStack users={users} total={12} max={4} label="Members of Code" />,
+  );
+  const list = screen.getByRole("list", { name: "Members of Code" });
+  expect(list.querySelectorAll("li")).toHaveLength(5);
+  expect(screen.getByText("+8")).toBeTruthy();
+  expect(screen.getByText("and 8 more: Ed")).toBeTruthy();
+  cleanup();
+  // A full preview shows every avatar and no bubble.
+  render(<AvatarStack users={users.slice(0, 2)} total={2} max={4} />);
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+});

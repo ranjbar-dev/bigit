@@ -1,5 +1,5 @@
 "use client";
-import { UserAvatar } from "@/features/shared/avatar";
+import { AvatarStack, UserAvatar } from "@/features/shared/avatar";
 import { NotFound } from "@/features/issues/components";
 import dynamic from "next/dynamic";
 import { useState, useEffect, Suspense } from "react";
@@ -177,6 +177,15 @@ function ResourceList({ items }: { items: Resource[] }) {
                 </div>
                 {"archived" in item && item.archived && (
                   <span className="text-xs text-muted">Archived</span>
+                )}
+                {item.members && (
+                  <AvatarStack
+                    users={item.members.users}
+                    total={item.members.count}
+                    max={4}
+                    label={"Members of " + item.name}
+                    className="hidden sm:flex"
+                  />
                 )}
                 {"visibility" in item && (
                   <span className="flex items-center gap-1 text-xs text-muted capitalize">

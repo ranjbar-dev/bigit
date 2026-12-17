@@ -201,7 +201,10 @@ async fn hot_endpoints_stay_within_statement_budgets(
     // Markdown mentions). None of them depends on the number of rows; raise one only with a
     // reason. Merge request budgets are in `merge_requests/tests/budgets.rs`.
     within(&pool, &s, "/user", 2).await;
-    within(&pool, &s, "/projects?per_page=20", 2).await;
+    // The list, then every row's member avatars in one query.
+    within(&pool, &s, "/projects?per_page=20", 3).await;
+    within(&pool, &s, "/groups?per_page=20", 3).await;
+    within(&pool, &s, &format!("/groups/{gid}/projects?per_page=20"), 4).await;
     within(&pool, &s, &p, 2).await;
     within(
         &pool,

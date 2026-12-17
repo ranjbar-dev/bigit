@@ -8,6 +8,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
+import { AvatarStack } from "@/features/shared/avatar";
 
 type Group = Models["Group"];
 type Project = Models["Project"];
@@ -64,12 +65,14 @@ function Row({
   description,
   tile,
   badges,
+  members,
 }: {
   href: string;
   name: string;
   description?: string;
   tile: ReactNode;
   badges?: ReactNode;
+  members?: Models["MembersPreview"] | null;
 }) {
   return (
     <li className="flex items-start gap-3 p-4">
@@ -95,6 +98,15 @@ function Row({
           </p>
         )}
       </div>
+      {members && (
+        <AvatarStack
+          users={members.users}
+          total={members.count}
+          max={4}
+          label={"Members of " + name}
+          className="hidden self-center sm:flex"
+        />
+      )}
     </li>
   );
 }
@@ -238,6 +250,7 @@ export function GroupChildren({ group }: { group: Group }) {
                   href={"/" + child.full_path}
                   name={child.name}
                   description={child.description}
+                  members={child.members}
                   tile={<Folder size={16} />}
                   badges={
                     <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">
@@ -253,6 +266,7 @@ export function GroupChildren({ group }: { group: Group }) {
                     href={"/" + project.full_path}
                     name={project.name}
                     description={project.description}
+                    members={project.members}
                     tile={Array.from(project.name).at(0) ?? "?"}
                     badges={
                       <>

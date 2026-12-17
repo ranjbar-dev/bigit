@@ -82,12 +82,9 @@ async fn projects(
     let rows = list::projects(&a.pool, &filter, order, after, size + 1)
         .await
         .map_err(|_| DB)?;
-    crate::issues::paged(
-        rows.into_iter().map(project_json).collect(),
-        size,
-        |p| p.id.to_string(),
-        &uri,
-    )
+    let mut items: Vec<_> = rows.into_iter().map(project_json).collect();
+    super::attach_members(&a.pool, "project", &mut items, |p| p.id, |p| &mut p.members).await?;
+    crate::issues::paged(items, size, |p| p.id.to_string(), &uri)
 }
 
 async fn subgroups(
@@ -109,10 +106,7 @@ async fn subgroups(
     )
     .await
     .map_err(|_| DB)?;
-    crate::issues::paged(
-        rows.into_iter().map(group_json).collect(),
-        size,
-        |g| g.id.to_string(),
-        &uri,
-    )
+    let mut items: Vec<_> = rows.into_iter().map(group_json).collect();
+    super::attach_members(&a.pool, "group", &mut items, |g| g.id, |g| &mut g.members).await?;
+    crate::issues::paged(items, size, |g| g.id.to_string(), &uri)
 }
