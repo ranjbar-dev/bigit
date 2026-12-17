@@ -441,6 +441,47 @@ async fn nested_project_member_sees_each_ancestor(pool: PgPool) {
     .await;
     let g = format!("/groups/{}", t.team["id"]);
 
+    // "Your groups" lists every group on the way to a membership, and nothing else.
+    for (session, expected) in [
+        (
+            &deep_dev,
+            vec![("team", 0, Some(true)), ("team/inner", 0, Some(true))],
+        ),
+        (
+            &sub_guest,
+            vec![("team", 0, Some(true)), ("team/inner", 10, None)],
+        ),
+    ] {
+        let (code, body) = get(&pool, "/groups", Some(session), None).await;
+        assert_eq!(code, 200);
+        let list: Vec<Value> = serde_json::from_str(&body).unwrap();
+        let mut seen: Vec<_> = list
+            .iter()
+            .map(|g| {
+                (
+                    g["full_path"].as_str().unwrap(),
+                    g["access_level"].as_i64().unwrap(),
+                    g.get("limited").and_then(Value::as_bool).filter(|l| *l),
+                )
+            })
+            .collect();
+        seen.sort_unstable();
+        assert_eq!(seen, expected);
+        // Paging covers both kinds without repeating any.
+        let (_, first) = get(&pool, "/groups?per_page=1", Some(session), None).await;
+        let first: Value = serde_json::from_str(&first).unwrap();
+        let next = format!("/groups?per_page=1&cursor={}", first[0]["id"]);
+        let (_, second) = get(&pool, &next, Some(session), None).await;
+        let second: Value = serde_json::from_str(&second).unwrap();
+        assert_eq!(second.as_array().unwrap().len(), 1);
+        assert_ne!(first[0]["id"], second[0]["id"]);
+    }
+    let outsider = signed_in(&pool, false, false).await;
+    assert_eq!(
+        get(&pool, "/groups", Some(&outsider), None).await,
+        (200, "[]".to_owned())
+    );
+
     // The member of `team/inner/deep` sees `team` and `team/inner`, limited.
     for (path, full) in [
         (g.clone(), "team"),
@@ -488,9 +529,6 @@ async fn nested_project_member_sees_each_ancestor(pool: PgPool) {
             "{path}"
         );
     }
-    // Dashboard "Groups" lists memberships only (GitLab), not limited groups.
-    let (_, body) = get(&pool, "/groups", Some(&deep_dev), None).await;
-    assert_eq!(names(&body), Vec::<String>::new());
 
     // A Guest of the subgroup sees the parent limited and the subgroup as a member.
     let (_, body) = get(&pool, &g, Some(&sub_guest), None).await;

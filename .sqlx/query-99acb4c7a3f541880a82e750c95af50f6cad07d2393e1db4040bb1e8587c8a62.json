@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as \"full_path!\",parent.id as \"parent_id?\",n.depth,a.level as \"level!\",g.description,g.visibility,false AS \"limited!\"\n        FROM group_grants($1) a JOIN groups g ON g.id=a.group_id\n        JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id\n        WHERE g.id>$2 ORDER BY g.id LIMIT $3",
+  "query": "WITH granted AS MATERIALIZED (SELECT group_id,level FROM group_grants($1)),\n        above AS MATERIALIZED (\n            SELECT DISTINCT array_to_string(s.parts[1:k],'/')::citext AS path\n            FROM (SELECT string_to_array(m.path,'/') AS parts FROM member_paths($1) m) s\n            CROSS JOIN LATERAL generate_series(1,cardinality(s.parts)-1) k\n        ), visible AS (\n            SELECT group_id,level,false AS limited FROM granted\n            UNION ALL\n            SELECT g.id,0::smallint,true FROM above a JOIN namespaces n ON n.full_path=a.path\n            JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n            WHERE NOT EXISTS (SELECT 1 FROM granted r WHERE r.group_id=g.id)\n        )\n        SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as \"full_path!\",parent.id as \"parent_id?\",n.depth,v.level as \"level!\",g.description,g.visibility,v.limited AS \"limited!\"\n        FROM visible v JOIN groups g ON g.id=v.group_id\n        JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id\n        WHERE g.id>$2 ORDER BY g.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -143,5 +143,5 @@
       null
     ]
   },
-  "hash": "5e7fea3257b3564453bdca362bea87db9b154c4555ae2445320cbb0f09e8a11e"
+  "hash": "99acb4c7a3f541880a82e750c95af50f6cad07d2393e1db4040bb1e8587c8a62"
 }

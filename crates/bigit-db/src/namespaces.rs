@@ -91,9 +91,23 @@ pub fn is_conflict(e: &sqlx::Error) -> bool {
         .is_some_and(|e| e.is_unique_violation())
 }
 
+/// The groups the viewer has a role on, and (with `limited`) every other group on the way to
+/// a project or group they are a direct member of (`member_paths`).
 pub async fn groups(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Result<Vec<Group>> {
-    sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,a.level as "level!",g.description,g.visibility,false AS "limited!"
-        FROM group_grants($1) a JOIN groups g ON g.id=a.group_id
+    sqlx::query_as!(Group,r#"WITH granted AS MATERIALIZED (SELECT group_id,level FROM group_grants($1)),
+        above AS MATERIALIZED (
+            SELECT DISTINCT array_to_string(s.parts[1:k],'/')::citext AS path
+            FROM (SELECT string_to_array(m.path,'/') AS parts FROM member_paths($1) m) s
+            CROSS JOIN LATERAL generate_series(1,cardinality(s.parts)-1) k
+        ), visible AS (
+            SELECT group_id,level,false AS limited FROM granted
+            UNION ALL
+            SELECT g.id,0::smallint,true FROM above a JOIN namespaces n ON n.full_path=a.path
+            JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL
+            WHERE NOT EXISTS (SELECT 1 FROM granted r WHERE r.group_id=g.id)
+        )
+        SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,v.level as "level!",g.description,g.visibility,v.limited AS "limited!"
+        FROM visible v JOIN groups g ON g.id=v.group_id
         JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
         WHERE g.id>$2 ORDER BY g.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
