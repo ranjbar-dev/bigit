@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO todos(user_id,author_id,project_id,target_type,target_id,note_id,action)\n        SELECT u,$1,$2,$3,$4,$5,'assigned' FROM unnest($6::bigint[]) AS u",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7f90ed53e3a0eea0bad9c616069cb16502fa074a262e74de64e496a3819814af"
+}

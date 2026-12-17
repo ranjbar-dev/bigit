@@ -72,20 +72,24 @@ Your to-do list collects the issues and merge requests that need your attention.
 
 A to-do is created when:
 
-- someone assigns an issue or merge request to you
-- someone asks you to review a merge request
-- someone mentions you with `@username` in an issue or merge request, its description or a comment, and you can see that item
+- you are assigned to an issue or merge request, also when you assign yourself
+- you are asked to review a merge request
+- you are mentioned with `@username` in an issue or merge request, its description or a comment, and you can see that item
+- a pipeline fails for the latest commit of a merge request you opened or set to merge automatically
+- a merge request you opened or set to merge automatically can't be merged
+- you select **Add a to-do item** in the sidebar of an issue or merge request
 
 Each to-do shows who acted, what they did, and the item. Select the title to open it.
 
 ### Mark to-dos as done
 
-- Select **Mark as done** next to a to-do.
+- Select **Mark as done** next to a to-do, or in the sidebar of the issue or merge request.
 - Select **Mark all as done** to clear the whole list.
 - Commenting on or updating an issue or merge request marks your own pending to-dos for it as done.
 - When a merge request is merged or closed, the pending to-dos for it are marked as done for everyone.
+- When a failed pipeline is retried and passes, its to-do is marked as done.
 
-Done to-dos move to the **Done** tab. A done to-do can't be moved back to the **To Do** tab. To-dos for items you can no longer see are hidden.
+Done to-dos move to the **Done** tab. Select **Restore** there to move one back to the **To Do** tab. To-dos for items you can no longer see are hidden.
 
 ## Mentions
 

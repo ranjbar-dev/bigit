@@ -1,6 +1,7 @@
 //! The signed-in user's to-do list. Only to-dos whose target the user can still read are
 //! listed, so titles of confidential or no-longer-accessible issues never appear.
 use super::*;
+use crate::namespaces::Bucket;
 use axum::extract::{Path, Query};
 use bigit_db::todos as store;
 use serde::Deserialize;
@@ -9,7 +10,14 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
     app = api::todos(app, list);
     app = api::todo_count(app, count);
     app = api::todos_done(app, all_done);
-    api::todo_done(app, done)
+    app = api::todo_done(app, done);
+    app = api::todo_restore(app, restore);
+    app = api::issue_todo(app, issue_state);
+    app = api::mark_issue_todo(app, mark_issue);
+    app = api::resolve_issue_todo(app, resolve_issue);
+    app = api::merge_request_todo(app, mr_state);
+    app = api::mark_merge_request_todo(app, mark_mr);
+    api::resolve_merge_request_todo(app, resolve_mr)
 }
 
 #[derive(Deserialize)]
@@ -67,6 +75,74 @@ async fn done(a: Authorized, Path(id): Path<i64>) -> Result<Status> {
     } else {
         Err(HIDDEN)
     }
+}
+
+async fn restore(a: Authorized, Path(id): Path<i64>) -> Result<Status> {
+    if store::restore(&a.pool, a.viewer, id)
+        .await
+        .map_err(internal)?
+    {
+        Ok(Status::NO_CONTENT)
+    } else {
+        Err(HIDDEN)
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// The sidebar's "Add a to-do item". Any reader of the target; hidden targets are 404.
+
+type Target = Path<(String, i64)>;
+
+async fn state(a: &Authorized, kind: &str, target: i64) -> Result<Json<api::TodoState>> {
+    let pending = store::has_pending(&a.pool, a.viewer, kind, target)
+        .await
+        .map_err(internal)?;
+    Ok(Json(api::TodoState { pending }))
+}
+
+async fn mark(
+    a: &Authorized,
+    (project, target): (i64, i64),
+    kind: &str,
+) -> Result<Json<api::TodoState>> {
+    a.limit(Bucket::Edit).await?;
+    store::mark(&a.pool, a.viewer, project, kind, target)
+        .await
+        .map_err(internal)?;
+    Ok(Json(api::TodoState { pending: true }))
+}
+
+async fn resolve(a: &Authorized, target: i64, kind: &str) -> Result<Json<api::TodoState>> {
+    let mut db = a.pool.acquire().await.map_err(internal)?;
+    store::resolve_for(&mut db, a.viewer, kind, target)
+        .await
+        .map_err(internal)?;
+    Ok(Json(api::TodoState { pending: false }))
+}
+
+async fn issue_state(a: Authorized, Path((id, iid)): Target) -> Result<Json<api::TodoState>> {
+    let (_, target) = crate::notify::issue(&a, &id, iid).await?;
+    state(&a, "issue", target).await
+}
+async fn mark_issue(a: Authorized, Path((id, iid)): Target) -> Result<Json<api::TodoState>> {
+    let target = crate::notify::issue(&a, &id, iid).await?;
+    mark(&a, target, "issue").await
+}
+async fn resolve_issue(a: Authorized, Path((id, iid)): Target) -> Result<Json<api::TodoState>> {
+    let (_, target) = crate::notify::issue(&a, &id, iid).await?;
+    resolve(&a, target, "issue").await
+}
+async fn mr_state(a: Authorized, Path((id, iid)): Target) -> Result<Json<api::TodoState>> {
+    let (_, target) = crate::notify::merge_request(&a, &id, iid).await?;
+    state(&a, "mr", target).await
+}
+async fn mark_mr(a: Authorized, Path((id, iid)): Target) -> Result<Json<api::TodoState>> {
+    let target = crate::notify::merge_request(&a, &id, iid).await?;
+    mark(&a, target, "mr").await
+}
+async fn resolve_mr(a: Authorized, Path((id, iid)): Target) -> Result<Json<api::TodoState>> {
+    let (_, target) = crate::notify::merge_request(&a, &id, iid).await?;
+    resolve(&a, target, "mr").await
 }
 
 async fn all_done(a: Authorized) -> Result<Status> {

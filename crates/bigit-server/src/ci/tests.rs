@@ -3393,6 +3393,63 @@ async fn merge_when_pipeline_succeeds(pool: PgPool) {
         ok(&pool, "GET", &mr2_path, &f.owner, json!(null)).await["state"],
         "opened"
     );
+    // Its author learns that the automatic merge failed.
+    let todos = ok(&pool, "GET", "/todos", &f.developer, json!(null)).await;
+    assert_eq!(todos[0]["action_name"], "unmergeable");
+    assert_eq!(todos[0]["target"]["id"], id2);
+}
+
+/// A failed pipeline gives the merge request's author a to-do; a passing retry resolves it.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn failed_pipelines_create_todos(pool: PgPool) {
+    let yaml = "check:\n  script: [x]\n";
+    let f = fixture(&pool, 97142, "team", yaml).await;
+    let token = f.runner(&pool, &[], true).await;
+    let sha = f.change("feature", &[(".bigit-ci.yml", yaml), ("a", "a")], "feature");
+    f.push(&pool, &f.developer, "feature", &sha).await;
+    let pipeline = f.pipeline_for(&pool, &sha).await;
+    ok(
+        &pool,
+        "POST",
+        &format!("{}/merge_requests", f.base),
+        &f.developer,
+        json!({"source_branch":"feature","target_branch":"main","title":"Feature"}),
+    )
+    .await;
+    let todos = |n: usize| {
+        let (pool, f) = (pool.clone(), &f);
+        async move {
+            let list = ok(&pool, "GET", "/todos", &f.developer, json!(null)).await;
+            list.as_array().unwrap().len() == n
+                && (n == 0 || list[0]["action_name"] == "build_failed")
+        }
+    };
+    while let Some(job) = request_job(&pool, &token).await {
+        finish(
+            &pool,
+            &job,
+            "failed",
+            json!({"failure_reason":"script_failure"}),
+        )
+        .await;
+    }
+    wait_for(|| todos(1)).await;
+    assert_eq!(
+        ok(&pool, "GET", "/todos", &f.maintainer, json!(null)).await,
+        json!([])
+    );
+    ok(
+        &pool,
+        "POST",
+        &format!("{}/pipelines/{}/retry", f.base, pipeline["id"]),
+        &f.developer,
+        json!(null),
+    )
+    .await;
+    while let Some(job) = request_job(&pool, &token).await {
+        finish(&pool, &job, "success", json!({})).await;
+    }
+    wait_for(|| todos(0)).await;
 }
 
 #[test]

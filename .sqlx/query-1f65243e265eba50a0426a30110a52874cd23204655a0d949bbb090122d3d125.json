@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO todos(user_id,author_id,project_id,target_type,target_id,action)\n        SELECT u.id,u.id,m.project_id,'mr',m.id,'unmergeable'\n        FROM merge_requests m JOIN users u ON u.id=m.author_id OR u.id=$2\n        WHERE m.id=$1 AND m.state='opened'\n        AND u.state='active' AND NOT u.is_bot AND noteable_visible(u.id,'mr',m.id)\n        AND NOT EXISTS (SELECT 1 FROM todos t WHERE t.user_id=u.id AND t.target_type='mr'\n            AND t.target_id=m.id AND t.action='unmergeable' AND t.state='pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f65243e265eba50a0426a30110a52874cd23204655a0d949bbb090122d3d125"
+}

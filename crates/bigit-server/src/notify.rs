@@ -43,14 +43,14 @@ pub(crate) async fn queue(db: &mut PgConnection, notice: Notice<'_>) -> Result<(
 // Subscriptions. Any reader of the target may subscribe; hidden targets are 404.
 
 /// `(project id, issue id)` of an issue the viewer can read.
-async fn issue(a: &Authorized, id: &str, iid: i64) -> Result<(i64, i64)> {
+pub(crate) async fn issue(a: &Authorized, id: &str, iid: i64) -> Result<(i64, i64)> {
     let scope = crate::issues::project(a, id, false, true).await?;
     let (issue, _) = crate::issues::readable_issue(a, &scope, iid).await?;
     Ok((scope.id, issue.id))
 }
 
 /// `(project id, merge request id)` of a merge request the viewer can read.
-async fn merge_request(a: &Authorized, id: &str, iid: i64) -> Result<(i64, i64)> {
+pub(crate) async fn merge_request(a: &Authorized, id: &str, iid: i64) -> Result<(i64, i64)> {
     let p = crate::merge_requests::project(a, id, false).await?;
     let m = crate::merge_requests::readable(a, &p, iid).await?;
     Ok((p.id, m.id))

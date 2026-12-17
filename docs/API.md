@@ -62,7 +62,8 @@ GET|POST|DELETE /user/gpg_keys[/:id]
 GET|PUT  /user/notification_settings ; GET /user/notification_settings/overrides
 GET /projects/:id/issues/:iid/subscription ; POST .../subscribe|unsubscribe (same for merge_requests)
 POST   /notifications/unsubscribe/:token   (one-click unsubscribe from a notification email)
-GET    /todos ; POST /todos/:id/done ; POST /todos/mark_all_done
+GET    /todos ; POST /todos/:id/done|restore ; POST /todos/mark_all_done
+GET|POST|DELETE /projects/:id/issues/:iid/todo (same for merge_requests)
 GET    /users?search=&cursor=&per_page=&exclude_project_id=|exclude_group_id= ; GET /users/:username
 ```
 
@@ -445,8 +446,10 @@ Milestones, `GET|POST /projects/:id/milestones` and `GET|PATCH|DELETE /projects/
 To-dos (signed-in users only):
 - `GET /todos?state=pending|done` returns only to-dos whose target the user can still read, newest first, with keyset pagination.
 - `POST /todos/:id/done` returns 204, or 404 if the to-do belongs to someone else.
+- `POST /todos/:id/restore` moves a done to-do back to pending; same responses as `done`.
 - `POST /todos/mark_all_done` returns 204.
-- To-dos are created when a user is assigned, and when a user who can read the issue is mentioned. A mention on the first line of the text counts as directly addressed. Commenting on or updating an issue marks the actor's pending to-dos for that issue as done.
+- `GET /projects/:id/(issues|merge_requests)/:iid/todo` returns `{pending}`: whether the caller has a pending to-do for it. `POST` adds one (`marked`) unless one is pending, `DELETE` marks the caller's pending ones as done; both return the same shape. Any reader of the target.
+- To-dos are created when a user is assigned or asked for a review, and when a user who can read the issue is mentioned, also by themselves. A failed pipeline of an open merge request's head commit creates `build_failed` for its author and for the user whose automatic merge waits for it (a later passing pipeline of that commit resolves it); an automatic merge that fails creates `unmergeable` for the same people. Their `author` is the recipient. A mention on the first line of the text counts as directly addressed. Commenting on or updating an issue marks the actor's pending to-dos for that issue as done.
 
 Editor support:
 - `POST /projects/:id/preview_markdown {text}` renders Markdown (at most 100 KiB) exactly as stored text would render for the caller: references link only to items the caller can read. Any reader of the project.

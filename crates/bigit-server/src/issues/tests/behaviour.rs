@@ -1282,3 +1282,114 @@ async fn internal_projects_admit_signed_in_users(pool: PgPool) {
         403
     );
 }
+
+/// Assigning and mentioning yourself fills your own list, as in GitLab.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn acting_on_yourself_creates_todos(pool: PgPool) {
+    let w = world(&pool).await;
+    let me = &w.reporter;
+    let name = sqlx::query_scalar!(
+        r#"SELECT username::text AS "u!" FROM users WHERE id=$1"#,
+        me.user_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    new_issue(
+        &pool,
+        &w,
+        me,
+        json!({"title":"Mine","assignee_ids":[me.user_id]}),
+    )
+    .await;
+    let todos = ok(&pool, "GET", "/todos", me, Value::Null).await;
+    assert_eq!(todos.as_array().unwrap().len(), 1);
+    assert_eq!(todos[0]["action_name"], "assigned");
+    assert_eq!(todos[0]["author"]["id"], me.user_id);
+    // Commenting resolves it; the comment's own mention is a new one.
+    ok(
+        &pool,
+        "POST",
+        &format!("{}/issues/1/notes", w.base),
+        me,
+        json!({"body":format!("remember this @{name}")}),
+    )
+    .await;
+    let todos = ok(&pool, "GET", "/todos", me, Value::Null).await;
+    assert_eq!(todos.as_array().unwrap().len(), 1);
+    assert_eq!(todos[0]["action_name"], "mentioned");
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn todos_are_added_by_hand_and_restored(pool: PgPool) {
+    let w = world(&pool).await;
+    new_issue(&pool, &w, &w.reporter, json!({"title":"Open"})).await;
+    new_issue(
+        &pool,
+        &w,
+        &w.reporter,
+        json!({"title":"Secret","confidential":true}),
+    )
+    .await;
+    let open = format!("{}/issues/1/todo", w.base);
+    let secret = format!("{}/issues/2/todo", w.base);
+    for method in ["GET", "POST", "DELETE"] {
+        for (path, session) in [
+            (&open, None),
+            (&open, Some(&w.outsider)),
+            (&secret, Some(&w.guest)),
+        ] {
+            assert_eq!(
+                call(&pool, method, path, session, Value::Null).await.0,
+                404,
+                "{method} {path}"
+            );
+        }
+    }
+    let guest = &w.guest;
+    let pending = |v: bool| json!({"pending": v});
+    assert_eq!(
+        ok(&pool, "GET", &open, guest, Value::Null).await,
+        pending(false)
+    );
+    // Adding twice keeps one to-do.
+    for _ in 0..2 {
+        assert_eq!(
+            ok(&pool, "POST", &open, guest, Value::Null).await,
+            pending(true)
+        );
+    }
+    assert_eq!(
+        ok(&pool, "GET", &open, guest, Value::Null).await,
+        pending(true)
+    );
+    let todos = ok(&pool, "GET", "/todos", guest, Value::Null).await;
+    assert_eq!(todos.as_array().unwrap().len(), 1);
+    assert_eq!(todos[0]["action_name"], "marked");
+    assert_eq!(
+        ok(&pool, "DELETE", &open, guest, Value::Null).await,
+        pending(false)
+    );
+    assert_eq!(
+        ok(&pool, "GET", "/todos", guest, Value::Null).await,
+        json!([])
+    );
+    // Only its owner can restore a done to-do.
+    let restore = format!("/todos/{}/restore", todos[0]["id"]);
+    for session in [None, Some(&w.owner)] {
+        assert_eq!(
+            call(&pool, "POST", &restore, session, Value::Null).await.0,
+            404
+        );
+    }
+    assert_eq!(
+        call(&pool, "POST", &restore, Some(guest), Value::Null)
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        ok(&pool, "GET", "/todos/count", guest, Value::Null).await["pending"],
+        1
+    );
+}

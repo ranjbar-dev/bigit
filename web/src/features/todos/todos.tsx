@@ -3,10 +3,11 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   useMutation,
+  useQuery,
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { CheckCheck, ListTodo } from "lucide-react";
+import { Check, CheckCheck, ListTodo, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { describeFailure, Panel, Retry } from "@/features/shared/form";
@@ -14,15 +15,17 @@ import { Loading } from "@/components/ui/spinner";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { UserAvatar } from "@/features/profile/avatar";
 import { CountTabs, StateBadge, TimeAgo } from "@/features/issues/components";
-import { api, complete, type Models } from "@/lib/api/client";
+import { MrStateBadge } from "@/features/merge_requests/components";
+import { useAccount } from "@/features/auth/account";
+import { api, complete, read, type Models } from "@/lib/api/client";
 
 type Todo = Models["Todo"];
 type Pages = InfiniteData<{ data: Todo[]; next?: number }>;
 
 /**
  * What the author did, for every action a to-do can carry (the `todos.action`
- * check in the database; GitLab's wording). The server creates `assigned`,
- * `mentioned`, `directly_addressed` and `review_requested` to-dos today.
+ * check in the database; GitLab's wording). The server never creates
+ * `approval_required`: BiGit has no approval rules that name people.
  */
 const ACTIONS: Record<string, string> = {
   assigned: "assigned you",
@@ -34,6 +37,38 @@ const ACTIONS: Record<string, string> = {
   marked: "added a to-do for",
   unmergeable: "can’t merge",
 };
+
+/** The wording when the author is the reader ("You …"). */
+const OWN_ACTIONS: Record<string, string> = {
+  assigned: "assigned yourself",
+  mentioned: "mentioned yourself on",
+  directly_addressed: "mentioned yourself on",
+  review_requested: "requested your own review of",
+};
+
+/** To-dos BiGit creates itself, so no person is named. */
+const SYSTEM_ACTIONS: Record<string, string> = {
+  build_failed: "The pipeline failed in",
+  unmergeable: "The automatic merge failed for",
+};
+
+/** Who did what: `who` is empty for to-dos no person caused. */
+export function todoSummary(
+  todo: Pick<Todo, "action_name" | "author">,
+  me?: number,
+): { who: string; what: string } {
+  const action = todo.action_name;
+  if (Object.hasOwn(SYSTEM_ACTIONS, action))
+    return { who: "", what: SYSTEM_ACTIONS[action] };
+  if (todo.author.id !== me)
+    return { who: todo.author.name, what: todoAction(action) };
+  return {
+    who: "You",
+    what: Object.hasOwn(OWN_ACTIONS, action)
+      ? OWN_ACTIONS[action]
+      : todoAction(action),
+  };
+}
 
 /** The verb phrase for a to-do's action ("updated" for an unknown one). */
 export function todoAction(action: string) {
@@ -61,14 +96,25 @@ export function TodosPage() {
   const state = params.get("state") === "done" ? "done" : "pending";
   const key = ["todos", state];
   const client = useQueryClient();
+  const account = useAccount();
+  const count = useQuery({
+    queryKey: ["todos", "count"],
+    staleTime: 30000,
+    queryFn: () => read(api.GET("/api/v1/todos/count")),
+  });
   const list = usePages<Todo>(key, (query) =>
     api.GET("/api/v1/todos", { params: { query: { ...query, state } } }),
   );
-  const done = useMutation({
-    mutationFn: (id: number) =>
-      complete(
-        api.POST("/api/v1/todos/{id}/done", { params: { path: { id } } }),
-      ),
+  // Moves one to-do to the other tab: done, or back to pending.
+  const move = useMutation({
+    mutationFn: (id: number) => {
+      const params = { params: { path: { id } } };
+      return complete(
+        state === "pending"
+          ? api.POST("/api/v1/todos/{id}/done", params)
+          : api.POST("/api/v1/todos/{id}/restore", params),
+      );
+    },
     onMutate: async (id) => {
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData<Pages>(key);
@@ -88,7 +134,9 @@ export function TodosPage() {
     onError: (error, _id, context) => {
       client.setQueryData(key, context?.previous);
       toast.error(
-        "The to-do couldn’t be marked as done. " + describeFailure(error),
+        (state === "pending"
+          ? "The to-do couldn’t be marked as done. "
+          : "The to-do couldn’t be restored. ") + describeFailure(error),
       );
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["todos"] }),
@@ -121,7 +169,7 @@ export function TodosPage() {
         <div className="grid gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">To-Do List</h1>
           <p className="text-muted">
-            Issues where you were assigned or mentioned.
+            Issues and merge requests that need your attention.
           </p>
         </div>
         {state === "pending" && list.items.length > 0 && (
@@ -143,7 +191,7 @@ export function TodosPage() {
           current={state}
           href={(value) => pathname + (value === "done" ? "?state=done" : "")}
           tabs={[
-            { value: "pending", label: "To Do" },
+            { value: "pending", label: "To Do", count: count.data?.pending },
             { value: "done", label: "Done" },
           ]}
         />
@@ -156,52 +204,64 @@ export function TodosPage() {
         <>
           <Panel className="p-0 sm:p-0">
             <ul aria-label="To-do items" className="divide-y divide-line">
-              {list.items.map((todo) => (
-                <li
-                  key={todo.id}
-                  className="flex flex-wrap items-start gap-3 p-4"
-                >
-                  <UserAvatar user={todo.author} size={32} />
-                  <div className="grid min-w-0 flex-1 basis-[calc(100%-3rem)] gap-1 sm:basis-0">
-                    <p className="text-muted wrap-anywhere">
-                      <strong className="font-semibold text-zinc-950 dark:text-zinc-50">
-                        {todo.author.name}
-                      </strong>{" "}
-                      {todoAction(todo.action_name)}{" "}
-                      <span className="font-medium text-zinc-950 dark:text-zinc-50">
-                        {todo.project.full_path}
-                        {todo.target_type === "issue" ? "#" : "!"}
-                        {todo.target.iid}
-                      </span>
-                      {" · "}
-                      <TimeAgo value={todo.created_at} />
-                    </p>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      {todo.target.state === "closed" && (
-                        <StateBadge state="closed" />
-                      )}
-                      <Link
-                        href={todoHref(todo)}
-                        className="min-w-0 font-semibold wrap-anywhere hover:text-accent hover:underline"
-                      >
-                        {todo.target.title}
-                      </Link>
+              {list.items.map((todo) => {
+                const { who, what } = todoSummary(todo, account.data?.id);
+                return (
+                  <li
+                    key={todo.id}
+                    className="flex flex-wrap items-start gap-3 p-4"
+                  >
+                    <UserAvatar user={todo.author} size={32} />
+                    <div className="grid min-w-0 flex-1 basis-[calc(100%-3rem)] gap-1 sm:basis-0">
+                      <p className="text-muted wrap-anywhere">
+                        {who && (
+                          <>
+                            <strong className="font-semibold text-zinc-950 dark:text-zinc-50">
+                              {who}
+                            </strong>{" "}
+                          </>
+                        )}
+                        {what}{" "}
+                        <span className="font-medium text-zinc-950 dark:text-zinc-50">
+                          {todo.project.full_path}
+                          {todo.target_type === "issue" ? "#" : "!"}
+                          {todo.target.iid}
+                        </span>
+                        {" · "}
+                        <TimeAgo value={todo.created_at} />
+                      </p>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {todo.target.state !== "opened" &&
+                          (todo.target_type === "mr" ? (
+                            <MrStateBadge state={todo.target.state} />
+                          ) : (
+                            <StateBadge state={todo.target.state} />
+                          ))}
+                        <Link
+                          href={todoHref(todo)}
+                          className="min-w-0 font-semibold wrap-anywhere hover:text-accent hover:underline"
+                        >
+                          {todo.target.title}
+                        </Link>
+                      </div>
                     </div>
-                  </div>
-                  {state === "pending" && (
                     <Button
                       variant="outline"
                       className="ml-11 h-9 px-3 sm:ml-0"
-                      aria-label={"Mark as done: " + todo.target.title}
+                      aria-label={
+                        (state === "pending" ? "Mark as done: " : "Restore: ") +
+                        todo.target.title
+                      }
                       onClick={() => {
-                        done.mutate(todo.id);
+                        move.mutate(todo.id);
                       }}
                     >
-                      Mark as done
+                      {state === "pending" ? <Check /> : <Undo2 />}
+                      {state === "pending" ? "Mark as done" : "Restore"}
                     </Button>
-                  )}
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           </Panel>
           <LoadMore list={list} />
@@ -216,7 +276,7 @@ export function TodosPage() {
           </h2>
           <p className="max-w-md text-muted">
             {state === "pending"
-              ? "When someone assigns an issue to you or mentions you, it appears here."
+              ? "When you are assigned, mentioned or asked for a review, or a pipeline of your merge request fails, it appears here. You can also add a to-do item from the sidebar of any issue or merge request."
               : "To-dos you mark as done appear here."}
           </p>
         </Panel>

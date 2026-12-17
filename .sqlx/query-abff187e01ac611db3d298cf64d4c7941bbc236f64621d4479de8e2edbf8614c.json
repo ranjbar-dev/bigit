@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO todos(user_id,author_id,project_id,target_type,target_id,action)\n        SELECT u.id,u.id,m.project_id,'mr',m.id,'build_failed'\n        FROM merge_requests m JOIN users u\n            ON u.id=m.author_id OR (m.merge_when_pipeline_succeeds AND u.id=m.merge_user_id)\n        WHERE m.project_id=$1 AND m.state='opened' AND m.head_sha=$2\n        AND (m.id=$4 OR ($4::bigint IS NULL AND m.source_branch=$3))\n        AND u.state='active' AND NOT u.is_bot AND noteable_visible(u.id,'mr',m.id)\n        AND NOT EXISTS (SELECT 1 FROM todos t WHERE t.user_id=u.id AND t.target_type='mr'\n            AND t.target_id=m.id AND t.action='build_failed' AND t.state='pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "abff187e01ac611db3d298cf64d4c7941bbc236f64621d4479de8e2edbf8614c"
+}

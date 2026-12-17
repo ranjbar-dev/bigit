@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO todos(user_id,author_id,project_id,target_type,target_id,action)\n        SELECT $1::bigint,$1::bigint,$2::bigint,$3::text,$4::bigint,'marked' WHERE NOT EXISTS (\n            SELECT 1 FROM todos WHERE user_id=$1 AND target_type=$3 AND target_id=$4 AND state='pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0fd01816b04ae4e3bb57d7a9f8205fdc4ff02446a3471415c64fd6fea103ce75"
+}

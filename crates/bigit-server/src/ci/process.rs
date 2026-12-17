@@ -486,6 +486,20 @@ pub(crate) async fn finished(pool: &PgPool, pipeline: i64) {
     if let Err(status) = pipeline_email(pool, pipeline, &row).await {
         tracing::warn!(status = status.as_u16(), "pipeline email not queued");
     }
+    let built = bigit_db::todos::Pipeline {
+        project_id: row.project_id,
+        sha: &row.sha,
+        ref_name: &row.ref_name,
+        mr_id: row.mr_id,
+    };
+    let todos = match row.status.as_str() {
+        "failed" => bigit_db::todos::build_failed(pool, &built).await,
+        "success" => bigit_db::todos::build_fixed(pool, &built).await,
+        _ => Ok(()),
+    };
+    if let Err(e) = todos {
+        tracing::warn!(error = %e, "pipeline to-dos not updated");
+    }
     // Merge requests waiting for this commit's pipeline.
     let waiting = match db::auto_merge_waiting(pool, row.project_id, &row.sha).await {
         Ok(w) => w,
@@ -555,6 +569,9 @@ pub(crate) async fn cancel_auto_merge(pool: &PgPool, mr: i64, actor: i64, reason
             body,
         )
         .await?;
+        if reason == "merge_failed" {
+            bigit_db::todos::unmergeable(&mut tx, mr, actor).await?;
+        }
         db::audit(
             &mut tx,
             actor,

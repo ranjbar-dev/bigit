@@ -22,6 +22,7 @@ import {
 import { useActiveMilestones, useLabels } from "@/features/issues/queries";
 import { milestoneHref } from "@/features/issues/sidebar";
 import { NotificationsToggle } from "@/features/issues/subscription";
+import { TodoToggle } from "@/features/todos/toggle";
 import { mrKeys, useApprovals } from "./api";
 import { mrFailure } from "./failures";
 import {
@@ -238,6 +239,7 @@ export function MrSidebar({
           <p className="text-muted">None</p>
         )}
       </Editable>
+      <TodoToggle project={project.id} kind="merge_requests" iid={mr.iid} />
       <NotificationsToggle
         project={project.id}
         kind="merge_requests"

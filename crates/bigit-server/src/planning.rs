@@ -944,6 +944,87 @@ endpoint!(
     )
 );
 endpoint!(
+    todo_restore,
+    post,
+    "/api/v1/todos/{id}/restore",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204, description = "Moved back to the pending list"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    issue_todo,
+    get,
+    "/api/v1/projects/{id}/issues/{iid}/todo",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = TodoState),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    mark_issue_todo,
+    post,
+    "/api/v1/projects/{id}/issues/{iid}/todo",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = TodoState),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    resolve_issue_todo,
+    delete,
+    "/api/v1/projects/{id}/issues/{iid}/todo",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = TodoState),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    merge_request_todo,
+    get,
+    "/api/v1/projects/{id}/merge_requests/{iid}/todo",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = TodoState),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    mark_merge_request_todo,
+    post,
+    "/api/v1/projects/{id}/merge_requests/{iid}/todo",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = TodoState),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    resolve_merge_request_todo,
+    delete,
+    "/api/v1/projects/{id}/merge_requests/{iid}/todo",
+    params(("id" = String, Path), ("iid" = i64, Path)),
+    responses(
+        (status = 200, body = TodoState),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
     todos_done,
     post,
     "/api/v1/todos/mark_all_done",
@@ -976,6 +1057,13 @@ pub struct ToggleTask {
     pub checked: bool,
     /// The full text the client toggled; 409 when the stored text differs.
     pub expected: String,
+}
+
+/// Whether the caller has a pending to-do for an issue or merge request.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TodoState {
+    pub pending: bool,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1116,6 +1204,13 @@ endpoint!(
         group_users,
         todos,
         todo_done,
+        todo_restore,
+        issue_todo,
+        mark_issue_todo,
+        resolve_issue_todo,
+        merge_request_todo,
+        mark_merge_request_todo,
+        resolve_merge_request_todo,
         todos_done
     ),
     components(schemas(
@@ -1151,6 +1246,7 @@ endpoint!(
         RenderedMarkdown,
         ToggleTask,
         TodoCount,
+        TodoState,
         ProjectMember
     ))
 )]

@@ -744,6 +744,19 @@ async fn lifecycle_versions_and_retraced_positions(pool: PgPool) {
         .await,
         409
     );
+    // Any reader can add a to-do by hand; a Guest cannot read merge requests.
+    let todo = format!("{list}/1/todo");
+    for s in [None, Some(&f.outsider), Some(&f.guest)] {
+        for method in ["GET", "POST", "DELETE"] {
+            assert_eq!(status(&pool, method, &todo, s, Value::Null).await, 404);
+        }
+    }
+    for (method, pending) in [("POST", true), ("GET", true), ("DELETE", false)] {
+        assert_eq!(
+            ok(&pool, method, &todo, &f.reporter, Value::Null).await["pending"],
+            pending
+        );
+    }
     // The reviewer got a to-do.
     let todos = ok(&pool, "GET", "/todos", &f.maintainer, Value::Null).await;
     assert_eq!(todos[0]["target_type"], "mr");

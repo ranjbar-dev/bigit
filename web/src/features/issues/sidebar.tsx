@@ -35,6 +35,7 @@ import {
 import { useActiveMilestones, useAssignable, useLabels } from "./queries";
 import type { PickerUser } from "@/features/users/user-picker";
 import { NotificationsToggle } from "./subscription";
+import { TodoToggle } from "@/features/todos/toggle";
 import { AiTriage } from "@/features/ai/issue";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -346,6 +347,7 @@ export function IssueSidebar({
           )}
         </p>
       </Editable>
+      <TodoToggle project={project.id} kind="issues" iid={issue.iid} />
       <NotificationsToggle project={project.id} kind="issues" iid={issue.iid} />
       <AiTriage project={project} issue={issue} canApply={can.metadata} />
       {participants.length > 0 && (

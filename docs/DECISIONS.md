@@ -825,3 +825,8 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - F-04: an imported GitLab repository must have the same origin (scheme, host and port) as its API.
   - F-05: registry garbage collection deletes blob files without a row after the 24-hour grace period.
 - **Consequences:** agents do not see a repository's own `CLAUDE.md` or `AGENTS.md` guidance and cannot edit those files. A GitLab instance that serves clones on another port than its API can be imported only by URL. Runner hosts with an agent executor need a new `bigit-runner` helper image and agent image for F-01 and F-02.
+
+## 2026-12-17 - To-dos: own actions, manual to-dos, restore, pipeline and merge failures
+- **Context:** the To-Do List stayed empty on the production instance. Every assignee there had assigned themselves, and BiGit skipped to-dos for a user's own actions. Manual to-dos, restoring, and pipeline and merge failures were missing (NOT-2 entry of "Remaining gaps").
+- **Decision:** follow GitLab. Assigning, mentioning or requesting a review from yourself creates a to-do (emails about your own changes are still never sent). Issues and merge requests get "Add a to-do item". Done to-dos can be restored. `build_failed` and `unmergeable` are created for the merge request's author and the user who set the automatic merge. This replaces the earlier decision not to add an undo.
+- **Consequences:** migration `20261217090000_self_assigned_todos.sql` also adds the missing to-do for open items people opened and assigned to themselves. `approval_required` is still never created, because approval rules do not name people. Filtering and sorting the list as GitLab does is not built.
