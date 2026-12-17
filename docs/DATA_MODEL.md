@@ -140,7 +140,10 @@ mr_links(source_mr_id, target_type ('issue'|'mr'), target_id)  -- MR-sourced men
 uploads(id, project_id, uploader_id, secret (32 hex) unique, file_name, size, sha256,
         kind ('png'|'jpeg'|'gif'|'webp'|'pdf'|'zip'|'gzip'|'markup'|'other'), created_at)
         -- stored at uploads/<project_id>/<secret>; served at /-/uploads/<project_id>/<secret>/<file_name>
-todos(id, user_id, author_id, project_id, target_type, target_id, note_id null, action, state ('pending'|'done'))
+todos(id, user_id, author_id, project_id null, target_type ('issue'|'mr'|'personal'), target_id null, note_id null,
+      action (… |'personal'), state ('pending'|'done'), snoozed_until null,
+      title null, description null, due_date null, linked_project_id null → projects ON DELETE SET NULL)
+      -- 'personal': title set, project_id/target_id null; otherwise the personal columns are null (todos_shape)
 -- SQL helpers: issue_visible(viewer, issue), mr_visible(viewer, mr), noteable_visible(viewer, kind, id),
 --              ancestor_group_ids(ns)
 ```

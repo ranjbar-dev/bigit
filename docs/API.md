@@ -446,17 +446,20 @@ Milestones, `GET|POST /projects/:id/milestones` and `GET|PATCH|DELETE /projects/
 - **Errors.** A start date after the due date returns 400. A duplicate title returns 409.
 
 To-dos (signed-in users only):
-- `GET /todos?state=pending|done` returns only to-dos whose target the user can still read, newest first, with keyset pagination.
+- `GET /todos?state=pending|snoozed|done` returns only to-dos whose target the user can still read (personal to-dos always), keyset paged by id. `pending` leaves out snoozed to-dos, `snoozed` lists pending ones snoozed into the future. Filters: `project_id` (the target's project or a personal to-do's linked project), `author_id`, `action` (`assigned`, `mentioned`, `directly_addressed`, `review_requested`, `approval_required`, `build_failed`, `marked`, `unmergeable`, `personal`), `type` (`issue`, `mr`, `personal`); `sort=created_desc` (default) or `created_asc`. Unknown values are 400.
+- A `Todo` carries `updated_at` and `snoozed_until`; `project` and `target` are null for a personal to-do (its `project` is the linked project while the caller can read it). Personal to-dos also carry `title`, `description` (plain text) and `due_date`.
+- **Personal to-dos** (beyond GitLab, see DECISIONS.md): `POST /todos {title, description?, due_date?, project_id?}` creates one for the caller (201, rate-limited like other edits): title 1–255 characters (trimmed), notes at most 10 000 bytes, `due_date` `YYYY-MM-DD`, `project_id` a project the caller can read (else 404). `PATCH /todos/:id {title?, description?, due_date?, project_id?}` changes one (`""` clears notes or the date, `project_id: 0` removes the link); `DELETE /todos/:id` deletes it (204). Both answer 404 for someone else's to-do and 400 for one of the caller's issue or merge request to-dos.
+- `POST /todos/bulk {ids, action, snoozed_until?}` applies `done`, `restore`, `snooze` (needs `snoozed_until`, RFC 3339, in the future and at most 366 days ahead) or `unsnooze` to 1–100 of the caller's to-dos and returns `{updated}`; ids of other users' to-dos are ignored. Done and restored to-dos lose their snooze; only pending ones can be snoozed.
 - `POST /todos/:id/done` returns 204, or 404 if the to-do belongs to someone else.
 - `POST /todos/:id/restore` moves a done to-do back to pending; same responses as `done`.
-- `POST /todos/mark_all_done` returns 204.
+- `POST /todos/mark_all_done` marks every pending, not snoozed to-do as done and returns 204.
 - `GET /projects/:id/(issues|merge_requests)/:iid/todo` returns `{pending}`: whether the caller has a pending to-do for it. `POST` adds one (`marked`) unless one is pending, `DELETE` marks the caller's pending ones as done; both return the same shape. Any reader of the target.
 - To-dos are created when a user is assigned or asked for a review, and when a user who can read the issue is mentioned, also by themselves. A failed pipeline of an open merge request's head commit creates `build_failed` for its author and for the user whose automatic merge waits for it (a later passing pipeline of that commit resolves it); an automatic merge that fails creates `unmergeable` for the same people. Their `author` is the recipient. A mention on the first line of the text counts as directly addressed. Commenting on or updating an issue marks the actor's pending to-dos for that issue as done.
 
 Editor support:
 - `POST /projects/:id/preview_markdown {text}` renders Markdown (at most 100 KiB) exactly as stored text would render for the caller: references link only to items the caller can read. Any reader of the project.
 - `GET /projects/:id/members/all?search=&cursor=&per_page=` lists active users with direct or inherited (ancestor group) membership and their highest `access_level`, ordered by user ID with keyset pagination. Any reader of the project.
-- `GET /todos/count` returns `{pending}`: pending to-dos whose target the caller can still read, counted up to 1000.
+- `GET /todos/count` returns `{pending}`: pending, not snoozed to-dos (personal ones, and those whose target the caller can still read), counted up to 1000.
 - `PUT .../tasks {index, checked, expected}` on an issue or merge request description, or on a note, checks or unchecks the `index`-th task item. `expected` is the full text the client toggled; if the stored text differs the request returns 409 (compare-and-set in the database). A missing item returns 422. Descriptions need the right to update the issue or merge request (a system note is written); notes need the author or Maintainer and higher.
 - Issues, merge requests and notes carry `award_emoji: [{name, count, user_reacted}]`, loaded set-based for the whole page.
 

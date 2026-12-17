@@ -501,6 +501,302 @@ async fn todo_endpoint_matrix(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn personal_todo_endpoint_matrix(pool: PgPool) {
+    let w = world(&pool).await;
+    // Anonymous: every to-do endpoint is hidden.
+    for (method, path) in [
+        ("POST", "/todos"),
+        ("PATCH", "/todos/1"),
+        ("DELETE", "/todos/1"),
+        ("POST", "/todos/bulk"),
+    ] {
+        assert_eq!(
+            call(
+                &pool,
+                method,
+                path,
+                None,
+                json!({"title":"x","ids":[1],"action":"done"})
+            )
+            .await
+            .0,
+            404,
+            "{method} {path}"
+        );
+    }
+    // Any signed-in user (no project role) can write personal to-dos.
+    let todo = ok(
+        &pool,
+        "POST",
+        "/todos",
+        &w.outsider,
+        json!({"title":"  Call the bank  ","description":"Ask about fees","due_date":"2027-01-05"}),
+    )
+    .await;
+    let id = todo["id"].as_i64().unwrap();
+    assert_eq!(todo["title"], "Call the bank");
+    assert_eq!(todo["target_type"], "personal");
+    assert_eq!(todo["action_name"], "personal");
+    assert_eq!(todo["due_date"], "2027-01-05");
+    assert!(todo["target"].is_null() && todo["project"].is_null());
+    assert_eq!(todo["author"]["id"], w.outsider.user_id);
+    // Linking a project needs read access: hidden projects are 404, readable ones link.
+    let link = json!({"title":"Review","project_id":w.project_id});
+    assert_eq!(
+        call(&pool, "POST", "/todos", Some(&w.outsider), link.clone())
+            .await
+            .0,
+        404
+    );
+    let linked = ok(&pool, "POST", "/todos", &w.guest, link).await;
+    assert_eq!(linked["project"]["id"], w.project_id);
+    // Someone else's to-do is 404 for every action, and bulk ignores it.
+    let path = format!("/todos/{id}");
+    for (method, input) in [
+        ("PATCH", json!({"title":"Mine now"})),
+        ("DELETE", Value::Null),
+    ] {
+        assert_eq!(
+            call(&pool, method, &path, Some(&w.guest), input).await.0,
+            404
+        );
+    }
+    let bulk = ok(
+        &pool,
+        "POST",
+        "/todos/bulk",
+        &w.guest,
+        json!({"ids":[id],"action":"done"}),
+    )
+    .await;
+    assert_eq!(bulk["updated"], 0);
+    // Invalid input.
+    for input in [
+        json!({"title":""}),
+        json!({"title":"x".repeat(256)}),
+        json!({"title":"ok","due_date":"tomorrow"}),
+        json!({"title":"ok","description":"x".repeat(10_001)}),
+        json!({"title":"ok","project_id":-1}),
+    ] {
+        assert_eq!(
+            call(&pool, "POST", "/todos", Some(&w.outsider), input)
+                .await
+                .0,
+            400
+        );
+    }
+    for input in [
+        json!({"ids":[],"action":"done"}),
+        json!({"ids":[id],"action":"explode"}),
+        json!({"ids":[id],"action":"snooze"}),
+        json!({"ids":[id],"action":"snooze","snoozed_until":"2000-01-01T00:00:00Z"}),
+        json!({"ids":[id],"action":"done","snoozed_until":"2099-01-01T00:00:00Z"}),
+        json!({"ids":(1..=101).collect::<Vec<i64>>(),"action":"done"}),
+    ] {
+        assert_eq!(
+            call(&pool, "POST", "/todos/bulk", Some(&w.outsider), input)
+                .await
+                .0,
+            400
+        );
+    }
+    // Issue to-dos can be done, snoozed and restored but not edited or deleted.
+    new_issue(
+        &pool,
+        &w,
+        &w.reporter,
+        json!({"title":"Assigned","assignee_ids":[w.guest.user_id]}),
+    )
+    .await;
+    let issue_todo = ok(&pool, "GET", "/todos?type=issue", &w.guest, Value::Null).await[0]["id"]
+        .as_i64()
+        .unwrap();
+    for (method, input) in [("PATCH", json!({"title":"x"})), ("DELETE", Value::Null)] {
+        assert_eq!(
+            call(
+                &pool,
+                method,
+                &format!("/todos/{issue_todo}"),
+                Some(&w.guest),
+                input
+            )
+            .await
+            .0,
+            400
+        );
+    }
+    // The owner edits and deletes.
+    let edited = ok(
+        &pool,
+        "PATCH",
+        &path,
+        &w.outsider,
+        json!({"title":"Call the bank today","description":"","due_date":""}),
+    )
+    .await;
+    assert_eq!(edited["title"], "Call the bank today");
+    assert!(edited["description"].is_null() && edited["due_date"].is_null());
+    assert_eq!(
+        call(&pool, "DELETE", &path, Some(&w.outsider), Value::Null)
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        call(&pool, "DELETE", &path, Some(&w.outsider), Value::Null)
+            .await
+            .0,
+        404
+    );
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn todo_list_filters_snooze_and_bulk(pool: PgPool) {
+    let w = world(&pool).await;
+    new_issue(
+        &pool,
+        &w,
+        &w.reporter,
+        json!({"title":"Assigned","assignee_ids":[w.guest.user_id]}),
+    )
+    .await;
+    let a = ok(&pool, "POST", "/todos", &w.guest, json!({"title":"First"})).await;
+    let b = ok(
+        &pool,
+        "POST",
+        "/todos",
+        &w.guest,
+        json!({"title":"Second","project_id":w.project_id}),
+    )
+    .await;
+    let ids = |list: &Value| -> Vec<i64> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_i64().unwrap())
+            .collect()
+    };
+    let get = |q: &str| {
+        let path = format!("/todos{q}");
+        let (pool, guest) = (&pool, &w.guest);
+        async move { ok(pool, "GET", &path, guest, Value::Null).await }
+    };
+    let all = get("").await;
+    assert_eq!(all.as_array().unwrap().len(), 3);
+    let issue = all[2]["id"].as_i64().unwrap();
+    assert_eq!(all[2]["target"]["title"], "Assigned");
+    assert_eq!(
+        ids(&get("?type=personal").await),
+        [b["id"].as_i64().unwrap(), a["id"].as_i64().unwrap()]
+    );
+    assert_eq!(ids(&get("?type=issue").await), [issue]);
+    assert_eq!(ids(&get("?action=assigned").await), [issue]);
+    assert_eq!(
+        ids(&get(&format!("?author_id={}", w.reporter.user_id)).await),
+        [issue]
+    );
+    assert_eq!(
+        ids(&get(&format!("?project_id={}", w.project_id)).await),
+        [b["id"].as_i64().unwrap(), issue]
+    );
+    assert_eq!(ids(&get("?sort=created_asc").await)[0], issue);
+    let first = ids(&get("?sort=created_asc&per_page=1").await)[0];
+    assert_eq!(
+        ids(&get(&format!("?sort=created_asc&cursor={first}")).await).len(),
+        2
+    );
+    for bad in [
+        "?state=later",
+        "?sort=title",
+        "?type=epic",
+        "?action=liked",
+        "?project_id=0",
+    ] {
+        assert_eq!(
+            call(
+                &pool,
+                "GET",
+                &format!("/todos{bad}"),
+                Some(&w.guest),
+                Value::Null
+            )
+            .await
+            .0,
+            400
+        );
+    }
+    let count = || ok(&pool, "GET", "/todos/count", &w.guest, Value::Null);
+    assert_eq!(count().await["pending"], 3);
+    // Snoozing hides a to-do from the pending tab and count until it wakes.
+    let soon = (time::OffsetDateTime::now_utc() + time::Duration::days(1))
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let snoozed = ok(
+        &pool,
+        "POST",
+        "/todos/bulk",
+        &w.guest,
+        json!({"ids":[issue, a["id"]],"action":"snooze","snoozed_until":soon}),
+    )
+    .await;
+    assert_eq!(snoozed["updated"], 2);
+    assert_eq!(ids(&get("").await), [b["id"].as_i64().unwrap()]);
+    assert_eq!(ids(&get("?state=snoozed").await).len(), 2);
+    assert!(get("?state=snoozed").await[0]["snoozed_until"].is_string());
+    assert_eq!(count().await["pending"], 1);
+    // "Mark all as done" leaves snoozed to-dos alone.
+    ok(&pool, "POST", "/todos/mark_all_done", &w.guest, Value::Null).await;
+    assert_eq!(ids(&get("?state=done").await), [b["id"].as_i64().unwrap()]);
+    ok(
+        &pool,
+        "POST",
+        "/todos/bulk",
+        &w.guest,
+        json!({"ids":[issue],"action":"unsnooze"}),
+    )
+    .await;
+    assert_eq!(ids(&get("").await), [issue]);
+    // Bulk done and restore; restoring also wakes a snoozed to-do.
+    let done = ok(
+        &pool,
+        "POST",
+        "/todos/bulk",
+        &w.guest,
+        json!({"ids":[issue, a["id"]],"action":"done"}),
+    )
+    .await;
+    assert_eq!(done["updated"], 2);
+    assert_eq!(ids(&get("?state=done").await).len(), 3);
+    ok(
+        &pool,
+        "POST",
+        "/todos/bulk",
+        &w.guest,
+        json!({"ids":[a["id"]],"action":"restore"}),
+    )
+    .await;
+    assert_eq!(ids(&get("").await), [a["id"].as_i64().unwrap()]);
+    // Losing access hides the linked project but keeps the personal to-do.
+    ok(
+        &pool,
+        "DELETE",
+        &format!("/groups/{}/members/{}", w.group_id, w.guest.user_id),
+        &w.owner,
+        Value::Null,
+    )
+    .await;
+    let after = get("?state=done").await;
+    let kept = after
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == b["id"])
+        .unwrap();
+    assert!(kept["project"].is_null());
+    assert!(after.as_array().unwrap().iter().all(|t| t["id"] != issue));
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn personal_access_token_scopes(pool: PgPool) {
     let w = world(&pool).await;
     let expires = (time::OffsetDateTime::now_utc() + time::Duration::days(1)).unix_timestamp();

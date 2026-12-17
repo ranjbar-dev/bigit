@@ -4472,7 +4472,23 @@ export interface paths {
         };
         get: operations["todos"];
         put?: never;
-        post?: never;
+        post: operations["create_todo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todos/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulk_todos"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4509,6 +4525,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_todo"];
+        options?: never;
+        head?: never;
+        patch: operations["update_todo"];
         trace?: never;
     };
     "/api/v1/todos/{id}/done": {
@@ -5436,6 +5468,21 @@ export interface components {
              */
             position?: number | null;
         };
+        /** @description `POST /todos/bulk`: one action on up to 100 of the caller's to-dos. */
+        BulkTodos: {
+            /** @description `done`, `restore`, `snooze` or `unsnooze` */
+            action: string;
+            ids: number[];
+            /** @description For `snooze`: RFC 3339, in the future and at most a year ahead. */
+            snoozed_until?: string | null;
+        };
+        BulkTodosResult: {
+            /**
+             * Format: int64
+             * @description How many of the caller's to-dos changed (others' ids are ignored).
+             */
+            updated: number;
+        };
         BulkUpdateIssues: {
             add_labels?: string[] | null;
             assignee_ids?: number[] | null;
@@ -5846,6 +5893,20 @@ export interface components {
             title: string;
             /** @description `private` (default) or `internal`. */
             visibility?: string | null;
+        };
+        /** @description `POST /todos`: a personal to-do for the caller. */
+        CreateTodo: {
+            /** @description Plain text, at most 10 000 bytes. */
+            description?: string | null;
+            /** @description `YYYY-MM-DD` */
+            due_date?: string | null;
+            /**
+             * Format: int64
+             * @description A project the caller can read.
+             */
+            project_id?: number | null;
+            /** @description 1–255 characters. */
+            title: string;
         };
         CreateToken: {
             expires_at: string;
@@ -7965,20 +8026,33 @@ export interface components {
             time: number;
         };
         Todo: {
-            /** @description `assigned`, `mentioned`, `directly_addressed`, … */
+            /**
+             * @description `assigned`, `mentioned`, `directly_addressed`, …, or `personal` for a to-do the
+             *     user wrote themselves.
+             */
             action_name: string;
             author: components["schemas"]["UserRef"];
             created_at: string;
+            /** @description A personal to-do's notes, plain text (null otherwise). */
+            description?: string | null;
+            /** @description A personal to-do's due date, `YYYY-MM-DD`. */
+            due_date?: string | null;
             /** Format: int64 */
             id: number;
             /** Format: int64 */
             note_id?: number | null;
-            project: components["schemas"]["TodoProject"];
+            project?: null | components["schemas"]["TodoProject"];
+            /** @description Hidden from the pending list until then (GitLab's snooze). */
+            snoozed_until?: string | null;
             /** @description `pending` or `done` */
             state: string;
-            target: components["schemas"]["TodoTarget"];
-            /** @description `issue` or `mr` */
+            target?: null | components["schemas"]["TodoTarget"];
+            /** @description `issue`, `mr` or `personal` */
             target_type: string;
+            /** @description A personal to-do's title (null otherwise). */
+            title?: string | null;
+            /** @description Always present in responses. */
+            updated_at?: string;
         };
         TodoCount: {
             /**
@@ -8300,6 +8374,19 @@ export interface components {
             files?: components["schemas"]["SnippetFileAction"][] | null;
             title?: string | null;
             visibility?: string | null;
+        };
+        /** @description `PATCH /todos/{id}` (personal to-dos only). Omitted fields stay as they are. */
+        UpdateTodo: {
+            /** @description `""` clears the notes. */
+            description?: string | null;
+            /** @description `YYYY-MM-DD`; `""` clears the date. */
+            due_date?: string | null;
+            /**
+             * Format: int64
+             * @description A project the caller can read; `0` removes the link.
+             */
+            project_id?: number | null;
+            title?: string | null;
         };
         /** @description `PUT /projects/:id/wikis/:slug`. A new `title` moves the page. */
         UpdateWikiPage: {
@@ -28046,8 +28133,16 @@ export interface operations {
     todos: {
         parameters: {
             query?: {
-                /** @description pending (default) or done */
+                /** @description pending (default; not snoozed), snoozed or done */
                 state?: string;
+                project_id?: number;
+                author_id?: number;
+                /** @description assigned, mentioned, directly_addressed, review_requested, approval_required, build_failed, marked, unmergeable or personal */
+                action?: string;
+                /** @description issue, mr or personal */
+                type?: string;
+                /** @description created_desc (default) or created_asc */
+                sort?: string;
                 cursor?: number;
                 per_page?: number;
             };
@@ -28063,6 +28158,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Todo"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_todo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTodo"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Todo"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Linked project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bulk_todos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTodos"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkTodosResult"];
                 };
             };
             /** @description Invalid input */
@@ -28125,6 +28308,93 @@ export interface operations {
             };
             /** @description Authentication required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_todo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a personal to-do */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_todo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTodo"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Todo"];
+                };
+            };
+            /** @description Invalid input, or not a personal to-do */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

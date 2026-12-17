@@ -12,12 +12,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Models } from "@/lib/api/client";
 import { TodosPage, todoAction, todoHref, todoSummary } from "./todos";
 import { TodoToggle } from "./toggle";
+import { snoozeUntil, snoozeUntilDate } from "./snooze";
 
 let search = "";
+const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/todos",
   useSearchParams: () => new URLSearchParams(search),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace }),
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 afterEach(() => {
@@ -50,41 +52,135 @@ describe("to-do summaries", () => {
 });
 
 describe("to-do page and button", () => {
+  const mrTodo = {
+    id: 5,
+    action_name: "assigned",
+    state: "done",
+    created_at: "2026-01-01T00:00:00Z",
+    author: { id: 2, username: "ana", name: "Ana" },
+    project: { id: 3, full_path: "g/p" },
+    target_type: "mr",
+    target: { id: 40, iid: 4, title: "Fix", state: "merged" },
+    note_id: null,
+  };
+  const personal = {
+    id: 6,
+    action_name: "personal",
+    state: "pending",
+    created_at: "2026-01-01T00:00:00Z",
+    author: { id: 1, username: "me", name: "Me" },
+    project: null,
+    target_type: "personal",
+    target: null,
+    note_id: null,
+    title: "Call the bank",
+    description: "Ask about fees",
+    due_date: "2020-01-05",
+  };
+  const serve = (todos: unknown[]) =>
+    vi
+      .spyOn(api, "GET")
+      .mockImplementation(((path: string) =>
+        reply(
+          path === "/api/v1/todos"
+            ? todos
+            : path === "/api/v1/todos/count"
+              ? { pending: 0 }
+              : path === "/api/v1/projects"
+                ? [{ id: 3, full_path: "g/p" }]
+                : { id: 1 },
+        )) as never);
+
   it("restores a done to-do", async () => {
     search = "state=done";
-    vi.spyOn(api, "GET").mockImplementation(((path: string) =>
-      reply(
-        path === "/api/v1/todos"
-          ? [
-              {
-                id: 5,
-                action_name: "assigned",
-                state: "done",
-                created_at: "2026-01-01T00:00:00Z",
-                author: { id: 2, username: "ana", name: "Ana" },
-                project: { id: 3, full_path: "g/p" },
-                target_type: "mr",
-                target: { id: 40, iid: 4, title: "Fix", state: "merged" },
-                note_id: null,
-              },
-            ]
-          : path === "/api/v1/todos/count"
-            ? { pending: 0 }
-            : { id: 1 },
-      )) as never);
+    serve([mrTodo]);
     const post = vi
       .spyOn(api, "POST")
-      .mockImplementation((() => reply()) as never);
+      .mockImplementation((() => reply({ updated: 1 })) as never);
     show(<TodosPage />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Restore: Fix" }),
     );
     expect(screen.getByText("Merged")).toBeTruthy();
     await waitFor(() => {
-      expect(post).toHaveBeenCalledWith("/api/v1/todos/{id}/restore", {
-        params: { path: { id: 5 } },
+      expect(post).toHaveBeenCalledWith("/api/v1/todos/bulk", {
+        body: { ids: [5], action: "restore", snoozed_until: null },
       });
     });
+  });
+
+  it("shows a personal to-do with its notes and overdue date", async () => {
+    serve([personal]);
+    show(<TodosPage />);
+    expect(await screen.findByText("Call the bank")).toBeTruthy();
+    expect(screen.getByText("Ask about fees")).toBeTruthy();
+    expect(screen.getByText(/Overdue:/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Call the bank" })).toBeNull();
+  });
+
+  it("marks selected to-dos as done in one request", async () => {
+    serve([{ ...mrTodo, state: "pending" }, personal]);
+    const post = vi
+      .spyOn(api, "POST")
+      .mockImplementation((() => reply({ updated: 2 })) as never);
+    show(<TodosPage />);
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: "Select all to-dos on this page",
+      }),
+    );
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark selected as done" }),
+    );
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith("/api/v1/todos/bulk", {
+        body: { ids: [5, 6], action: "done", snoozed_until: null },
+      });
+    });
+  });
+
+  it("adds a personal to-do from New to-do", async () => {
+    serve([]);
+    const post = vi
+      .spyOn(api, "POST")
+      .mockImplementation((() => reply({ ...personal, id: 9 })) as never);
+    show(<TodosPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "New to-do" }));
+    fireEvent.change(await screen.findByLabelText("Title"), {
+      target: { value: "Write the report" },
+    });
+    fireEvent.change(screen.getByLabelText("Due date"), {
+      target: { value: "2027-02-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add to-do" }));
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith("/api/v1/todos", {
+        body: {
+          title: "Write the report",
+          description: null,
+          due_date: "2027-02-01",
+          project_id: null,
+        },
+      });
+    });
+  });
+
+  it("keeps filters in the URL", async () => {
+    replace.mockClear();
+    search = "state=snoozed";
+    const get = serve([]);
+    show(<TodosPage />);
+    expect(await screen.findByText("No snoozed to-dos")).toBeTruthy();
+    const calls = get.mock.calls as unknown as [string, unknown][];
+    const call = calls.find(([path]) => path === "/api/v1/todos");
+    expect(JSON.stringify(call?.[1])).toContain('"state":"snoozed"');
+    fireEvent.change(screen.getByLabelText("Type"), {
+      target: { value: "personal" },
+    });
+    expect(replace).toHaveBeenCalledWith(
+      "/dashboard/todos?state=snoozed&type=personal",
+    );
   });
 
   it("adds a to-do from the sidebar", async () => {
@@ -127,7 +223,43 @@ describe("to-do actions", () => {
   });
 });
 
+describe("snooze times", () => {
+  it("ends an hour later, tomorrow at 8:00 or next Monday at 8:00", () => {
+    const now = new Date(2026, 11, 17, 15, 30); // a Thursday
+    expect(snoozeUntil("hour", now)).toBe(
+      new Date(2026, 11, 17, 16, 30).toISOString(),
+    );
+    expect(snoozeUntil("tomorrow", now)).toBe(
+      new Date(2026, 11, 18, 8).toISOString(),
+    );
+    expect(snoozeUntil("week", now)).toBe(
+      new Date(2026, 11, 21, 8).toISOString(),
+    );
+    expect(snoozeUntilDate("2027-01-02")).toBe(
+      new Date(2027, 0, 2, 8).toISOString(),
+    );
+    expect(snoozeUntilDate("soon")).toBeUndefined();
+  });
+});
+
 describe("to-do links", () => {
+  it("has no link for a personal to-do", () => {
+    expect(
+      todoHref({
+        id: 1,
+        action_name: "personal",
+        state: "pending",
+        created_at: "2026-01-01T00:00:00Z",
+        author: { id: 2, username: "ana", name: "Ana" },
+        project: null,
+        target_type: "personal",
+        target: null,
+        note_id: null,
+        title: "Mine",
+      } satisfies Models["Todo"]),
+    ).toBeUndefined();
+  });
+
   it("points at a merge request note", () => {
     expect(
       todoHref({

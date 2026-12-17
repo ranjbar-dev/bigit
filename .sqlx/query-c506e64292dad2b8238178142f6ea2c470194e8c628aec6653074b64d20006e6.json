@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE todos SET state='done',updated_at=now() WHERE user_id=$1 AND state='pending'\n        AND (snoozed_until IS NULL OR snoozed_until<=now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c506e64292dad2b8238178142f6ea2c470194e8c628aec6653074b64d20006e6"
+}

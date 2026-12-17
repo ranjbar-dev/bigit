@@ -21640,7 +21640,52 @@
           {
             "name": "state",
             "in": "query",
-            "description": "pending (default) or done",
+            "description": "pending (default; not snoozed), snoozed or done",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "description": "assigned, mentioned, directly_addressed, review_requested, approval_required, build_failed, marked, unmergeable or personal",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "issue, mr or personal",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "created_desc (default) or created_asc",
             "required": false,
             "schema": {
               "type": "string"
@@ -21688,6 +21733,78 @@
             "description": "Authentication required"
           }
         }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_todo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTodo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Linked project not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/todos/bulk": {
+      "post": {
+        "tags": [],
+        "operationId": "bulk_todos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkTodos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkTodosResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
       }
     },
     "/api/v1/todos/count": {
@@ -21721,6 +21838,83 @@
           },
           "401": {
             "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/todos/{id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "delete_todo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Not a personal to-do"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_todo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTodo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or not a personal to-do"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -24530,6 +24724,49 @@
         },
         "additionalProperties": false
       },
+      "BulkTodos": {
+        "type": "object",
+        "description": "`POST /todos/bulk`: one action on up to 100 of the caller's to-dos.",
+        "required": [
+          "ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`done`, `restore`, `snooze` or `unsnooze`"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "snoozed_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `snooze`: RFC 3339, in the future and at most a year ahead."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkTodosResult": {
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of the caller's to-dos changed (others' ids are ignored)."
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkUpdateIssues": {
         "type": "object",
         "required": [
@@ -26088,6 +26325,42 @@
               "null"
             ],
             "description": "`private` (default) or `internal`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateTodo": {
+        "type": "object",
+        "description": "`POST /todos`: a personal to-do for the caller.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plain text, at most 10 000 bytes."
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`"
+          },
+          "project_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A project the caller can read."
+          },
+          "title": {
+            "type": "string",
+            "description": "1–255 characters."
           }
         },
         "additionalProperties": false
@@ -32852,20 +33125,32 @@
           "state",
           "created_at",
           "author",
-          "project",
-          "target_type",
-          "target"
+          "target_type"
         ],
         "properties": {
           "action_name": {
             "type": "string",
-            "description": "`assigned`, `mentioned`, `directly_addressed`, …"
+            "description": "`assigned`, `mentioned`, `directly_addressed`, …, or `personal` for a to-do the\nuser wrote themselves."
           },
           "author": {
             "$ref": "#/components/schemas/UserRef"
           },
           "created_at": {
             "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A personal to-do's notes, plain text (null otherwise)."
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A personal to-do's due date, `YYYY-MM-DD`."
           },
           "id": {
             "type": "integer",
@@ -32879,18 +33164,52 @@
             "format": "int64"
           },
           "project": {
-            "$ref": "#/components/schemas/TodoProject"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoProject",
+                "description": "The target's project; for a personal to-do its linked project, when the caller\ncan read it (else null)."
+              }
+            ]
+          },
+          "snoozed_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hidden from the pending list until then (GitLab's snooze)."
           },
           "state": {
             "type": "string",
             "description": "`pending` or `done`"
           },
           "target": {
-            "$ref": "#/components/schemas/TodoTarget"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoTarget",
+                "description": "Null for a personal to-do."
+              }
+            ]
           },
           "target_type": {
             "type": "string",
-            "description": "`issue` or `mr`"
+            "description": "`issue`, `mr` or `personal`"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A personal to-do's title (null otherwise)."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "Always present in responses."
           }
         },
         "additionalProperties": false
@@ -34075,6 +34394,41 @@
             ]
           },
           "visibility": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTodo": {
+        "type": "object",
+        "description": "`PATCH /todos/{id}` (personal to-dos only). Omitted fields stay as they are.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`\"\"` clears the notes."
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`; `\"\"` clears the date."
+          },
+          "project_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A project the caller can read; `0` removes the link."
+          },
+          "title": {
             "type": [
               "string",
               "null"

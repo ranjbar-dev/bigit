@@ -201,77 +201,98 @@ pub struct Todo {
     pub action: String,
     pub state: String,
     pub created_at: String,
+    pub updated_at: String,
     pub author_id: i64,
-    pub project_id: i64,
-    pub project_path: String,
+    /// The target's project, or a personal to-do's linked project the user can read.
+    pub project_id: Option<i64>,
+    pub project_path: Option<String>,
     pub target_type: String,
-    pub target_id: i64,
-    pub target_iid: i64,
-    pub target_title: String,
-    pub target_state: String,
+    pub target_id: Option<i64>,
+    pub target_iid: Option<i64>,
+    pub target_title: Option<String>,
+    pub target_state: Option<String>,
     pub note_id: Option<i64>,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub due_date: Option<String>,
+    pub snoozed_until: Option<String>,
 }
 
-/// Newest first. `state` is 'pending' or 'done'.
-pub async fn list(
-    pool: &PgPool,
-    user: i64,
-    state: &str,
-    before: Option<i64>,
-    limit: i64,
-) -> Result<Vec<Todo>> {
+/// What a To-Do List page shows. `tab` is `pending` (not snoozed), `snoozed` or `done`.
+pub struct Filter<'a> {
+    pub tab: &'a str,
+    pub project: Option<i64>,
+    pub author: Option<i64>,
+    pub action: Option<&'a str>,
+    pub target_type: Option<&'a str>,
+    /// Oldest first instead of newest first.
+    pub ascending: bool,
+    pub cursor: Option<i64>,
+    /// Only this to-do, in whichever tab it is (create and update answers).
+    pub id: Option<i64>,
+}
+
+/// The user's to-dos, by id (newest or oldest first), keyset paged. Issue and merge
+/// request to-dos appear only while the user can still read their target; a personal
+/// to-do's linked project only while the user can read that project.
+pub async fn list(pool: &PgPool, user: i64, f: &Filter<'_>, limit: i64) -> Result<Vec<Todo>> {
     sqlx::query_as!(
         Todo,
         r#"SELECT t.id,t.action,t.state,
         to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
-        t.author_id,t.project_id,p.full_path::text AS "project_path!",t.target_type,t.target_id,
-        tg.iid AS "target_iid!",tg.title AS "target_title!",tg.state AS "target_state!",t.note_id
-        FROM todos t JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL
-        CROSS JOIN LATERAL (
+        to_char(t.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updated_at!",
+        t.author_id,coalesce(p.id,lp.id) AS "project_id?",
+        coalesce(p.full_path::text,lp.full_path::text) AS "project_path?",
+        t.target_type,t.target_id,tg.iid AS "target_iid?",tg.title AS "target_title?",
+        tg.state AS "target_state?",t.note_id,t.title,t.description,
+        to_char(t.due_date,'YYYY-MM-DD') AS "due_date?",
+        to_char(t.snoozed_until AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "snoozed_until?"
+        FROM todos t
+        LEFT JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL
+        LEFT JOIN LATERAL (
+            SELECT l.id,l.full_path FROM projects l
+            WHERE l.id=t.linked_project_id AND l.deleted_at IS NULL
+            AND (l.visibility='internal' OR effective_level($1,l.namespace_id,l.id)>=10)
+        ) lp ON true
+        LEFT JOIN LATERAL (
             SELECT i.iid,i.title,i.state FROM issues i WHERE t.target_type='issue' AND i.id=t.target_id
             UNION ALL
             SELECT m.iid,m.title,m.state FROM merge_requests m WHERE t.target_type='mr' AND m.id=t.target_id
-        ) tg
-        WHERE t.user_id=$1 AND t.state=$2 AND ($3::bigint IS NULL OR t.id<$3)
-        AND noteable_visible($1,t.target_type,t.target_id)
-        ORDER BY t.id DESC LIMIT $4"#,
+        ) tg ON true
+        WHERE t.user_id=$1
+        AND ($10::bigint IS NOT NULL OR (t.state=CASE WHEN $2='done' THEN 'done' ELSE 'pending' END
+            AND CASE $2 WHEN 'pending' THEN t.snoozed_until IS NULL OR t.snoozed_until<=now()
+                        WHEN 'snoozed' THEN t.snoozed_until>now() ELSE true END))
+        AND ($10::bigint IS NULL OR t.id=$10)
+        AND ($3::bigint IS NULL OR coalesce(t.project_id,t.linked_project_id)=$3)
+        AND ($4::bigint IS NULL OR t.author_id=$4)
+        AND ($5::text IS NULL OR t.action=$5)
+        AND ($6::text IS NULL OR t.target_type=$6)
+        AND ($7::bigint IS NULL OR CASE WHEN $8 THEN t.id>$7 ELSE t.id<$7 END)
+        AND (t.target_type='personal'
+            OR (p.id IS NOT NULL AND tg.iid IS NOT NULL AND noteable_visible($1,t.target_type,t.target_id)))
+        ORDER BY CASE WHEN $8 THEN t.id END ASC, t.id DESC LIMIT $9"#,
         user,
-        state,
-        before,
-        limit
+        f.tab,
+        f.project,
+        f.author,
+        f.action,
+        f.target_type,
+        f.cursor,
+        f.ascending,
+        limit,
+        f.id
     )
     .fetch_all(pool)
     .await
 }
 
-pub async fn done(pool: &PgPool, user: i64, id: i64) -> Result<bool> {
+/// Marks the user's to-dos as done (and awake). Returns how many changed.
+pub async fn done(pool: &PgPool, user: i64, ids: &[i64]) -> Result<u64> {
     Ok(sqlx::query!(
-        "UPDATE todos SET state='done',updated_at=now() WHERE id=$1 AND user_id=$2",
-        id,
-        user
-    )
-    .execute(pool)
-    .await?
-    .rows_affected()
-        == 1)
-}
-
-/// Moves a done to-do back to the pending list.
-pub async fn restore(pool: &PgPool, user: i64, id: i64) -> Result<bool> {
-    Ok(sqlx::query!(
-        "UPDATE todos SET state='pending',updated_at=now() WHERE id=$1 AND user_id=$2",
-        id,
-        user
-    )
-    .execute(pool)
-    .await?
-    .rows_affected()
-        == 1)
-}
-
-pub async fn all_done(pool: &PgPool, user: i64) -> Result<u64> {
-    Ok(sqlx::query!(
-        "UPDATE todos SET state='done',updated_at=now() WHERE user_id=$1 AND state='pending'",
+        "UPDATE todos SET state='done',snoozed_until=NULL,updated_at=now()
+        WHERE id=ANY($1) AND user_id=$2",
+        ids,
         user
     )
     .execute(pool)
@@ -279,12 +300,128 @@ pub async fn all_done(pool: &PgPool, user: i64) -> Result<u64> {
     .rows_affected())
 }
 
-/// Pending to-dos whose target the user can still read, counted up to `cap`.
+/// Moves done (or snoozed) to-dos back to the pending list.
+pub async fn restore(pool: &PgPool, user: i64, ids: &[i64]) -> Result<u64> {
+    Ok(sqlx::query!(
+        "UPDATE todos SET state='pending',snoozed_until=NULL,updated_at=now()
+        WHERE id=ANY($1) AND user_id=$2",
+        ids,
+        user
+    )
+    .execute(pool)
+    .await?
+    .rows_affected())
+}
+
+/// Snoozes pending to-dos until `until` (RFC 3339), or wakes them with `None`.
+pub async fn snooze(pool: &PgPool, user: i64, ids: &[i64], until: Option<&str>) -> Result<u64> {
+    Ok(sqlx::query!(
+        "UPDATE todos SET snoozed_until=$3::text::timestamptz,updated_at=now()
+        WHERE id=ANY($1) AND user_id=$2 AND state='pending'",
+        ids,
+        user,
+        until
+    )
+    .execute(pool)
+    .await?
+    .rows_affected())
+}
+
+/// Marks every pending to-do on the pending list (not snoozed ones) as done.
+pub async fn all_done(pool: &PgPool, user: i64) -> Result<u64> {
+    Ok(sqlx::query!(
+        "UPDATE todos SET state='done',updated_at=now() WHERE user_id=$1 AND state='pending'
+        AND (snoozed_until IS NULL OR snoozed_until<=now())",
+        user
+    )
+    .execute(pool)
+    .await?
+    .rows_affected())
+}
+
+/// A personal to-do's fields. `None` in an update keeps the stored value; the inner
+/// `None` of `Some(None)` clears it.
+pub struct Personal<'a> {
+    pub title: Option<&'a str>,
+    pub description: Option<Option<&'a str>>,
+    pub due_date: Option<Option<&'a str>>,
+    pub project: Option<Option<i64>>,
+}
+
+/// Adds a pending personal to-do for the user. Returns its id.
+pub async fn create_personal(pool: &PgPool, user: i64, p: &Personal<'_>) -> Result<i64> {
+    sqlx::query_scalar!(
+        "INSERT INTO todos(user_id,author_id,target_type,action,title,description,due_date,linked_project_id)
+        VALUES($1,$1,'personal','personal',$2,$3,$4::text::date,$5) RETURNING id",
+        user,
+        p.title,
+        p.description.flatten(),
+        p.due_date.flatten(),
+        p.project.flatten()
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Whether the to-do is the user's, and if so whether it is personal.
+pub async fn kind(pool: &PgPool, user: i64, id: i64) -> Result<Option<bool>> {
+    sqlx::query_scalar!(
+        r#"SELECT target_type='personal' AS "personal!" FROM todos WHERE id=$1 AND user_id=$2"#,
+        id,
+        user
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// Changes the user's personal to-do. Returns false when there is none with that id.
+pub async fn update_personal(pool: &PgPool, user: i64, id: i64, p: &Personal<'_>) -> Result<bool> {
+    Ok(sqlx::query!(
+        "UPDATE todos SET title=coalesce($3,title),
+            description=CASE WHEN $4 THEN $5 ELSE description END,
+            due_date=CASE WHEN $6 THEN $7::text::date ELSE due_date END,
+            linked_project_id=CASE WHEN $8 THEN $9 ELSE linked_project_id END,
+            updated_at=now()
+        WHERE id=$1 AND user_id=$2 AND target_type='personal'",
+        id,
+        user,
+        p.title,
+        p.description.is_some(),
+        p.description.flatten(),
+        p.due_date.is_some(),
+        p.due_date.flatten(),
+        p.project.is_some(),
+        p.project.flatten()
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Deletes the user's personal to-do. Returns false when there is none with that id.
+pub async fn delete_personal(pool: &PgPool, user: i64, id: i64) -> Result<bool> {
+    Ok(sqlx::query!(
+        "DELETE FROM todos WHERE id=$1 AND user_id=$2 AND target_type='personal'",
+        id,
+        user
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Pending, not snoozed to-dos: personal ones and those whose target the user can still
+/// read, counted up to `cap`.
 pub async fn pending_count(pool: &PgPool, user: i64, cap: i64) -> Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM (
-            SELECT 1 FROM todos t JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL
-            WHERE t.user_id=$1 AND t.state='pending' AND noteable_visible($1,t.target_type,t.target_id)
+            SELECT 1 FROM todos t LEFT JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL
+            WHERE t.user_id=$1 AND t.state='pending'
+            AND (t.snoozed_until IS NULL OR t.snoozed_until<=now())
+            AND (t.target_type='personal'
+                OR (p.id IS NOT NULL AND noteable_visible($1,t.target_type,t.target_id)))
             LIMIT $2) x"#,
         user,
         cap

@@ -1,0 +1,196 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id,t.action,t.state,\n        to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n        to_char(t.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"updated_at!\",\n        t.author_id,coalesce(p.id,lp.id) AS \"project_id?\",\n        coalesce(p.full_path::text,lp.full_path::text) AS \"project_path?\",\n        t.target_type,t.target_id,tg.iid AS \"target_iid?\",tg.title AS \"target_title?\",\n        tg.state AS \"target_state?\",t.note_id,t.title,t.description,\n        to_char(t.due_date,'YYYY-MM-DD') AS \"due_date?\",\n        to_char(t.snoozed_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"snoozed_until?\"\n        FROM todos t\n        LEFT JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL\n        LEFT JOIN LATERAL (\n            SELECT l.id,l.full_path FROM projects l\n            WHERE l.id=t.linked_project_id AND l.deleted_at IS NULL\n            AND (l.visibility='internal' OR effective_level($1,l.namespace_id,l.id)>=10)\n        ) lp ON true\n        LEFT JOIN LATERAL (\n            SELECT i.iid,i.title,i.state FROM issues i WHERE t.target_type='issue' AND i.id=t.target_id\n            UNION ALL\n            SELECT m.iid,m.title,m.state FROM merge_requests m WHERE t.target_type='mr' AND m.id=t.target_id\n        ) tg ON true\n        WHERE t.user_id=$1\n        AND ($10::bigint IS NOT NULL OR (t.state=CASE WHEN $2='done' THEN 'done' ELSE 'pending' END\n            AND CASE $2 WHEN 'pending' THEN t.snoozed_until IS NULL OR t.snoozed_until<=now()\n                        WHEN 'snoozed' THEN t.snoozed_until>now() ELSE true END))\n        AND ($10::bigint IS NULL OR t.id=$10)\n        AND ($3::bigint IS NULL OR coalesce(t.project_id,t.linked_project_id)=$3)\n        AND ($4::bigint IS NULL OR t.author_id=$4)\n        AND ($5::text IS NULL OR t.action=$5)\n        AND ($6::text IS NULL OR t.target_type=$6)\n        AND ($7::bigint IS NULL OR CASE WHEN $8 THEN t.id>$7 ELSE t.id<$7 END)\n        AND (t.target_type='personal'\n            OR (p.id IS NOT NULL AND tg.iid IS NOT NULL AND noteable_visible($1,t.target_type,t.target_id)))\n        ORDER BY CASE WHEN $8 THEN t.id END ASC, t.id DESC LIMIT $9",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "author_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "project_id?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "project_path?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "target_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "target_type"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "target_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "target_iid?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "target_title?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "target_state?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "note_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "note_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "todos",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "due_date?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "snoozed_until?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      null,
+      null,
+      false,
+      true,
+      null,
+      null,
+      null,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "5e88ebe4af9dea60ad97b4282acb2a72f795e219977257a80dfa1da7f2462d93"
+}

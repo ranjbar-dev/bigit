@@ -835,3 +835,12 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** people who are members of projects only opened `/groups` and saw nothing, although they can open those groups (limited visibility). The product owner asked for them to be listed.
 - **Decision:** `GET /groups` returns the groups with a role plus every other group above one of the viewer's direct memberships, with `access_level: 0` and `limited: true`. This differs from GitLab's dashboard on purpose. No new information is visible: each listed group was already readable by ID and path.
 - **Consequences:** clients that treated every entry of `GET /groups` as a membership must check `access_level`. The web pickers (new project, import, transfer, notification levels) already filter by role.
+
+## 2026-12-17 - Personal to-dos, snooze, filters and bulk actions on the To-Do List
+- **Context:** the product owner wants to assign themselves to-dos from the To-Do List and manage them there. GitLab's to-dos always point at an issue or merge request; they asked for free-form personal to-dos, plus filters and sort, bulk selection, snooze, and editing and deleting their own to-dos.
+- **Decision:**
+  - Personal to-dos live in `todos` (`target_type` and `action` `personal`) so one list, count, snooze and bulk action cover every kind. They have a title, plain-text notes, a due date and an optional linked project the author can read. Only their author sees them; only they can be edited or deleted.
+  - The link is `linked_project_id ON DELETE SET NULL`, so deleting a project keeps people's own notes. The project is shown only while the author can still read it.
+  - Snooze follows GitLab (a Snoozed tab, presets for an hour, tomorrow 8:00 and next Monday 8:00, or a date). Snoozed to-dos are left out of the pending list, the count and "Mark all as done".
+  - Filters follow GitLab's (project, author, action, type). Sort is by creation, newest or oldest first: keyset paging stays on the primary key.
+- **Consequences:** `Todo.project` and `Todo.target` became nullable. Sorting by update time or label priority is not offered. The pending count does not change at the moment a snooze ends; it is refreshed with the next count request (at most 30 seconds in the web app). This supersedes "Filtering and sorting the list as GitLab does is not built" in the entry above.

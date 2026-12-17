@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE todos SET title=coalesce($3,title),\n            description=CASE WHEN $4 THEN $5 ELSE description END,\n            due_date=CASE WHEN $6 THEN $7::text::date ELSE due_date END,\n            linked_project_id=CASE WHEN $8 THEN $9 ELSE linked_project_id END,\n            updated_at=now()\n        WHERE id=$1 AND user_id=$2 AND target_type='personal'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e426129f8aee40e7fc70c429874bb35d197f89b4e5b42fb111684f89942ac8a3"
+}

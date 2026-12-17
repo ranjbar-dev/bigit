@@ -367,17 +367,81 @@ pub struct TodoTarget {
 #[serde(deny_unknown_fields)]
 pub struct Todo {
     pub id: i64,
-    /// `assigned`, `mentioned`, `directly_addressed`, …
+    /// `assigned`, `mentioned`, `directly_addressed`, …, or `personal` for a to-do the
+    /// user wrote themselves.
     pub action_name: String,
     /// `pending` or `done`
     pub state: String,
     pub created_at: String,
+    /// Always present in responses.
+    #[serde(default)]
+    pub updated_at: String,
     pub author: UserRef,
-    pub project: TodoProject,
-    /// `issue` or `mr`
+    /// The target's project; for a personal to-do its linked project, when the caller
+    /// can read it (else null).
+    pub project: Option<TodoProject>,
+    /// `issue`, `mr` or `personal`
     pub target_type: String,
-    pub target: TodoTarget,
+    /// Null for a personal to-do.
+    pub target: Option<TodoTarget>,
     pub note_id: Option<i64>,
+    /// A personal to-do's title (null otherwise).
+    #[serde(default)]
+    pub title: Option<String>,
+    /// A personal to-do's notes, plain text (null otherwise).
+    #[serde(default)]
+    pub description: Option<String>,
+    /// A personal to-do's due date, `YYYY-MM-DD`.
+    #[serde(default)]
+    pub due_date: Option<String>,
+    /// Hidden from the pending list until then (GitLab's snooze).
+    #[serde(default)]
+    pub snoozed_until: Option<String>,
+}
+
+/// `POST /todos`: a personal to-do for the caller.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateTodo {
+    /// 1–255 characters.
+    pub title: String,
+    /// Plain text, at most 10 000 bytes.
+    pub description: Option<String>,
+    /// `YYYY-MM-DD`
+    pub due_date: Option<String>,
+    /// A project the caller can read.
+    pub project_id: Option<i64>,
+}
+
+/// `PATCH /todos/{id}` (personal to-dos only). Omitted fields stay as they are.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateTodo {
+    pub title: Option<String>,
+    /// `""` clears the notes.
+    pub description: Option<String>,
+    /// `YYYY-MM-DD`; `""` clears the date.
+    pub due_date: Option<String>,
+    /// A project the caller can read; `0` removes the link.
+    pub project_id: Option<i64>,
+}
+
+/// `POST /todos/bulk`: one action on up to 100 of the caller's to-dos.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BulkTodos {
+    pub ids: Vec<i64>,
+    /// `done`, `restore`, `snooze` or `unsnooze`
+    pub action: String,
+    /// For `snooze`: RFC 3339, in the future and at most a year ahead.
+    pub snoozed_until: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BulkTodosResult {
+    /// How many of the caller's to-dos changed (others' ids are ignored).
+    pub updated: i64,
 }
 
 macro_rules! endpoint {
@@ -931,7 +995,78 @@ endpoint!(
         (status = 404, description = "Not found")
     )
 );
-endpoint!(todos,get,"/api/v1/todos",params(("state"=Option<String>,Query,description="pending (default) or done"),("cursor"=Option<i64>,Query),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[Todo]),(status=400,description="Invalid input"),(status=401,description="Authentication required")));
+endpoint!(
+    todos,
+    get,
+    "/api/v1/todos",
+    params(
+        ("state" = Option<String>, Query, description = "pending (default; not snoozed), snoozed or done"),
+        ("project_id" = Option<i64>, Query),
+        ("author_id" = Option<i64>, Query),
+        ("action" = Option<String>, Query, description = "assigned, mentioned, directly_addressed, review_requested, approval_required, build_failed, marked, unmergeable or personal"),
+        ("type" = Option<String>, Query, description = "issue, mr or personal"),
+        ("sort" = Option<String>, Query, description = "created_desc (default) or created_asc"),
+        ("cursor" = Option<i64>, Query),
+        ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)
+    ),
+    responses(
+        (status = 200, body = [Todo]),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required")
+    )
+);
+endpoint!(
+    create_todo,
+    post,
+    "/api/v1/todos",
+    request_body = CreateTodo,
+    responses(
+        (status = 201, body = Todo),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Linked project not found"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    update_todo,
+    patch,
+    "/api/v1/todos/{id}",
+    params(("id" = i64, Path)),
+    request_body = UpdateTodo,
+    responses(
+        (status = 200, body = Todo),
+        (
+            status = 400,
+            description = "Invalid input, or not a personal to-do"
+        ),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    delete_todo,
+    delete,
+    "/api/v1/todos/{id}",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 400, description = "Not a personal to-do"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    bulk_todos,
+    post,
+    "/api/v1/todos/bulk",
+    request_body = BulkTodos,
+    responses(
+        (status = 200, body = BulkTodosResult),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required")
+    )
+);
 endpoint!(
     todo_done,
     post,
@@ -1203,6 +1338,10 @@ endpoint!(
         project_users,
         group_users,
         todos,
+        create_todo,
+        update_todo,
+        delete_todo,
+        bulk_todos,
         todo_done,
         todo_restore,
         issue_todo,
@@ -1241,6 +1380,10 @@ endpoint!(
         TodoProject,
         TodoTarget,
         Todo,
+        CreateTodo,
+        UpdateTodo,
+        BulkTodos,
+        BulkTodosResult,
         AwardEmoji,
         PreviewMarkdown,
         RenderedMarkdown,
