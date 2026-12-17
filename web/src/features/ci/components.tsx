@@ -2,7 +2,8 @@
 import { Loading, Spinner, SPINNER_DELAY_MS } from "@/components/ui/spinner";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CircleSlash, Play, RotateCw } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CircleSlash, History, Play, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/features/issues/model";
@@ -139,13 +140,17 @@ export function JobActionButton({
   project,
   job,
   size = "icon",
+  follow = false,
 }: {
   project: Project;
   job: Job;
   size?: "icon" | "default";
+  /** Open the new attempt after a retry (the job being viewed), as GitLab does. */
+  follow?: boolean;
 }) {
   const action = jobActionFor(job);
   const mutation = useJobAction(project);
+  const router = useRouter();
   if (!action || !ciPermissions(project).run) return null;
   const Icon = ACTION_ICON[action];
   const label = ACTION_LABEL[action] + " " + job.name;
@@ -160,7 +165,15 @@ export function JobActionButton({
       disabled={mutation.isPending}
       onClick={(event) => {
         event.stopPropagation();
-        mutation.mutate({ job, action });
+        mutation.mutate(
+          { job, action },
+          {
+            onSuccess: (next) => {
+              if (follow && next.id !== job.id)
+                router.push(jobLink(project, next.id));
+            },
+          },
+        );
       }}
     >
       <Icon />
@@ -181,19 +194,34 @@ export function JobRow({
 }) {
   const kind = statusKind(job.status, { allowFailure: job.allow_failure });
   return (
-    <li className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+    <li
+      className={cn(
+        "flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800",
+        current && "bg-zinc-100 dark:bg-zinc-800",
+      )}
+    >
       <Link
         href={jobLink(project, job.id)}
         aria-current={current ? "page" : undefined}
         className={cn(
           "flex min-h-8 min-w-0 flex-1 items-center gap-2",
           current && "font-semibold",
+          job.retried && "text-muted",
         )}
       >
         <StatusIcon kind={kind} label={STATUSES[kind].label} />
         <span className="truncate">{job.name}</span>
+        {job.retried && (
+          <span
+            className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs"
+            title={"Retried attempt #" + String(job.id)}
+          >
+            <History size={13} aria-hidden />
+            <span className="sr-only">retried attempt</span>#{job.id}
+          </span>
+        )}
       </Link>
-      <JobActionButton project={project} job={job} />
+      <JobActionButton project={project} job={job} follow={current} />
     </li>
   );
 }
@@ -213,7 +241,7 @@ function StageDot({
   pipeline: Pipeline;
   stage: Stage;
 }) {
-  const kind = statusKind(stage.status);
+  const kind = statusKind(stage.status, { warnings: stage.warnings });
   const [opened, setOpened] = useState(false);
   const jobs = usePipelineJobs(project, pipeline.id, { enabled: opened });
   const items = jobs.data?.filter((job) => job.stage === stage.name) ?? [];

@@ -15,6 +15,7 @@ import type { Project } from "@/features/issues/model";
 import { MergeWidget } from "@/features/merge_requests/widget";
 import { ciKeys, findCiConfig } from "./api";
 import { CommitPipeline } from "./commit";
+import { JobRow } from "./components";
 import { PipelineDetail } from "./pipeline";
 import { describeCron } from "./cron";
 import {
@@ -60,10 +61,11 @@ import {
 } from "./tests";
 import { Variables, variableSchema, type VariableDraft } from "./variables";
 
+const routerPush = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => "/eng/web/-/merge_requests/3",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -170,6 +172,48 @@ describe("status mapping", () => {
     expect(links[0].getAttribute("aria-label")).toBe("Pipeline: warning");
     expect(links[0].getAttribute("href")).toBe("/eng/web/-/pipelines/12");
     expect(links[0].querySelector("[data-status=warning]")).not.toBeNull();
+  });
+
+  it("opens the new attempt after retrying the viewed job from the sidebar, and marks old attempts", async () => {
+    routerPush.mockClear();
+    const failed = {
+      id: 40,
+      name: "deploy_backend",
+      stage: "deploy",
+      stage_position: 0,
+      status: "failed",
+      retried: false,
+      allow_failure: false,
+    } as unknown as Models["Job"];
+    const old = { ...failed, id: 39, retried: true } as Models["Job"];
+    const post = vi.spyOn(api, "POST").mockResolvedValue({
+      data: { ...failed, id: 41, status: "pending" },
+      response: new Response(null, { status: 201 }),
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ul>
+          <JobRow project={project} job={failed} current />
+          <JobRow project={project} job={old} />
+        </ul>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByText("retried attempt")).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", { name: "Retry deploy_backend" }),
+    ).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry deploy_backend" }),
+    );
+    await waitFor(() => {
+      expect(routerPush).toHaveBeenCalledWith("/eng/web/-/jobs/41");
+    });
+    expect(post.mock.calls[0]?.[0]).toBe(
+      "/api/v1/projects/{id}/jobs/{job_id}/retry",
+    );
   });
 
   it("finds the configuration like the server: the configured file, then .gitlab-ci.yml", async () => {
@@ -417,6 +461,34 @@ describe("pipeline graph", () => {
       "test 10/10",
     ]);
     expect(columns[0].status).toBe("success");
+  });
+
+  it("marks a stage with a failed allowed-to-fail job as passed with warnings", () => {
+    const stageJobs = [
+      job(1, "deploy_backend", "deploy", 0, {
+        status: "failed",
+        allow_failure: true,
+      }),
+      job(2, "deploy_gateway", "deploy", 0, { status: "success" }),
+      job(3, "deploy_admin", "deploy", 0, { status: "manual" }),
+      job(4, "verify", "verify", 1, { status: "success" }),
+    ];
+    const [deploy, verify] = stageColumns(stageJobs, [
+      { name: "deploy", position: 0, status: "success" },
+      { name: "verify", position: 1, status: "success" },
+    ]);
+    expect(deploy.warnings).toBe(true);
+    expect(statusKind(deploy.status ?? "", { warnings: deploy.warnings })).toBe(
+      "warning",
+    );
+    expect(verify.warnings).toBe(false);
+    // The server's flag counts on its own too.
+    expect(
+      stageColumns(
+        [job(5, "a", "s", 0, { status: "success" })],
+        [{ name: "s", position: 0, status: "success", warnings: true }],
+      )[0].warnings,
+    ).toBe(true);
   });
 
   it("links needs to parallel and matrix jobs", () => {

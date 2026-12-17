@@ -27,6 +27,10 @@ pub struct Stage {
     pub name: String,
     pub position: i32,
     pub status: String,
+    /// GitLab's "passed with warnings": the stage passed, but a job allowed to
+    /// fail (`allow_failure`) failed in it.
+    #[serde(default)]
+    pub warnings: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]

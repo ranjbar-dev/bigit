@@ -15,6 +15,8 @@ export type Column<T extends GraphJob = GraphJob> = {
   name: string;
   position: number;
   status?: string;
+  /** Passed with warnings: an `allow_failure` job failed in it. */
+  warnings?: boolean;
   jobs: T[];
 };
 export type Link = { from: number; to: number };
@@ -37,6 +39,7 @@ export function stageColumns<T extends GraphJob>(
       name: stage.name,
       position: stage.position,
       status: stage.status,
+      warnings: stage.warnings,
       jobs: [],
     });
   for (const job of jobs) {
@@ -52,6 +55,11 @@ export function stageColumns<T extends GraphJob>(
     .sort((a, b) => a.position - b.position)
     .map((column) => ({
       ...column,
+      // Also from the jobs, so a stage shown before the server recomputes it
+      // (or by an older server) never looks like a clean pass.
+      warnings:
+        column.warnings ||
+        column.jobs.some((job) => job.status === "failed" && job.allow_failure),
       jobs: [...column.jobs].sort((a, b) => collator.compare(a.name, b.name)),
     }));
 }

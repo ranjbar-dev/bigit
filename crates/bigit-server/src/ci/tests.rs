@@ -1970,6 +1970,19 @@ async fn allow_failure_auto_retry_manual_play_and_retry(pool: PgPool) {
     let done = f.pipeline(&pool, pid).await;
     assert_eq!(done["status"], "success");
     assert_eq!(done["warnings"], true);
+    // Stage `a` passed with warnings (its `soft` job failed but may); `c` passed.
+    let stage = |name: &str| {
+        done["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == name)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(stage("a")["status"], "success");
+    assert_eq!(stage("a")["warnings"], true);
+    assert_eq!(stage("c")["warnings"], false);
     // A finished job can be retried: a new pending job replaces it.
     let soft_id = f.job(&pool, pid, "soft").await["id"].as_i64().unwrap();
     let retried = ok(

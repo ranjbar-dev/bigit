@@ -169,7 +169,7 @@ ci_pipeline_requests(id, project_id, ref, tag, sha, before_sha, source ('push'|'
        state ('queued'|'done'), attempts, locked_until, pipeline_id, skip bool (push option ci.skip),
        variables_enc bytea null (sealed ci.variable push options, AD ci_pipeline_requests:variables_enc:<id>; cleared when done),
        unique(project_id,sha,ref,source,mr_id))  -- creation outbox
-ci_stages(id, pipeline_id, name, position, status, unique(pipeline_id,position))
+ci_stages(id, pipeline_id, name, position, status, warnings bool (an allow_failure job failed), unique(pipeline_id,position))
 ci_jobs(id, pipeline_id, project_id, stage_id, stage_position, name, status
        ('created'|'pending'|'running'|'success'|'failed'|'canceled'|'skipped'|'manual'|'scheduled'),
        when_, start_in_s, allow_failure, retried, retried_from_id, auto_retries, needs text[] null, tags text[],

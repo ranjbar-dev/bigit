@@ -408,13 +408,16 @@ pub async fn set_stages(
     pipeline: i64,
     positions: &[i32],
     statuses: &[String],
+    warnings: &[bool],
 ) -> Result<()> {
     sqlx::query!(
-        "UPDATE ci_stages s SET status=t.st,updated_at=now() FROM unnest($2::int[],$3::text[]) AS t(p,st)
- WHERE s.pipeline_id=$1 AND s.position=t.p AND s.status<>t.st",
+        "UPDATE ci_stages s SET status=t.st,warnings=t.w,updated_at=now()
+ FROM unnest($2::int[],$3::text[],$4::bool[]) AS t(p,st,w)
+ WHERE s.pipeline_id=$1 AND s.position=t.p AND (s.status<>t.st OR s.warnings<>t.w)",
         pipeline,
         positions,
-        statuses
+        statuses,
+        warnings
     )
     .execute(conn)
     .await?;
@@ -732,12 +735,14 @@ pub struct StageRow {
     pub name: String,
     pub position: i32,
     pub status: String,
+    /// It passed, but an `allow_failure` job failed in it.
+    pub warnings: bool,
 }
 
 pub async fn stages(pool: &PgPool, pipeline: i64) -> Result<Vec<StageRow>> {
     sqlx::query_as!(
         StageRow,
-        "SELECT name,position,status FROM ci_stages WHERE pipeline_id=$1 ORDER BY position",
+        "SELECT name,position,status,warnings FROM ci_stages WHERE pipeline_id=$1 ORDER BY position",
         pipeline
     )
     .fetch_all(pool)
@@ -747,7 +752,7 @@ pub async fn stages(pool: &PgPool, pipeline: i64) -> Result<Vec<StageRow>> {
 /// The stages of several pipelines in one query (pipeline lists), by position.
 pub async fn stages_of(pool: &PgPool, pipelines: &[i64]) -> Result<Vec<(i64, StageRow)>> {
     Ok(sqlx::query!(
-        "SELECT pipeline_id,name,position,status FROM ci_stages WHERE pipeline_id=ANY($1)
+        "SELECT pipeline_id,name,position,status,warnings FROM ci_stages WHERE pipeline_id=ANY($1)
          ORDER BY pipeline_id,position",
         pipelines
     )
@@ -761,6 +766,7 @@ pub async fn stages_of(pool: &PgPool, pipelines: &[i64]) -> Result<Vec<(i64, Sta
                 name: r.name,
                 position: r.position,
                 status: r.status,
+                warnings: r.warnings,
             },
         )
     })

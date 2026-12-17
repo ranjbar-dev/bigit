@@ -79,3 +79,4 @@
 | 2026-12-17 | M1 | The Groups page also lists groups a person reaches only through a project or subgroup | BE | Passed locally | `GET /groups` includes `limited` groups. No migration. Covered in `nested_project_member_sees_each_ancestor`. |
 | 2026-12-17 | OPS | Registry-only access: two more hosts may use `bigit-docker.nshub.net` (and the registry token path), nothing else | OPS | Done on production (host files) | Documented in DEPLOYMENT.md §4.1. |
 | 2026-12-17 | M-UI | GitLab-style last-commit header on the Files page (avatar, "authored … ago", pipeline, signed-only badge, SHA + copy, History) | FE | done | |
+| 2026-12-17 | M4 | Stage "passed with warnings" (failed allow_failure job) instead of a plain pass; retrying the viewed job from the job sidebar opens the new attempt; the job sidebar lists earlier attempts | BE, FE | done | Migration `20261217170000_ci_stage_warnings.sql` (backfills). bigit-ci and server CI tests, web lint/typecheck/728+ Vitest pass. |

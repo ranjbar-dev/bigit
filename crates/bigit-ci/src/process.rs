@@ -78,8 +78,9 @@ pub struct Transition {
 pub struct ProcessResult {
     /// Job status changes, in processing order.
     pub transitions: Vec<Transition>,
-    /// Status of every stage that has jobs, by position.
-    pub stages: Vec<(u32, Status)>,
+    /// Status of every stage that has jobs, by position, and whether an allowed
+    /// failure happened in it (GitLab's stage "passed with warnings").
+    pub stages: Vec<(u32, Status, bool)>,
     /// The pipeline status.
     pub pipeline: Status,
     /// Whether an allowed failure happened ("passed with warnings").
@@ -215,10 +216,8 @@ pub fn process(jobs: &[JobState]) -> ProcessResult {
                     .filter(|&i| jobs[i].stage_position == pos)
                     .map(|i| (status[i], jobs[i].allow_failure)),
                 false,
-            )
-            .status
-            .unwrap_or(Status::Success);
-            (pos, st)
+            );
+            (pos, st.status.unwrap_or(Status::Success), st.warnings)
         })
         .collect();
     let all = compose(
@@ -540,7 +539,10 @@ mod tests {
         apply(&mut jobs, &r);
         assert_eq!(st(&jobs, 3), Skipped);
         assert_eq!(r.pipeline, Failed);
-        assert_eq!(r.stages, vec![(0, Success), (1, Failed), (2, Skipped)]);
+        assert_eq!(
+            r.stages,
+            vec![(0, Success, false), (1, Failed, false), (2, Skipped, false)]
+        );
     }
 
     #[test]
@@ -611,7 +613,7 @@ mod tests {
         set(&mut jobs, 3, Success);
         let r = process(&jobs);
         assert_eq!(r.pipeline, Success);
-        assert_eq!(r.stages[1], (1, Skipped));
+        assert_eq!(r.stages[1], (1, Skipped, false));
     }
 
     #[test]
@@ -626,6 +628,29 @@ mod tests {
         let r = process(&jobs);
         assert_eq!(r.pipeline, Success);
         assert!(r.warnings);
+        assert_eq!(r.stages, vec![(0, Success, true), (1, Success, false)]);
+    }
+
+    #[test]
+    fn stage_with_an_allowed_failure_and_manual_jobs_has_warnings() {
+        let mut jobs = vec![
+            j(1, "build", 0),
+            j(2, "deploy_backend", 1),
+            j(3, "deploy_gateway", 1),
+            j(4, "deploy_admin", 1),
+        ];
+        jobs[1].allow_failure = true;
+        jobs[3].when = When::Manual;
+        set(&mut jobs, 1, Success);
+        let r = process(&jobs);
+        apply(&mut jobs, &r);
+        set(&mut jobs, 2, Failed);
+        set(&mut jobs, 3, Success);
+        let r = process(&jobs);
+        assert_eq!(st(&jobs, 4), Manual);
+        assert!(r.stages[1].2, "the deploy stage passed with warnings");
+        assert_ne!(r.stages[1].1, Failed);
+        assert!(!r.stages[0].2);
     }
 
     #[test]

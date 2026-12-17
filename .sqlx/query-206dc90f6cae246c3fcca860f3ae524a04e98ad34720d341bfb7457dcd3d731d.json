@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT name,position,status FROM ci_stages WHERE pipeline_id=$1 ORDER BY position",
+  "query": "SELECT pipeline_id,name,position,status,warnings FROM ci_stages WHERE pipeline_id=ANY($1)\n         ORDER BY pipeline_id,position",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "pipeline_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_stages",
+            "name": "pipeline_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "position",
         "type_info": "Int4",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -35,18 +46,31 @@
             "name": "status"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "warnings",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_stages",
+            "name": "warnings"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Int8Array"
       ]
     },
     "nullable": [
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "da8713d257fe96d5c502f16835d3cc6ab613550a653f67cd1bec60f662f47c6e"
+  "hash": "206dc90f6cae246c3fcca860f3ae524a04e98ad34720d341bfb7457dcd3d731d"
 }

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_stages s SET status=t.st,warnings=t.w,updated_at=now()\n FROM unnest($2::int[],$3::text[],$4::bool[]) AS t(p,st,w)\n WHERE s.pipeline_id=$1 AND s.position=t.p AND (s.status<>t.st OR s.warnings<>t.w)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4Array",
+        "TextArray",
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc0ec17ac4b263e8a6e714967789dccc24d293640fb3a616a3199d10efc6a58f"
+}

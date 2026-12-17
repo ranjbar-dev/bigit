@@ -7830,6 +7830,11 @@ export interface components {
             /** Format: int32 */
             position: number;
             status: string;
+            /**
+             * @description GitLab's "passed with warnings": the stage passed, but a job allowed to
+             *     fail (`allow_failure`) failed in it.
+             */
+            warnings?: boolean;
         };
         /**
          * @description Whether the caller receives notifications about an issue or merge request beyond

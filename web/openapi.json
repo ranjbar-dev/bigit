@@ -32433,6 +32433,10 @@
           },
           "status": {
             "type": "string"
+          },
+          "warnings": {
+            "type": "boolean",
+            "description": "GitLab's \"passed with warnings\": the stage passed, but a job allowed to\nfail (`allow_failure`) failed in it."
           }
         },
         "additionalProperties": false

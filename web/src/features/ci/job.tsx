@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -124,6 +125,7 @@ const ACTION = {
 function Actions({ project, job }: { project: Project; job: Job }) {
   const can = ciPermissions(project);
   const mutation = useJobAction(project);
+  const router = useRouter();
   const action = jobActionFor(job);
   if (!can.run) return null;
   return (
@@ -138,7 +140,7 @@ function Actions({ project, job }: { project: Project; job: Job }) {
               {
                 onSuccess: (next) => {
                   if (next.id !== job.id)
-                    location.assign(jobLink(project, next.id));
+                    router.push(jobLink(project, next.id));
                 },
               },
             );
@@ -265,7 +267,8 @@ function ArtifactActions({ project, job }: { project: Project; job: Job }) {
 }
 
 function Sidebar({ project, job }: { project: Project; job: Job }) {
-  const jobs = usePipelineJobs(project, job.pipeline.id);
+  // Earlier attempts too, under the current one (GitLab's job sidebar).
+  const jobs = usePipelineJobs(project, job.pipeline.id, { retried: true });
   // The pipeline's other jobs change while this one runs.
   useLivePipelines(project, [job.pipeline.id]);
   const stages = useMemo(() => {
@@ -408,6 +411,14 @@ function Sidebar({ project, job }: { project: Project; job: Job }) {
               <ul aria-label={"Jobs in stage " + stage} className="grid">
                 {(jobs.data ?? [])
                   .filter((item) => item.stage === stage)
+                  .sort(
+                    (a, b) =>
+                      a.name.localeCompare(b.name, undefined, {
+                        numeric: true,
+                      }) ||
+                      Number(a.retried) - Number(b.retried) ||
+                      b.id - a.id,
+                  )
                   .map((item) => (
                     <JobRow
                       key={item.id}

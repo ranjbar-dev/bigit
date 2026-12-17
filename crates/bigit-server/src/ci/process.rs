@@ -92,14 +92,15 @@ pub(crate) async fn process_locked(conn: &mut PgConnection, pipeline: i64) -> Re
     let positions: Vec<i32> = result
         .stages
         .iter()
-        .map(|(p, _)| i32::try_from(*p).unwrap_or(i32::MAX))
+        .map(|(p, _, _)| i32::try_from(*p).unwrap_or(i32::MAX))
         .collect();
     let stage_statuses: Vec<String> = result
         .stages
         .iter()
-        .map(|(_, s)| s.as_str().to_owned())
+        .map(|(_, s, _)| s.as_str().to_owned())
         .collect();
-    db::set_stages(conn, pipeline, &positions, &stage_statuses)
+    let stage_warnings: Vec<bool> = result.stages.iter().map(|(_, _, w)| *w).collect();
+    db::set_stages(conn, pipeline, &positions, &stage_statuses, &stage_warnings)
         .await
         .map_err(internal)?;
     let new = result.pipeline.as_str().to_owned();

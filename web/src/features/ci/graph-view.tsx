@@ -170,8 +170,16 @@ export function PipelineGraph({
               <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold capitalize">
                 {column.status && (
                   <StatusIcon
-                    kind={statusKind(column.status)}
-                    label={STATUSES[statusKind(column.status)].label}
+                    kind={statusKind(column.status, {
+                      warnings: column.warnings,
+                    })}
+                    label={
+                      STATUSES[
+                        statusKind(column.status, {
+                          warnings: column.warnings,
+                        })
+                      ].label
+                    }
                     size={14}
                   />
                 )}

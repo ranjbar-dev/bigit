@@ -100,6 +100,7 @@ async fn list(
             name: s.name,
             position: s.position,
             status: s.status,
+            warnings: s.warnings,
         });
     }
     Ok(Json(
@@ -125,6 +126,7 @@ async fn view(pool: &PgPool, project: i64, id: i64) -> Result<api::Pipeline> {
             name: s.name,
             position: s.position,
             status: s.status,
+            warnings: s.warnings,
         })
         .collect();
     Ok(pipeline_view(p, Some(stages)))
