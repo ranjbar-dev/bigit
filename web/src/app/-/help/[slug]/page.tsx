@@ -13,7 +13,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const page = loadHelpPage((await params).slug);
-  return { title: (page ? page.title : "Help") + " · Help · BiGit" };
+  return { title: (page ? page.title : "Help") + " · Help · BGit" };
 }
 
 export default async function Page({ params }: Props) {

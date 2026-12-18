@@ -124,7 +124,7 @@ pub fn validate_repo_path(raw: &str) -> Result<String, String> {
         return Err("the include path contains invalid characters".into());
     }
     if p.contains("://") {
-        return Err("remote includes are not supported in BiGit".into());
+        return Err("remote includes are not supported in BGit".into());
     }
     let mut segs = Vec::new();
     for seg in p.split('/') {
@@ -237,14 +237,14 @@ fn parse_include_entries(
                         d.error(
                             &p.child(&k.name),
                             Some(k.loc),
-                            format!("`include:{}` is not supported in BiGit", k.name),
+                            format!("`include:{}` is not supported in BGit", k.name),
                         );
                         unsupported = true;
                     } else if !["local", "project", "ref", "file"].contains(&k.name.as_str()) {
                         let msg = if ["rules", "inputs", "cache", "integrity"]
                             .contains(&k.name.as_str())
                         {
-                            format!("`include:{}` is not supported in BiGit", k.name)
+                            format!("`include:{}` is not supported in BGit", k.name)
                         } else {
                             format!("contains unknown key `{}`", k.name)
                         };

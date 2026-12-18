@@ -262,7 +262,7 @@ it("titles the tab after the project, and Members after the page", () => {
       <Overview path="team" members />
     </QueryClientProvider>,
   );
-  expect(document.title).toBe("Members · team · BiGit");
+  expect(document.title).toBe("Members · team · BGit");
 });
 
 it("titles the new project page", () => {
@@ -275,5 +275,5 @@ it("titles the new project page", () => {
       <Create kind="project" />
     </QueryClientProvider>,
   );
-  expect(document.title).toBe("New project · BiGit");
+  expect(document.title).toBe("New project · BGit");
 });

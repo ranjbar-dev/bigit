@@ -108,7 +108,7 @@ A tag's details include its configuration, its layers and, for multi-platform im
 
 ## Vulnerability scanning
 
-BiGit scans images with Trivy:
+BGit scans images with Trivy:
 
 - right after each push (every platform of a multi-platform image separately),
 - every night, for tags pushed or pulled in the last 30 days, with an updated vulnerability database.
@@ -123,7 +123,7 @@ If AI assist is enabled for the project, you can ask for a draft merge request t
 
 ## Image signing with cosign
 
-BiGit stores cosign signatures and attestations next to the image (as OCI referrers, or with cosign's `sha256-<digest>.sig` tags) and checks signatures against the project's **trusted signing keys**.
+BGit stores cosign signatures and attestations next to the image (as OCI referrers, or with cosign's `sha256-<digest>.sig` tags) and checks signatures against the project's **trusted signing keys**.
 
 ### Add a trusted key
 

@@ -6,7 +6,7 @@
 #
 #   deploy/push-test.sh
 #
-# Checks, with a real `git` (Linux, from the BiGit runtime image) over smart HTTP:
+# Checks, with a real `git` (Linux, from the BGit runtime image) over smart HTTP:
 #   1. push options: `-o ci.skip` gives a `skipped` pipeline; `-o ci.variable=K=V` reaches
 #      `rules:if` (a job that only exists with the variable is created); a control push
 #      without options does not get that job;

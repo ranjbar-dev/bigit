@@ -122,7 +122,7 @@ export function SignatureHelp() {
     <Panel className="grid gap-3">
       <h2 className="font-semibold">Verifying signatures</h2>
       <p className="text-sm text-muted">
-        BiGit never sends the secret token. Every request carries an HMAC-SHA256
+        BGit never sends the secret token. Every request carries an HMAC-SHA256
         signature made with it:
       </p>
       <ul className="grid list-disc gap-1.5 pl-5 text-sm">
@@ -318,7 +318,7 @@ export function HookForm({
         >
           {errors.url ??
             note ??
-            "The URL must be reachable from the BiGit server. Use https."}
+            "The URL must be reachable from the BGit server. Use https."}
         </span>
       </label>
       <label className="grid gap-1.5">
@@ -557,7 +557,7 @@ export function HookList({ scope }: { scope: HookScope }) {
       <Section
         title="Webhook settings"
         description={
-          scopeTitle(scope) + " BiGit sends a signed POST request to each URL."
+          scopeTitle(scope) + " BGit sends a signed POST request to each URL."
         }
         actions={
           !adding ? (
@@ -969,10 +969,10 @@ export function ResponseBody({
     return <p className="text-sm text-muted">No response was received.</p>;
   return (
     <p className="text-sm text-muted">
-      Not stored. BiGit doesn’t keep the response body of an internal
-      destination (one reached through the administrator’s outbound allowlist)
-      and keeps only its content type, length and date headers. Check the
-      receiver’s own logs.
+      Not stored. BGit doesn’t keep the response body of an internal destination
+      (one reached through the administrator’s outbound allowlist) and keeps
+      only its content type, length and date headers. Check the receiver’s own
+      logs.
     </p>
   );
 }

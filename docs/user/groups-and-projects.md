@@ -174,7 +174,7 @@ Deletion is soft: an Owner can restore a deleted project for seven days.
 
 1. Open **Settings > General** and expand **Advanced**.
 2. Under **Delete project**, type the project's full path, enter your current password, and select **Delete project**.
-3. Note the project ID that BiGit shows. You need it to restore the project.
+3. Note the project ID that BGit shows. You need it to restore the project.
 
 To restore it within seven days:
 

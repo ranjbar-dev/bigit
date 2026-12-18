@@ -23,7 +23,7 @@ it("uses the dark canvas when the browser requests it", async () => {
 it("describes the installed app and ships matching PNG sizes", async () => {
   const app = await manifest();
   expect(app).toMatchObject({
-    name: "BiGit",
+    name: "BGit",
     start_url: "/",
     theme_color: "#fafafa",
     background_color: "#fafafa",

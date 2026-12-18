@@ -1,4 +1,4 @@
-# BiGit — Deployment (Docker Compose + Caddy)
+# BGit — Deployment (Docker Compose + Caddy)
 
 ## Local development
 
@@ -69,11 +69,11 @@ A privileged Docker-in-Docker container can take over the machine it runs on if 
 - One Linux VPS (Ubuntu 24.04 / Debian 12) with at least 4 vCPU, 8 GB RAM, and an SSD sized for repos, registry, and artifacts (≥ 200 GB recommended).
 - Docker Engine 27+ and the Compose plugin.
 - DNS A/AAAA records:
-  - `bigit.nshub.net` → VPS IP
+  - `bgit.nshub.net` → VPS IP
   - `bigit-docker.nshub.net` → VPS IP
   - If you use Cloudflare, set both to **DNS only (grey cloud)**. Caddy needs to obtain its own certificates, and both Git SSH and large pushes need direct access.
-- Firewall: allow 80 and 443 (Caddy) and 22 (Git SSH, BiGit) inbound, and TCP 25 outbound (mail, §5.1). Move host admin SSH to **2200** first (`/etc/ssh/sshd_config: Port 2200`) and allow it.
-- CI runners and the AI agent runner run on the BiGit server under a dedicated `bigit-runner` user with a separate rootless Docker daemon (DECISIONS.md, completion assignment).
+- Firewall: allow 80 and 443 (Caddy) and 22 (Git SSH, BGit) inbound, and TCP 25 outbound (mail, §5.1). Move host admin SSH to **2200** first (`/etc/ssh/sshd_config: Port 2200`) and allow it.
+- CI runners and the AI agent runner run on the BGit server under a dedicated `bigit-runner` user with a separate rootless Docker daemon (DECISIONS.md, completion assignment).
 
 ## 2. Layout on the server
 
@@ -99,13 +99,13 @@ To convert a file-copy install, stop nothing: move `/opt/bigit` aside, clone the
 
 ## 4. Caddy
 
-[The Caddyfile](../deploy/Caddyfile) routes API, streaming and Git requests to the server and page requests to Next.js. The registry hostname sends only `/v2/*` to the server's registry listener on port 5000 (`BIGIT__REGISTRY__LISTEN`), with unlimited bodies, no proxy timeouts and immediate flushing; everything else on that host redirects to the help page. `/v2` on `bigit.nshub.net` goes to the web app and never reaches the registry, and `/internal/*` is not routed at all. Preserve streaming and long push timeouts. Request headers must arrive within 30 seconds; bodies and responses have no deadline because pushes, LFS objects, packages, artifacts and registry blobs stream. Responses are compressed except server-sent events (`/-/events`) and Git transport, which must not be buffered. Caddy adds HSTS, removes `Server` and `X-Powered-By`, and adds `X-Content-Type-Options` and `Referrer-Policy` where a response lacks them. The app supplies CSP and the other headers of SECURITY.md §4.
+[The Caddyfile](../deploy/Caddyfile) routes API, streaming and Git requests to the server and page requests to Next.js. The registry hostname sends only `/v2/*` to the server's registry listener on port 5000 (`BIGIT__REGISTRY__LISTEN`), with unlimited bodies, no proxy timeouts and immediate flushing; everything else on that host redirects to the help page. `/v2` on `bgit.nshub.net` goes to the web app and never reaches the registry, and `/internal/*` is not routed at all. Preserve streaming and long push timeouts. Request headers must arrive within 30 seconds; bodies and responses have no deadline because pushes, LFS objects, packages, artifacts and registry blobs stream. Responses are compressed except server-sent events (`/-/events`) and Git transport, which must not be buffered. Caddy adds HSTS, removes `Server` and `X-Powered-By`, and adds `X-Content-Type-Options` and `Referrer-Policy` where a response lacks them. The app supplies CSP and the other headers of SECURITY.md §4.
 
 ### 4.1 Private access (IP allowlist)
 
 Production is reachable only from the operator's address (DECISIONS.md, "Operator decisions"). Two layers enforce that. Both are host files that git ignores (§2).
 
-1. **Caddy** (both host names). `private-access` holds the allowlist as a Caddyfile snippet. `Caddyfile.private` is a copy of `Caddyfile` that imports the snippet as the first line of **each** site block (`bigit.nshub.net` and `bigit-docker.nshub.net`). Connections from other addresses are closed without a response.
+1. **Caddy** (both host names). `private-access` holds the allowlist as a Caddyfile snippet. `Caddyfile.private` is a copy of `Caddyfile` that imports the snippet as the first line of **each** site block (`bgit.nshub.net` and `bigit-docker.nshub.net`). Connections from other addresses are closed without a response.
 
    ```caddyfile
    # deploy/private-access: the operator's address, plus the address the CI runner on this
@@ -118,7 +118,7 @@ Production is reachable only from the operator's address (DECISIONS.md, "Operato
 
    ```caddyfile
    # deploy/Caddyfile.private (excerpt): the same as Caddyfile, plus one import per site.
-   bigit.nshub.net {
+   bgit.nshub.net {
    	import /etc/caddy/private-access
    	# ... unchanged ...
    }
@@ -137,7 +137,7 @@ Production is reachable only from the operator's address (DECISIONS.md, "Operato
          - ./private-access:/etc/caddy/private-access:ro
    ```
 
-   **Registry-only hosts** (for example servers that only `docker pull`) get a second snippet, `registry-access`, imported by the `bigit-docker.nshub.net` block instead of `private-access`. `docker login` takes its token from `https://bigit.nshub.net/-/registry/token`, so `private-access` lets those addresses reach that one path and nothing else on the web host. Git SSH stays limited by `/etc/bigit/ssh-allow`.
+   **Registry-only hosts** (for example servers that only `docker pull`) get a second snippet, `registry-access`, imported by the `bigit-docker.nshub.net` block instead of `private-access`. `docker login` takes its token from `https://bgit.nshub.net/-/registry/token`, so `private-access` lets those addresses reach that one path and nothing else on the web host. Git SSH stays limited by `/etc/bigit/ssh-allow`.
 
    ```caddyfile
    # deploy/registry-access: operator, this server, and registry-only hosts.
@@ -192,7 +192,7 @@ sudo chown 70:70 secrets/db_password secrets/app_password
 docker compose --profile setup run --rm --no-deps --build mail-setup
 ```
 
-The initializer refuses existing files, symlink directories and insecure Unix permissions. Keep every file mode 0600. The pinned PostgreSQL Alpine image reads both password files as UID 70. Leave all other files owned by UID 10001 for the non-root BiGit processes. Compose binds individual files read-only and preserves host ownership. If Docker remaps UIDs, use the corresponding host IDs.
+The initializer refuses existing files, symlink directories and insecure Unix permissions. Keep every file mode 0600. The pinned PostgreSQL Alpine image reads both password files as UID 70. Leave all other files owned by UID 10001 for the non-root BGit processes. Compose binds individual files read-only and preserves host ownership. If Docker remaps UIDs, use the corresponding host IDs.
 
 * Store `backup_age_identity` in secure offline storage, verify recovery and remove the private identity from the host. Keep `backup_age_pubkey` for age encryption. `jwt_signing_key.pem` (P-256) signs registry tokens (secret `jwt_signing_key`, `BIGIT__REGISTRY__JWT_KEY_FILE`); `ssh_host_ed25519_key` is the SSH host key. To rotate the registry key, keep the old file as `BIGIT__REGISTRY__JWT_PREVIOUS_KEY_FILE` for at least the token lifetime (5 minutes). Without a key the registry is off. Registry blobs live in the `storage` volume (`registry/`); plan disk for images and run GC (`POST /api/v1/admin/registry/gc`, also daily). Each project may link at most `BIGIT__REGISTRY__PROJECT_QUOTA_BYTES` of registry blobs (default 50 GiB, `0` = unlimited); raise it before upgrading if a project already holds more, or its new pushes are refused.
 * Securely back up the remaining credentials separately from the database. Preserve the master key across upgrades. Regeneration would prevent decryption of existing records. If initialization fails partway through, secure the incomplete directory and retry with a fresh empty directory before the first database startup.
@@ -200,23 +200,23 @@ The initializer refuses existing files, symlink directories and insecure Unix pe
 
 ### 5.1 Outbound mail
 
-BiGit sends its own mail; there is no external relay. The `mail` service is Exim from the pinned Wolfi base ([mail.Dockerfile](../deploy/docker/mail.Dockerfile), [exim.conf](../deploy/docker/mail/exim.conf)). It is send-only:
+BGit sends its own mail; there is no external relay. The `mail` service is Exim from the pinned Wolfi base ([mail.Dockerfile](../deploy/docker/mail.Dockerfile), [exim.conf](../deploy/docker/mail/exim.conf)). It is send-only:
 
-* It listens on 587 on the internal `mail` network. It requires STARTTLS (TLS 1.2+) before AUTH, accepts only the user `bigit` with `secrets/smtp_password`, and only the envelope and `From:` sender `noreply@bigit.nshub.net`. Anything else is refused. It keeps only a SHA-256 hash of the password (`secrets/smtp_auth`).
-* It delivers directly to recipient MX hosts on port 25 with opportunistic TLS (DANE where DNSSEC allows), and signs with DKIM (RSA 2048, selector `bigit1`, `d=bigit.nshub.net`). It refuses MX targets in private address ranges.
+* It listens on 587 on the internal `mail` network. It requires STARTTLS (TLS 1.2+) before AUTH, accepts only the user `bigit` with `secrets/smtp_password`, and only the envelope and `From:` sender `noreply@bgit.nshub.net`. Anything else is refused. It keeps only a SHA-256 hash of the password (`secrets/smtp_auth`).
+* It delivers directly to recipient MX hosts on port 25 with opportunistic TLS (DANE where DNSSEC allows), and signs with DKIM (RSA 2048, selector `bigit1`, `d=bgit.nshub.net`). It refuses MX targets in private address ranges.
 * Limits: 300 recipients per hour and 2,000 per day, 10 recipients and 1 MB per message. Retries run for 2 days. Bounces to the no-reply address are discarded. Delivery results are logged without message bodies (`release.sh compose logs mail`).
 
 `mail-setup` is idempotent. It runs offline and generates any missing files: `dkim_private_key`, an internal CA (`mail_ca.pem`, `mail_ca_key`) and the relay certificate for `DNS:mail` (`mail_tls_cert`, `mail_tls_key`, valid 825 days and reissued within 30 days of expiry). It also refreshes `smtp_auth` and sets owners and modes. Every run prints the DNS records. Restart `mail` after it issues a certificate. It never prints private keys.
 
-Create these records in the `nshub.net` zone (DNS only). Set the server's reverse DNS (PTR, at the host provider) to `bigit.nshub.net`.
+Create these records in the `nshub.net` zone (DNS only). Set the server's reverse DNS (PTR, at the host provider) to `bgit.nshub.net`.
 
 | Name | Type | Value |
 |---|---|---|
-| `bigit.nshub.net` | TXT | `v=spf1 a -all` |
-| `bigit1._domainkey.bigit.nshub.net` | TXT | `v=DKIM1; k=rsa; p=…` (printed by `mail-setup`) |
-| `_dmarc.bigit.nshub.net` | TXT | `v=DMARC1; p=quarantine; adkim=s; aspf=s` |
+| `bgit.nshub.net` | TXT | `v=spf1 a -all` |
+| `bgit1._domainkey.bgit.nshub.net` | TXT | `v=DKIM1; k=rsa; p=…` (printed by `mail-setup`) |
+| `_dmarc.bgit.nshub.net` | TXT | `v=DMARC1; p=quarantine; adkim=s; aspf=s` |
 
-Do not publish an MX or null MX record. BiGit receives no mail, and a null MX would make receivers reject the sender domain. The host firewall must allow outbound TCP 25. Docker cannot restrict the relay's egress by port; add a `DOCKER-USER` rule if required.
+Do not publish an MX or null MX record. BGit receives no mail, and a null MX would make receivers reject the sender domain. The host firewall must allow outbound TCP 25. Docker cannot restrict the relay's egress by port; add a `DOCKER-USER` rule if required.
 
 The worker reaches the relay with mandatory STARTTLS. `BIGIT__SMTP__CA_FILE` points it at `mail_ca.pem`, and with that variable set it accepts only certificates that chain to this CA (the public web PKI roots are not trusted for the relay). The worker stays disabled in production until delivery is verified.
 
@@ -242,14 +242,14 @@ sudo /opt/bigit/deploy/release.sh compose exec server bigit admin create-admin -
 The command creates a pending administrator and prints a single-use setup URL valid for 24 hours. Deliver it privately. Open the link, set a password and enroll a second factor under profile security. Invite other users from the admin area after outbound mail is verified (§5.1).
 
 ## 7. Runners
-The runner runs on the BiGit server under the dedicated user `bigit-runner` with its own rootless Docker daemon, as a systemd service. [docs/admin/RUNNER.md](admin/RUNNER.md) covers the rootless daemon, building the runner binary and the helper image from the deployed checkout, registration with `--registration-token-file` (the token is never accepted on the command line) and the systemd unit. For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
+The runner runs on the BGit server under the dedicated user `bigit-runner` with its own rootless Docker daemon, as a systemd service. [docs/admin/RUNNER.md](admin/RUNNER.md) covers the rootless daemon, building the runner binary and the helper image from the deployed checkout, registration with `--registration-token-file` (the token is never accepted on the command line) and the systemd unit. For the AI agent runner, see AI_AGENTS.md §3 (`--executor agent --tags ai`).
 
 ### 7.1 Webhooks and search
 - **Webhooks** are sent by the worker, which needs outbound HTTPS (the Compose `public` network). Destinations on private networks are refused unless an administrator lists them under Admin → Settings → Outbound requests (`PUT /api/v1/admin/settings/outbound_requests`) or in `BIGIT__OUTBOUND_ALLOWLIST` (comma-separated addresses, CIDR ranges, host names, `host:port` or `*.domain`). The server checks hook URLs against the same list when hooks are saved. `BIGIT__WEBHOOK_CA_FILE` (PEM) adds a private CA for receivers with internal certificates; Mozilla's roots stay trusted. Deliveries are kept for 7 days.
 - **Search** indexes live in `BIGIT__SEARCH_ROOT`, by default `search/` in the storage volume (`/data/storage/search`), and are written by the API server process only (run one server process per index directory). They can be deleted at any time: on start the server rebuilds a missing or outdated index from Postgres and the repositories in the background, and search answers with partial results until it catches up. `bigit admin search-reindex [--project ID]` queues a rebuild of everything or of one project. Plan disk for roughly the size of the indexed source code plus issue and merge request text.
 
 ## 8. Backups and restore
-- Production backups are the host provider's snapshots plus the dump `release.sh` takes before every deployment and rollback (`pg_dump -Fc`, checked with `pg_restore --list` before anything else happens). When `secrets/backup_age_pubkey` exists, the verified dump is encrypted with age to that recipient (by `bigit-admin backup-encrypt` in a throw-away server container, as `backup.sh` does) and only `/var/backups/bigit/bigit-<time>-<label>.dump.age` is kept; the plaintext exists only while it is checked and encrypted. Without the recipient file the dump stays plaintext (`.dump`) and the script warns. `release.sh` keeps the newest 10 dumps (`BIGIT_RELEASE_DUMPS_KEEP`) and always the ones named by the `BACKUP=` lines of `.release` and `.release.previous`. Recovery granularity is the snapshot interval. BiGit schedules no production backups or off-site copies.
+- Production backups are the host provider's snapshots plus the dump `release.sh` takes before every deployment and rollback (`pg_dump -Fc`, checked with `pg_restore --list` before anything else happens). When `secrets/backup_age_pubkey` exists, the verified dump is encrypted with age to that recipient (by `bigit-admin backup-encrypt` in a throw-away server container, as `backup.sh` does) and only `/var/backups/bigit/bigit-<time>-<label>.dump.age` is kept; the plaintext exists only while it is checked and encrypted. Without the recipient file the dump stays plaintext (`.dump`) and the script warns. `release.sh` keeps the newest 10 dumps (`BIGIT_RELEASE_DUMPS_KEEP`) and always the ones named by the `BACKUP=` lines of `.release` and `.release.previous`. Recovery granularity is the snapshot interval. BGit schedules no production backups or off-site copies.
 - Product feature (ADM-5): `deploy/backup.sh` dumps the database (`pg_dump -Fc`) and archives the repository and storage volumes (without the rebuildable `search/` indexes). Each part is encrypted with age to `secrets/backup_age_pubkey`, and a `MANIFEST` records versions, the migration count and checksums. `deploy/restore.sh --from DIR --identity FILE` verifies the checksums and restores into an empty stack only. It then runs migrations, verifies the audit chain and queues a search reindex. Secrets are excluded unless `--include-secrets` is given. CI runs the restore test (`deploy/backup-restore-test.sh`) against fresh Compose stacks. See [docs/admin/BACKUP.md](admin/BACKUP.md).
 - Restore a pre-deploy dump with the API and worker stopped: `release.sh compose stop server worker`, then restore it with `release.sh compose exec -T postgres pg_restore -U bigit_owner -d bigit --clean --if-exists --single-transaction --exit-on-error`, then `release.sh rollback` or `release.sh`. Feed a plaintext `.dump` on stdin (`< FILE`). An encrypted `.dump.age` needs the age identity, which is kept offline: copy it to a root-only file (for example on a tmpfs), decrypt into the restore, and delete it afterwards. First check that it decrypts (nothing is changed):
 
@@ -292,7 +292,7 @@ Upgrade checklist and rollback decisions: [docs/admin/UPGRADE.md](admin/UPGRADE.
 ## 10. Monitoring
 - The server exposes Prometheus metrics on its own listener (`BIGIT__METRICS__LISTEN`, port 9464). The port is never published and Caddy does not route to it. The Compose profile `monitoring` adds Prometheus (internal network only) and Grafana, published on `127.0.0.1:3001` only, with a generated administrator password (`secrets/grafana_admin_password`, created by the `monitoring-setup` service), a starter dashboard and alert rules. See [docs/admin/MONITORING.md](admin/MONITORING.md).
 - Logs are JSON on stdout, viewed with `docker compose logs -f server`. The `local` log driver rotates them (5 × 20 MB per container).
-- Health: `GET https://bigit.nshub.net/-/health` returns liveness. The admin page shows deep health.
+- Health: `GET https://bgit.nshub.net/-/health` returns liveness. The admin page shows deep health.
 
 ### Proxy and session configuration
 

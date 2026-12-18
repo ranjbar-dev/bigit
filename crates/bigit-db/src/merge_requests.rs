@@ -1165,7 +1165,7 @@ pub struct Identity {
     pub email: String,
 }
 
-/// Name and primary email of users, for commits BiGit creates on their behalf.
+/// Name and primary email of users, for commits BGit creates on their behalf.
 pub async fn identities(pool: &PgPool, ids: &[i64]) -> Result<Vec<Identity>> {
     sqlx::query_as!(
         Identity,

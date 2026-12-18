@@ -498,7 +498,7 @@ async fn credentials_and_roles_follow_git_over_http(pool: PgPool) {
     };
     // Anonymous: asked for credentials.
     let reply = check(None, "download", Status::UNAUTHORIZED).await;
-    assert_eq!(reply.headers["lfs-authenticate"], "Basic realm=\"BiGit\"");
+    assert_eq!(reply.headers["lfs-authenticate"], "Basic realm=\"BGit\"");
     // No access: hidden, for both operations.
     let (_, stranger) = member(&pool, owner, id, 0).await;
     check(Some(stranger.clone()), "download", Status::NOT_FOUND).await;

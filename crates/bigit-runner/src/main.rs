@@ -14,7 +14,7 @@ use clap::{Parser, Subcommand};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
-/// BiGit CI runner.
+/// BGit CI runner.
 #[derive(Parser)]
 #[command(name = "bigit-runner", version)]
 struct Cli {
@@ -27,7 +27,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Register a new runner with BiGit and add it to the configuration.
+    /// Register a new runner with BGit and add it to the configuration.
     Register(Box<RegisterArgs>),
     /// Run the runner daemon.
     Run,
@@ -76,7 +76,7 @@ enum Command {
 
 #[derive(clap::Args)]
 struct RegisterArgs {
-    /// BiGit URL, e.g. https://bigit.nshub.net
+    /// BGit URL, e.g. https://bgit.nshub.net
     #[arg(long)]
     url: String,
     /// File containing the registration token (bgrt_...). Alternatives: the
@@ -88,7 +88,7 @@ struct RegisterArgs {
     registration_token: Option<String>,
     #[arg(long, default_value = "docker")]
     executor: ExecutorKind,
-    /// Runner description shown in BiGit (also the default name).
+    /// Runner description shown in BGit (also the default name).
     #[arg(long)]
     description: Option<String>,
     /// Name of the `[[runners]]` entry ([A-Za-z0-9_.-]).
@@ -115,7 +115,7 @@ struct RegisterArgs {
     /// DOCKER_HOST or the platform socket).
     #[arg(long)]
     docker_host: Option<String>,
-    /// Docker: URL the helper container uses to reach BiGit when it differs from --url.
+    /// Docker: URL the helper container uses to reach BGit when it differs from --url.
     #[arg(long)]
     helper_server_url: Option<String>,
     /// Docker: comma-separated extra /etc/hosts entries for job containers (name:ip).

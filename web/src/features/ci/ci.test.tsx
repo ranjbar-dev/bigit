@@ -1164,6 +1164,6 @@ describe("tab title", () => {
         <PipelineDetail project={project} id={4} tab="pipeline" />
       </QueryClientProvider>,
     );
-    expect(document.title).toBe("Pipeline #4 · Pipelines · eng / web · BiGit");
+    expect(document.title).toBe("Pipeline #4 · Pipelines · eng / web · BGit");
   });
 });

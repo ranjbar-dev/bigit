@@ -5,7 +5,7 @@ type Props = { params: Promise<{ username: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const username = decodeURIComponent((await params).username);
-  return { title: username + " · Users · Admin Area · BiGit" };
+  return { title: username + " · Users · Admin Area · BGit" };
 }
 
 export default async function Page({ params }: Props) {

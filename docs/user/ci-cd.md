@@ -1,6 +1,6 @@
 # CI/CD
 
-BiGit runs pipelines from a YAML file in your repository. The file format is a subset of GitLab CI, so most `.gitlab-ci.yml` files work with few or no changes. Jobs run on a runner (`bigit-runner`) with the Docker or shell executor.
+BGit runs pipelines from a YAML file in your repository. The file format is a subset of GitLab CI, so most `.gitlab-ci.yml` files work with few or no changes. Jobs run on a runner (`bigit-runner`) with the Docker or shell executor.
 
 ## Pipelines, stages and jobs
 
@@ -32,7 +32,7 @@ Who can do what:
 
 ## The configuration file
 
-By default BiGit reads `.bigit-ci.yml` at the root of the repository. If that file does not exist, BiGit reads `.gitlab-ci.yml` instead.
+By default BGit reads `.bigit-ci.yml` at the root of the repository. If that file does not exist, BGit reads `.gitlab-ci.yml` instead.
 
 To use another path:
 
@@ -78,7 +78,7 @@ Limits:
 
 ## Keyword reference
 
-BiGit accepts only the keywords below. Any other keyword makes the configuration invalid, and lint tells you which keyword is not supported (for example "uses `trigger:`, which is not supported in BiGit"). The pipeline for such a configuration is created with status `failed` and shows the errors.
+BGit accepts only the keywords below. Any other keyword makes the configuration invalid, and lint tells you which keyword is not supported (for example "uses `trigger:`, which is not supported in BGit"). The pipeline for such a configuration is created with status `failed` and shows the errors.
 
 ### Global keywords
 
@@ -230,7 +230,7 @@ When the same key is defined more than once, the later source in this list wins:
 | **Key** | Letters, digits and `_`, at most 255 characters. |
 | **Value** | At most 10,000 characters. |
 
-Values are write-only: after you save a variable, BiGit never shows its value again. To change it, edit the variable and enter a new value; leave the field empty to keep the current one.
+Values are write-only: after you save a variable, BGit never shows its value again. To change it, edit the variable and enter a new value; leave the field empty to keep the current one.
 
 A project's **Variables** list also shows the variables it gets from its groups, with a **Group** flag and a link to the group that defines them. Change them in that group's CI/CD settings. **Overridden** means that a variable with the same key and environment scope in the project, or in a closer group, is used instead.
 
@@ -312,7 +312,7 @@ The log streams live while the job runs.
 - **Follow log** keeps the newest lines in view.
 - Each line has an anchor: add `#L<n>` to the URL to link to line `n`.
 - Open the raw log (plain text) from the job page, or at `/-/jobs/<id>/raw`.
-- BiGit stores the first 16 MiB of a log. A longer log is cut, and the job page says so.
+- BGit stores the first 16 MiB of a log. A longer log is cut, and the job page says so.
 - Values of masked variables are replaced in the log by the runner.
 
 Job actions:
@@ -365,7 +365,7 @@ Single files are served as downloads, except safe images.
 
 ## Test reports
 
-Upload JUnit XML reports to see test results in BiGit:
+Upload JUnit XML reports to see test results in BGit:
 
 ```yaml
 test:
@@ -378,7 +378,7 @@ test:
 ```
 
 - The pipeline's **Tests** tab shows the totals (passed, failed, skipped, errors), the success rate and each test suite. Jobs named like `rspec 1/3` and `rspec 2/3` are grouped into one suite.
-- Failed and errored tests are listed with their output (select **View output**). BiGit keeps up to 1000 failed or errored cases per job.
+- Failed and errored tests are listed with their output (select **View output**). BGit keeps up to 1000 failed or errored cases per job.
 - On a merge request, the test summary compares the merge request's newest pipeline with the newest finished pipeline of the target branch and lists the new failures (**Show new failures**).
 - A broken report never changes the job's status.
 
@@ -404,7 +404,7 @@ To push without running a pipeline, put `[skip ci]` or `[ci skip]` in the commit
 git push -o ci.skip
 ```
 
-BiGit then records a pipeline with status `skipped` and no jobs. A skipped pipeline blocks merging when "Pipelines must succeed" is on, unless the project also considers skipped pipelines successful.
+BGit then records a pipeline with status `skipped` and no jobs. A skipped pipeline blocks merging when "Pipelines must succeed" is on, unless the project also considers skipped pipelines successful.
 
 To pass variables to the pipelines of a push:
 
@@ -429,7 +429,7 @@ Schedules run pipelines at fixed times.
 The list shows each schedule's target, last pipeline, next run and owner.
 
 - Run a schedule at once with **Run pipeline schedule**.
-- A schedule runs as its owner. If the owner can no longer run pipelines on the target, BiGit deactivates the schedule.
+- A schedule runs as its owner. If the owner can no longer run pipelines on the target, BGit deactivates the schedule.
 - A Maintainer can **Take ownership** of a schedule; the owner or a Maintainer can edit or delete it.
 
 ## Pipeline trigger tokens
@@ -455,7 +455,7 @@ curl --fail --request POST \
 
 ## Commit statuses and the pipeline badge
 
-BiGit sets a commit status named `bigit-ci` from each pipeline. Commit statuses appear on commits and merge requests.
+BGit sets a commit status named `bigit-ci` from each pipeline. Commit statuses appear on commits and merge requests.
 
 External systems can post their own status (Developer, personal access token with `api`). `state` is `pending`, `running`, `success`, `failed`, `canceled` or `skipped`; posting the same name again updates it.
 

@@ -54,7 +54,7 @@ async function invitation(
         } = await result.json();
         id = messages.find(
           (m) =>
-            m.Subject === "Your BiGit invitation" &&
+            m.Subject === "Your BGit invitation" &&
             m.To.some((to) => to.Address === email),
         )?.ID;
         return Boolean(id);

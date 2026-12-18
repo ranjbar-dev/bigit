@@ -217,7 +217,7 @@ impl Mailer {
             Reason::Default => format!("of your notification settings for {}", n.project_path),
         };
         body.push_str(&format!(
-            "\n-- \nView it on BiGit: {url}\nYou are receiving this email because {why}.\n\
+            "\n-- \nView it on BGit: {url}\nYou are receiving this email because {why}.\n\
              Notification settings: {base}/-/profile/notifications\n"
         ));
 
@@ -361,7 +361,7 @@ impl Mailer {
             }
         }
         body.push_str(&format!(
-            "\n-- \nBiGit\nYou are receiving this email because you started this pipeline.\n\
+            "\n-- \nBGit\nYou are receiving this email because you started this pipeline.\n\
              Notification settings: {base}/-/profile/notifications\n"
         ));
         let mut rows = vec![Row::link(
@@ -458,7 +458,7 @@ mod tests {
             transport: crate::Transport::Smtp(
                 lettre::AsyncSmtpTransport::<lettre::Tokio1Executor>::unencrypted_localhost(),
             ),
-            from: "BiGit <bigit@example.test>".parse().unwrap(),
+            from: "BGit <bigit@example.test>".parse().unwrap(),
         }
     }
 
@@ -609,7 +609,7 @@ mod tests {
         assert!(raw.contains("X-BiGit-Pipeline-Status: failed"));
         assert!(raw.contains("Message-ID: <pipeline_41_failed@"));
         assert!(raw.contains("Your pipeline has failed."));
-        assert!(raw.contains("BiGit\r\nYou are receiving this email"));
+        assert!(raw.contains("BGit\r\nYou are receiving this email"));
         assert!(raw.contains("Branch: main"));
         assert!(raw.contains("/team/app/-/pipelines/41"));
         assert!(raw.contains("test / rspec 1/2 ("));

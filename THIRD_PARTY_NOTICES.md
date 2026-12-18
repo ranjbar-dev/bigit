@@ -1,6 +1,6 @@
 # Third-party notices
 
-BiGit includes small pieces adapted from the third-party projects listed here. Each entry
+BGit includes small pieces adapted from the third-party projects listed here. Each entry
 names the files that contain the material and reproduces the original licence.
 
 ## GitLab Community Edition

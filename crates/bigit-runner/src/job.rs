@@ -406,7 +406,7 @@ async fn run_after_script<J: JobEnv>(
 }
 
 /// After a cancel or a timeout during the script, `after_script` still runs
-/// (GitLab 17.0+ does this for cancel; BiGit also does it for timeouts), with
+/// (GitLab 17.0+ does this for cancel; BGit also does it for timeouts), with
 /// its own timeout and an abort signal that only a forced runner stop fires.
 /// Not run on forced shutdown or when the server no longer knows the job.
 async fn after_script_on_abort<J: JobEnv>(env: &mut J, ctx: &JobCtx) {

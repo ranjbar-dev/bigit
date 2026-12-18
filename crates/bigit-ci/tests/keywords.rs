@@ -409,7 +409,7 @@ fn only_except() {
     );
     assert_error(
         "j: {script: x, only: {kubernetes: active}}\n",
-        "uses `kubernetes:`, which is not supported in BiGit",
+        "uses `kubernetes:`, which is not supported in BGit",
     );
     assert_error("j: {script: x, only: {bogus: 1}}\n", "unknown key `bogus`");
     assert_error("j: {script: x, only: [\"/(?=a)/\"]}\n", "not supported");
@@ -741,7 +741,7 @@ fn unsupported_and_unknown_keywords() {
         let key = kw.split(':').next().unwrap();
         assert_error(
             &src,
-            &format!("uses `{key}:`, which is not supported in BiGit"),
+            &format!("uses `{key}:`, which is not supported in BGit"),
         );
     }
     assert_error(
@@ -752,7 +752,7 @@ fn unsupported_and_unknown_keywords() {
     assert_error("j: x\n", "jobs:j config should be a hash");
     assert_error(
         "j: {script: x, executor: agent}\n",
-        "reserved for BiGit AI tasks",
+        "reserved for BGit AI tasks",
     );
     assert_error("j: {script: x, executor: docker}\n", "should be `agent`");
     let opts = ParseOptions {

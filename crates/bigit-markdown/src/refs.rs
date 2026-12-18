@@ -14,7 +14,7 @@ const MAX_USERNAME: usize = 63;
 
 /// A reference candidate found in Markdown text.
 ///
-/// Project paths and usernames are normalised to ASCII lowercase (paths in BiGit are
+/// Project paths and usernames are normalised to ASCII lowercase (paths in BGit are
 /// lowercase and usernames compare case-insensitively); commit SHAs are lowercase hex.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Reference {

@@ -1,11 +1,11 @@
 "use client";
 import { useEffect } from "react";
 
-const SITE = "BiGit";
+const SITE = "BGit";
 
 /**
  * The browser tab's title, most specific part first, as in GitLab:
- * `Pipelines · group / project · BiGit`. Empty parts are left out, so a page
+ * `Pipelines · group / project · BGit`. Empty parts are left out, so a page
  * can pass data that is still loading.
  */
 export function pageTitle(

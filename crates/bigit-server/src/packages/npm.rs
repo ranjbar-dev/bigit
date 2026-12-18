@@ -60,7 +60,7 @@ fn refuse(fail: Fail) -> Response {
     if fail == Fail::Unauthorized {
         r.headers_mut().insert(
             header::WWW_AUTHENTICATE,
-            HeaderValue::from_static("Bearer realm=\"BiGit\""),
+            HeaderValue::from_static("Bearer realm=\"BGit\""),
         );
     }
     r

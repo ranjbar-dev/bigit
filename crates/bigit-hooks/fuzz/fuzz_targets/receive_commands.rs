@@ -2,8 +2,8 @@
 //! (`<old> <new> <ref>` lines), push options, the quarantine directory name, and the
 //! server's reply on the hook socket.
 //!
-//! BiGit never parses pkt-lines itself: `git receive-pack`/`upload-pack` read the
-//! smart-protocol stream (with `receive.fsckObjects`), and this hook is where BiGit first
+//! BGit never parses pkt-lines itself: `git receive-pack`/`upload-pack` read the
+//! smart-protocol stream (with `receive.fsckObjects`), and this hook is where BGit first
 //! parses push input. Invariants: the request written to the socket has exactly the
 //! expected header lines (no header injection), its JSON carries only well-formed updates
 //! (one per input line) and bounded push options, and only a `200` reply is accepted.

@@ -165,7 +165,7 @@ fn message(status: Status, text: &str) -> Response {
 }
 fn unauthorized() -> Response {
     let mut response = message(Status::UNAUTHORIZED, "Credentials needed");
-    let challenge = HeaderValue::from_static("Basic realm=\"BiGit\"");
+    let challenge = HeaderValue::from_static("Basic realm=\"BGit\"");
     response
         .headers_mut()
         .insert(header::WWW_AUTHENTICATE, challenge.clone());

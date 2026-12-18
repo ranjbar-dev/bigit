@@ -214,7 +214,7 @@ export function UserAvatar({
 }
 
 /**
- * Avatar and name. Links to `href` when given (BiGit has no user profile
+ * Avatar and name. Links to `href` when given (BGit has no user profile
  * page yet, so most callers pass none). `username` adds `@username`.
  */
 export function UserLink({

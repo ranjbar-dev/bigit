@@ -33,7 +33,7 @@ fn format_ssh(host: &str, port: u16, path: &str) -> String {
     }
 }
 
-/// The host of an origin such as `https://bigit.nshub.net` or `http://localhost:3000`.
+/// The host of an origin such as `https://bgit.nshub.net` or `http://localhost:3000`.
 fn host_of(origin: &str) -> String {
     let rest = origin.split_once("://").map_or(origin, |(_, rest)| rest);
     let authority = rest.split('/').next().unwrap_or(rest);
@@ -64,13 +64,13 @@ mod tests {
 
     #[test]
     fn hosts_and_ports() {
-        assert_eq!(host_of("https://bigit.nshub.net"), "bigit.nshub.net");
+        assert_eq!(host_of("https://bgit.nshub.net"), "bgit.nshub.net");
         assert_eq!(host_of("http://localhost:3000"), "localhost");
         assert_eq!(host_of("https://[::1]:8443/"), "[::1]");
         assert_eq!(host_of("https://bad host"), "localhost");
         assert_eq!(
-            format_ssh("bigit.nshub.net", 22, "g/sub/p"),
-            "git@bigit.nshub.net:g/sub/p.git"
+            format_ssh("bgit.nshub.net", 22, "g/sub/p"),
+            "git@bgit.nshub.net:g/sub/p.git"
         );
         assert_eq!(
             format_ssh("localhost", 2222, "g/p"),

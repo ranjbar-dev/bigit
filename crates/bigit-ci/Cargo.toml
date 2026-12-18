@@ -3,7 +3,7 @@ name = "bigit-ci"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "BiGit CI: .bigit-ci.yml parser, validator, rules engine, pipeline planner and job state machine"
+description = "BGit CI: .bigit-ci.yml parser, validator, rules engine, pipeline planner and job state machine"
 
 [lints]
 workspace = true

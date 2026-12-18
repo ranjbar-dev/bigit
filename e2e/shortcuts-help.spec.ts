@@ -173,7 +173,7 @@ for (const width of [1280, 375]) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("/-/help");
       await expect(
-        page.getByRole("heading", { level: 1, name: "BiGit help" }),
+        page.getByRole("heading", { level: 1, name: "BGit help" }),
       ).toBeVisible();
       await fits(width);
       if (width === 1280) await shoot("help-index");

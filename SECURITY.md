@@ -16,10 +16,10 @@ We acknowledge reports within 7 days, keep you informed while we work on a fix a
 
 ## Supported versions
 
-BiGit is released from the `master` branch; fixes go into the latest commit. Self-hosted installations should upgrade to the release that contains the fix (docs/admin/UPGRADE.md). Release notes call out security fixes.
+BGit is released from the `master` branch; fixes go into the latest commit. Self-hosted installations should upgrade to the release that contains the fix (docs/admin/UPGRADE.md). Release notes call out security fixes.
 
 ## Scope
 
 In scope: the code and deployment files in this repository. Out of scope: findings that need an already compromised host or administrator account, denial of service by volume alone, and reports from automated scanners without a demonstrated impact.
 
-The controls BiGit is built to meet are listed in [docs/SECURITY.md](docs/SECURITY.md).
+The controls BGit is built to meet are listed in [docs/SECURITY.md](docs/SECURITY.md).

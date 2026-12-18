@@ -100,12 +100,12 @@ impl Connection {
     async fn welcome(&self) -> Option<String> {
         let principal = self.principal().await?;
         if principal.deploy_project.is_some() {
-            return Some("Welcome to BiGit, Anonymous!\n".into());
+            return Some("Welcome to BGit, Anonymous!\n".into());
         }
         let name = bigit_db::registry::active_user(&self.pool, principal.user)
             .await
             .ok()??;
-        Some(format!("Welcome to BiGit, @{name}!\n"))
+        Some(format!("Welcome to BGit, @{name}!\n"))
     }
 
     async fn authorize(&self, command: &[u8]) -> Option<Authorized<Access>> {

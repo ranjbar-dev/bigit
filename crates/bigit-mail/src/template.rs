@@ -1,4 +1,4 @@
-//! The look of every BiGit email: a logo header, one card, and a footer that says why the
+//! The look of every BGit email: a logo header, one card, and a footer that says why the
 //! mail was sent. Tables and inline styles only, because mail programs ignore most CSS.
 //!
 //! Nothing is loaded from the network (the logo is embedded in the message), there are no
@@ -175,12 +175,12 @@ impl Page {
              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px\" align=\"center\">\n\
              <tr><td align=\"left\" style=\"padding:0 0 20px\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>\
              <td><img src=\"cid:{LOGO_ID}\" width=\"32\" height=\"32\" alt=\"\" style=\"display:block;border:0;border-radius:8px\"></td>\
-             <td class=\"ink\" style=\"padding-left:10px;font-size:18px;font-weight:700;color:#18181b\">BiGit</td>\
+             <td class=\"ink\" style=\"padding-left:10px;font-size:18px;font-weight:700;color:#18181b\">BGit</td>\
              </tr></table></td></tr>\n\
              <tr><td class=\"card\" align=\"left\" bgcolor=\"#ffffff\" style=\"padding:28px 28px 12px;background:#ffffff;border:1px solid #e4e4e7;border-top:3px solid {accent};border-radius:12px\">\n\
              {card}</td></tr>\n\
              <tr><td class=\"muted\" align=\"left\" style=\"padding:20px 4px 0;font-size:12px;line-height:18px;color:#52525b\">\
-             {}{settings}<br>Sent by BiGit on {host}</td></tr>\n\
+             {}{settings}<br>Sent by BGit on {host}</td></tr>\n\
              </table>\n</td></tr></table>\n</body>\n</html>\n",
             escape(&self.footer)
         )
@@ -206,7 +206,7 @@ impl Page {
             block(text);
         }
         out.push_str(&format!(
-            "-- \n{}\nSent by BiGit on {}\n",
+            "-- \n{}\nSent by BGit on {}\n",
             self.footer,
             host()
         ));

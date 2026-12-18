@@ -229,7 +229,7 @@ async fn real_git_http_and_ssh_clone(pool: PgPool) {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        format!("Welcome to BiGit, @{name}!\n")
+        format!("Welcome to BGit, @{name}!\n")
     );
     // A forced terminal is refused, not left waiting for a reply.
     let output = greeting(root, addr, "-tt").await;
@@ -608,7 +608,7 @@ async fn real_git_deploy_key_clone_is_project_bound(pool: PgPool) {
     assert!(clone_git(root, &own, "own", None).await);
     let output = greeting(root, addr, "-T").await;
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(output.stdout, b"Welcome to BiGit, Anonymous!\n");
+    assert_eq!(output.stdout, b"Welcome to BGit, Anonymous!\n");
     assert!(
         !clone_git(
             root,

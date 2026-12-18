@@ -333,7 +333,7 @@ fn origin_prefix(u: &url::Url) -> String {
 
 /// Environment for git: no system/global config, no prompts, protocol
 /// restricted to http(s), and the job token as an `Authorization` header
-/// scoped to the BiGit origin through `GIT_CONFIG_*` (never in argv or in
+/// scoped to the BGit origin through `GIT_CONFIG_*` (never in argv or in
 /// `.git/config`).
 pub fn git_env(
     url: &url::Url,

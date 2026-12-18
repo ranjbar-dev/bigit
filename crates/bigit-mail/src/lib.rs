@@ -59,7 +59,7 @@ pub fn valid_account(username: &str, email: &str, name: &str) -> bool {
 
 pub fn origin() -> String {
     env::var("BIGIT__EXTERNAL_URL")
-        .unwrap_or_else(|_| "https://bigit.nshub.net".into())
+        .unwrap_or_else(|_| "https://bgit.nshub.net".into())
         .trim_end_matches('/')
         .to_owned()
 }
@@ -73,71 +73,71 @@ pub fn invite_url(token: &SecretString) -> SecretString {
 pub fn alert(event: &str) -> Option<(&'static str, &'static str)> {
     Some(match event {
         "email_changed" => (
-            "BiGit email address changed",
+            "BGit email address changed",
             "Your primary email address was changed. Other sessions have been signed out. If you did not request this change, contact your administrator.",
         ),
         "password_changed" => (
-            "BiGit password changed",
+            "BGit password changed",
             "Your password was changed and your other sessions have been signed out. Contact your administrator if this was unexpected.",
         ),
         "impersonation" => (
-            "BiGit administrator access",
+            "BGit administrator access",
             "An administrator started a read-only session for your account. You can review and revoke active sessions in your security settings.",
         ),
         "factors_reset" => (
-            "BiGit two-factor authentication reset",
+            "BGit two-factor authentication reset",
             "An administrator reset your two-factor authentication. All sessions and personal access tokens have been revoked. Contact your administrator if this was unexpected.",
         ),
         "admin_granted" => (
-            "BiGit administrator access granted",
-            "An administrator gave your account administrator access to this BiGit instance. Contact your administrator if this was unexpected.",
+            "BGit administrator access granted",
+            "An administrator gave your account administrator access to this BGit instance. Contact your administrator if this was unexpected.",
         ),
         "admin_revoked" => (
-            "BiGit administrator access removed",
+            "BGit administrator access removed",
             "An administrator removed administrator access from your account. Your account is now a regular account.",
         ),
         "email_set_by_admin" => (
-            "BiGit email address changed by an administrator",
-            "An administrator set this address as the primary email address of your BiGit account. All sessions have been signed out. Contact your administrator if this was unexpected.",
+            "BGit email address changed by an administrator",
+            "An administrator set this address as the primary email address of your BGit account. All sessions have been signed out. Contact your administrator if this was unexpected.",
         ),
         "passkey_changed" => (
-            "BiGit passkeys changed",
+            "BGit passkeys changed",
             "A passkey was added to or removed from your account. Review your security settings and contact your administrator if this was unexpected.",
         ),
         "keys_changed" => (
-            "BiGit keys changed",
+            "BGit keys changed",
             "An SSH or GPG key was added to or removed from your account. Review your keys and contact your administrator if this was unexpected.",
         ),
         "new_token" => (
-            "New BiGit personal access token",
+            "New BGit personal access token",
             "A personal access token was created for your account. If this was unexpected, revoke it in your profile and contact your administrator.",
         ),
         "token_expiry" => (
-            "BiGit personal access token expiring",
-            "A personal access token expires in seven days. Review your tokens in your BiGit profile.",
+            "BGit personal access token expiring",
+            "A personal access token expires in seven days. Review your tokens in your BGit profile.",
         ),
         "lock" => (
-            "Your BiGit account was locked",
+            "Your BGit account was locked",
             "Too many failed attempts locked your account for 30 minutes. Contact your administrator if you did not try to sign in.",
         ),
         "login" => (
-            "New sign-in to BiGit",
+            "New sign-in to BGit",
             "Your account was used to sign in. If this was unexpected, revoke the session and contact your administrator.",
         ),
         "totp" => (
-            "BiGit two-factor authentication enabled",
+            "BGit two-factor authentication enabled",
             "Two-factor authentication was enabled for your account. Contact your administrator if this was unexpected.",
         ),
         "totp_disabled" => (
-            "BiGit two-factor authentication disabled",
+            "BGit two-factor authentication disabled",
             "The authenticator app (TOTP) was removed from your account and its recovery codes no longer work. Your other sessions have been signed out. Contact your administrator if this was unexpected.",
         ),
         "recovery_codes" => (
-            "BiGit recovery codes regenerated",
+            "BGit recovery codes regenerated",
             "New two-factor recovery codes were generated for your account; the previous codes no longer work. Contact your administrator if this was unexpected.",
         ),
         "telegram_connected" => (
-            "Telegram connected to your BiGit account",
+            "Telegram connected to your BGit account",
             "A Telegram account was connected and now receives your notifications. If this was unexpected, disconnect it in your profile and contact your administrator.",
         ),
         _ => return None,
@@ -169,9 +169,9 @@ fn account_page(
         let token = token.expose_secret();
         let (subject, heading, intro, button, url, outro) = match event {
             "confirm_email" => (
-                "Confirm your BiGit email address",
+                "Confirm your BGit email address",
                 "Confirm your email address",
-                "You asked to use this address for your BiGit account. Sign in to that account and open the link below within 30 minutes to confirm it.",
+                "You asked to use this address for your BGit account. Sign in to that account and open the link below within 30 minutes to confirm it.",
                 "Confirm email address",
                 format!("{}/-/profile/account#confirm_email={token}", origin()),
                 "If you did not ask for this, you can ignore this email. Nothing changes until the address is confirmed.",
@@ -179,15 +179,15 @@ fn account_page(
             "reset" => (
                 "Reset password instructions",
                 "Reset your password",
-                "Someone, hopefully you, asked to reset the password of your BiGit account. To choose a new password, open the link below within 30 minutes.",
+                "Someone, hopefully you, asked to reset the password of your BGit account. To choose a new password, open the link below within 30 minutes.",
                 "Choose a new password",
                 format!("{}/password/reset#{token}", origin()),
                 "If you did not ask for this, you can ignore this email. Your password stays the same until you open the link and choose a new one.",
             ),
             "invitation" => (
-                "Your BiGit invitation",
-                "Welcome to BiGit",
-                "An administrator created a BiGit account for you. Open the link below within 24 hours to choose a password and finish setting it up.",
+                "Your BGit invitation",
+                "Welcome to BGit",
+                "An administrator created a BGit account for you. Open the link below within 24 hours to choose a password and finish setting it up.",
                 "Set up your account",
                 format!("{}/invite/{token}", origin()),
                 "If you did not expect an invitation, you can ignore this email.",
@@ -203,7 +203,7 @@ fn account_page(
                 button: Some((button.into(), url)),
                 show_address: true,
                 outro: vec![outro.into()],
-                footer: "You are receiving this email because this address was entered for a BiGit account."
+                footer: "You are receiving this email because this address was entered for a BGit account."
                     .into(),
                 ..Page::default()
             },
@@ -211,15 +211,15 @@ fn account_page(
     }
     if event == "pipeline_failed" {
         return Ok((
-            "BiGit pipeline failed",
+            "BGit pipeline failed",
             Page {
                 tone: Tone::Bad,
                 heading: "Your pipeline has failed".into(),
                 greeting,
                 intro: vec![
-                    "A pipeline you started has failed. Open BiGit to see the failed jobs.".into(),
+                    "A pipeline you started has failed. Open BGit to see the failed jobs.".into(),
                 ],
-                button: Some(("Open BiGit".into(), format!("{}/dashboard", origin()))),
+                button: Some(("Open BGit".into(), format!("{}/dashboard", origin()))),
                 footer: "You are receiving this email because you started this pipeline.".into(),
                 settings: true,
                 ..Page::default()
@@ -236,7 +236,7 @@ fn account_page(
             button: review(event)
                 .map(|(label, path)| (label.into(), format!("{}{path}", origin()))),
             footer:
-                "This is a security notification about your BiGit account. It can’t be turned off."
+                "This is a security notification about your BGit account. It can’t be turned off."
                     .into(),
             ..Page::default()
         },
@@ -306,7 +306,7 @@ impl Mailer {
                     .build(),
             ),
             from: env::var("BIGIT__SMTP__FROM")
-                .unwrap_or_else(|_| "BiGit <bigit@nshub.net>".into())
+                .unwrap_or_else(|_| "BGit <bigit@nshub.net>".into())
                 .parse()
                 .map_err(|_| MailError::Configuration)?,
         })
@@ -351,7 +351,7 @@ impl Mailer {
     pub fn capture() -> Self {
         Self {
             transport: Transport::Capture(lettre::transport::stub::AsyncStubTransport::new_ok()),
-            from: "BiGit <bigit@example.test>".parse().expect("valid sender"),
+            from: "BGit <bigit@example.test>".parse().expect("valid sender"),
         }
     }
 

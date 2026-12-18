@@ -1,5 +1,5 @@
 //! Merge request bookkeeping after refs move (GitLab's `MergeRequests::RefreshService`),
-//! run inline by post-receive for pushes and for every ref BiGit moves itself:
+//! run inline by post-receive for pushes and for every ref BGit moves itself:
 //!
 //! - a push to a source branch records a new version (head, merge base, target head),
 //!   adds an "added N commits" (or force-push) system note, resets approvals when the

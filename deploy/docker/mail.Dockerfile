@@ -1,4 +1,4 @@
-# Send-only BiGit mail relay: Exim on the pinned Wolfi base used by the other images.
+# Send-only BGit mail relay: Exim on the pinned Wolfi base used by the other images.
 # Build context: deploy/docker/mail
 FROM cgr.dev/chainguard/wolfi-base:latest@sha256:bfabb3bc945076de490603cd5bd0592c5cc1ae32b5f98450816754a08bd0ab3b
 RUN apk add --no-cache exim=4.100.3-r0 openssl ca-certificates && \

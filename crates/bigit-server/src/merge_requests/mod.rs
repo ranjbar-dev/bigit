@@ -6,7 +6,7 @@
 //!
 //! Git work (diffs, conflict checks, merges, rebases, suggestions, position tracing) runs
 //! on the repository pool (`refs::storage::run`), never on the async runtime. Every ref
-//! BiGit moves goes through `refs::apply`: protected-ref policy for that single update,
+//! BGit moves goes through `refs::apply`: protected-ref policy for that single update,
 //! compare-and-swap update, then post-receive bookkeeping.
 use crate::issues::{Paths, Users, label_json, page_size, paged};
 use crate::namespaces::{Authorized, Bucket, lookup};

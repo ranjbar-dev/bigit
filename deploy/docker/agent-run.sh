@@ -72,7 +72,7 @@ model_provider = "bigit"
 check_for_update_on_startup = false
 
 [model_providers.bigit]
-name = "BiGit credential gateway"
+name = "BGit credential gateway"
 base_url = "${BIGIT_AGENT_GATEWAY_URL:?}"
 env_key = "BIGIT_AGENT_GATEWAY_TOKEN"
 wire_api = "responses"

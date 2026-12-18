@@ -29,7 +29,7 @@ function describe(error: unknown) {
   if (error instanceof ApiFailure && error.status === 400)
     return "Telegram doesn’t accept this token. Copy it again from BotFather.";
   if (error instanceof ApiFailure && error.status === 502)
-    return "BiGit couldn’t reach Telegram. Check that the server can open https://api.telegram.org, then try again.";
+    return "BGit couldn’t reach Telegram. Check that the server can open https://api.telegram.org, then try again.";
   return describeFailure(error);
 }
 

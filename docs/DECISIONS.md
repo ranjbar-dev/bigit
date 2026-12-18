@@ -869,3 +869,12 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** the product owner asked for GitLab's repository page: a file table with the last commit of every entry, and a "Project information" column.
 - **Decision:** `GET /projects/:id/repository/tree/commits` returns the last commit of each entry, at most 25 at a time, found like Gitaly does (one path-limited walk per entry, four at a time). The page loads the list first and the commits after it. `GET /projects/:id/repository/summary` returns counts, size, key files and the creation date. The repository tabs stay on the other repository pages; the home page links to them from the information column. Members and Settings are in the sidebar.
 - **Consequences:** there is no Star, Fork, CITATION, Auto DevOps or Kubernetes entry, because those features do not exist here. File modes are no longer shown in the list.
+
+## 2026-12-18 - Renamed to BGit, at bgit.nshub.net
+- **Context:** the product owner renamed the product from BiGit to BGit and moved it from `bigit.nshub.net` to `bgit.nshub.net`. Earlier entries in this file keep the old name.
+- **Decision:**
+  - The new name is used everywhere people read it: the app, emails, the Telegram bot, the API description and the documentation.
+  - Internal identifiers keep `bigit`: crates and binaries, `BIGIT__*` settings, database, roles, volumes and the Compose project, cookies, token prefixes, `.bigit-ci.yml`, `X-BiGit-*` headers and client user agents, the source repository, `/opt/bigit`, and the registry host `bigit-docker.nshub.net`. Renaming them would break integrations, users' repositories and image references, or risk data.
+  - `bigit.nshub.net` stays. Browsers are redirected (308) to the same page. Git, `/api/*`, the health check and registry logins are still served there, because such clients drop their credentials when redirected to another host.
+  - Mail is sent from `noreply@bgit.nshub.net` with its own SPF, DKIM (selector `bgit1`, same key) and DMARC records. The relay still introduces itself as `bigit.nshub.net` until the server's reverse DNS is changed, because the two must match.
+- **Consequences:** sessions belong to a host name, so everybody signs in again. Passkeys would have to be registered again; none existed. SSH asks to confirm the host key for the new name once.

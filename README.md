@@ -1,8 +1,8 @@
-# <img src="web/src/app/icon.svg" alt="" width="36" height="36" align="absmiddle"> BiGit
+# <img src="web/src/app/icon.svg" alt="" width="36" height="36" align="absmiddle"> BGit
 
 A secure, lean, self-hosted Git platform: repositories, merge requests, issues and boards, CI/CD with its own runner, a container and package registry, and AI assist through the Claude Code and Codex CLIs.
 
-- Web / API / Git: **https://bigit.nshub.net**
+- Web / API / Git: **https://bgit.nshub.net**
 - Container registry: **https://bigit-docker.nshub.net**
 - Stack: Rust (Axum, SQLx, gix, russh) · Next.js 15 + shadcn/ui · PostgreSQL 16 · Caddy · Docker Compose
 

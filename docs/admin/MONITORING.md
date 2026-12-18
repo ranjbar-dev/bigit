@@ -1,6 +1,6 @@
 # Monitoring
 
-BiGit's server exposes Prometheus metrics on a separate listener. The optional Compose profile `monitoring` adds Prometheus and Grafana with a starter dashboard and alert rules. Neither of them is reachable from the internet.
+BGit's server exposes Prometheus metrics on a separate listener. The optional Compose profile `monitoring` adds Prometheus and Grafana with a starter dashboard and alert rules. Neither of them is reachable from the internet.
 
 ## Metrics endpoint
 
@@ -43,12 +43,12 @@ Prometheus has only the internal network, so it has no internet access. It keeps
 - anonymous access and basic auth on the API;
 - update checks, analytics, the news feed and plugin pre-installation.
 
-Grafana provisions the Prometheus data source and the "BiGit overview" dashboard read-only.
+Grafana provisions the Prometheus data source and the "BGit overview" dashboard read-only.
 
 To open Grafana, use an SSH tunnel from the operator's machine (the host's admin SSH runs on port 2200):
 
 ```bash
-ssh -p 2200 -L 3001:127.0.0.1:3001 admin@bigit.nshub.net
+ssh -p 2200 -L 3001:127.0.0.1:3001 admin@bgit.nshub.net
 # then browse http://localhost:3001, user "admin", password: sudo cat /opt/bigit/deploy/secrets/grafana_admin_password
 ```
 
@@ -56,7 +56,7 @@ To change the password, write a new value to the file, then recreate Grafana wit
 
 ## Dashboard
 
-"BiGit overview" ([deploy/monitoring/grafana/dashboards/bigit.json](../../deploy/monitoring/grafana/dashboards/bigit.json)) shows:
+"BGit overview" ([deploy/monitoring/grafana/dashboards/bigit.json](../../deploy/monitoring/grafana/dashboards/bigit.json)) shows:
 
 - whether the server is up and the database is reachable;
 - the 5xx ratio and requests in flight;
@@ -82,11 +82,11 @@ To change the password, write a new value to the file, then recreate Grafana wit
 | `BigitDiskLow` / `BigitDiskCritical` | Less than 10% / 5% free on the repos or storage file system |
 | `BigitDatabasePoolExhausted` | Every pool connection in use for 10 minutes |
 
-No Alertmanager is configured, because BiGit has no paging target. Firing alerts appear in Prometheus (`release.sh compose exec prometheus wget -qO- localhost:9090/api/v1/alerts`) and in Grafana under Alerting. To be notified, add a Grafana contact point (email through an external SMTP server, or a webhook).
+No Alertmanager is configured, because BGit has no paging target. Firing alerts appear in Prometheus (`release.sh compose exec prometheus wget -qO- localhost:9090/api/v1/alerts`) and in Grafana under Alerting. To be notified, add a Grafana contact point (email through an external SMTP server, or a webhook).
 
 `BigitJobBacklog` fires in production for as long as the worker stays disabled (DEPLOYMENT.md §5.1). That is expected until outbound mail is verified.
 
 ## Logs and health
 
 - Logs are JSON on stdout: `release.sh compose logs -f server`. Every container uses Docker's `local` log driver with at most 5 × 20 MB per container.
-- `GET https://bigit.nshub.net/-/health` returns liveness. The admin area shows deep health.
+- `GET https://bgit.nshub.net/-/health` returns liveness. The admin area shows deep health.

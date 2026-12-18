@@ -4,7 +4,7 @@
 # 1. Hands the registration-token volume to UID 10001, so `runner-token` (bigit-admin)
 #    writes the token without root and the runner reads it.
 # 2. Issues the TLS certificate of the runner gateway (`bigit.ci.internal`), so the runner
-#    and its job containers reach BiGit over verified HTTPS. A throw-away CA signs it and
+#    and its job containers reach BGit over verified HTTPS. A throw-away CA signs it and
 #    its key is deleted at once. /tls (certificate and key) is mounted only into the
 #    gateway, /trust (the public CA certificate) only into the runner. A certificate that
 #    is valid for 30 more days is kept.
@@ -24,7 +24,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 openssl ecparam -name prime256v1 -genkey -noout -out "$work/ca.key"
 openssl req -x509 -new -key "$work/ca.key" -sha256 -days 400 \
-	-subj "/CN=BiGit development runner CA" \
+	-subj "/CN=BGit development runner CA" \
 	-addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
 	-addext "keyUsage=critical,keyCertSign,cRLSign" \
 	-out "$work/ca.pem"

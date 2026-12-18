@@ -119,9 +119,9 @@ pub(crate) enum Policy {
     /// A merge request merge into the target branch: merge access level, the merge
     /// request's valid approvals count toward `required_approvals`, and every commit of
     /// the source (`source_sha` not yet in the target) is verified. The merge or squash
-    /// commit BiGit creates is exempt.
+    /// commit BGit creates is exempt.
     Merge { source_sha: String, approvals: i64 },
-    /// A single commit BiGit creates on top of the branch (applied suggestions): push
+    /// A single commit BGit creates on top of the branch (applied suggestions): push
     /// access level; that commit is exempt from verification.
     ServerCommit,
 }
@@ -165,7 +165,7 @@ fn inspect_update(
             }
         };
         // bigit-bot and deploy keys never write a protected ref (restrictive default:
-        // BiGit has no per-rule "allowed deploy keys" list, DECISIONS.md).
+        // BGit has no per-rule "allowed deploy keys" list, DECISIONS.md).
         if ai
             || deploy
             || level == 0

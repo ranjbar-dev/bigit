@@ -1,10 +1,10 @@
 # Notifications
 
-BiGit keeps you informed in four ways: email notifications, Telegram messages, the to-do list, and live updates on the pages you have open.
+BGit keeps you informed in four ways: email notifications, Telegram messages, the to-do list, and live updates on the pages you have open.
 
 ## Email notifications
 
-BiGit sends emails to your verified primary email address, as a formatted message with a plain-text version. They load nothing from the internet and contain no tracking. Emails about the same issue or merge request are threaded together in your mail program. Each email ends with a link to the item, the reason you received it, and a link to your notification settings.
+BGit sends emails to your verified primary email address, as a formatted message with a plain-text version. They load nothing from the internet and contain no tracking. Emails about the same issue or merge request are threaded together in your mail program. Each email ends with a link to the item, the reason you received it, and a link to your notification settings.
 
 You get an email when one of these happens on an issue or merge request you follow:
 
@@ -33,7 +33,7 @@ You can also get notifications as messages from your instance's Telegram bot. An
 
 1. Open the avatar menu and select **Telegram**.
 2. Select **Connect Telegram**, then **Open Telegram**.
-3. Press **Start** in the chat with the bot. The page in BiGit shows that you are connected.
+3. Press **Start** in the chat with the bot. The page in BGit shows that you are connected.
 
 The link works once, for 10 minutes. Don't share it: whoever opens it receives your notifications. You get a security email when an account is connected.
 
@@ -52,7 +52,7 @@ Messages contain names, titles and links, never the text of comments or descript
 
 ### Disconnect
 
-Select **Disconnect** on the **Telegram** page, or send `/stop` to the bot. If you block the bot, BiGit stops sending and the page offers to connect again.
+Select **Disconnect** on the **Telegram** page, or send `/stop` to the bot. If you block the bot, BGit stops sending and the page offers to connect again.
 
 ## Notification levels
 
@@ -134,4 +134,4 @@ Pages you have open update by themselves, without reloading:
 - pipelines and job logs while they run
 - the to-do badge in the top bar
 
-Live updates use a single connection per browser tab. If the connection drops, BiGit reconnects and reloads what is on the screen, so you don't miss changes.
+Live updates use a single connection per browser tab. If the connection drops, BGit reconnects and reloads what is on the screen, so you don't miss changes.

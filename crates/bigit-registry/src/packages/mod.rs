@@ -13,7 +13,7 @@ pub mod names;
 pub mod npm;
 pub mod policy;
 
-/// The package formats BiGit hosts (the `package_type` column).
+/// The package formats BGit hosts (the `package_type` column).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PackageType {
     Npm,

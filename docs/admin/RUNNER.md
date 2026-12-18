@@ -1,6 +1,6 @@
-# CI runner on the BiGit server (rootless Docker)
+# CI runner on the BGit server (rootless Docker)
 
-Production runs `bigit-runner` on the BiGit server itself, under the dedicated user `bigit-runner`, with that user's own **rootless** Docker daemon (DECISIONS.md, "Operator decisions"). Jobs never reach the rootful Docker daemon that runs BiGit, and no Docker socket is mounted into any container. A job that escapes its container lands in an unprivileged user account, not as root on the host. For the AI agent executor on the same runner, see [AI_AGENTS.md §3](../AI_AGENTS.md#3-agent-runner-host-setup); this page covers the parts the two share.
+Production runs `bigit-runner` on the BGit server itself, under the dedicated user `bigit-runner`, with that user's own **rootless** Docker daemon (DECISIONS.md, "Operator decisions"). Jobs never reach the rootful Docker daemon that runs BGit, and no Docker socket is mounted into any container. A job that escapes its container lands in an unprivileged user account, not as root on the host. For the AI agent executor on the same runner, see [AI_AGENTS.md §3](../AI_AGENTS.md#3-agent-runner-host-setup); this page covers the parts the two share.
 
 Run every command below as root on the server unless it says otherwise. `R` is the runner user's UID.
 
@@ -17,7 +17,7 @@ sudo -iu bigit-runner env XDG_RUNTIME_DIR=/run/user/$R systemctl --user enable -
 sudo -u bigit-runner env DOCKER_HOST=unix:///run/user/$R/docker.sock docker info --format '{{.SecurityOptions}}'   # must list rootless
 ```
 
-The rootless daemon stores images and volumes under `/home/bigit-runner/.local/share/docker`. Put that directory on a disk with room for job images and caches. It is not part of BiGit's volumes and is not backed up.
+The rootless daemon stores images and volumes under `/home/bigit-runner/.local/share/docker`. Put that directory on a disk with room for job images and caches. It is not part of BGit's volumes and is not backed up.
 
 ## 2. Runner binary and helper image
 
@@ -51,7 +51,7 @@ install -d -m 0700 -o bigit-runner -g bigit-runner /etc/bigit-runner
 install -m 0600 -o bigit-runner -g bigit-runner /dev/null /etc/bigit-runner/registration-token
 ${EDITOR:-vi} /etc/bigit-runner/registration-token        # paste the bgrt_… token
 sudo -u bigit-runner /usr/local/bin/bigit-runner register \
-  --url https://bigit.nshub.net \
+  --url https://bgit.nshub.net \
   --registration-token-file /etc/bigit-runner/registration-token \
   --executor docker --tags docker,linux --description build-01 \
   --docker-host unix:///run/user/$R/docker.sock --concurrent 4
@@ -63,7 +63,7 @@ sudo -u bigit-runner /usr/local/bin/bigit-runner verify
 
 **Agent runners.** An `--executor agent` runner takes its provider credentials from files only: `--anthropic-api-key-file`, `--claude-oauth-token-file` and `--openai-api-key-file` (`[runners.agent]` `anthropic_api_key_file`, `claude_oauth_token_file`, `openai_api_key_file`). Each file holds one value, is owned by `bigit-runner` and has mode 0600; the runner refuses it otherwise. The credentials stay in the job's credential gateway and never enter the agent sandbox. The older `--claude-config`/`--codex-config` login directories (`claude_config`, `codex_config`) are refused unless `allow_credential_in_sandbox = true`, which is unsafe. Setup steps for both CLIs, and how to move off a login made with `claude /login` or `codex login`, are in [AI_AGENTS.md §3.1](../AI_AGENTS.md#31-provider-credentials-step-by-step). `egress_allow` takes public `host:port` names only; a host on a private network goes in `egress_allow_private`.
 
-**Private access.** When production access is limited to the operator's address (DEPLOYMENT.md §4.1), the runner and the job helper containers must be allowed too, otherwise they cannot fetch jobs or clone. They connect to `https://bigit.nshub.net` from the server itself. Caddy sees that traffic either from the server's public address or, when Docker's userland proxy forwards it, from the gateway address of the Compose `edge` network (`docker network inspect bigit_edge --format '{{(index .IPAM.Config 0).Gateway}}'`). Add the address that applies to `private-access`. Then `sudo -u bigit-runner bigit-runner verify` must succeed.
+**Private access.** When production access is limited to the operator's address (DEPLOYMENT.md §4.1), the runner and the job helper containers must be allowed too, otherwise they cannot fetch jobs or clone. They connect to `https://bgit.nshub.net` from the server itself. Caddy sees that traffic either from the server's public address or, when Docker's userland proxy forwards it, from the gateway address of the Compose `edge` network (`docker network inspect bigit_edge --format '{{(index .IPAM.Config 0).Gateway}}'`). Add the address that applies to `private-access`. Then `sudo -u bigit-runner bigit-runner verify` must succeed.
 
 ## 4. systemd unit
 
@@ -71,7 +71,7 @@ sudo -u bigit-runner /usr/local/bin/bigit-runner verify
 
 ```ini
 [Unit]
-Description=BiGit CI runner
+Description=BGit CI runner
 Documentation=https://github.com/ranjbar-dev/bigit/blob/master/docs/admin/RUNNER.md
 # Replace 999 here and below with the runner user's UID (id -u bigit-runner).
 After=network-online.target user@999.service

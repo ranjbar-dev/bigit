@@ -8,7 +8,7 @@
 # Starts Compose project <prefix> from the development file (postgres, server, worker, web)
 # with its own image tags and no published ports, and an `edge` Caddy that serves
 # deploy/Caddyfile with Caddy's internal CA instead of ACME (only the `email` line is
-# replaced). ZAP joins the project's internal network, resolves bigit.nshub.net to `edge`
+# replaced). ZAP joins the project's internal network, resolves bgit.nshub.net to `edge`
 # and has no other network access. Reports go to deploy/.test/<prefix>/ (zap-report.html,
 # zap-report.json). Only the project named here is removed (`down -v`).
 # Environment: BIGIT_ZAP_PROJECT (default bigit-zap-<pid>), BIGIT_ZAP_BUILD=0 to reuse
@@ -25,7 +25,7 @@ P=${BIGIT_ZAP_PROJECT:-bigit-zap-$$}
   exit 2
 }
 WORK="deploy/.test/$P"
-HOST=bigit.nshub.net
+HOST=bgit.nshub.net
 REGISTRY=bigit-docker.nshub.net
 CADDY_IMAGE=caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 ZAP_IMAGE=ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c

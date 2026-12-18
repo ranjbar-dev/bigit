@@ -2,7 +2,7 @@
 
 Your security settings are in the avatar menu in the top bar. This page covers passwords, two-factor authentication, passkeys, sessions, tokens and keys.
 
-BiGit emails you about security events, such as a new sign-in, a password change, two-factor authentication being turned on, a new token, or an added or removed key or passkey. These emails can't be turned off.
+BGit emails you about security events, such as a new sign-in, a password change, two-factor authentication being turned on, a new token, or an added or removed key or passkey. These emails can't be turned off.
 
 ## Confirm your password for sensitive changes
 
@@ -22,20 +22,20 @@ You confirm your password to:
 2. Enter your **Current password**, then the **New password** and the **Password confirmation**.
 3. Select **Save password**.
 
-The new password must be 12 to 128 characters long, must differ from the current one, and must not appear on the list of commonly breached passwords. You stay signed in on this device, and every other session is signed out. BiGit emails you to confirm the change. Your personal access tokens keep working.
+The new password must be 12 to 128 characters long, must differ from the current one, and must not appear on the list of commonly breached passwords. You stay signed in on this device, and every other session is signed out. BGit emails you to confirm the change. Your personal access tokens keep working.
 
 If you don't know your current password, select **I forgot my password** to get a reset link by email.
 
 ## Two-factor authentication
 
-Two-factor authentication (2FA) asks for a second step after your password. BiGit supports an authenticator app (TOTP) and passkeys. Open the avatar menu and select **Security** to manage both.
+Two-factor authentication (2FA) asks for a second step after your password. BGit supports an authenticator app (TOTP) and passkeys. Open the avatar menu and select **Security** to manage both.
 
 ### Set up an authenticator app
 
 1. On **Security**, under **Authenticator app**, enter your **Current password** and select **Set up two-factor authentication**.
 2. Scan the QR code with your authenticator app, or type the setup key shown below it.
 3. Enter the six-digit **Authentication code** from the app and select **Enable two-factor authentication**.
-4. Save the 10 recovery codes that BiGit shows, then select **Done**.
+4. Save the 10 recovery codes that BGit shows, then select **Done**.
 
 Each recovery code works once, and you can't view the codes again. Store them somewhere safe, such as a password manager.
 
@@ -65,7 +65,7 @@ Passkeys need a browser that supports them over a secure connection.
 
 An administrator can require 2FA for the whole instance, and a group Owner can require it for a group. A grace period of 0 to 30 days can apply.
 
-When the requirement applies to you and the grace period has ended, BiGit sends you to **Security** and only that page is available until you add a passkey or set up an authenticator app. Group requirements also apply to members of subgroups and projects in that group.
+When the requirement applies to you and the grace period has ended, BGit sends you to **Security** and only that page is available until you add a passkey or set up an authenticator app. Group requirements also apply to members of subgroups and projects in that group.
 
 To require 2FA in a group you own:
 
@@ -106,7 +106,7 @@ To create a token:
 | `read_package` | Download packages |
 | `write_package` | Publish and download packages |
 
-Give each token only the scopes and lifetime it needs. The list shows each token's prefix, scopes, last use and expiry. BiGit emails you seven days before a token expires. To revoke a token, select **Revoke**, enter your current password, and select **Revoke token**.
+Give each token only the scopes and lifetime it needs. The list shows each token's prefix, scopes, last use and expiry. BGit emails you seven days before a token expires. To revoke a token, select **Revoke**, enter your current password, and select **Revoke token**.
 
 To use a token with Git, enter your username and paste the token as the password:
 
@@ -118,7 +118,7 @@ git clone https://bigit.example.com/my-group/my-project.git
 
 ## SSH keys
 
-Add an SSH key to use Git over SSH. BiGit accepts Ed25519 and ECDSA keys, and RSA keys of 3072 bits or more.
+Add an SSH key to use Git over SSH. BGit accepts Ed25519 and ECDSA keys, and RSA keys of 3072 bits or more.
 
 1. Open the avatar menu and select **SSH keys**.
 2. Select **Add new SSH key**.
@@ -144,11 +144,11 @@ Before your first SSH connection, check that you are talking to the real server.
 
 If they differ, or SSH warns that the host key changed, cancel the connection and check with your administrator through a trusted channel.
 
-Once your key is added, the same command replies `Welcome to BiGit, @your-username!` and closes the connection. BiGit offers no shell. A deploy key is greeted as `Anonymous`.
+Once your key is added, the same command replies `Welcome to BGit, @your-username!` and closes the connection. BGit offers no shell. A deploy key is greeted as `Anonymous`.
 
 ## GPG keys and signed commits
 
-BiGit checks GPG and SSH commit signatures and shows a badge on the commit page and on the newest commit in a list: **Verified** or **Unverified**.
+BGit checks GPG and SSH commit signatures and shows a badge on the commit page and on the newest commit in a list: **Verified** or **Unverified**.
 
 To add a GPG key:
 

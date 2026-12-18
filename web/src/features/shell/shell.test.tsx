@@ -48,7 +48,7 @@ it("collapses navigation and exposes the password sign-in form", () => {
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(screen.getByLabelText("Password").matches(":disabled")).toBe(false);
-  expect(screen.getByRole("heading").textContent).toBe("Sign in to BiGit");
+  expect(screen.getByRole("heading").textContent).toBe("Sign in to BGit");
 });
 it("rejects redirects outside the instance", () => {
   for (const next of [

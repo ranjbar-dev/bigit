@@ -116,7 +116,7 @@ pub struct Step {
     pub timeout: u64,
 }
 
-/// `variables` entry. `raw` (not expanded) is a BiGit extension of the CI_SPEC example.
+/// `variables` entry. `raw` (not expanded) is a BGit extension of the CI_SPEC example.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunnerVariable {
     /// Name.

@@ -187,7 +187,7 @@ test("cargo publish, then a crate that depends on it builds through the sparse i
       'version = "0.1.0"',
       'edition = "2021"',
       'license = "MIT"',
-      'description = "A widget for the BiGit e2e tests"',
+      'description = "A widget for the BGit e2e tests"',
       'publish = ["bigit"]',
       "",
       "[package.metadata.bigit]",

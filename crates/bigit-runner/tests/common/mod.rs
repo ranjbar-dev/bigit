@@ -1,4 +1,4 @@
-//! In-process mock of the BiGit runner API (CI_SPEC.md §5) for tests.
+//! In-process mock of the BGit runner API (CI_SPEC.md §5) for tests.
 #![allow(dead_code)]
 
 use axum::body::Bytes;

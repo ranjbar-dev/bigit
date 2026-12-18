@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! `bigit-runner`: the BiGit CI runner (CI_SPEC.md §5–§6).
+//! `bigit-runner`: the BGit CI runner (CI_SPEC.md §5–§6).
 
 pub mod agent;
 pub mod archive;

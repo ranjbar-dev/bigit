@@ -140,14 +140,14 @@ export function HeaderSearch({
               ? "Search this project"
               : group
                 ? "Search this group"
-                : "Search BiGit"
+                : "Search BGit"
           }
           placeholder={
             project
               ? "Search this project"
               : group
                 ? "Search this group"
-                : "Search BiGit"
+                : "Search BGit"
           }
           className="h-10 w-full rounded-lg border border-line bg-zinc-50 pr-3 pl-9 text-sm dark:bg-zinc-900"
           onChange={(event) => {
@@ -177,7 +177,7 @@ function useDebounced(value: string, ms: number) {
 
 /**
  * Command palette entries for a typed query: "Search for … in this project /
- * group / in all of BiGit", plus the top project matches (debounced 250 ms;
+ * group / in all of BGit", plus the top project matches (debounced 250 ms;
  * a newer query cancels the older request).
  */
 export function PaletteSearch({
@@ -215,7 +215,7 @@ export function PaletteSearch({
       : group
         ? [{ label: "in this group", href: scoped(search, undefined, group) }]
         : []),
-    { label: "in all of BiGit", href: searchHref({ search }) },
+    { label: "in all of BGit", href: searchHref({ search }) },
   ];
   const matches = ready ? (projects.data?.projects ?? []) : [];
   return (

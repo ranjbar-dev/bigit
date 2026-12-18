@@ -40,7 +40,7 @@ export function EditProfile() {
   return (
     <Section
       title="Edit profile"
-      description="This information appears on your profile and in activity across BiGit."
+      description="This information appears on your profile and in activity across BGit."
     >
       <AvatarSettings user={user} />
       <Panel className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">

@@ -3,7 +3,7 @@
 //! * `telegram_event`: one per push, pipeline or job change (queued by database triggers);
 //!   becomes one `telegram_send` job per recipient.
 //! * `telegram_send`: checks account, access and choice again, renders and sends.
-//! * The poller receives what people write to the bot (`getUpdates`), so BiGit needs no
+//! * The poller receives what people write to the bot (`getUpdates`), so BGit needs no
 //!   public endpoint for Telegram. `/start <link>` connects an account, `/stop` disconnects.
 //!
 //! Messages leave the instance, so they carry names, titles and links only: never comment
@@ -147,7 +147,7 @@ impl Worker {
         let id = || data["object_id"].as_i64().ok_or_else(invalid);
         Ok(match data["type"].as_str() {
             Some("test") => Some(format!(
-                "👋 This is a test message from BiGit on {}. Notifications work.",
+                "👋 This is a test message from BGit on {}. Notifications work.",
                 escape(&bigit_mail::notification::host())
             )),
             Some("alert") => data["alert"]
@@ -353,10 +353,7 @@ impl Worker {
         if !window.allowed {
             return Ok(None);
         }
-        let settings = link(
-            &format!("{}/-/profile/telegram", origin()),
-            "BiGit settings",
-        );
+        let settings = link(&format!("{}/-/profile/telegram", origin()), "BGit settings");
         Ok(Some(match tg::command(&m.text) {
             Command::Connect(code) => {
                 let chat = db::Chat {
@@ -368,7 +365,7 @@ impl Worker {
                 let hash = bigit_crypto::digest(code);
                 match db::connect(&self.pool, &hash, &chat, &tg::defaults()).await? {
                     Some(username) => format!(
-                        "✅ Connected to the BiGit account <b>@{}</b>.\nChoose what you hear about \
+                        "✅ Connected to the BGit account <b>@{}</b>.\nChoose what you hear about \
                          in your {settings}. Send /stop to disconnect.",
                         escape(&username)
                     ),
@@ -380,15 +377,15 @@ impl Worker {
             Command::Disconnect => {
                 if db::disconnect_chat(&self.pool, bot_id, m.chat_id).await? {
                     format!(
-                        "Disconnected. BiGit won’t send notifications here any more. You can \
+                        "Disconnected. BGit won’t send notifications here any more. You can \
                          connect again in your {settings}."
                     )
                 } else {
-                    "This chat isn’t connected to a BiGit account.".into()
+                    "This chat isn’t connected to a BGit account.".into()
                 }
             }
             Command::Help => format!(
-                "This bot sends BiGit notifications. To connect your account, select \
+                "This bot sends BGit notifications. To connect your account, select \
                  <b>Connect Telegram</b> in your {settings}. Send /stop to disconnect."
             ),
         }))

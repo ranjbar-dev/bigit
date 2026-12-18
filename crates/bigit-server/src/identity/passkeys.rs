@@ -26,7 +26,7 @@ fn provider() -> ApiResult<Webauthn> {
     }
     WebauthnBuilder::new(rp, &origin)
         .map_err(internal)?
-        .rp_name("BiGit")
+        .rp_name("BGit")
         .build()
         .map_err(internal)
 }

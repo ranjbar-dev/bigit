@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! BiGit CI: the `.bigit-ci.yml` front end, the pipeline planner and the job state machine.
+//! BGit CI: the `.bigit-ci.yml` front end, the pipeline planner and the job state machine.
 //!
 //! Everything here is pure, synchronous and deterministic: no I/O, no database, no clock.
 //! Hostile input is bounded by the constants in [`limits`].

@@ -37,7 +37,7 @@ pub const MAX_MEDIA_TYPE: usize = 255;
 /// Why a manifest was rejected.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ManifestError {
-    /// Docker schema 1 or another media type BiGit does not store.
+    /// Docker schema 1 or another media type BGit does not store.
     #[error("unsupported manifest media type")]
     Unsupported,
     /// The body is not a valid manifest (the message says why).

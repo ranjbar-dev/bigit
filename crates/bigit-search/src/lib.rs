@@ -1,4 +1,4 @@
-//! BiGit search (SRCH-1, SRCH-2): two Tantivy indexes under one directory.
+//! BGit search (SRCH-1, SRCH-2): two Tantivy indexes under one directory.
 //!
 //! * `entities`: projects, issues, merge requests and users.
 //! * `code`: the files of every project's default branch.

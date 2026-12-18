@@ -1,6 +1,6 @@
 # Backup and restore
 
-This guide covers BiGit's own encrypted backups (`deploy/backup.sh`) and restores (`deploy/restore.sh`). In production, the host provider's snapshots and the dump that `release.sh` takes before every deployment remain the primary recovery path (DEPLOYMENT.md §8, DECISIONS.md "Operator decisions"). Use these scripts when you need:
+This guide covers BGit's own encrypted backups (`deploy/backup.sh`) and restores (`deploy/restore.sh`). In production, the host provider's snapshots and the dump that `release.sh` takes before every deployment remain the primary recovery path (DEPLOYMENT.md §8, DECISIONS.md "Operator decisions"). Use these scripts when you need:
 
 - a portable, encrypted copy of one instance, for example before a risky change;
 - a move to a new host;
@@ -23,7 +23,7 @@ The scripts run on the Docker host as root, from the deployed checkout (`/opt/bi
 
 Every archive is encrypted with [age](https://age-encryption.org) to the recipient in `secrets/backup_age_pubkey`, or to the file given with `--recipient-file`. Encryption runs in a throw-away container of the server image (`bigit-admin backup-encrypt`) with no network, no capabilities and a read-only root filesystem. The backup is never written to disk in plain text.
 
-BiGit accepts only post-quantum hybrid age keys (`age1pq1…` recipients, `AGE-SECRET-KEY-PQ-1…` identities). `bigit admin init` creates such a pair. `bigit-admin backup-keygen --identity FILE --recipient FILE` creates another; it refuses to overwrite existing files and writes mode 0600. Keep the identity offline (DEPLOYMENT.md §5). Without it, a backup cannot be opened.
+BGit accepts only post-quantum hybrid age keys (`age1pq1…` recipients, `AGE-SECRET-KEY-PQ-1…` identities). `bigit admin init` creates such a pair. `bigit-admin backup-keygen --identity FILE --recipient FILE` creates another; it refuses to overwrite existing files and writes mode 0600. Keep the identity offline (DEPLOYMENT.md §5). Without it, a backup cannot be opened.
 
 **Secrets are not in a default backup.** The master key, the registry signing key, the SSH host key and the database passwords are what make a backup usable, so keep them separately from the backups, as you keep the age identity. `--include-secrets` adds them, encrypted with the same age key. Then anyone holding the identity can open everything. Use it only when the identity is stored as carefully as the master key itself.
 
@@ -50,7 +50,7 @@ To schedule backups, run the script from root's crontab or from a systemd timer,
 
 ## Restoring
 
-`deploy/restore.sh` restores into an **empty** stack. That means a database volume that PostgreSQL has initialized but that holds no BiGit users, and empty `repos` and `storage` volumes. It never deletes a volume.
+`deploy/restore.sh` restores into an **empty** stack. That means a database volume that PostgreSQL has initialized but that holds no BGit users, and empty `repos` and `storage` volumes. It never deletes a volume.
 
 1. Prepare the target host as for a new installation (DEPLOYMENT.md §§1–5), with the **same secrets** as the source: the master key, `jwt_signing_key.pem`, `ssh_host_ed25519_key` and the mail files. Copy them from where you keep them, or extract them from `secrets.tar.age` (see below). Check out the same release as the backup, or a newer one.
 2. Build the images without starting the stack: `sudo ./release.sh compose build`. Then initialize PostgreSQL: `sudo ./release.sh compose up -d postgres`.

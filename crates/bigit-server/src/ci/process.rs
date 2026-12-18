@@ -455,7 +455,7 @@ async fn pipeline_email(pool: &PgPool, pipeline: i64, row: &db::Basics) -> Resul
 }
 
 /// The work done once a pipeline reaches a final status (including a pipeline that failed
-/// at creation because of its configuration, and a skipped one): BiGit's commit status,
+/// at creation because of its configuration, and a skipped one): BGit's commit status,
 /// the pipeline email and "merge when pipeline succeeds". Merge request widgets learn
 /// about the change from the `mr:<id>:pipelines` event written by the database.
 pub(crate) async fn finished(pool: &PgPool, pipeline: i64) {

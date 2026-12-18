@@ -1,12 +1,12 @@
-# BiGit — CI/CD Specification
+# BGit — CI/CD Specification
 
 ## 1. Config file
-- The config file is `.bigit-ci.yml` at the repo root, or at the path set in `projects.ci_config_path`. If neither exists, BiGit looks for `.gitlab-ci.yml`.
+- The config file is `.bigit-ci.yml` at the repo root, or at the path set in `projects.ci_config_path`. If neither exists, BGit looks for `.gitlab-ci.yml`.
 - The parser lives in `bigit-ci` and is built on `serde_yaml` (or the maintained fork `serde_yml`/`saphyr`). It is fuzz-tested.
 - Limits:
   - Maximum file size is 1 MB after includes, with at most 50 includes, 500 jobs, and 10 levels of `extends`.
   - YAML anchors and aliases are supported, with an alias-expansion cap that defends against "billion laughs" inputs.
-- Unknown keywords cause a **lint error** with a helpful message such as "`trigger:` is not supported in BiGit".
+- Unknown keywords cause a **lint error** with a helpful message such as "`trigger:` is not supported in BGit".
 
 ## 2. Supported keywords
 
@@ -47,7 +47,7 @@
 | `inherit` | ✅ `default` and `variables`: `true`, `false` or a list of names |
 | `environment` | ⚠️ `name` only, exposed as `CI_ENVIRONMENT_NAME`; no environments UI |
 | `trigger`, `release`, `pages`, `secrets`, `hooks`, `id_tokens`, `identity`, `dast_configuration`, `run`, `inputs`, `manual_confirmation`, `publish`, job-level `description` | ❌ (lint error; `release` is P2) |
-| `executor: agent` | ✅ **BiGit-only**, internal: only AI tasks create agent jobs (`executor_kind='agent'`); user YAML cannot select it |
+| `executor: agent` | ✅ **BGit-only**, internal: only AI tasks create agent jobs (`executor_kind='agent'`); user YAML cannot select it |
 
 ### Expressions (`rules:if`)
 The expression syntax is the same as GitLab's: `==`, `!=`, `=~`, `!~` (RE2 syntax through the Rust `regex` crate), `&&`, `||`, parentheses, `$VAR`, `null`, and string literals. Variables are expanded with `$VAR`, `${VAR}`, and `$$` (escaped). Expansion is not recursive beyond one level.
@@ -66,10 +66,10 @@ Variable precedence, from lowest to highest: predefined, instance, group (from t
 ## 4. Pipeline lifecycle
 1. **Create:**
    - Triggers: post-receive, an MR being opened or updated (an MR pipeline is created if any rule mentions `$CI_PIPELINE_SOURCE == "merge_request_event"`, otherwise a branch pipeline), the web UI, a schedule, the API, or an AI task.
-   - BiGit evaluates `workflow:rules`, then expands `extends`, `include`, `parallel`, and `matrix`, then evaluates each job's `rules`.
+   - BGit evaluates `workflow:rules`, then expands `extends`, `include`, `parallel`, and `matrix`, then evaluates each job's `rules`.
    - Jobs whose `when: never` matches are dropped. An empty pipeline is not created.
    - `[ci skip]` / `[skip ci]` in the commit message, or `git push -o ci.skip`, on push and merge request pipelines of a project that has a CI configuration: a pipeline with status `skipped` and no jobs is created (GitLab). `git push -o ci.variable="KEY=VALUE"` adds run-time variables (pipeline precedence) to every pipeline of the push. Git passes push options to the hooks (`receive.advertisePushOptions`); values are untrusted and capped (32 options, 4 KiB each, 50 variables).
-   - A configuration error creates a `failed` pipeline with `yaml_errors`. Failed-at-creation and skipped pipelines go through the same "pipeline finished" step as any pipeline: BiGit's `bigit-ci` commit status, the pipeline email, merge request widgets (`mr:<id>:pipelines` event) and "merge when pipeline succeeds".
+   - A configuration error creates a `failed` pipeline with `yaml_errors`. Failed-at-creation and skipped pipelines go through the same "pipeline finished" step as any pipeline: BGit's `bigit-ci` commit status, the pipeline email, merge request widgets (`mr:<id>:pipelines` event) and "merge when pipeline succeeds".
 2. **Persist** the pipeline, its stages, and its jobs in one transaction, with every job in status `created`. Each job's `spec` jsonb holds everything the runner needs except secrets.
 3. **Schedule:**
    - A job becomes `pending` when (a) every job in its `needs` succeeded or allow-failed, or, without `needs`, every job in earlier stages finished, and (b) its `when` condition is satisfied.
@@ -111,7 +111,7 @@ The response is `{"id": 12, "token": "bgr_..."}`, and the runner stores it in `/
   "id": 9876, "token": "bgj_...",
   "pipeline": {"id": 55, "iid": 12},
   "project": {"id": 7, "full_path": "team/api"},
-  "git": {"repo_url": "https://gitlab-ci-token:bgj_...@bigit.nshub.net/team/api.git",
+  "git": {"repo_url": "https://gitlab-ci-token:bgj_...@bgit.nshub.net/team/api.git",
           "ref": "main", "sha": "abc...", "before_sha": "...", "refspecs": ["+refs/heads/main:refs/remotes/origin/main"],
           "depth": 20, "strategy": "fetch", "submodule_strategy": "none"},
   "executor": "docker",
@@ -182,7 +182,7 @@ concurrent = 4
 log_format = "json"
 [[runners]]
 name = "build-01"
-url = "https://bigit.nshub.net"
+url = "https://bgit.nshub.net"
 token_file = "/etc/bigit-runner/token"
 executor = "docker"           # docker | shell | agent
 builds_dir = "/builds"

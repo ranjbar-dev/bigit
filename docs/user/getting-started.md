@@ -1,6 +1,6 @@
 # Getting started
 
-This page takes you from your invitation email to your first push. BiGit is invite-only: there is no public sign-up, so an administrator creates your account and sends you an invitation.
+This page takes you from your invitation email to your first push. BGit is invite-only: there is no public sign-up, so an administrator creates your account and sends you an invitation.
 
 ## Sign in
 
@@ -16,7 +16,7 @@ Passwords must be 12 to 128 characters long and must not appear on the bundled l
 
 1. Go to `https://bigit.example.com/login`.
 2. Enter your **Username or email** and **Password**, then select **Sign in**.
-3. If your account has two-factor authentication, BiGit asks for a second step (see below).
+3. If your account has two-factor authentication, BGit asks for a second step (see below).
 
 Repeated failed attempts are rate limited. After 20 failures your account is locked for 30 minutes and you get an email about it.
 
@@ -40,7 +40,7 @@ If you registered a passkey, select **Sign in with a passkey** on the sign-in pa
 
 Resetting your password signs you out on every device.
 
-> If an administrator or a group you belong to requires two-factor authentication, BiGit sends you to **Security** after you sign in until you set it up. See [Enforced two-factor authentication](account-security.md#enforced-two-factor-authentication).
+> If an administrator or a group you belong to requires two-factor authentication, BGit sends you to **Security** after you sign in until you set it up. See [Enforced two-factor authentication](account-security.md#enforced-two-factor-authentication).
 
 ## A tour of the interface
 
@@ -49,7 +49,7 @@ Resetting your password signs you out on every device.
 From left to right, the top bar holds:
 
 - **Toggle sidebar**: collapses the left sidebar to icons and expands it again. On narrow screens, a menu button opens the navigation instead.
-- **BiGit**: the logo takes you to your projects.
+- **BGit**: the logo takes you to your projects.
 - **Commands**: opens the command palette. You can also press `Ctrl+K` (or `⌘K` on macOS). Type to filter, then press Enter. The palette lists the pages of the sidebar, your user settings pages, the create actions, the theme choices (**Use light theme**, **Use dark theme**, **Use system theme**), **Help** and **Keyboard shortcuts**. Pressing `/` or `s` outside a text field opens it too.
 - **Create new** (the "+" button): a palette of things to create. It always offers **New group** and **New project**, and **New user** for administrators. Inside a project it also offers **New issue**, and **New merge request** if you have at least the Developer role.
 - **To-Do List**: opens your to-dos. A badge shows how many are pending. See [To-dos](notifications.md#to-dos).
@@ -60,7 +60,7 @@ For all key combinations, see [Keyboard shortcuts](keyboard-shortcuts.md).
 
 ### Left sidebar
 
-The sidebar changes with where you are. Pages are grouped into sections: select a section's name to open or close it. The section of the page you are on opens by itself, and BiGit remembers which other sections you opened.
+The sidebar changes with where you are. Pages are grouped into sections: select a section's name to open or close it. The section of the page you are on opens by itself, and BGit remembers which other sections you opened.
 
 - **In a project:** **Project overview**, then **Manage** (**Members**, **Labels**), **Plan** (**Issues**, **Issue boards**, **Milestones**, **Wiki**), **Code** (**Merge requests**, **Repository**, **Branches**, **Commits**, **Tags**, **Compare revisions**, **Snippets**), **Build** (**Pipelines**, and for Developers **Pipeline editor** and **Pipeline schedules**), **Deploy** (**Releases**, **Container registry**, **Package registry**) and, for Maintainers and Owners, **Settings** (**General** and **Access tokens** for Owners; **Webhooks**, **Repository**, **Merge requests**, **CI/CD**, **Packages and registries**, **Mirroring repositories** and **AI** for Maintainers).
 - **In a group:** **Group overview**, then **Manage** (**Members**, **Labels**), **Plan** (**Issues**, **Issue boards**, **Milestones**), **Code** (**Merge requests**) and, for Maintainers and Owners, **Settings**.
@@ -79,12 +79,12 @@ Pages use familiar paths, so you can type or share them directly:
 
 ## Your profile and avatar
 
-Open the avatar menu and select **Edit profile** to change your name and your **Public avatar**. Your avatar appears wherever BiGit shows you: comments, member lists, commits, issues, merge requests and pipelines. People without an avatar are shown with their initials on a colour.
+Open the avatar menu and select **Edit profile** to change your name and your **Public avatar**. Your avatar appears wherever BGit shows you: comments, member lists, commits, issues, merge requests and pipelines. People without an avatar are shown with their initials on a colour.
 
 1. Under **Public avatar**, choose a file: PNG, JPEG, WebP or GIF.
 2. Check the preview and select **Save avatar**. To go back to your initials, select **Remove avatar**.
 
-Still images are cropped to a square and resized to at most 512 × 512 pixels in your browser; the result must fit in 512 KB. An animated GIF stays animated if it is at most 2 MB, at most 512 × 512 pixels, has at most 120 frames and plays for at most 60 seconds per loop. Frames shorter than 20 ms are slowed to 20 ms. BiGit redraws every frame and saves a new copy, so nothing but the pictures is kept. A GIF with a single frame is saved as a still image.
+Still images are cropped to a square and resized to at most 512 × 512 pixels in your browser; the result must fit in 512 KB. An animated GIF stays animated if it is at most 2 MB, at most 512 × 512 pixels, has at most 120 frames and plays for at most 60 seconds per loop. Frames shorter than 20 ms are slowed to 20 ms. BGit redraws every frame and saves a new copy, so nothing but the pictures is kept. A GIF with a single frame is saved as a still image.
 
 Animated avatars play in comments, the avatar menu and other larger places. Small avatars in lists show the first frame, and nothing animates if your system is set to reduce motion.
 

@@ -345,7 +345,7 @@ export function SearchPage() {
       <form
         method="post"
         role="search"
-        aria-label="Search BiGit"
+        aria-label="Search BGit"
         className="flex flex-wrap gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -361,7 +361,7 @@ export function SearchPage() {
           placeholder={
             params.scope === "blobs"
               ? "Search code, e.g. parseConfig path:src"
-              : "Search BiGit"
+              : "Search BGit"
           }
           className="max-w-2xl flex-1 basis-64"
           onChange={(event) => {
@@ -381,8 +381,8 @@ export function SearchPage() {
             <Link
               href={searchHref({ search: params.search, scope: params.scope })}
               className="ml-1 rounded-full p-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              aria-label="Search all of BiGit instead"
-              title="Search all of BiGit"
+              aria-label="Search all of BGit instead"
+              title="Search all of BGit"
             >
               <X aria-hidden size={14} />
             </Link>

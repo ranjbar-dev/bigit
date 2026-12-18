@@ -386,7 +386,7 @@ async fn issue_notifications_and_security_alerts(pool: PgPool) {
     assert!(sent.iter().all(|(_, t)| t.contains("Crash on start")));
     assert!(
         sent.iter().all(|(_, t)| !t.contains("A comment")),
-        "comment text stays in BiGit"
+        "comment text stays in BGit"
     );
 
     let secret = issue(&pool, &world, author, true).await;

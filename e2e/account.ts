@@ -57,7 +57,7 @@ export function provisionAdmin(admin: Account, origin: string | undefined) {
     { encoding: "utf8", timeout: 20000 },
   );
   if (result.status !== 0)
-    throw new Error("Unable to provision a local BiGit administrator");
+    throw new Error("Unable to provision a local BGit administrator");
   // The stack's invitation links name its public origin; a proxy serves the same paths.
   return origin + setupLink(result.stdout, STACK).slice(STACK.length);
 }

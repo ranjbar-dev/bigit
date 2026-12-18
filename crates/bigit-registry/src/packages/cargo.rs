@@ -64,7 +64,7 @@ fn normal() -> String {
     "normal".into()
 }
 
-/// The metadata JSON of `cargo publish` (fields BiGit uses; others are ignored).
+/// The metadata JSON of `cargo publish` (fields BGit uses; others are ignored).
 #[derive(Debug, Clone, Deserialize)]
 pub struct PublishMetadata {
     pub name: String,

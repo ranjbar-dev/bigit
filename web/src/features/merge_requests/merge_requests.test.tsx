@@ -816,6 +816,6 @@ describe("tab title", () => {
   it("starts from the merge request number while it loads", () => {
     mockGet({});
     mount(<MergeRequestDetail project={project} iid={3} tab="overview" />);
-    expect(document.title).toBe("!3 · Merge requests · eng / web · BiGit");
+    expect(document.title).toBe("!3 · Merge requests · eng / web · BGit");
   });
 });

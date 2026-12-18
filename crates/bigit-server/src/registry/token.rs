@@ -60,7 +60,7 @@ pub(crate) enum Who {
 fn challenge() -> Response {
     (
         Status::UNAUTHORIZED,
-        [(header::WWW_AUTHENTICATE, "Basic realm=\"BiGit Registry\"")],
+        [(header::WWW_AUTHENTICATE, "Basic realm=\"BGit Registry\"")],
     )
         .into_response()
 }

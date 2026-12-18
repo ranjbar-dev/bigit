@@ -2,7 +2,7 @@
 //!
 //! The scan runs the Trivy CLI in client mode against the Trivy server sidecar:
 //! `trivy image --server <url> --format json <registry>/<name>@<digest>`. The client pulls
-//! the image from the BiGit registry with a short-lived, pull-only token for that one
+//! the image from the BGit registry with a short-lived, pull-only token for that one
 //! repository (passed in the environment, never on the command line) and sends the
 //! extracted package list to the server, which holds the vulnerability database. Image
 //! content is never executed. This module builds the invocation and parses the JSON report

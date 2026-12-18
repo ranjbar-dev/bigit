@@ -44,7 +44,7 @@ function describeCode(error: ApiFailure) {
     case "rate_limited":
       return "Too many attempts. " + retryIn(error.retryAfter);
     case "busy":
-      return "BiGit is busy. Try again in a moment.";
+      return "BGit is busy. Try again in a moment.";
     case "session_expired":
       return "Your session has expired. Sign in again.";
     case "second_factor_required":
@@ -111,7 +111,7 @@ export function describeFailure(error: unknown): string {
         return rateLimited(error);
     }
   }
-  return "Couldn’t reach BiGit. Try again.";
+  return "Couldn’t reach BGit. Try again.";
 }
 
 export function Alert({ children }: { children: ReactNode }) {

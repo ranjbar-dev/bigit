@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# BiGit restore (ADM-5; docs/admin/BACKUP.md). Runs on the Docker host against the Compose stack.
+# BGit restore (ADM-5; docs/admin/BACKUP.md). Runs on the Docker host against the Compose stack.
 #
 #   deploy/restore.sh --from DIR --identity FILE [--force] [--no-start]
 #
 # Restores a backup written by deploy/backup.sh into an EMPTY stack: a fresh database
-# volume (PostgreSQL initialized, no BiGit data) and empty repository and storage volumes.
+# volume (PostgreSQL initialized, no BGit data) and empty repository and storage volumes.
 # The secrets of the target (master key, registry and SSH keys) must be the ones the backup
 # was taken with; they are not part of the backup unless --include-secrets was used.
 #

@@ -96,7 +96,7 @@ export function lintStages(jobs: LintResult["jobs"]) {
   return [...stages].map(([name, list]) => ({ name, jobs: list }));
 }
 
-/** A starter configuration (GitLab's basic template, adapted to BiGit's lint rules). */
+/** A starter configuration (GitLab's basic template, adapted to BGit's lint rules). */
 export const STARTER = `# A basic pipeline with build, test and deploy stages.
 # Edit the jobs to build and test your project. See CI_SPEC for every keyword.
 default:

@@ -1,4 +1,4 @@
-# BiGit — Data Model (PostgreSQL 16)
+# BGit — Data Model (PostgreSQL 16)
 
 Conventions:
 - Primary keys are `bigint generated always as identity`. Public-facing IDs use the `id` (numeric) plus a per-project `iid` for issues, MRs, and pipelines.

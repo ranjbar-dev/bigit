@@ -1,4 +1,4 @@
-# BiGit — Architecture
+# BGit — Architecture
 
 ## 1. High-level overview
 
@@ -8,7 +8,7 @@
           ┌────────────┴─────────────┐
           │  Caddy (auto TLS, :443)  │   + host :22 → bigit-server SSH (:2222)
           └──┬──────────┬─────────┬──┘
- bigit.nshub.net        │         bigit-docker.nshub.net
+ bgit.nshub.net        │         bigit-docker.nshub.net
    /           /api, /*.git, /-/  │
    ▼             ▼                ▼
 ┌────────┐  ┌──────────────┐  ┌────────────────┐
@@ -31,7 +31,7 @@
        └────────────────┘
 
    Separate host(s):  bigit-runner  (docker | shell | agent executors)
-                       └── polls https://bigit.nshub.net/api/v1/runner/*
+                       └── polls https://bgit.nshub.net/api/v1/runner/*
 ```
 
 ## 2. Repository layout (monorepo)
@@ -64,7 +64,7 @@ bigit/
 │   └── docker/               # Dockerfiles (multi-stage, distroless/chainguard)
 ├── docs/
 ├── e2e/                      # Playwright tests
-└── .bigit-ci.yml             # BiGit builds itself (dogfooding, later)
+└── .bigit-ci.yml             # BGit builds itself (dogfooding, later)
 ```
 
 The binaries can also ship as **one image with multiple entrypoints** (`bigit server|worker|registry|admin`). That keeps the build simpler. `bigit-runner` gets its own image and a static musl binary.
@@ -97,7 +97,7 @@ The binaries can also ship as **one image with multiple entrypoints** (`bigit se
 
 ## 4. Request routing (Caddy)
 
-`bigit.nshub.net`:
+`bgit.nshub.net`:
 | Path | Upstream |
 |---|---|
 | `/api/*` | bigit-server:8080 |
@@ -109,9 +109,9 @@ The binaries can also ship as **one image with multiple entrypoints** (`bigit se
 | Path | Upstream |
 |---|---|
 | `/v2/*` | bigit-registry:5000 (no request body limit, long timeouts, no buffering) |
-| `/` | redirect to `https://bigit.nshub.net/-/registry-help` |
+| `/` | redirect to `https://bgit.nshub.net/-/registry-help` |
 
-SSH: host port **22** maps to bigit-server **2222**. The host's admin sshd moves to another port, such as 2200. See DEPLOYMENT.md. Clone URLs look like `git@bigit.nshub.net:group/sub/project.git`.
+SSH: host port **22** maps to bigit-server **2222**. The host's admin sshd moves to another port, such as 2200. See DEPLOYMENT.md. Clone URLs look like `git@bgit.nshub.net:group/sub/project.git`.
 
 ## 5. Frontend ↔ backend
 - The Next.js app runs on the same origin, so the browser calls `/api/v1/*` directly with the session cookie, plus the CSRF header on mutations.
@@ -144,7 +144,7 @@ Git LFS (M7) is served beside smart HTTP under `/<full_path>.git/info/lfs/` (bat
 A push or MR creates a pipeline. The planner parses `.bigit-ci.yml` at the commit, evaluates `rules`, and builds a job DAG stored in `ci_jobs` with status `created`. The scheduler marks jobs `pending` once their needs and stage dependencies are met. A runner long-polls `POST /api/v1/runner/jobs/request`. When it gets a job it streams the log with `PATCH .../trace`, uploads artifacts, and finishes with `PUT .../jobs/:id`. Each status change fires `NOTIFY`, which feeds the SSE stream.
 
 ## 9. Registry flow (summary; full detail in REGISTRY.md)
-1. `docker login bigit-docker.nshub.net` sends the user to the realm `https://bigit.nshub.net/-/registry/token`.
+1. `docker login bigit-docker.nshub.net` sends the user to the realm `https://bgit.nshub.net/-/registry/token`.
 2. bigit-server checks the credentials and issues an ES256 JWT that holds `access: [{type:repository,name,actions}]`.
 3. bigit-registry verifies the JWT with the public key and stores blobs under `/data/registry`.
 4. Each push notifies bigit-server over an internal webhook. The server records the tag and enqueues `scan_image`.

@@ -1,6 +1,6 @@
 //! HTTP client for the runner protocol (CI_SPEC.md §5).
 //!
-//! The runner talks only to the BiGit server it is configured for. TLS
+//! The runner talks only to the BGit server it is configured for. TLS
 //! certificate verification is always on (rustls with the webpki roots plus an
 //! optional extra CA bundle), redirects are never followed so a token cannot be
 //! sent to another origin, and every request has a timeout.

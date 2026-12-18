@@ -114,7 +114,7 @@ impl FromStr for ExecutorKind {
 #[serde(deny_unknown_fields)]
 pub struct RunnerConfig {
     pub name: String,
-    /// BiGit base URL, e.g. `https://bigit.nshub.net`.
+    /// BGit base URL, e.g. `https://bgit.nshub.net`.
     pub url: String,
     /// File holding the `bgr_` runner token (mode 0600).
     pub token_file: PathBuf,
@@ -506,7 +506,7 @@ pub struct DockerConfig {
     /// image is never fetched from a public registry under the same name.
     #[serde(default = "default_helper_pull_policy")]
     pub helper_pull_policy: PullPolicy,
-    /// URL the helper container uses to reach BiGit, when it differs from `url`
+    /// URL the helper container uses to reach BGit, when it differs from `url`
     /// (for example `http://host.docker.internal:8080` in development).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helper_server_url: Option<String>,
@@ -1127,7 +1127,7 @@ concurrent = 4
 log_format = "json"
 [[runners]]
 name = "build-01"
-url = "https://bigit.nshub.net"
+url = "https://bgit.nshub.net"
 token_file = "/etc/bigit-runner/token"
 executor = "docker"           # docker | shell | agent
 builds_dir = "/builds"
@@ -1256,14 +1256,14 @@ volumes = []                    # never /var/run/docker.sock
 
     #[test]
     fn urls() {
-        assert!(validate_server_url("https://bigit.nshub.net").is_ok());
+        assert!(validate_server_url("https://bgit.nshub.net").is_ok());
         assert!(validate_server_url("http://127.0.0.1:8080").is_ok());
         assert!(validate_server_url("http://[::1]:8080").is_ok());
         assert!(validate_server_url("http://localhost").is_ok());
         assert!(validate_server_url("http://host.docker.internal:3000").is_ok());
-        assert!(validate_server_url("http://bigit.nshub.net").is_err());
+        assert!(validate_server_url("http://bgit.nshub.net").is_err());
         assert!(validate_server_url("http://10.0.0.5").is_err());
-        assert!(validate_server_url("https://u:p@bigit.nshub.net").is_err());
+        assert!(validate_server_url("https://u:p@bgit.nshub.net").is_err());
         assert!(validate_server_url("ftp://x").is_err());
         assert!(validate_server_url("https://x/?a=b").is_err());
     }
@@ -1382,7 +1382,7 @@ volumes = []                    # never /var/run/docker.sock
         let text = r#"
 [[runners]]
 name = "s"
-url = "https://bigit.nshub.net"
+url = "https://bgit.nshub.net"
 token_file = "/etc/bigit-runner/s.token"
 executor = "shell"
 "#;

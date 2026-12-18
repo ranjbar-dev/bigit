@@ -84,7 +84,7 @@ export function AccountSettings() {
         <div className="grid content-start gap-1.5">
           <h2 className="text-base font-semibold">Email</h2>
           <p className="text-muted">
-            BiGit sends notifications and password reset links to this address.
+            BGit sends notifications and password reset links to this address.
           </p>
         </div>
         <div className="grid max-w-xl min-w-0 gap-5">

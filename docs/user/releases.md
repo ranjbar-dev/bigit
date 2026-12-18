@@ -15,10 +15,10 @@ Releases need repository access, so Guests cannot see them, unlike public GitLab
 
 ## Create a release
 
-A release needs a tag. You can use an existing tag or let BiGit create one:
+A release needs a tag. You can use an existing tag or let BGit create one:
 
 - For an existing tag, give its name.
-- For a new tag, give the name and the branch, tag or commit to create it from (`ref`). BiGit creates a lightweight tag with the same rules as a push, so protected tag rules apply. Annotated tags with a message are not created this way; push an annotated tag first if you need one.
+- For a new tag, give the name and the branch, tag or commit to create it from (`ref`). BGit creates a lightweight tag with the same rules as a push, so protected tag rules apply. Annotated tags with a message are not created this way; push an annotated tag first if you need one.
 
 Each tag can have one release.
 

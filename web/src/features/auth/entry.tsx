@@ -57,7 +57,7 @@ function Card({
       aria-labelledby="heading"
       className="grid w-full max-w-[410px] gap-6 rounded-2xl border border-line bg-panel p-6 shadow-sm sm:p-9"
     >
-      <Logo size={48} decorative={title.includes("BiGit")} />
+      <Logo size={48} decorative={title.includes("BGit")} />
       <div>
         <h1 id="heading" className="text-2xl font-semibold tracking-tight">
           {title}
@@ -89,7 +89,7 @@ export function SignIn() {
   });
   return (
     <Card
-      title="Sign in to BiGit"
+      title="Sign in to BGit"
       subtitle="New to this instance? Use the invitation link in your email to set up your account."
     >
       <form

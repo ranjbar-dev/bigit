@@ -56,7 +56,7 @@ pub fn token() -> Result<SecretString, Error> {
     Ok(URL_SAFE_NO_PAD.encode(random::<32>()?).into())
 }
 
-/// Prefixes of the typed secrets BiGit issues (personal, project and deploy tokens, CI job,
+/// Prefixes of the typed secrets BGit issues (personal, project and deploy tokens, CI job,
 /// runner and runner registration tokens, trigger tokens).
 pub const TOKEN_PREFIXES: [&str; 7] = ["bgt_", "bgp_", "bgd_", "bgj_", "bgr_", "bgrt_", "bgtt_"];
 
@@ -423,7 +423,7 @@ fn totp(raw: Vec<u8>, username: String) -> Result<TOTP, Error> {
         1,
         30,
         raw,
-        Some("BiGit".into()),
+        Some("BGit".into()),
         username,
     )
     .map_err(|_| Error::Crypto)

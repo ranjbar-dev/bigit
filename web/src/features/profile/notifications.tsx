@@ -58,7 +58,7 @@ export function NotificationSettings() {
   return (
     <Section
       title="Notifications"
-      description="Choose which email notifications BiGit sends you."
+      description="Choose which email notifications BGit sends you."
     >
       <p className="flex items-start gap-2 rounded-lg border border-line bg-panel p-3">
         <ShieldCheck

@@ -9,7 +9,7 @@ pub const CRATE_MAX_NAME: usize = 64;
 /// Longest version, generic name or file name.
 pub const MAX_FIELD: usize = 255;
 
-/// A scoped npm package name, `@scope/name`. BiGit only hosts scoped packages: the scope
+/// A scoped npm package name, `@scope/name`. BGit only hosts scoped packages: the scope
 /// names the top-level namespace that owns the package (docs/REGISTRY.md §2).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NpmName {

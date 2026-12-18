@@ -588,7 +588,7 @@ fn token_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')
 }
 
-/// Removes private key blocks and well-known token shapes (BiGit tokens, AWS access keys,
+/// Removes private key blocks and well-known token shapes (BGit tokens, AWS access keys,
 /// GitHub, GitLab, Slack and OpenAI/Anthropic-style API keys) and the values of
 /// `password=`-style assignments from untrusted text before it reaches a prompt.
 pub fn redact(input: &str) -> String {

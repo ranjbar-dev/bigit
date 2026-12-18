@@ -37,7 +37,7 @@ The **Code** dialog also offers **Download source** as zip or tar.gz for the bra
 
 ### Verify file integrity
 
-**SHA256SUMS**, next to the zip and tar.gz downloads, lists the SHA-256 checksum of every file in the branch, tag or commit you are viewing. While building the list, BiGit reads every file and checks it against its Git object ID; if one does not match, you get an error instead of a list. To check your copy, save the file outside the source folder, then run this in the top folder of a clone or extracted archive:
+**SHA256SUMS**, next to the zip and tar.gz downloads, lists the SHA-256 checksum of every file in the branch, tag or commit you are viewing. While building the list, BGit reads every file and checks it against its Git object ID; if one does not match, you get an error instead of a list. To check your copy, save the file outside the source folder, then run this in the top folder of a clone or extracted archive:
 
 ```bash
 sha256sum -c --quiet ../SHA256SUMS
@@ -145,7 +145,7 @@ To remove a key, select **Remove**, enter your current password and select **Rem
 
 ## Edit files in the browser
 
-BiGit can commit a change to a single file from the browser: create, edit or delete a file and commit it to an existing branch or a new one. The commit follows the same protected branch rules as a push, and you need at least the Developer role. If someone changed the file since you opened it, the commit is refused so you don't overwrite their work.
+BGit can commit a change to a single file from the browser: create, edit or delete a file and commit it to an existing branch or a new one. The commit follows the same protected branch rules as a push, and you need at least the Developer role. If someone changed the file since you opened it, the commit is refused so you don't overwrite their work.
 
 ## Git LFS
 
@@ -179,8 +179,8 @@ Only the owner of a lock can unlock it. A Maintainer can remove someone else's l
 
 Maintainers can mirror a repository to or from another Git server over HTTPS (SSH remotes are not supported).
 
-- **Pull mirror:** BiGit fetches branches and tags from the remote on an interval (5 to 1440 minutes, 30 by default). A project can have one pull mirror. New branches and tags are created and branches are fast-forwarded; a branch that diverged is left alone and reported, unless the mirror is set to overwrite diverged branches. Pipelines run for mirrored changes only when the mirror is set to trigger them.
-- **Push mirror:** BiGit pushes your branches and tags to the remote after every push and on the interval. A project can have up to ten push mirrors. By default the remote is overwritten to match; a mirror can be set to keep divergent refs instead.
+- **Pull mirror:** BGit fetches branches and tags from the remote on an interval (5 to 1440 minutes, 30 by default). A project can have one pull mirror. New branches and tags are created and branches are fast-forwarded; a branch that diverged is left alone and reported, unless the mirror is set to overwrite diverged branches. Pipelines run for mirrored changes only when the mirror is set to trigger them.
+- **Push mirror:** BGit pushes your branches and tags to the remote after every push and on the interval. A project can have up to ten push mirrors. By default the remote is overwritten to match; a mirror can be set to keep divergent refs instead.
 - Either kind can be limited to protected branches and tags only, and can be synced on demand (at most once a minute).
 
 Credentials for the remote are stored encrypted and are never shown again. If a run fails, the mirror shows a short reason, such as an authentication failure or a diverged branch, and retries later.
@@ -189,9 +189,9 @@ Credentials for the remote are stored encrypted and are never shown again. If a 
 
 You can create a project by importing an existing repository. You need permission to create projects in the target group (the Maintainer role).
 
-- **From any Git URL or a GitHub URL:** BiGit copies the branches and tags over HTTPS. You can give a username and password or token for a private repository.
-- **From a GitLab instance:** give the instance URL, the project's path or ID, and a personal access token with the `read_api` and `read_repository` scopes. Besides the repository, BiGit imports labels, milestones, issues and merge requests, with their comments. Original issue and merge request numbers are kept.
+- **From any Git URL or a GitHub URL:** BGit copies the branches and tags over HTTPS. You can give a username and password or token for a private repository.
+- **From a GitLab instance:** give the instance URL, the project's path or ID, and a personal access token with the `read_api` and `read_repository` scopes. Besides the repository, BGit imports labels, milestones, issues and merge requests, with their comments. Original issue and merge request numbers are kept.
 
-When an administrator imports, authors are matched to BiGit users by their public email on GitLab against the verified primary email in BiGit (never by username); otherwise nobody is matched. Anything by an unmatched user is attributed to you, with a note at the end naming the original author. Merge requests from forks are skipped. Imports run in the background, and credentials are deleted when the import ends. GitHub issues and pull requests are not imported.
+When an administrator imports, authors are matched to BGit users by their public email on GitLab against the verified primary email in BGit (never by username); otherwise nobody is matched. Anything by an unmatched user is attributed to you, with a note at the end naming the original author. Merge requests from forks are skipped. Imports run in the background, and credentials are deleted when the import ends. GitHub issues and pull requests are not imported.
 
 For a step-by-step migration, see [Migrating from GitLab](migrating-from-gitlab.md).

@@ -20,7 +20,7 @@ const expect = baseExpect.configure({ timeout: 15000 });
  * There is no real GitLab here, so a fake one (fake-gitlab.ts) on this machine
  * serves the REST API v4 the importer reads, paginated with GitLab's headers
  * and guarded by a token, and the repository over smart HTTP (relayed to a
- * project of this BiGit). The server container reaches it as
+ * project of this BGit). The server container reaches it as
  * host.docker.internal, which is private: the spec puts that name with the
  * fake’s port on the outbound allowlist and removes only that entry afterwards.
  *
@@ -263,7 +263,7 @@ function gitlabData(
           individual_note: true,
           notes: [note(reviewer, "Closing as done.", 6)],
         },
-        // Same username as a BiGit user, but no public email: not mapped.
+        // Same username as a BGit user, but no public email: not mapped.
         {
           individual_note: true,
           notes: [note(impostor, "Not who you think.", 6)],
@@ -318,7 +318,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   feature = git("https", ["rev-parse", "HEAD"]);
   git("https", ["push", "origin", "feature"]);
 
-  // Mapped by public email (the source usernames differ from the BiGit ones).
+  // Mapped by public email (the source usernames differ from the BGit ones).
   const owner = {
     id: 11,
     username: "own-" + tag,
@@ -329,7 +329,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     username: "rev-" + tag,
     public_email: ctx.other.email,
   };
-  // Unmapped: no profile, a hostile username, and a BiGit username without an email.
+  // Unmapped: no profile, a hostile username, and a BGit username without an email.
   const ghost = { id: 13, username: "ghost_" + tag };
   const evil = { id: 14, username: "evil<b>" + tag };
   const impostor = { id: 15, username: ctx.other.username };
@@ -536,7 +536,7 @@ test("issues keep their iids, state, labels, milestone, people and comments", as
   expect(thread?.individual_note).toBe(false);
   for (const n of notes) expectInert(n.body_html);
 
-  // A source username equal to a BiGit username does not map.
+  // A source username equal to a BGit username does not map.
   const closing = await get<Schema["Discussion"][]>(
     api + "/issues/2/discussions",
   );

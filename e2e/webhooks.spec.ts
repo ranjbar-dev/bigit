@@ -227,7 +227,7 @@ test("test delivery: signed, logged, inert and redeliverable", async () => {
   // The page says why there is no body (needs the web image with ResponseBody).
   await expect(
     main.getByText(
-      /^Not stored\. BiGit doesn’t keep the response body of an internal destination/,
+      /^Not stored\. BGit doesn’t keep the response body of an internal destination/,
     ),
   ).toBeVisible();
   await shoot(page, "webhook-delivery");

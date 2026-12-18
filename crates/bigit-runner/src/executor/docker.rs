@@ -423,7 +423,7 @@ impl DockerEnv {
             })
     }
 
-    /// Credentials for the BiGit registry (`CI_REGISTRY`), sent to the daemon
+    /// Credentials for the BGit registry (`CI_REGISTRY`), sent to the daemon
     /// only. Images from it are always pulled, so a cached private image is
     /// never reused by a project that cannot read it.
     fn registry_credentials(&self, ctx: &JobCtx, image: &str) -> Option<DockerCredentials> {

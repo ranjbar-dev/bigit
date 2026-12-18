@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BiGit release tool. Runs on the server from a clean git checkout of the commit to deploy.
+# BGit release tool. Runs on the server from a clean git checkout of the commit to deploy.
 #
 #   deploy/release.sh [deploy]   build images tagged with the commit SHA, back up, migrate, recreate
 #   deploy/release.sh rollback   return to the previously deployed images (migrations are not reversed)

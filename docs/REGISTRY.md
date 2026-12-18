@@ -1,4 +1,4 @@
-# BiGit — Container & Package Registry
+# BGit — Container & Package Registry
 
 ## 1. Container registry (served at `https://bigit-docker.nshub.net`)
 
@@ -18,14 +18,14 @@ The registry runs inside `bigit-server` on its own listener (`BIGIT__REGISTRY__L
   GET  /v2/<name>/tags/list?n=&last=
   GET  /v2/<name>/referrers/<digest>?artifactType=
   DELETE /v2/<name>/blobs/<digest>
-  GET  /v2/_catalog   → disabled (404); use the BiGit API instead (permission-filtered)
+  GET  /v2/_catalog   → disabled (404); use the BGit API instead (permission-filtered)
   ```
 
 ### Naming
 `<name>` = `<project full_path>` or `<project full_path>/<image-name>` (up to 3 extra path segments), lowercase. To resolve a name, the registry takes the longest prefix that matches a project and treats the rest as the image name.
 
 ### Authentication (Docker token flow)
-1. The client calls `GET /v2/`. The registry answers `401` with `WWW-Authenticate: Bearer realm="https://bigit.nshub.net/-/registry/token",service="bigit-docker.nshub.net",scope="repository:team/api:pull,push"`.
+1. The client calls `GET /v2/`. The registry answers `401` with `WWW-Authenticate: Bearer realm="https://bgit.nshub.net/-/registry/token",service="bigit-docker.nshub.net",scope="repository:team/api:pull,push"`.
 2. The client calls the realm with Basic auth. The username can be anything, or `gitlab-ci-token` for a job token. The password is a PAT (`read_registry`/`write_registry`), a deploy token, or `CI_JOB_TOKEN`.
    Passwords are **not** accepted when the user has 2FA (TOTP or a passkey) turned on. In practice that is everyone, so users must use a PAT.
    - PATs need `read_registry` (pull), `write_registry` or `api` (push, and delete with the role). Deploy tokens act by their scopes alone, on their own project. Project tokens use their bot's role and scopes. `CI_JOB_TOKEN` (`read_registry`, `write_registry`) pulls (with read access) and pushes (Developer+ job user) only in its own project; it never deletes.
@@ -59,7 +59,7 @@ The registry is part of the server, so a manifest PUT records the manifest, its 
 - Optional project policy: "block pull when critical CVEs exist" (P2).
 
 ### Signing (cosign)
-- Signatures are stored the OCI 1.1 way, as referrer artifacts (`artifactType: application/vnd.dev.cosign.artifact.sig.v1+json`), and BiGit also accepts the legacy tag scheme `sha256-<digest>.sig`. Attestations (`.att`) are stored but only listed.
+- Signatures are stored the OCI 1.1 way, as referrer artifacts (`artifactType: application/vnd.dev.cosign.artifact.sig.v1+json`), and BGit also accepts the legacy tag scheme `sha256-<digest>.sig`. Attestations (`.att`) are stored but only listed.
 - A server task (and the pull path, for a manifest not checked since its last signature push) verifies each signature against `trusted_signing_keys`: project keys, the keys of every ancestor group and instance keys. Keys are ECDSA P-256 or Ed25519 public keys (`cosign.pub`); verification uses the RustCrypto `p256`/`ed25519-dalek` crates (sigstore-rs is not used, see DECISIONS.md). A signature counts when its simple-signing payload names the manifest's digest and a trusted key verifies the `dev.cosignproject.cosign/signature` annotation. It records `verified`, and `key_id` when one matches. Adding a key re-checks unverified manifests; removing one revokes its verifications at once.
 - The UI shows a badge for each tag: **Verified** (green, with the key name), **Signed – unknown key** (yellow), or **Unsigned** (gray).
 - If a project sets `require_signed_images = true`, a manifest GET by tag or digest returns `403 DENIED` with the message "image is not signed by a trusted key" when no verified signature exists. Pulls of signature, attestation and SBOM artifacts are always allowed — recognized only by content a runtime cannot run: an image manifest whose every layer is a simple-signing, DSSE, in-toto, SPDX or CycloneDX document and whose config is empty, an image config (cosign's legacy layout) or a cosign/in-toto type. `artifactType` and the tag are never trusted (anyone who can push can set them); an index is never exempt (its children are judged one by one). Such artifacts may carry any tag: they cannot be run. A manifest fetched through the blob endpoint (`GET /v2/<name>/blobs/<manifest digest>`) is subject to the same policy and audit. The scanner's pulls are exempt, and so are pulls by the CI job token while its job is still running, so a pipeline can push an image and sign it before anything pulls it.
@@ -68,7 +68,7 @@ The registry is part of the server, so a manifest PUT records the manifest, its 
 ### UI
 Container registry page: repository list, tags table (tag, digest short, size, platforms, pushed by and when, scan badge, signature badge), copyable `docker pull` command, tag delete (Maintainer+), cleanup policy form, and "how to log in and push" instructions. The instructions show the PAT flow and the CI example.
 
-## 2. Package registries (served by bigit-server at `bigit.nshub.net`)
+## 2. Package registries (served by bigit-server at `bgit.nshub.net`)
 
 Storage: content-addressed per project and type, `packages/<type>/<project_id>/sha256/<aa>/<hex>` on the storage volume (no client input in paths). Uploads stream to `packages/uploads/<random>` with a size cap, are hashed while streaming (SHA-256; SHA-1 and SHA-512 for npm), checked, and moved into place in the transaction that records them. A server task deletes objects that lost their last reference (1 h grace) and uploads abandoned for a day.
 
@@ -79,26 +79,26 @@ Limits (environment): `BIGIT__PACKAGES__MAX_NPM_BYTES` (tarball, default 256 MiB
 A package name belongs to one project per top-level namespace and type, because an npm scope and a cargo index span the namespace.
 
 ### npm
-- Endpoints: instance level `https://bigit.nshub.net/api/v1/packages/npm/` resolves `@scope` to the top-level group or user namespace whose path equals the scope, then to the project holding the package; project level `/api/v1/projects/:id/packages/npm/` (scope must equal the project's top-level namespace).
+- Endpoints: instance level `https://bgit.nshub.net/api/v1/packages/npm/` resolves `@scope` to the top-level group or user namespace whose path equals the scope, then to the project holding the package; project level `/api/v1/projects/:id/packages/npm/` (scope must equal the project's top-level namespace).
 - A first publish at the instance level goes to the token's own project (project, deploy and job tokens), else to the namespace's `packages` project, created on first use when the publisher is a group Maintainer.
 - Supported: `GET /:package` (packument, abbreviated with `Accept: application/vnd.npm.install-v1+json`, ETag), `GET /:package/-/:file.tgz`, `PUT /:package` (publish: one version and one tarball; `dist.integrity`/`dist.shasum`, the declared length and the tarball's `package.json` must match), `dist-tags` (`GET`, `PUT`, `DELETE`; `latest` cannot be removed), `npm deprecate` and `npm unpublish` (Maintainer+), `npm whoami`, `npm ping`. No upstream proxy.
 - Package names must be scoped (`@group/name`) and valid npm names; versions strict SemVer.
 - `.npmrc`:
   ```
-  @team:registry=https://bigit.nshub.net/api/v1/packages/npm/
-  //bigit.nshub.net/api/v1/packages/npm/:_authToken=${BIGIT_TOKEN}
+  @team:registry=https://bgit.nshub.net/api/v1/packages/npm/
+  //bgit.nshub.net/api/v1/packages/npm/:_authToken=${BIGIT_TOKEN}
   ```
 
 ### Cargo
-- One sparse index per top-level or nested namespace: `sparse+https://bigit.nshub.net/api/v1/packages/cargo/<namespace_path>/index/`. Index files are built per request (yanks show at once) with a strong ETag.
-- `config.json` returns `{"dl": ".../api/v1/packages/cargo/<ns>/api/v1/crates", "api": "https://bigit.nshub.net/api/v1/packages/cargo/<ns>", "auth-required": true}`; without a token it answers 401 with `WWW-Authenticate: Cargo login_url="…/-/profile/tokens"`.
+- One sparse index per top-level or nested namespace: `sparse+https://bgit.nshub.net/api/v1/packages/cargo/<namespace_path>/index/`. Index files are built per request (yanks show at once) with a strong ETag.
+- `config.json` returns `{"dl": ".../api/v1/packages/cargo/<ns>/api/v1/crates", "api": "https://bgit.nshub.net/api/v1/packages/cargo/<ns>", "auth-required": true}`; without a token it answers 401 with `WWW-Authenticate: Cargo login_url="…/-/profile/tokens"`.
 - Supported: `PUT /api/v1/crates/new`, `DELETE /api/v1/crates/:name/:version/yank`, `PUT .../unyank` (Developer+), `GET /api/v1/crates/:name/:version/download`, and `GET /api/v1/crates?q=` (search). Owners endpoints answer an error: access follows project membership.
 - Publish checks: crate name (ASCII, 64 chars, not a Windows reserved name), SemVer (unique ignoring build metadata; names collide case-insensitively with `-` = `_`), dependencies, features (`dep:` and `?/` go to `features2`, index `v: 2`), and the `.crate`: one top-level `<name>-<version>/` directory whose `Cargo.toml` names the same crate and version. `cksum` is the SHA-256 of the stored file.
 - The target project: the project already holding the crate, else `package.metadata.bigit.project` (a path inside the namespace, relative or full), else the token's own project, else the namespace's `packages` project (created on first use by a group Maintainer).
 - `~/.cargo/config.toml` (token in `CARGO_REGISTRIES_BIGIT_TOKEN` or `cargo login --registry bigit`):
   ```toml
   [registries.bigit]
-  index = "sparse+https://bigit.nshub.net/api/v1/packages/cargo/team/index/"
+  index = "sparse+https://bgit.nshub.net/api/v1/packages/cargo/team/index/"
   credential-provider = "cargo:token"
   ```
 
@@ -108,7 +108,7 @@ A package name belongs to one project per top-level namespace and type, because 
   - An optional `?status=hidden` hides the version from the package list; `?select=package_file` answers the stored file (GitLab compatibility).
   - The upload is streamed and can be up to 5 GB. The response includes `file_sha256`. A file name already present in the version gives 409.
 - `GET`/`HEAD` on the same path downloads the file (attachment, `nosniff`, ETag = SHA-256). A `:version` of `latest` resolves to the newest version by SemVer order.
-- `curl --fail -H "PRIVATE-TOKEN: $BIGIT_TOKEN" --upload-file tool.tar.gz https://bigit.nshub.net/api/v1/projects/42/packages/generic/tool/1.2.3/tool.tar.gz`; in CI use `-H "JOB-TOKEN: $CI_JOB_TOKEN"`.
+- `curl --fail -H "PRIVATE-TOKEN: $BIGIT_TOKEN" --upload-file tool.tar.gz https://bgit.nshub.net/api/v1/projects/42/packages/generic/tool/1.2.3/tool.tar.gz`; in CI use `-H "JOB-TOKEN: $CI_JOB_TOKEN"`.
 
 ### Package UI
 The package list shows type, name, latest version, and updated time. Each package page has a version list, files with their size and SHA-256, a rendered README (npm and cargo), install snippets per type, delete (Maintainer+), and the pipeline that published it.

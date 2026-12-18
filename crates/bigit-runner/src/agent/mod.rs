@@ -960,11 +960,11 @@ Nothing was pushed or sent (failure code: credential_leak).",
             .await
         {
             Ok(()) => {
-                trace.info("The result was sent to BiGit");
+                trace.info("The result was sent to BGit");
                 StepResult::Exit(0)
             }
             Err(e) if e.status().map(|s| s.as_u16()) == Some(422) => {
-                trace.error("BiGit rejected the agent's result");
+                trace.error("BGit rejected the agent's result");
                 StepResult::Exit(1)
             }
             Err(e) => StepResult::System(format!("cannot send the result: {e}")),

@@ -541,7 +541,7 @@ test("a confirmed email change signs out other sessions and notifies the old add
   await reauthenticate(page, "Email change reauthentication", owner.password);
   await submit(page, "Send confirmation link");
   await expect(page.getByText("Check your new inbox")).toBeVisible();
-  const text = await mail(request, next, "Confirm your BiGit email address");
+  const text = await mail(request, next, "Confirm your BGit email address");
   const link = await confidential("Confirmation link", async () => {
     const match =
       /http:\/\/localhost:3000\/-\/profile\/account#confirm_email=[A-Za-z0-9_-]{43}/.exec(
@@ -572,7 +572,7 @@ test("a confirmed email change signs out other sessions and notifies the old add
   expect((await second.context.request.get("/api/v1/user")).status()).toBe(
     401,
   );
-  const notice = await mail(request, previous, "BiGit email address changed");
+  const notice = await mail(request, previous, "BGit email address changed");
   expect(notice).toContain("Your primary email address was changed.");
   owner.email = next;
 });
@@ -636,7 +636,7 @@ test("a password change replaces the old password and signs out other sessions",
   expect((await second.context.request.get("/api/v1/user")).status()).toBe(
     401,
   );
-  await mail(request, owner.email, "BiGit password changed");
+  await mail(request, owner.email, "BGit password changed");
   const old = owner.password;
   owner.password = replacement;
   // The old password is refused, the new one signs in.

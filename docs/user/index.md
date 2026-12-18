@@ -1,6 +1,6 @@
-# BiGit help
+# BGit help
 
-BiGit is a self-hosted Git service for code, reviews, CI/CD and packages. It follows GitLab's structure, names and URLs, so if you know GitLab you will find your way around.
+BGit is a self-hosted Git service for code, reviews, CI/CD and packages. It follows GitLab's structure, names and URLs, so if you know GitLab you will find your way around.
 
 New here? Start with [Getting started](getting-started.md).
 

@@ -6,7 +6,7 @@ Each project can host packages in three formats:
 - **cargo** crates, through a sparse index,
 - **generic** packages: any file, uploaded and downloaded over HTTP.
 
-The package registry is served by the main BiGit host (`bigit.example.com` in this guide), under `/api/v1`.
+The package registry is served by the main BGit host (`bigit.example.com` in this guide), under `/api/v1`.
 
 ## Enable packages
 
@@ -83,9 +83,9 @@ npm publish
 npm install @team/my-lib
 ```
 
-- Each publish uploads one version and one tarball. BiGit checks that the tarball matches its checksums and its `package.json`.
-- When you publish a new package name to the instance-level registry, it is stored in the project of the token for deploy, project and job tokens. With a personal access token it goes to the namespace's `packages` project, which BiGit creates the first time if you are a Maintainer of the group.
-- There is no proxy to the public npm registry: only packages stored in BiGit are served.
+- Each publish uploads one version and one tarball. BGit checks that the tarball matches its checksums and its `package.json`.
+- When you publish a new package name to the instance-level registry, it is stored in the project of the token for deploy, project and job tokens. With a personal access token it goes to the namespace's `packages` project, which BGit creates the first time if you are a Maintainer of the group.
+- There is no proxy to the public npm registry: only packages stored in BGit are served.
 
 In a pipeline, publish with the job token:
 
@@ -142,7 +142,7 @@ The index always needs authentication, also for downloads.
 
 ### Publish
 
-To allow publishing only to BiGit, add this to the crate's `Cargo.toml`:
+To allow publishing only to BGit, add this to the crate's `Cargo.toml`:
 
 ```toml
 [package]
@@ -155,7 +155,7 @@ Then publish:
 cargo publish --registry bigit
 ```
 
-BiGit picks the project that stores the crate in this order:
+BGit picks the project that stores the crate in this order:
 
 1. The project that already holds the crate name.
 2. The project named in `package.metadata.bigit.project` (a path inside the namespace, relative or full).

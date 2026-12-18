@@ -52,7 +52,7 @@ type Todo = Models["Todo"];
 /**
  * What the author did, for every action a to-do can carry (the `todos.action`
  * check in the database; GitLab's wording). The server never creates
- * `approval_required`: BiGit has no approval rules that name people.
+ * `approval_required`: BGit has no approval rules that name people.
  */
 const ACTIONS: Record<string, string> = {
   assigned: "assigned you",
@@ -85,7 +85,7 @@ const OWN_ACTIONS: Record<string, string> = {
   review_requested: "requested your own review of",
 };
 
-/** To-dos BiGit creates itself, so no person is named. */
+/** To-dos BGit creates itself, so no person is named. */
 const SYSTEM_ACTIONS: Record<string, string> = {
   build_failed: "The pipeline failed in",
   unmergeable: "The automatic merge failed for",

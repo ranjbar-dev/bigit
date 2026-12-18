@@ -1,7 +1,7 @@
 x-runtime: &runtime
   BIGIT__DATABASE_URL_FILE: /app-secret/url
   BIGIT__SECRET_KEY_FILE: /keys/master
-  BIGIT__EXTERNAL_URL: ${BIGIT__EXTERNAL_URL:-https://bigit.nshub.net}
+  BIGIT__EXTERNAL_URL: ${BIGIT__EXTERNAL_URL:-https://bgit.nshub.net}
   BIGIT__SESSION_IDLE_DAYS: ${BIGIT__SESSION_IDLE_DAYS:-7}
 x-app: &app
   build:
@@ -23,7 +23,7 @@ services:
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
-    # JIT compilation costs more than it saves on BiGit's short OLTP queries.
+    # JIT compilation costs more than it saves on BGit's short OLTP queries.
     command: ["postgres", "-c", "jit=off"]
     networks: [internal]
     environment:

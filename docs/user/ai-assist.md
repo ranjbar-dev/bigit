@@ -1,6 +1,6 @@
 # AI assist
 
-AI assist lets the `@bigit-bot` assistant review merge requests, answer questions, draft fixes and write descriptions. BiGit has no AI model of its own: each request runs as a job on an agent runner that your administrator set up with the Claude Code CLI or the Codex CLI.
+AI assist lets the `@bigit-bot` assistant review merge requests, answer questions, draft fixes and write descriptions. BGit has no AI model of its own: each request runs as a job on an agent runner that your administrator set up with the Claude Code CLI or the Codex CLI.
 
 Everything the assistant produces is a suggestion. It posts comments, opens **draft** merge requests or fills in a form for you to review. It can never approve, merge, close or mark a merge request as ready, and it never changes settings.
 
@@ -13,7 +13,7 @@ AI assist appears only when all of these are true:
 - the kind of task is in the project's allowed list, and
 - you have at least the **Developer** role in the project.
 
-When it is not available, BiGit shows no AI buttons. Reporters see the results (comments, merge requests, the **AI tasks** list) but cannot start tasks, and their `@bigit-bot` mentions are ignored.
+When it is not available, BGit shows no AI buttons. Reporters see the results (comments, merge requests, the **AI tasks** list) but cannot start tasks, and their `@bigit-bot` mentions are ignored.
 
 Anything written by the assistant carries an **AI** badge next to the author.
 
@@ -69,7 +69,7 @@ Review the changes like any other contribution. When they are good, a project me
 
 On **New merge request**, choose the source and target branches, then select **Generate description**. On an existing merge request, select **Edit description** and then **Generate description**.
 
-When the task finishes, the title and description appear in the form. Nothing is saved until you save the form. If you already changed the title or description, BiGit asks before replacing your text: select **Replace** or **Keep my text**. On a draft merge request the generated title keeps the `Draft:` prefix.
+When the task finishes, the title and description appear in the form. Nothing is saved until you save the form. If you already changed the title or description, BGit asks before replacing your text: select **Replace** or **Keep my text**. On a draft merge request the generated title keeps the `Draft:` prefix.
 
 ## Suggest labels
 
@@ -77,7 +77,7 @@ On an open issue, select **Suggest labels** under **AI suggestions** in the side
 
 ## Convert a CI configuration
 
-In the pipeline editor, select **Convert CI config**, choose **GitLab CI** or **GitHub Actions workflow**, paste the configuration (up to 128 KiB) and select **Convert**. BiGit shows the proposed `.bigit-ci.yml`, whether it passes CI Lint, and notes about anything that could not be converted. Select **Use this configuration** to put it into the editor. It is not committed: review it, then commit it as usual. See [Migrating from GitLab](migrating-from-gitlab.md).
+In the pipeline editor, select **Convert CI config**, choose **GitLab CI** or **GitHub Actions workflow**, paste the configuration (up to 128 KiB) and select **Convert**. BGit shows the proposed `.bigit-ci.yml`, whether it passes CI Lint, and notes about anything that could not be converted. Select **Use this configuration** to put it into the editor. It is not committed: review it, then commit it as usual. See [Migrating from GitLab](migrating-from-gitlab.md).
 
 ## Follow a task
 
@@ -103,7 +103,7 @@ A task page shows:
 
 ## Limits
 
-Your administrator and project Maintainers can limit how many tasks run per day, per person and per project, and how many can be queued or running at once in a project. You can also start at most 60 tasks an hour. When a limit is reached, BiGit says so and you can try again later.
+Your administrator and project Maintainers can limit how many tasks run per day, per person and per project, and how many can be queued or running at once in a project. You can also start at most 60 tasks an hour. When a limit is reached, BGit says so and you can try again later.
 
 The assistant only sees what you can see in the project. It gets no CI/CD variables and no secrets, and it runs in a sandbox whose network access is limited to the destinations your administrator allows (such as the AI provider).
 

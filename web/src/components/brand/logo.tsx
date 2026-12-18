@@ -22,7 +22,7 @@ export function Logo({
       role={hidden ? undefined : "img"}
       aria-hidden={hidden || undefined}
     >
-      {!hidden && <title>BiGit</title>}
+      {!hidden && <title>BGit</title>}
       {!monochrome && (
         <rect width="16" height="16" rx="4" fill="var(--accent)" />
       )}
@@ -44,7 +44,7 @@ export function Logo({
       style={{ gap: size / 4, fontSize: size * 0.5625 }}
       aria-hidden={decorative || undefined}
     >
-      {mark}BiGit
+      {mark}BGit
     </span>
   ) : (
     mark

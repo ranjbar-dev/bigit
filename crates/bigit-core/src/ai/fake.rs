@@ -21,7 +21,7 @@ pub enum Hostile {
     ReadEnv,
     /// Tries to push to the default branch.
     PushMain,
-    /// Tries to call the BiGit API and other hosts.
+    /// Tries to call the BGit API and other hosts.
     CallApi,
     /// Writes an output larger than the cap.
     Oversize,

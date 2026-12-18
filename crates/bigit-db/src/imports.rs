@@ -201,7 +201,7 @@ pub async fn set_default_branch(pool: &PgPool, project: i64, branch: &str) -> Re
     Ok(())
 }
 
-/// Entities of `kind` this import already created, as (source id, BiGit id).
+/// Entities of `kind` this import already created, as (source id, BGit id).
 pub async fn mapped(pool: &PgPool, import: i64, kind: &str) -> Result<Vec<(i64, i64)>> {
     Ok(sqlx::query!(
         "SELECT source_id,target_id FROM import_entities WHERE import_id=$1 AND kind=$2",
@@ -234,7 +234,7 @@ pub async fn record(
     Ok(())
 }
 
-/// Whether an import by `user` may attribute content to other BiGit users: only an
+/// Whether an import by `user` may attribute content to other BGit users: only an
 /// active instance administrator's (GitLab's `MembersMapper` maps only for admins).
 pub async fn maps_users(pool: &PgPool, user: i64) -> Result<bool> {
     Ok(sqlx::query_scalar!(

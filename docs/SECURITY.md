@@ -1,6 +1,6 @@
-# BiGit — Security Design
+# BGit — Security Design
 
-Security is the reason BiGit exists. Any feature that cannot meet these controls does not ship.
+Security is the reason BGit exists. Any feature that cannot meet these controls does not ship.
 
 ## 1. Threat model (summary)
 | Asset | Threats | Primary controls |
@@ -20,7 +20,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
   - Rate limits: 10 attempts per 15 minutes per IP plus username. After 20 failures the account is soft-locked for 30 minutes, and the user gets an email.
   - Git and LFS over HTTPS send the password with every request, so there only failed attempts use up the limit. An attempt is taken before the password is checked and returned when it is accepted, so parallel guesses stay within the limit; once it is used up, even the correct password is refused until the window ends.
 - **TOTP:** SHA-1, 6 digits, 30 s period, ±1 step accepted. Each code is single-use, tracked by the last used step. The secret is AEAD-encrypted. There are 10 recovery codes, hashed.
-- **WebAuthn:** webauthn-rs with RP ID `bigit.nshub.net`. Discoverable credentials are used for passkeys, and user verification is preferred.
+- **WebAuthn:** webauthn-rs with RP ID `bgit.nshub.net`. Discoverable credentials are used for passkeys, and user verification is preferred.
 - **2FA enforcement:** the instance or group flag forces users through 2FA setup after the grace period. While 2FA is enabled, Git over HTTPS refuses passwords and requires a PAT.
 - **Sessions:**
   - Stored as a 256-bit random token in a cookie, with only its hash in the DB.
@@ -76,7 +76,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 - `GET /projects/:id/repository/checksums` returns the SHA-256 of every file of a revision (REPO-3) and recomputes each Git object ID from the same bytes. A mismatch is refused (422) and logged as an error. The list is not signed: it detects corruption and altered copies, not a compromised server; use signed commits and tags for authorship.
 - Server-side pre-receive checks: protected refs, signed-commit requirements, a maximum push size, and a block on pushing files over 100 MB unless they go through LFS.
 - Signed commit verification:
-  - GPG signatures are checked against the user's keys, using pure-Rust OpenPGP (rPGP). BiGit itself enforces expiry, revocation, key flags and the key and hash algorithm policy at the signature's creation time.
+  - GPG signatures are checked against the user's keys, using pure-Rust OpenPGP (rPGP). BGit itself enforces expiry, revocation, key flags and the key and hash algorithm policy at the signature's creation time.
   - SSH signatures are checked against the user's SSH signing keys.
   - Results are cached in `commit_signatures`.
 
@@ -111,7 +111,7 @@ Security is the reason BiGit exists. Any feature that cannot meet these controls
 - `cargo deny` checks licenses, bans, advisories, and sources, `cargo audit` runs on every PR, and `pnpm audit --audit-level moderate` runs too.
 - Dependencies are pinned through lockfiles and Renovate. Images are pinned by digest.
 - Container images are multi-stage builds on distroless or chainguard bases, run as non-root with a read-only root FS, and get a Trivy scan in CI. A CycloneDX SBOM is generated per image (with Trivy), and the SBOMs and source archive of a release tag are signed with cosign (DECISIONS.md, "Operations hardening").
-- Tests include unit tests for policy and the property-based permission matrix, integration tests for every endpoint's authz (anonymous, guest, developer, maintainer, owner, admin, and other-project user), fuzzing (cargo-fuzz) for the CI YAML parser, the push input BiGit parses (pkt-line framing itself is parsed by Git, see §11), the Markdown sanitizer and the registry and CI report parsers, and an OWASP ZAP baseline scan in CI.
+- Tests include unit tests for policy and the property-based permission matrix, integration tests for every endpoint's authz (anonymous, guest, developer, maintainer, owner, admin, and other-project user), fuzzing (cargo-fuzz) for the CI YAML parser, the push input BGit parses (pkt-line framing itself is parsed by Git, see §11), the Markdown sanitizer and the registry and CI report parsers, and an OWASP ZAP baseline scan in CI.
 - `SECURITY.md` at the repo root gives the disclosure contact. Release notes call out security fixes.
 
 ## 11. Operations checklist (M9)
@@ -121,7 +121,7 @@ How each operations control is met, and what has actually been verified. "Local"
 | Control | How it is met | Verified |
 |---|---|---|
 | Images pinned by digest | Every `image:` and `FROM` in `deploy/` carries a digest; Prometheus, Grafana, k6, ZAP and shellcheck are pinned the same way | Reviewed |
-| Non-root, read-only root FS, no capabilities | All BiGit services, mail, trivy, caddy, prometheus and grafana: `read_only`, `cap_drop: [ALL]`, `no-new-privileges`. Caddy runs as UID 10001 and binds 80/443 through `net.ipv4.ip_unprivileged_port_start=0` (its volumes are handed to 10001 by the one-shot `caddy-volumes`). Trivy still runs as root without capabilities (DECISIONS.md, "Security review fixes: registry, import, operations"). PostgreSQL keeps only the entrypoint's capabilities | `docker compose config`; the pinned Caddy image ran locally as 10001 with zero capabilities serving 80 and 443 (`tls internal`) on volumes chowned from root; dev postgres with the reduced capabilities ran the restore test |
+| Non-root, read-only root FS, no capabilities | All BGit services, mail, trivy, caddy, prometheus and grafana: `read_only`, `cap_drop: [ALL]`, `no-new-privileges`. Caddy runs as UID 10001 and binds 80/443 through `net.ipv4.ip_unprivileged_port_start=0` (its volumes are handed to 10001 by the one-shot `caddy-volumes`). Trivy still runs as root without capabilities (DECISIONS.md, "Security review fixes: registry, import, operations"). PostgreSQL keeps only the entrypoint's capabilities | `docker compose config`; the pinned Caddy image ran locally as 10001 with zero capabilities serving 80 and 443 (`tls internal`) on volumes chowned from root; dev postgres with the reduced capabilities ran the restore test |
 | No Docker socket in any container | No production service mounts `/var/run/docker.sock`; the CI security scan reads saved image tarballs | Reviewed |
 | Resource limits, restart policies, log rotation | Memory and PID limits, `restart: unless-stopped` and the `local` log driver (5 × 20 MB) on every long-running production service | `docker compose config` only |
 | HSTS and security headers | Caddy: HSTS on both hosts, `nosniff` and `Referrer-Policy` defaults, `Server` removed; the app sets CSP and the rest (§4) | ZAP baseline through the production Caddyfile, locally (see PROGRESS.md) |
@@ -132,4 +132,4 @@ How each operations control is met, and what has actually been verified. "Local"
 | Encrypted backups, restore test | `deploy/backup.sh`, `deploy/restore.sh` (decrypts and checks every archive first, restores into `bigit_restore` and swaps only on success), `deploy/backup-restore-test.sh` (CI job `backup-restore`, including a wrong identity and a dump that fails half-way); `release.sh` encrypts its pre-deploy dumps to `secrets/backup_age_pubkey` and keeps the newest 10 | Restore test passed locally; the hosted CI job has not run yet |
 | Master key rotation | `bigit-admin rotate-key` | Integration tests against real PostgreSQL |
 | Trivy, SBOM, ZAP, fuzzing, signing in CI | `.github/workflows/security.yml` | actionlint; Trivy, ZAP and fuzzing run locally with the same scripts (results in PROGRESS.md). Hosted runs and cosign signing are **not** verified |
-| Fuzzing coverage | cargo-fuzz targets (`crates/*/fuzz`, found by `deploy/fuzz.sh`): CI YAML parser, expressions, globs and variable expansion; the Markdown pipeline and the sanitiser, which assert the allowlist invariant on the output (elements, attributes, URL schemes, id prefix, `rel`); the receive-pack command list, push options and hook socket reply (`bigit-hooks`); JUnit reports; OCI manifests and image configs; npm publish bodies (chunking-invariant, checked against a plain JSON parse) and cargo publish bodies with their archives; cosign payloads, keys and legacy tags; wiki paths and ref name patterns (against a reference glob); avatar uploads as PNG and GIF (`bigit-core` `avatar`: no panic, and accepted output re-decodes within the limits). Git pkt-lines are parsed only by `git receive-pack`/`upload-pack`; BiGit pipes the stream unparsed | Every target run locally in a Linux container (60 s from an empty corpus, then 120 s from seed inputs), no findings; LFS batch JSON, the SSH exec command and snippet paths have no target (parsed inside server modules that are not self-contained) |
+| Fuzzing coverage | cargo-fuzz targets (`crates/*/fuzz`, found by `deploy/fuzz.sh`): CI YAML parser, expressions, globs and variable expansion; the Markdown pipeline and the sanitiser, which assert the allowlist invariant on the output (elements, attributes, URL schemes, id prefix, `rel`); the receive-pack command list, push options and hook socket reply (`bigit-hooks`); JUnit reports; OCI manifests and image configs; npm publish bodies (chunking-invariant, checked against a plain JSON parse) and cargo publish bodies with their archives; cosign payloads, keys and legacy tags; wiki paths and ref name patterns (against a reference glob); avatar uploads as PNG and GIF (`bigit-core` `avatar`: no panic, and accepted output re-decodes within the limits). Git pkt-lines are parsed only by `git receive-pack`/`upload-pack`; BGit pipes the stream unparsed | Every target run locally in a Linux container (60 s from an empty corpus, then 120 s from seed inputs), no findings; LFS batch JSON, the SSH exec command and snippet paths have no target (parsed inside server modules that are not self-contained) |

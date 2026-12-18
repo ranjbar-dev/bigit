@@ -106,8 +106,8 @@ test("find code with highlighted matches and line links", async () => {
   await page.getByText("Code search filters").click();
   await expect(page.getByText("extension:", { exact: false }).first()).toBeVisible();
   await shoot(page, "search-code");
-  // Removing the project scope searches all of BiGit.
-  await page.getByRole("link", { name: "Search all of BiGit instead" }).click();
+  // Removing the project scope searches all of BGit.
+  await page.getByRole("link", { name: "Search all of BGit instead" }).click();
   await expect(page).not.toHaveURL(/project_id=/);
 });
 
@@ -131,7 +131,7 @@ test("find the issue and the project through the scope tabs", async () => {
   await expect(page).toHaveURL(/scope=projects/);
   await page.getByRole("searchbox", { name: "Search for" }).fill(w.suffix);
   await page
-    .getByRole("search", { name: "Search BiGit" })
+    .getByRole("search", { name: "Search BGit" })
     .getByRole("button", { name: "Search" })
     .click();
   const projects = page.getByRole("list", { name: "Projects" });
@@ -163,7 +163,7 @@ test("empty state, header field and command palette", async () => {
     palette.getByRole("option", { name: "Search for “" + w.suffix + "” in this project" }),
   ).toBeVisible();
   const all = palette.getByRole("option", {
-    name: "Search for “" + w.suffix + "” in all of BiGit",
+    name: "Search for “" + w.suffix + "” in all of BGit",
   });
   await expect(all).toBeVisible();
   // Top project matches arrive after a short debounce.

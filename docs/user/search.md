@@ -1,6 +1,6 @@
 # Search
 
-BiGit's global search finds projects, issues, merge requests, users and code across the instance. It only ever shows what you are allowed to read. You must be signed in to search.
+BGit's global search finds projects, issues, merge requests, users and code across the instance. It only ever shows what you are allowed to read. You must be signed in to search.
 
 ## Scopes
 

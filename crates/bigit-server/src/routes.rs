@@ -323,7 +323,7 @@ mod tests {
         assert_eq!(res.status(), 401);
         assert_eq!(
             res.headers()[header::WWW_AUTHENTICATE],
-            r#"Basic realm="BiGit""#
+            r#"Basic realm="BGit""#
         );
         assert_eq!(
             res.headers()[header::CONTENT_TYPE],

@@ -226,7 +226,7 @@ static POLICY: LazyLock<Builder<'static>> = LazyLock::new(|| {
     builder
 });
 
-/// Sanitise an HTML fragment with BiGit's Markdown allowlist.
+/// Sanitise an HTML fragment with BGit's Markdown allowlist.
 ///
 /// The result is safe to inject into a page. Rendering already calls this; it is public so
 /// other producers of user-visible HTML can reuse the exact policy.

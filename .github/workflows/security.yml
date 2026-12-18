@@ -1,4 +1,4 @@
-name: BiGit security
+name: BGit security
 # docs/SECURITY.md §10: image scanning with SBOMs, a ZAP baseline through the production
 # Caddyfile, fuzzing, and signing of release SBOMs. Actions are pinned by commit SHA and
 # container images by digest; every job gets read-only repository access.

@@ -1,18 +1,18 @@
 # Migrating from GitLab
 
-BiGit follows GitLab's structure, names and URLs, so most of what you know carries over. This page lists what maps directly, how to bring a project over, and what you need to change.
+BGit follows GitLab's structure, names and URLs, so most of what you know carries over. This page lists what maps directly, how to bring a project over, and what you need to change.
 
 ## Concept mapping
 
-| GitLab | BiGit |
+| GitLab | BGit |
 |---|---|
 | Groups, subgroups and projects | The same (subgroups up to 10 levels) |
 | Roles Guest, Reporter, Developer, Maintainer, Owner | The same, inherited down the group tree |
 | Visibility private, internal, public | Private and internal only; there is no public visibility |
 | Merge requests, `!iid`, issues, `#iid`, labels, scoped labels, milestones, boards, to-dos | The same |
-| `.gitlab-ci.yml` | `.bigit-ci.yml` (BiGit still reads `.gitlab-ci.yml` when there is no `.bigit-ci.yml`) |
+| `.gitlab-ci.yml` | `.bigit-ci.yml` (BGit still reads `.gitlab-ci.yml` when there is no `.bigit-ci.yml`) |
 | GitLab Runner | `bigit-runner` (Docker and shell executors) |
-| Container registry at the registry host | The same, at your BiGit registry host |
+| Container registry at the registry host | The same, at your BGit registry host |
 | Package registry (`/api/v4/.../packages/...`) | npm, cargo and generic packages under `/api/v1` |
 | REST API `/api/v4` | REST API `/api/v1` |
 | Personal access tokens, project access tokens, deploy tokens, deploy keys | The same; personal access tokens start with `bgt_` and always expire (at most 365 days). Group access tokens are not available. |
@@ -27,7 +27,7 @@ You can import a project into any namespace where you may create projects (group
 
 ### What the GitLab importer brings over
 
-From a GitLab instance (through its API v4), BiGit imports:
+From a GitLab instance (through its API v4), BGit imports:
 
 - the repository: all branches and tags, and the merge request heads (`refs/merge-requests/<iid>/head`). The default branch is taken from the source.
 - labels (with their colors),
@@ -37,7 +37,7 @@ From a GitLab instance (through its API v4), BiGit imports:
 
 Issue and merge request numbers stay the same, so `#12` and `!7` keep pointing to the same items.
 
-When an administrator runs the import, people are matched to BiGit users by their public email address on GitLab, which must be the verified primary email of the BiGit user. User names are never matched. When anyone else runs it, nobody is matched. Anything written by someone without a match is attributed to you, with a line such as *Created by: `name` (imported from GitLab)* at the end of the text. Assignees are kept only when they are matched and have at least the Reporter role in the new project.
+When an administrator runs the import, people are matched to BGit users by their public email address on GitLab, which must be the verified primary email of the BGit user. User names are never matched. When anyone else runs it, nobody is matched. Anything written by someone without a match is attributed to you, with a line such as *Created by: `name` (imported from GitLab)* at the end of the text. Assignees are kept only when they are matched and have at least the Reporter role in the new project.
 
 ### What the importer does not bring over
 
@@ -50,7 +50,7 @@ Limits per import: 1000 labels, 1000 milestones, 10,000 issues, 10,000 merge req
 
 ### Start the import
 
-Start an import with the API, using a BiGit personal access token with the `api` scope. On GitLab, create a personal access token with `read_api` and `read_repository`.
+Start an import with the API, using a BGit personal access token with the `api` scope. On GitLab, create a personal access token with `read_api` and `read_repository`.
 
 ```bash
 curl --fail --request POST --header "Authorization: Bearer <your-token>" \
@@ -90,7 +90,7 @@ Rate limits and server errors on the GitLab side are retried automatically, and 
 
 ### After the import
 
-1. Point your clones at BiGit: `git remote set-url origin https://bigit.example.com/team/api.git` (or `git@bigit.example.com:team/api.git`).
+1. Point your clones at BGit: `git remote set-url origin https://bigit.example.com/team/api.git` (or `git@bigit.example.com:team/api.git`).
 2. Add members to the project or its group.
 3. Recreate CI/CD variables, protected branches and tags, webhooks and runners.
 4. Rename `.gitlab-ci.yml` to `.bigit-ci.yml` (optional) and check it with CI lint (see below).
@@ -98,11 +98,11 @@ Rate limits and server errors on the GitLab side are retried automatically, and 
 
 ## From .gitlab-ci.yml to .bigit-ci.yml
 
-BiGit supports a subset of GitLab CI. Paste your file into **CI lint** or open it in the **Pipeline editor**: every unsupported keyword is reported with its line. The full list of keywords is in [CI/CD](ci-cd.md#keyword-reference).
+BGit supports a subset of GitLab CI. Paste your file into **CI lint** or open it in the **Pipeline editor**: every unsupported keyword is reported with its line. The full list of keywords is in [CI/CD](ci-cd.md#keyword-reference).
 
 ### Keywords that need changes
 
-| GitLab | In BiGit |
+| GitLab | In BGit |
 |---|---|
 | `include:remote`, `include:template`, `include:component` | Not supported: copy the file into the repository and use `include:local`, or use `include:project` from a project on the same instance |
 | Wildcards in `include:local`, and `rules` or `inputs` on an include | Not supported |
@@ -136,7 +136,7 @@ BiGit supports a subset of GitLab CI. Paste your file into **CI lint** or open i
 
 ### Variables that stay the same
 
-`GITLAB_CI` is `true`, and most `CI_*` variables keep their GitLab names and meanings, including `CI_REGISTRY`, `CI_REGISTRY_IMAGE`, `CI_REGISTRY_USER` (`gitlab-ci-token`), `CI_REGISTRY_PASSWORD` and `CI_JOB_TOKEN`. `CI_API_V4_URL` exists for compatibility but points to BiGit's `/api/v1` API, which is not GitLab's API v4: scripts that call the GitLab API may need changes. `BIGIT_CI` is `true` when you need to tell the two apart.
+`GITLAB_CI` is `true`, and most `CI_*` variables keep their GitLab names and meanings, including `CI_REGISTRY`, `CI_REGISTRY_IMAGE`, `CI_REGISTRY_USER` (`gitlab-ci-token`), `CI_REGISTRY_PASSWORD` and `CI_JOB_TOKEN`. `CI_API_V4_URL` exists for compatibility but points to BGit's `/api/v1` API, which is not GitLab's API v4: scripts that call the GitLab API may need changes. `BIGIT_CI` is `true` when you need to tell the two apart.
 
 ### Convert CI config with AI assist
 
@@ -145,7 +145,7 @@ If an administrator has enabled AI assist for the instance and it is enabled for
 1. Open the **Pipeline editor** and select **Convert CI config**.
 2. In **Convert from**, choose **GitLab CI (.gitlab-ci.yml)** or **GitHub Actions workflow**.
 3. Paste the configuration into **Configuration to convert** (at most 128 KiB). Leave secrets out: use CI/CD variables for them.
-4. Select **Convert**. BiGit runs the conversion as an AI task.
+4. Select **Convert**. BGit runs the conversion as an AI task.
 5. Review the proposed `.bigit-ci.yml`, its lint result and the notes about what changed.
 6. Select **Use this configuration** to load it into the editor (the button reads **Replace the editor content** when you have unsaved changes, which it replaces), fix any errors, then commit it from your Git client as described in [CI/CD](ci-cd.md#pipeline-editor-and-ci-lint).
 
@@ -153,7 +153,7 @@ The helper only proposes text. It does not commit anything or change your projec
 
 ## Runners
 
-GitLab Runner cannot connect to BiGit. Install `bigit-runner` instead and register it with a registration token from the project's, group's or instance's runner settings. See [Runners](ci-cd.md#runners).
+GitLab Runner cannot connect to BGit. Install `bigit-runner` instead and register it with a registration token from the project's, group's or instance's runner settings. See [Runners](ci-cd.md#runners).
 
 - Executors: `docker` and `shell`. There is no Kubernetes, VirtualBox or other executor.
 - Tags, "run untagged jobs", "protected refs only", pausing and a maximum job timeout work as in GitLab.
@@ -166,7 +166,7 @@ GitLab Runner cannot connect to BiGit. Install `bigit-runner` instead and regist
 - There are no anonymous pulls, even for internal projects.
 - In CI, logging in with `$CI_REGISTRY_USER` and `$CI_REGISTRY_PASSWORD` works as before.
 
-To copy images, pull them from GitLab and push them to BiGit, for example with `skopeo`:
+To copy images, pull them from GitLab and push them to BGit, for example with `skopeo`:
 
 ```bash
 skopeo copy --all \
@@ -178,7 +178,7 @@ See [Container registry](container-registry.md).
 
 ## Package registry
 
-| Format | GitLab URL | BiGit URL |
+| Format | GitLab URL | BGit URL |
 |---|---|---|
 | npm (instance) | `https://gitlab.example.com/api/v4/packages/npm/` | `https://bigit.example.com/api/v1/packages/npm/` |
 | npm (project) | `.../api/v4/projects/<id>/packages/npm/` | `.../api/v1/projects/<id>/packages/npm/` |
@@ -196,7 +196,7 @@ See [Package registry](package-registry.md).
 Payloads follow GitLab's format (`object_kind`, `user`, `project`, `object_attributes`, `changes`), so most receivers work after two changes:
 
 1. Read the event from `X-BiGit-Event` instead of `X-Gitlab-Event`.
-2. Verify `X-BiGit-Signature-V2` (or `X-BiGit-Signature`) instead of comparing `X-Gitlab-Token`. BiGit never sends the secret token.
+2. Verify `X-BiGit-Signature-V2` (or `X-BiGit-Signature`) instead of comparing `X-Gitlab-Token`. BGit never sends the secret token.
 
 Other differences:
 
@@ -207,9 +207,9 @@ Other differences:
 
 See [Webhooks](webhooks.md).
 
-## Not available in BiGit
+## Not available in BGit
 
-BiGit leaves out these GitLab features:
+BGit leaves out these GitLab features:
 
 - Sign-in with SSO, OIDC, LDAP or SAML, and public sign-up. Users are invited by an administrator and sign in with a password plus two-factor authentication or passkeys.
 - Public visibility.

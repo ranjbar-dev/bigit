@@ -275,7 +275,7 @@ fn check_tag(tag: Option<&Tag>, loc: Location, allowed: &[&str]) -> Result<bool,
     }
     if tag.handle == "!" && tag.suffix == "reference" {
         return Err(yerr(
-            "the `!reference` tag is not supported in BiGit; use `extends` or YAML anchors instead",
+            "the `!reference` tag is not supported in BGit; use `extends` or YAML anchors instead",
             Some(loc),
         ));
     }

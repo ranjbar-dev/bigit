@@ -338,12 +338,12 @@ it("titles the tab after the file, ref and project", () => {
       route={["blob", "main", "src", "README.md"]}
     />,
   );
-  expect(document.title).toBe("src/README.md · main · group / release · BiGit");
+  expect(document.title).toBe("src/README.md · main · group / release · BGit");
 });
 
 it("titles the branches page", () => {
   mount(<Repository project={project} route={["branches"]} />);
-  expect(document.title).toBe("Branches · group / release · BiGit");
+  expect(document.title).toBe("Branches · group / release · BGit");
 });
 it("shows the last commit as GitLab's header with copy and History", () => {
   vi.spyOn(api, "GET").mockRejectedValue(new ApiFailure(404));

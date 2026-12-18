@@ -12,7 +12,7 @@
 	}
 }
 
-bigit.nshub.net {
+bgit.nshub.net {
 	# Never compress server-sent events (/-/events) or Git transport: compression would
 	# buffer the stream, and pack data is already compressed.
 	@compressible {
@@ -68,7 +68,7 @@ bigit-docker.nshub.net {
 		max_size 0
 	}
 	# The registry listener of the server (never the API port, so /v2 is not reachable
-	# through bigit.nshub.net). Bodies stream in both directions without limits here;
+	# through bgit.nshub.net). Bodies stream in both directions without limits here;
 	# the registry enforces its own blob and manifest caps.
 	handle /v2/* {
 		reverse_proxy server:5000 {
@@ -81,10 +81,47 @@ bigit-docker.nshub.net {
 		}
 	}
 	handle {
-		redir https://bigit.nshub.net/-/registry-help 302
+		redir https://bgit.nshub.net/-/registry-help 302
 	}
 	header {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		?X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+# The address before the rename. Browsers move to the new one. Git, the API (CI runners,
+# tokens, webhook clients, unsubscribe links) and registry logins are served here as before:
+# such clients drop their credentials when they are redirected to another host.
+bigit.nshub.net {
+	request_body {
+		max_size 5GB
+	}
+	@machine {
+		path /api/* /-/health /-/registry/token
+	}
+	@git path_regexp git ^/.+\.git(/.*)?$
+	handle @git {
+		reverse_proxy server:8080 {
+			header_up X-BiGit-Client-IP {http.request.remote.host}
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+	handle @machine {
+		reverse_proxy server:8080 {
+			header_up X-BiGit-Client-IP {http.request.remote.host}
+			flush_interval -1
+		}
+	}
+	handle {
+		redir https://bgit.nshub.net{uri} 308
+	}
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		?X-Content-Type-Options nosniff
 		-Server
 	}

@@ -380,7 +380,7 @@ pub enum Executor {
     /// The runner's normal executor (docker or shell).
     #[default]
     Default,
-    /// The BiGit AI agent executor.
+    /// The BGit AI agent executor.
     Agent,
 }
 
@@ -696,7 +696,7 @@ const DEFAULT_KEYS: &[&str] = &[
     "interruptible",
 ];
 
-/// GitLab keywords BiGit knows about but does not support (CI_SPEC §2).
+/// GitLab keywords BGit knows about but does not support (CI_SPEC §2).
 const UNSUPPORTED: &[(&str, &str)] = &[
     ("trigger", ""),
     ("release", " (planned)"),
@@ -731,7 +731,7 @@ fn check_keys(map: &Map, allowed: &[&str], p: &Path, d: &mut Diags) {
             d.error(
                 &p.child(&k.name),
                 Some(k.loc),
-                format!("uses `{}:`, which is not supported in BiGit{note}", k.name),
+                format!("uses `{}:`, which is not supported in BGit{note}", k.name),
             );
         } else {
             d.error(
@@ -952,7 +952,7 @@ fn variables(
                     d.error(
                         &vp.child("options"),
                         None,
-                        "uses `options:`, which is not supported in BiGit",
+                        "uses `options:`, which is not supported in BGit",
                     );
                 }
                 let value = match get(vm, "value") {
@@ -1014,7 +1014,7 @@ fn image(n: &Node, p: &Path, d: &mut Diags) -> Option<Image> {
                     d.error(
                         &p.child(unsupported),
                         None,
-                        format!("uses `{unsupported}:`, which is not supported in BiGit"),
+                        format!("uses `{unsupported}:`, which is not supported in BGit"),
                     );
                 }
             }
@@ -1151,7 +1151,7 @@ fn needs(n: &Node, p: &Path, d: &mut Diags) -> Option<Vec<Need>> {
                         d.error(
                             &np.child(k),
                             None,
-                            format!("uses `needs:{k}`, which is not supported in BiGit"),
+                            format!("uses `needs:{k}`, which is not supported in BGit"),
                         );
                     }
                 }
@@ -1222,7 +1222,7 @@ fn artifacts(n: &Node, p: &Path, d: &mut Diags) -> Option<Artifacts> {
             d.error(
                 &p.child(k),
                 None,
-                format!("uses `artifacts:{k}`, which is not supported in BiGit"),
+                format!("uses `artifacts:{k}`, which is not supported in BGit"),
             );
         }
     }
@@ -1282,7 +1282,7 @@ fn artifacts(n: &Node, p: &Path, d: &mut Diags) -> Option<Artifacts> {
                         &rp.child(&k.name),
                         Some(k.loc),
                         format!(
-                            "`artifacts:reports:{}` is not supported in BiGit and is ignored",
+                            "`artifacts:reports:{}` is not supported in BGit and is ignored",
                             k.name
                         ),
                     );
@@ -1314,7 +1314,7 @@ fn cache_entry(n: &Node, p: &Path, d: &mut Diags) -> Option<Cache> {
             d.error(
                 &p.child(k),
                 None,
-                format!("uses `cache:{k}`, which is not supported in BiGit"),
+                format!("uses `cache:{k}`, which is not supported in BGit"),
             );
         }
     }
@@ -1461,7 +1461,7 @@ fn retry(n: &Node, p: &Path, d: &mut Diags) -> Option<RetryPolicy> {
                 d.error(
                     &p.child("exit_codes"),
                     None,
-                    "uses `retry:exit_codes`, which is not supported in BiGit",
+                    "uses `retry:exit_codes`, which is not supported in BGit",
                 );
             }
             let max = match get(m, "max") {
@@ -1540,7 +1540,7 @@ fn exists(n: &Node, p: &Path, d: &mut Diags) -> Option<Vec<String>> {
                     d.error(
                         &p.child(k),
                         None,
-                        format!("uses `exists:{k}`, which is not supported in BiGit"),
+                        format!("uses `exists:{k}`, which is not supported in BGit"),
                     );
                 }
             }
@@ -1654,7 +1654,7 @@ fn rules(n: &Node, p: &Path, d: &mut Diags, kind: RuleKind) -> Option<Vec<Rule>>
                 .contains(&k.name.as_str());
                 let msg = if known {
                     format!(
-                        "uses `rules:{}`, which is not supported here in BiGit",
+                        "uses `rules:{}`, which is not supported here in BGit",
                         k.name
                     )
                 } else {
@@ -1758,7 +1758,7 @@ fn ref_policy(n: &Node, p: &Path, d: &mut Diags) -> Option<RefPolicy> {
             for (k, _) in m.iter() {
                 if !["refs", "variables", "changes"].contains(&k.name.as_str()) {
                     let msg = if k.name == "kubernetes" {
-                        "uses `kubernetes:`, which is not supported in BiGit".to_owned()
+                        "uses `kubernetes:`, which is not supported in BGit".to_owned()
                     } else {
                         format!("config contains unknown key `{}`", k.name)
                     };
@@ -1907,7 +1907,7 @@ fn parallel(n: &Node, p: &Path, d: &mut Diags) -> Option<Parallel> {
                                         d.error(
                                             &ep.child(&k.name),
                                             Some(it.loc),
-                                            "matrix value aliases are not supported in BiGit",
+                                            "matrix value aliases are not supported in BGit",
                                         );
                                         return None;
                                     }
@@ -2228,7 +2228,7 @@ fn job(
         Some(x) => match x.as_str() {
             Some("agent") if opts.allow_agent_executor => Executor::Agent,
             Some("agent") => {
-                d.error(&p.child("executor"), Some(x.loc), "`executor: agent` is reserved for BiGit AI tasks and is disabled for pipeline YAML");
+                d.error(&p.child("executor"), Some(x.loc), "`executor: agent` is reserved for BGit AI tasks and is disabled for pipeline YAML");
                 need_ok(None);
                 Executor::Default
             }
@@ -2251,7 +2251,7 @@ fn job(
             Value::Map(em) => {
                 for (k, _) in em.iter() {
                     if k.name != "name" {
-                        d.warning(&p.child("environment").child(&k.name), Some(k.loc), format!("`environment:{}` is not supported in BiGit and is ignored (only `name`)", k.name));
+                        d.warning(&p.child("environment").child(&k.name), Some(k.loc), format!("`environment:{}` is not supported in BGit and is ignored (only `name`)", k.name));
                     }
                 }
                 match get(em, "name") {
@@ -2435,7 +2435,7 @@ fn parse_root(root: &Map, opts: &ParseOptions, d: &mut Diags) -> Parsed {
             d.error(
                 &wp.child("auto_cancel"),
                 None,
-                "uses `workflow:auto_cancel`, which is not supported in BiGit",
+                "uses `workflow:auto_cancel`, which is not supported in BGit",
             );
         }
         Some(Workflow {
@@ -2513,7 +2513,7 @@ fn parse_root(root: &Map, opts: &ParseOptions, d: &mut Diags) -> Parsed {
             d.error(
                 &Path::key("spec"),
                 Some(k.loc),
-                "uses `spec:` (CI inputs), which is not supported in BiGit",
+                "uses `spec:` (CI inputs), which is not supported in BGit",
             );
             continue;
         }

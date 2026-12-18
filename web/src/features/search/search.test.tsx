@@ -220,7 +220,7 @@ describe("command palette search", () => {
     rerender(palette(<PaletteSearch query="pa" project={project} />));
     rerender(palette(<PaletteSearch query="par" project={project} />));
     expect(screen.getByText("Search for “par” in this project")).toBeTruthy();
-    expect(screen.getByText("Search for “par” in all of BiGit")).toBeTruthy();
+    expect(screen.getByText("Search for “par” in all of BGit")).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
@@ -279,11 +279,9 @@ describe("command palette search", () => {
     expect(screen.queryByText(/Issue #9/)).toBeNull();
   });
 
-  it("searches all of BiGit outside a project", () => {
+  it("searches all of BGit outside a project", () => {
     render(palette(<PaletteSearch query="widget" />));
-    expect(
-      screen.getByText("Search for “widget” in all of BiGit"),
-    ).toBeTruthy();
+    expect(screen.getByText("Search for “widget” in all of BGit")).toBeTruthy();
     expect(screen.queryByText(/in this project/)).toBeNull();
   });
 });
@@ -299,7 +297,7 @@ describe("tab title", () => {
         <SearchPage />
       </QueryClientProvider>,
     );
-    expect(document.title).toBe("Search · BiGit");
+    expect(document.title).toBe("Search · BGit");
     cleanup();
     url.query = "search=widget";
     render(
@@ -307,7 +305,7 @@ describe("tab title", () => {
         <SearchPage />
       </QueryClientProvider>,
     );
-    expect(document.title).toBe("widget · Search · BiGit");
+    expect(document.title).toBe("widget · Search · BGit");
     url.query = "";
   });
 });

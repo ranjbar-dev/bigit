@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BiGit backup (ADM-5; docs/admin/BACKUP.md). Runs on the Docker host against the Compose stack.
+# BGit backup (ADM-5; docs/admin/BACKUP.md). Runs on the Docker host against the Compose stack.
 #
 #   deploy/backup.sh [--output DIR] [--online] [--include-secrets] [--keep N] [--recipient-file FILE]
 #
@@ -132,7 +132,7 @@ fi
 
 log "collecting versions"
 PG_VERSION=$(psql_owner "SHOW server_version") || die "cannot query postgres"
-MIGRATIONS=$(psql_owner "SELECT count(*) FROM _sqlx_migrations WHERE success") || die "the database has no BiGit schema"
+MIGRATIONS=$(psql_owner "SELECT count(*) FROM _sqlx_migrations WHERE success") || die "the database has no BGit schema"
 LATEST=$(psql_owner "SELECT coalesce(max(version),0) FROM _sqlx_migrations WHERE success")
 REVISION=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE" 2>/dev/null || true)
 

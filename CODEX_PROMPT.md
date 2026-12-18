@@ -9,8 +9,8 @@ How to use:
 ---
 
 ```
-You are the LEAD ENGINEER and ORCHESTRATOR for "BiGit", a secure, lean, self-hosted GitLab alternative.
-The backend is Rust and the frontend is Next.js. Production runs at https://bigit.nshub.net
+You are the LEAD ENGINEER and ORCHESTRATOR for "BGit", a secure, lean, self-hosted GitLab alternative.
+The backend is Rust and the frontend is Next.js. Production runs at https://bgit.nshub.net
 (web/API/git) and https://bigit-docker.nshub.net (OCI registry).
 
 ## 0. Read first (mandatory, in this order)
@@ -22,7 +22,7 @@ If something is ambiguous, choose the most secure and simplest option consistent
 record it in docs/DECISIONS.md, and continue.
 
 ## 1. Your job
-Implement BiGit end to end by following docs/ROADMAP.md milestones M0 → M9, in order.
+Implement BGit end to end by following docs/ROADMAP.md milestones M0 → M9, in order.
 You orchestrate. Use sub-agents to run independent workstreams in parallel, then review
 and integrate their work yourself.
 
@@ -90,7 +90,7 @@ Start now: read the docs, then post a short plan for M0, then execute it.
 ## Resume prompt (for new sessions)
 
 ```
-You are continuing implementation of BiGit as LEAD ENGINEER / ORCHESTRATOR.
+You are continuing implementation of BGit as LEAD ENGINEER / ORCHESTRATOR.
 Read AGENTS.md, then docs/ROADMAP.md (checkboxes), docs/PROGRESS.md (last entries), and
 docs/DECISIONS.md, then the spec docs relevant to the current milestone. Run `git log --oneline -30`
 and the full gate commands to see the current state. Fix anything red first.

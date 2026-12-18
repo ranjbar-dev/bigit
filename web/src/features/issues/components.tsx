@@ -122,7 +122,7 @@ export function Person({
 /**
  * Breadcrumb trail: namespace segments, then page crumbs (last is current).
  * It also names the browser tab: the trail from the current page outwards,
- * then the namespace (`#4 · Pipelines · group / project · BiGit`). `title`
+ * then the namespace (`#4 · Pipelines · group / project · BGit`). `title`
  * replaces the trail in that name (an issue's title instead of its number).
  */
 export function Breadcrumbs({

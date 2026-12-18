@@ -24,7 +24,7 @@ pub(super) fn register(mut app: axum::Router) -> axum::Router {
     api::merge_request_closes_issues(app, closes_issues)
 }
 
-/// Commit messages BiGit writes are capped well below Git's own limit.
+/// Commit messages BGit writes are capped well below Git's own limit.
 const MAX_MESSAGE: usize = 64 * 1024;
 
 fn target(p: &Project, m: &Row) -> Noteable<'static> {

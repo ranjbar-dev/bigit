@@ -332,7 +332,7 @@ async fn handle(registry: &Registry, pool: &PgPool, parts: &Parts, body: Body) -
         }
         Route::Catalog => Err(OciError::new(Code::Unsupported)
             .with_status(404)
-            .with_message("the catalog is disabled; use the BiGit API")
+            .with_message("the catalog is disabled; use the BGit API")
             .into()),
         Route::Tags(name) => {
             if *method != Method::GET {

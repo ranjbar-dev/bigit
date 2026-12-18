@@ -23,7 +23,7 @@ export function AdminGuide({
       </h2>
       <p className="text-sm text-muted">
         Running the instance: backups, upgrades, monitoring, key rotation and
-        runners. These pages are in the BiGit source repository.
+        runners. These pages are in the BGit source repository.
       </p>
       <ul className="grid list-disc gap-1 pl-6">
         {pages.map((page) => (

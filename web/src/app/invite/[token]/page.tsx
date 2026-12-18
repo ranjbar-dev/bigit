@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Accept } from "@/features/auth/entry";
-export const metadata = { title: "Accept invitation · BiGit" };
+export const metadata = { title: "Accept invitation · BGit" };
 export default async function Invite({
   params,
 }: {

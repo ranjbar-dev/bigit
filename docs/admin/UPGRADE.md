@@ -29,7 +29,7 @@ The old containers keep serving until the new images are built and migrated. If 
 - a `git clone` over SSH and over HTTPS;
 - a registry `docker login`.
 
-If monitoring is enabled, watch the "BiGit overview" dashboard for errors (docs/admin/MONITORING.md).
+If monitoring is enabled, watch the "BGit overview" dashboard for errors (docs/admin/MONITORING.md).
 
 ## Rollback
 

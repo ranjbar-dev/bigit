@@ -3,7 +3,7 @@
 //!
 //! The JWS is produced and checked here with the ECDSA P-256 implementation of the
 //! RustCrypto `p256` crate; nothing cryptographic is hand-written. Verification pins the
-//! algorithm to ES256, accepts only keys BiGit configured (looked up by `kid`), and checks
+//! algorithm to ES256, accepts only keys BGit configured (looked up by `kid`), and checks
 //! issuer, audience, `exp`, `nbf` and a maximum lifetime.
 
 use std::collections::BTreeSet;
@@ -136,7 +136,7 @@ impl Access {
     }
 }
 
-/// BiGit-specific facts about the principal.
+/// BGit-specific facts about the principal.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Principal {
     /// The user (or bot user of a deploy/project token).

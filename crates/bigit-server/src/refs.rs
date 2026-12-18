@@ -399,7 +399,7 @@ pub(crate) async fn edit(
     Ok(rules)
 }
 
-/// Move a branch to a commit BiGit prepared (merge, squash, fast-forward, rebase or
+/// Move a branch to a commit BGit prepared (merge, squash, fast-forward, rebase or
 /// applied suggestions) on behalf of `user`: the protected-ref policy for this single
 /// update first, then the compare-and-swap ref update, then the same post-receive
 /// bookkeeping as a push. A concurrent change of the branch fails with 409.

@@ -1,4 +1,4 @@
-# BiGit — Roadmap & Task Breakdown
+# BGit — Roadmap & Task Breakdown
 
 Each milestone ends with a **gate**. Every gate requires:
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`
@@ -14,11 +14,11 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] OPS: `web/` Next.js 15 + TS strict + Tailwind v4 + shadcn/ui init, ESLint and Prettier, Vitest, Playwright in `/e2e`
 - [x] OPS: `deploy/docker-compose.dev.yml` (postgres, trivy, mailpit), plus `deploy/docker-compose.yml` and `Caddyfile` for production
 - [x] OPS: Dockerfiles (multi-stage, non-root) for `bigit` and `bigit-web` and for `bigit-runner` + helper
-- [x] OPS: GitHub/BiGit CI pipeline running all gates, `cargo deny`, `cargo audit`, and `pnpm audit`
+- [x] OPS: GitHub/BGit CI pipeline running all gates, `cargo deny`, `cargo audit`, and `pnpm audit`
 - [x] BE: config loading (TOML + env + `_FILE` secrets), tracing, error type → problem+json, Axum app skeleton with middleware stack (request-id, timeouts, body limit, security headers), `/-/health`
 - [x] BE: SQLx pool + first migration + `jobs` queue + worker loop skeleton
 - [x] BE: utoipa OpenAPI generation, then FE: `pnpm gen:api` typed client
-- [x] FE: BiGit mark, wordmark, app icons and plain-text mail branding
+- [x] FE: BGit mark, wordmark, app icons and plain-text mail branding
 - [x] FE: app shell (top bar, sidebar, theme toggle, command palette stub), login page layout
 - **Gate:** `docker compose -f deploy/docker-compose.dev.yml up` starts the stack. Health is green, and the web shell renders.
 
@@ -76,7 +76,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] BE: webhooks (events, HMAC, retries, delivery log, redeliver) with SafeClient SSRF protection
 - [x] BE: Tantivy search (projects, issues, MRs, users, code on the default branch), index jobs
 - [x] FE: webhook settings and delivery log, global search page and palette integration, code search results with highlights
-- **Gate:** `npm publish/install` and `cargo publish` plus a dependency fetch work against BiGit, a webhook delivery is verified with its HMAC, and code search finds symbols.
+- **Gate:** `npm publish/install` and `cargo publish` plus a dependency fetch work against BGit, a webhook delivery is verified with its HMAC, and code search finds symbols.
 
 ## M7 — Boards, wiki, snippets, mirroring, LFS, import
 - [x] BE + FE: Kanban boards (project and group, label lists, drag and drop, reorder)

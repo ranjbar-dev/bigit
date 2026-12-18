@@ -596,7 +596,7 @@ export function CiLint({ project }: { project: Project }) {
         Validate your CI/CD configuration
       </h1>
       <p className="text-muted">
-        Checks the YAML against BiGit’s CI/CD rules, with includes resolved on{" "}
+        Checks the YAML against BGit’s CI/CD rules, with includes resolved on{" "}
         <code className="font-mono">{project.default_branch}</code>.
       </p>
       <div className="h-[min(50dvh,28rem)] overflow-hidden rounded-xl border border-line">

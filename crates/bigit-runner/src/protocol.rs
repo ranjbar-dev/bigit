@@ -482,7 +482,7 @@ mod tests {
   "id": 9876, "token": "bgj_...",
   "pipeline": {"id": 55, "iid": 12},
   "project": {"id": 7, "full_path": "team/api"},
-  "git": {"repo_url": "https://gitlab-ci-token:bgj_...@bigit.nshub.net/team/api.git",
+  "git": {"repo_url": "https://gitlab-ci-token:bgj_...@bgit.nshub.net/team/api.git",
           "ref": "main", "sha": "abc...", "before_sha": "...", "refspecs": ["+refs/heads/main:refs/remotes/origin/main"],
           "depth": 20, "strategy": "fetch", "submodule_strategy": "none"},
   "executor": "docker",

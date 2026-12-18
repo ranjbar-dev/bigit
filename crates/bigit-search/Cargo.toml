@@ -3,7 +3,7 @@ name = "bigit-search"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "BiGit search: Tantivy indexes for projects, issues, merge requests, users and code"
+description = "BGit search: Tantivy indexes for projects, issues, merge requests, users and code"
 
 [lints]
 workspace = true

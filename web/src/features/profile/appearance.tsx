@@ -42,7 +42,7 @@ export function Appearance() {
   return (
     <Section
       title="Preferences"
-      description="Choose how BiGit looks and how dates and numbers are shown. Preferences are saved to your account and follow you on every device."
+      description="Choose how BGit looks and how dates and numbers are shown. Preferences are saved to your account and follow you on every device."
     >
       <PreferencesForm user={user} />
     </Section>

@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 it("titles the standalone mark and sizes both axes", () => {
   render(<Logo size={16} />);
-  const mark = screen.getByRole("img", { name: "BiGit" });
+  const mark = screen.getByRole("img", { name: "BGit" });
   expect(mark.getAttribute("width")).toBe("16");
   expect(mark.getAttribute("height")).toBe("16");
 });
@@ -18,8 +18,8 @@ it("names the home link once from visible text", () => {
       <Logo variant="lockup" />
     </Link>,
   );
-  const home = screen.getByRole("link", { name: "BiGit" });
-  expect(home.textContent).toBe("BiGit");
+  const home = screen.getByRole("link", { name: "BGit" });
+  expect(home.textContent).toBe("BGit");
   expect(home.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 });
 

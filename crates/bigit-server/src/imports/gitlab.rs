@@ -1,7 +1,7 @@
 //! The GitLab importer: REST API v4 through `SafeClient` (pagination by `x-next-page`,
 //! `Retry-After` on 429, retries on 5xx, response size caps), the repository through the
 //! hardened Git path. GitLab FOSS `Gitlab::ImportExport` and `lib/gitlab/github_import`
-//! informed the stages and the user mapping; the code is BiGit's own.
+//! informed the stages and the user mapping; the code is BGit's own.
 //!
 //! Users are mapped only when an instance administrator imports, and only by the source
 //! user's public email against a verified primary email (GitLab's `MembersMapper`).
@@ -364,7 +364,7 @@ fn title(text: &str) -> String {
     }
 }
 
-/// Resolves source users to BiGit users, following GitLab's own importer: only when the
+/// Resolves source users to BGit users, following GitLab's own importer: only when the
 /// importing user is an instance administrator, and only by the source's public email
 /// against a local verified primary email. Never by username (anyone can register a
 /// username on the source), never for a non-admin importer (who could otherwise make
@@ -459,7 +459,7 @@ impl Users {
         self.by_source.get(&user.id).copied().flatten()
     }
 
-    /// The BiGit users to assign: mapped users who are members of the project.
+    /// The BGit users to assign: mapped users who are members of the project.
     fn assignees(&self, users: &[User]) -> Vec<i64> {
         let mut out: Vec<i64> = users
             .iter()

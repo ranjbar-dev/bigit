@@ -140,7 +140,7 @@ export function LiveUpdates({
     >
       <Unplug aria-hidden size={16} className="mt-0.5 shrink-0 text-muted" />
       <p className="text-sm">
-        Live updates are paused while BiGit reconnects. Pages waiting for a
+        Live updates are paused while BGit reconnects. Pages waiting for a
         result check every few seconds; reload to see other changes.
       </p>
     </div>

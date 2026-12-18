@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/ui/spinner";
 import { TodosPage } from "@/features/todos/todos";
-export const metadata = { title: "To-Do List · BiGit" };
+export const metadata = { title: "To-Do List · BGit" };
 export default function Todos() {
   return (
     <Suspense fallback={<Loading variant="page" />}>

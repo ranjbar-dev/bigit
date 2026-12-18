@@ -7,8 +7,8 @@ set -eu
 umask 077
 
 dir=${MAIL_SECRETS_DIR:-/secrets}
-domain=bigit.nshub.net
-selector=bigit1
+domain=bgit.nshub.net
+selector=bgit1
 relay_name=mail
 mail_uid=10025
 app_uid=10001
@@ -32,7 +32,7 @@ own "$mail_uid" 0600 dkim_private_key
 if [ ! -s mail_ca_key ] || [ ! -s mail_ca.pem ]; then
   rm -f mail_ca_key mail_ca.pem mail_tls_cert mail_tls_key
   openssl req -x509 -new -quiet -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
-    -keyout mail_ca_key.tmp -out mail_ca.pem.tmp -days 3650 -subj "/CN=BiGit internal mail CA" \
+    -keyout mail_ca_key.tmp -out mail_ca.pem.tmp -days 3650 -subj "/CN=BGit internal mail CA" \
     -addext basicConstraints=critical,CA:TRUE,pathlen:0 -addext keyUsage=critical,keyCertSign,cRLSign 2>/dev/null
   mv mail_ca_key.tmp mail_ca_key
   mv mail_ca.pem.tmp mail_ca.pem

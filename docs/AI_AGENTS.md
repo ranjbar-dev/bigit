@@ -1,8 +1,8 @@
-# BiGit — AI Assist (Claude Code CLI & Codex CLI)
+# BGit — AI Assist (Claude Code CLI & Codex CLI)
 
-BiGit has no LLM of its own. It drives the **Claude Code CLI** (`claude`) and the **OpenAI Codex CLI** (`codex`) in a sandbox image on a runner host. They run headless as sandboxed CI jobs on a runner with the `agent` executor. The operator's provider credential stays on the runner host and never enters the sandbox (§4.2).
+BGit has no LLM of its own. It drives the **Claude Code CLI** (`claude`) and the **OpenAI Codex CLI** (`codex`) in a sandbox image on a runner host. They run headless as sandboxed CI jobs on a runner with the `agent` executor. The operator's provider credential stays on the runner host and never enters the sandbox (§4.2).
 
-> ⚠️ **Licensing note for operators:** before you run shared, automated AI tasks for a team on a personal or subscription credential (for example a `claude setup-token` token), check the terms of your Anthropic and OpenAI plans. The BiGit server never sees the credentials; the runner reads them from files on its host (§3).
+> ⚠️ **Licensing note for operators:** before you run shared, automated AI tasks for a team on a personal or subscription credential (for example a `claude setup-token` token), check the terms of your Anthropic and OpenAI plans. The BGit server never sees the credentials; the runner reads them from files on its host (§3).
 
 ## 1. Features
 | Kind | Trigger | Output |
@@ -87,7 +87,7 @@ control or bidi-override characters, limits per field.
   nobody, creates no todo and starts no task.
 
 ## 3. Agent runner host setup
-- Use a separate VM or host from the BiGit server if possible. On the same host the runner
+- Use a separate VM or host from the BGit server if possible. On the same host the runner
   runs as a dedicated `bigit-runner` user. The runner needs the Docker API (it is the only
   component that has it); the sandbox never does.
 - Build the sandbox image (pin both CLI versions):
@@ -98,14 +98,14 @@ control or bidi-override characters, limits per field.
   rotated credential needs no restart. They are never put in `config.toml`, on a command
   line or in the environment.
 - Register the runner:
-  `bigit-runner register --url https://bigit.nshub.net --registration-token-file /etc/bigit-runner/registration-token --executor agent --anthropic-api-key-file /etc/bigit-runner/anthropic-api-key --openai-api-key-file /etc/bigit-runner/openai-api-key --tags ai`
+  `bigit-runner register --url https://bgit.nshub.net --registration-token-file /etc/bigit-runner/registration-token --executor agent --anthropic-api-key-file /etc/bigit-runner/anthropic-api-key --openai-api-key-file /etc/bigit-runner/openai-api-key --tags ai`
   (or `--claude-oauth-token-file /etc/bigit-runner/claude-oauth-token`), then set the
   same tag as the instance's AI runner tag (Admin → AI).
 - Runner config (`config.toml`):
 ```toml
 [[runners]]
 name = "ai-01"
-url = "https://bigit.nshub.net"
+url = "https://bgit.nshub.net"
 token_file = "/etc/bigit-runner/ai-01.token"
 executor = "agent"
 [runners.docker]
@@ -125,7 +125,7 @@ pids_limit = 512
 ```
 - The sandbox reaches the provider only through the job's credential gateway (§4.2), so
   no provider host is on its egress allowlist. Everything else, including package
-  registries and BiGit itself, must be listed: `egress_allow` for public hosts,
+  registries and BGit itself, must be listed: `egress_allow` for public hosts,
   `egress_allow_private` for hosts on a private network (RFC 1918, unique-local, CGNAT).
   Entries are DNS names (IP literals are refused); loopback, link-local (cloud metadata)
   and other special addresses are never reachable.
@@ -137,7 +137,7 @@ Run these on the runner host, in a root bash shell, without pasting a secret int
 ticket or a repository. `bigit-runner` below is the user the runner service runs as.
 
 **Claude Code: Anthropic API key (preferred for shared automation).**
-1. Create a key in the Anthropic Console for a workspace dedicated to BiGit, with a spend
+1. Create a key in the Anthropic Console for a workspace dedicated to BGit, with a spend
    limit.
 2. Write it without echoing it or keeping it in shell history:
    ```sh
@@ -158,14 +158,14 @@ ticket or a repository. `bigit-runner` below is the user the runner service runs
    sends it as `Authorization: Bearer`; renew it before it expires (a year).
 
 **Codex: OpenAI API key.**
-1. Create a project API key in the OpenAI platform for BiGit, with a usage limit.
+1. Create a project API key in the OpenAI platform for BGit, with a usage limit.
 2. Store it as above in `/etc/bigit-runner/openai-api-key`.
 3. Set `openai_api_key_file = "/etc/bigit-runner/openai-api-key"`.
 
 **Existing interactive logins.** A `claude` `/login` session
 (`~/.claude/.credentials.json`) or a `codex login` ChatGPT session (`~/.codex/auth.json`)
 holds a refresh token that the CLI itself must refresh, so it can only work if the login
-is copied into the sandbox, where a hijacked agent can read and exfiltrate it. BiGit
+is copied into the sandbox, where a hijacked agent can read and exfiltrate it. BGit
 therefore refuses such a backend by default. Replace it with one of the files above, then
 remove the old login from the runner host (`claude /logout` and `codex logout` as that
 user, or delete the two files) and drop `claude_config`/`codex_config` from the config.
@@ -206,7 +206,7 @@ All repository content, issue and MR text, comments, job logs and files are untr
    secret redactor (private keys, `bg*_` tokens, cloud keys, JWTs, and `password=`-style
    assignments: quoted values, and bare values directly after `=`). The redactor does not
    run on the checkout: a secret committed in an ordinary source file is readable by the
-   agent. The sandbox has no job token, no BiGit credentials and no provider credential
+   agent. The sandbox has no job token, no BGit credentials and no provider credential
    (§4.2).
 4. **Prompt-injection defense:**
    - Templates are versioned files in `crates/bigit-server/src/ai/prompts/*.md` (first
@@ -251,10 +251,10 @@ All repository content, issue and MR text, comments, job logs and files are untr
 9. **Human in the loop:** AI merge requests are always drafts by `bigit-bot`; normal
    protected-branch rules apply; the bot can never approve, merge, close, change settings,
    add members or edit others' content.
-10. **Errors:** a task's `error` is fixed text written by BiGit, never agent output.
+10. **Errors:** a task's `error` is fixed text written by BGit, never agent output.
 
 ## 4.1 Operator smoke test (manual, once per runner and backend)
-BiGit's automated tests never call an AI provider (they use `fake-agent`). After setting
+BGit's automated tests never call an AI provider (they use `fake-agent`). After setting
 up a runner:
 1. Admin → AI: enable, set the runner tag, choose the backends. Check the runner shows
    online in the usage view.

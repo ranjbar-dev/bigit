@@ -8,7 +8,7 @@
 //! [`candidates`] in order.
 
 /// Longest accepted repository name (OCI recommends at most 255 characters together with
-/// the host name; BiGit project paths are at most 703).
+/// the host name; BGit project paths are at most 703).
 pub const MAX_NAME: usize = 255;
 /// Most image-name segments after the project path.
 pub const MAX_IMAGE_SEGMENTS: usize = 3;

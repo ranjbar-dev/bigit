@@ -26,7 +26,7 @@ pub enum PipelineSource {
     Api,
     /// A trigger token.
     Trigger,
-    /// An AI task (BiGit-only).
+    /// An AI task (BGit-only).
     Ai,
 }
 
@@ -151,7 +151,7 @@ pub struct MergeRequestInfo {
 /// Everything needed to build the pipeline-level predefined variables.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PipelineInfo {
-    /// External URL of the instance, e.g. `https://bigit.nshub.net` (no trailing slash).
+    /// External URL of the instance, e.g. `https://bgit.nshub.net` (no trailing slash).
     pub server_url: String,
     /// Registry host, e.g. `bigit-docker.nshub.net`.
     pub registry_host: String,
@@ -399,7 +399,7 @@ pub(crate) mod tests {
 
     pub(crate) fn info() -> PipelineInfo {
         PipelineInfo {
-            server_url: "https://bigit.nshub.net/".into(),
+            server_url: "https://bgit.nshub.net/".into(),
             registry_host: "bigit-docker.nshub.net".into(),
             project: ProjectInfo {
                 id: 7,
@@ -435,11 +435,11 @@ pub(crate) mod tests {
     #[test]
     fn branch_pipeline() {
         let v = pipeline_variables(&info());
-        assert_eq!(get(&v, "CI_SERVER_URL"), Some("https://bigit.nshub.net"));
-        assert_eq!(get(&v, "CI_SERVER_HOST"), Some("bigit.nshub.net"));
+        assert_eq!(get(&v, "CI_SERVER_URL"), Some("https://bgit.nshub.net"));
+        assert_eq!(get(&v, "CI_SERVER_HOST"), Some("bgit.nshub.net"));
         assert_eq!(
             get(&v, "CI_API_V4_URL"),
-            Some("https://bigit.nshub.net/api/v1")
+            Some("https://bgit.nshub.net/api/v1")
         );
         assert_eq!(get(&v, "CI_PROJECT_NAMESPACE"), Some("Team"));
         assert_eq!(get(&v, "CI_PROJECT_PATH_SLUG"), Some("team-api"));
@@ -454,7 +454,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             get(&v, "CI_PIPELINE_URL"),
-            Some("https://bigit.nshub.net/Team/api/-/pipelines/55")
+            Some("https://bgit.nshub.net/Team/api/-/pipelines/55")
         );
         assert_eq!(get(&v, "CI_COMMIT_REF_PROTECTED"), Some("true"));
         assert_eq!(get(&v, "GIT_DEPTH"), Some("20"));
@@ -504,7 +504,7 @@ pub(crate) mod tests {
         assert_eq!(get(&v, "CI_RUNNER_TAGS"), Some("[\"docker\", \"linux\"]"));
         assert_eq!(
             get(&v, "CI_JOB_URL"),
-            Some("https://bigit.nshub.net/Team/api/-/jobs/9876")
+            Some("https://bgit.nshub.net/Team/api/-/jobs/9876")
         );
         assert!(!format!("{rt:?}").contains("bgj_secret"));
     }

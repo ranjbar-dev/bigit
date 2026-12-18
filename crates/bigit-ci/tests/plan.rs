@@ -16,7 +16,7 @@ use bigit_ci::{
 
 fn info(source: PipelineSource, ref_name: &str, kind: RefKind) -> PipelineInfo {
     PipelineInfo {
-        server_url: "https://bigit.nshub.net".into(),
+        server_url: "https://bgit.nshub.net".into(),
         registry_host: "bigit-docker.nshub.net".into(),
         project: ProjectInfo {
             id: 7,
@@ -268,7 +268,7 @@ fn ci_spec_example_end_to_end() {
                 full_path: "team/api".into(),
             },
             git: GitInfo {
-                repo_url: "https://gitlab-ci-token:bgj_secrettoken123@bigit.nshub.net/team/api.git"
+                repo_url: "https://gitlab-ci-token:bgj_secrettoken123@bgit.nshub.net/team/api.git"
                     .into(),
                 git_ref: "main".into(),
                 sha: pinfo.commit.sha.clone(),

@@ -9,7 +9,7 @@ import type { AddressInfo } from "node:net";
 
 /**
  * A fake GitLab instance for the import gate: the part of the REST API v4
- * that BiGit's importer reads (crates/bigit-server/src/imports/gitlab.rs) and
+ * that BGit's importer reads (crates/bigit-server/src/imports/gitlab.rs) and
  * the project's repository over smart HTTP.
  *
  * - API requests must carry `Authorization: Bearer <token>`; anything else is
@@ -135,7 +135,7 @@ function relay(
 
 export async function startFakeGitlab(options: {
   token: string;
-  /** The host name BiGit uses to reach this server (for `http_url_to_repo`). */
+  /** The host name BGit uses to reach this server (for `http_url_to_repo`). */
   host: string;
   data: GitlabData;
   upstream: Upstream;

@@ -126,7 +126,7 @@ async fn skipped_pipelines_and_the_pipeline_merge_settings(pool: PgPool) {
     )
     .await;
     assert_eq!(merged["state"], "merged");
-    // The skipped pipeline went through the finished path: BiGit's commit status.
+    // The skipped pipeline went through the finished path: BGit's commit status.
     wait_for(|| async {
         sqlx::query_scalar!(
             "SELECT status FROM commit_statuses WHERE project_id=$1 AND sha=$2 AND name='bigit-ci'",

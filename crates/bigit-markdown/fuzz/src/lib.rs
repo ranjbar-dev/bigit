@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! The sanitiser invariant checked by the fuzz targets: an independent reading of the HTML
-//! BiGit emits for user Markdown (docs/SECURITY.md §4). It does not reuse the policy in
+//! BGit emits for user Markdown (docs/SECURITY.md §4). It does not reuse the policy in
 //! `bigit_markdown::sanitize`, so a mistake there is caught here.
 //!
 //! The output is html5ever's serialisation, so its shape is fixed: `<` only ever starts a

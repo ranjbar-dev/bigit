@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Object storage for BiGit (uploads now; LFS objects, CI artifacts and registry blobs can
+//! Object storage for BGit (uploads now; LFS objects, CI artifacts and registry blobs can
 //! reuse it).
 //!
 //! * [`StorageKey`] — object locations built only from IDs and digests.

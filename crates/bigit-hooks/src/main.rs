@@ -254,6 +254,6 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         };
     }
-    eprintln!("BiGit could not validate this push.");
+    eprintln!("BGit could not validate this push.");
     std::process::ExitCode::FAILURE
 }

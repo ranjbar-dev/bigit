@@ -15,7 +15,7 @@ export const metadata = {
   metadataBase: new URL(
     process.env.BIGIT__EXTERNAL_URL || "http://localhost:3000",
   ),
-  title: "BiGit",
+  title: "BGit",
   robots: { index: false, follow: false },
 };
 export default async function Layout({

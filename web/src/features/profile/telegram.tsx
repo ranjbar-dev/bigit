@@ -56,7 +56,7 @@ export function TelegramSettings() {
   return (
     <Section
       title="Telegram"
-      description="Get BiGit notifications as Telegram messages, next to your email notifications."
+      description="Get BGit notifications as Telegram messages, next to your email notifications."
     >
       {settings.isPending ? (
         <Loading />
@@ -65,7 +65,7 @@ export function TelegramSettings() {
       ) : !data?.bot_username ? (
         <Panel>
           <p>
-            Telegram notifications aren’t set up on this BiGit instance yet. An
+            Telegram notifications aren’t set up on this BGit instance yet. An
             administrator can add a bot in the Admin area under{" "}
             <strong>Settings › Telegram</strong>.
           </p>
@@ -125,8 +125,8 @@ function Connect({
         </h2>
         <p className="text-muted">
           {again
-            ? "BiGit can’t reach this Telegram chat any more, because the bot was blocked or replaced. Connect again to keep receiving notifications. Your choices are kept."
-            : "BiGit creates a personal link that opens @" +
+            ? "BGit can’t reach this Telegram chat any more, because the bot was blocked or replaced. Connect again to keep receiving notifications. Your choices are kept."
+            : "BGit creates a personal link that opens @" +
               bot +
               " in Telegram. Press Start there to connect your account."}
         </p>

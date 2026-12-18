@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the official OCI distribution-spec conformance suite (pinned) against a running
-# BiGit development stack. It provisions a throw-away user, group, project and personal
+# BGit development stack. It provisions a throw-away user, group, project and personal
 # access token in the stack's database, builds the suite in a pinned Go container, runs
 # all four workflows (pull, push, content discovery, content management) and exits
 # non-zero when any test fails.
@@ -86,7 +86,7 @@ export OCI_PASSWORD="$secret"
 export OCI_TEST_PULL=1 OCI_TEST_PUSH=1 OCI_TEST_CONTENT_DISCOVERY=1 OCI_TEST_CONTENT_MANAGEMENT=1
 # A mount without `from` never searches other repositories (it opens an upload session).
 export OCI_AUTOMATIC_CROSSMOUNT=0
-# BiGit refuses to delete a blob a manifest still uses.
+# BGit refuses to delete a blob a manifest still uses.
 export OCI_DELETE_MANIFEST_BEFORE_BLOBS=1
 export OCI_HIDE_SKIPPED_WORKFLOWS=0 OCI_DEBUG=0
 export OCI_REPORT_DIR="${OCI_REPORT_DIR:-$work}"

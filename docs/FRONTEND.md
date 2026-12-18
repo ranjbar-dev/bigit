@@ -1,4 +1,4 @@
-# BiGit — Frontend (Next.js)
+# BGit — Frontend (Next.js)
 
 ## Stack
 
@@ -12,7 +12,7 @@
 
 ## Design system
 
-- Brand: name **BiGit**, a monochrome neutral base (zinc) with a single accent color (indigo-600 / indigo-400 in dark). Status colors:
+- Brand: name **BGit**, a monochrome neutral base (zinc) with a single accent color (indigo-600 / indigo-400 in dark). Status colors:
   - success: emerald
   - failed: red
   - running: blue
@@ -60,10 +60,10 @@
 
 ## Brand
 
-The BiGit B has two commit nodes on a vertical branch. The two loops return
+The BGit B has two commit nodes on a vertical branch. The two loops return
 to that branch inside a rounded square. Use only this original artwork.
 Never use another company's name, logo, distinctive shapes or brand assets
-as BiGit branding.
+as BGit branding.
 
 - Use `Logo` from `@/components/brand/logo` at 16 px or larger. Leave at
   least a quarter of the mark's width clear on each side. Use the lockup
@@ -73,7 +73,7 @@ as BiGit branding.
   tokens. The fixed white-on-indigo tile works on either background.
   For single-ink use, `monochrome` draws just the B in the text color.
 - The lockup names itself with visible text. Set `decorative` on a mark
-  beside an existing BiGit label. Use plain text in mail.
+  beside an existing BGit label. Use plain text in mail.
 - Keep the component geometry in sync with `web/src/app/icon.svg`.
   Run `node scripts/icons.mjs` in `web/` after changing it and commit
   the resulting icons and social card. Production builds use the checked-in files.
@@ -99,13 +99,13 @@ The sidebar is defined in `web/src/features/shell/nav.ts` (`buildNav`: pure, uni
 
 ## GitLab-familiar structure
 
-BiGit must feel immediately familiar to anyone who has used self-hosted GitLab, while looking modern.
+BGit must feel immediately familiar to anyone who has used self-hosted GitLab, while looking modern.
 
 - **Same structure:** keep GitLab's information architecture: the group → subgroup → project hierarchy, the context-aware left sidebar with the same sections in the same order (Project overview, Code / Repository, Merge requests, Issues and Plan, Build / CI/CD, Deploy / Packages and registries, Settings), the top bar, and the project page layout (README, clone dropdown, last commit, branch/tag switcher).
 - **Same URLs:** GitLab-style paths (`/<group>/<project>/-/merge_requests/<iid>`, `/-/tree/<ref>/…`, `/-/pipelines/<id>`, etc.) so links and muscle memory carry over.
 - **Same vocabulary:** merge request (not pull request), pipeline, job, stage, runner, milestone, label, to-do, protected branch, access level names (Guest, Reporter, Developer, Maintainer, Owner), `!iid` for MRs and `#iid` for issues.
 - **Same workflows and shortcuts:** MR tabs (Overview, Commits, Pipelines, Changes), merge widget, issue boards, pipeline graph, and GitLab keyboard shortcuts (`g p`, `g i`, `g m`, `t`, `/`).
-- **Modern look:** a clean, dense, modern UI built from shadcn/ui and Tailwind with BiGit's own design system (below): crisp typography, consistent spacing, smooth but minimal transitions (opacity fades), spinner loading, dark mode, and a command palette. Do not copy GitLab's visual assets, logos, icons, or branding.
+- **Modern look:** a clean, dense, modern UI built from shadcn/ui and Tailwind with BGit's own design system (below): crisp typography, consistent spacing, smooth but minimal transitions (opacity fades), spinner loading, dark mode, and a command palette. Do not copy GitLab's visual assets, logos, icons, or branding.
 - When unsure how a page should be organized, match where GitLab puts it, then simplify. The GitLab FOSS source (`app/views`, `app/assets/javascripts`) and <https://docs.gitlab.com> are the reference; see `AGENTS.md` → "Use open-source GitLab as the reference implementation".
 
 ## Routes (App Router)
@@ -248,7 +248,7 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 ## Showing users
 
 Every place that shows another person shows their avatar (GitLab does the same), through the shared component in `web/src/features/shared/avatar.tsx`; feature code never builds its own avatar markup.
-- `UserAvatar` (image or fallback), `UserLink` (avatar and name, a link only when given `href`: BiGit has no user profile page yet), `UserHandle` (avatar and `@username` for "by @user" lines), `AvatarStack` (overlapping avatars with "+N" for assignees, reviewers and participants) and `GitAuthor` (a commit's Git name with the matched account's avatar, or initials).
+- `UserAvatar` (image or fallback), `UserLink` (avatar and name, a link only when given `href`: BGit has no user profile page yet), `UserHandle` (avatar and `@username` for "by @user" lines), `AvatarStack` (overlapping avatars with "+N" for assignees, reviewers and participants) and `GitAuthor` (a commit's Git name with the matched account's avatar, or initials).
 - Sizes: 16 inline in text ("by …", system notes, search hits), 20 in list rows and tables, 24 in stacks and sidebars, 32 for comment authors, members and to-dos, 40 in the avatar menu, 96 on the profile page. Only 16, 20, 24, 32, 40, 64 and 96 are allowed.
 - Images come only from `/-/avatars/:id` on this origin (`avatarSource` drops anything else). No Gravatar or other third-party avatar host, ever (SECURITY.md, CSP `img-src 'self'`). Without an image, or when it fails to load (anonymous viewers get 401), initials render on a colour derived from the user ID (or the Git name), with no request. Deleted users show a ghost, bots a small bot badge.
 - Animated avatars play at 32 px and above; at 24 px and below, and for `prefers-reduced-motion: reduce` (a `<picture>` source, no script), the server's PNG still (`?still=1`) is shown.

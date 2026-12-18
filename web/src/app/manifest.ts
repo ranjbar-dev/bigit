@@ -6,8 +6,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const scheme = (await headers()).get("Sec-CH-Prefers-Color-Scheme");
   const canvas = scheme === "dark" ? "#09090b" : "#fafafa";
   return {
-    name: "BiGit",
-    short_name: "BiGit",
+    name: "BGit",
+    short_name: "BGit",
     start_url: "/",
     display: "standalone",
     theme_color: canvas,

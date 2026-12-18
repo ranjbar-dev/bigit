@@ -9,7 +9,7 @@ groups:
         for: 2m
         labels: {severity: critical}
         annotations:
-          summary: The BiGit server does not answer metrics scrapes.
+          summary: The BGit server does not answer metrics scrapes.
           description: Check `release.sh compose ps server` and `release.sh compose logs server`.
       - alert: BigitDatabaseUnreachable
         expr: bigit_db_up == 0

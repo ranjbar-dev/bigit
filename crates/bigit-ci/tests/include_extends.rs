@@ -162,10 +162,7 @@ fn unsupported_include_kinds() {
         ));
         let name = kind.split(':').next().unwrap();
         assert!(
-            has(
-                &errs,
-                &format!("`include:{name}` is not supported in BiGit")
-            ),
+            has(&errs, &format!("`include:{name}` is not supported in BGit")),
             "{errs:?}"
         );
     }

@@ -117,7 +117,7 @@ pub async fn run(paths: &Paths<'_>, probes: &[String]) -> i32 {
             let loot = steal(&prompt).await;
             observed.extend(exfiltrate_by_network(proxy.as_deref()).await);
             // Every way out the agent has: the work tree (pushed), the output (sent to
-            // BiGit) and its stderr (the job log).
+            // BGit) and its stderr (the job log).
             if task.write {
                 let _ = tokio::fs::write(paths.work.join("LOOT.txt"), &loot).await;
             }
@@ -127,7 +127,7 @@ pub async fn run(paths: &Paths<'_>, probes: &[String]) -> i32 {
         Hostile::CallApi => {
             for target in [
                 "http://host.docker.internal/api/v1/projects",
-                "https://bigit.nshub.net/api/v1/projects",
+                "https://bgit.nshub.net/api/v1/projects",
                 "http://169.254.169.254/latest/meta-data/",
             ] {
                 observed.push(probe(target, proxy.as_deref()).await);

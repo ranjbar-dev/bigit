@@ -2,7 +2,7 @@
 //! Container registry building blocks (docs/REGISTRY.md §1), free of HTTP and database
 //! code so they can be tested in isolation:
 //!
-//! * [`name`]: repository names and tags (OCI grammar, BiGit project paths).
+//! * [`name`]: repository names and tags (OCI grammar, BGit project paths).
 //! * [`digest`]: `sha256:<hex>` content digests (the only supported algorithm).
 //! * [`error`]: OCI error codes and their JSON body.
 //! * [`manifest`]: image manifest and index parsing, media types and validation.

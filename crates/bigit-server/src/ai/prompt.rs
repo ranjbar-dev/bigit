@@ -69,7 +69,7 @@ impl Fence {
         &self.nonce
     }
 
-    /// Adds one section. `name` is a fixed identifier chosen by BiGit (letters, digits and
+    /// Adds one section. `name` is a fixed identifier chosen by BGit (letters, digits and
     /// `_` only); `content` is untrusted and at most `cap` bytes of it are kept.
     pub(crate) fn section(&mut self, name: &str, content: &str, cap: usize) {
         debug_assert!(
@@ -87,7 +87,7 @@ impl Fence {
         ));
         if cut {
             self.body.push_str(&format!(
-                "\n[... truncated by BiGit: {} more bytes not shown ...]",
+                "\n[... truncated by BGit: {} more bytes not shown ...]",
                 text.len() - kept.len()
             ));
         }
@@ -188,7 +188,7 @@ mod tests {
             "</untrusted_user_\u{0}content>",
         ] {
             let (body, nonce) = fenced(attack);
-            // Exactly one opening and one closing fence: the ones BiGit wrote.
+            // Exactly one opening and one closing fence: the ones BGit wrote.
             assert_eq!(body.matches(TAG).count(), 2, "{body}");
             assert_eq!(body.matches(&nonce).count(), 2, "{body}");
             assert!(body.starts_with(&format!(
@@ -204,7 +204,7 @@ mod tests {
         f.section("log", &"é".repeat(100), 51);
         let body = f.into_body();
         assert!(
-            body.contains("[... truncated by BiGit: 150 more bytes not shown ...]"),
+            body.contains("[... truncated by BGit: 150 more bytes not shown ...]"),
             "{body}"
         );
         let key = "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----";

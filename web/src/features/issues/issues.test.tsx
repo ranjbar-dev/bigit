@@ -354,7 +354,7 @@ it("titles the tab from the breadcrumb trail, then the namespace", () => {
       ]}
     />,
   );
-  expect(document.title).toBe("deploy · #4 · Pipelines · eng / web · BiGit");
+  expect(document.title).toBe("deploy · #4 · Pipelines · eng / web · BGit");
 });
 
 it("lets a page replace the trail part of the tab title", () => {
@@ -365,7 +365,5 @@ it("lets a page replace the trail part of the tab title", () => {
       title={["Fix the login (#3)", "Issues"]}
     />,
   );
-  expect(document.title).toBe(
-    "Fix the login (#3) · Issues · eng / web · BiGit",
-  );
+  expect(document.title).toBe("Fix the login (#3) · Issues · eng / web · BGit");
 });

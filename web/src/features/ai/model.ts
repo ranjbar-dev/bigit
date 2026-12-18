@@ -157,7 +157,7 @@ export const taskLink = (project: { full_path: string }, id: number) =>
 export const aiSettingsLink = (project: { full_path: string }) =>
   projectLink(project, "settings", "ai");
 
-/** What a task works on: a label and, where BiGit has a page for it, a link. */
+/** What a task works on: a label and, where BGit has a page for it, a link. */
 export function taskTarget(
   project: { full_path: string },
   task: Pick<AiTask, "target_type" | "target_id">,

@@ -17,8 +17,8 @@ Webhooks are managed in the project's (or group's) webhook settings, or with the
 
 Each webhook has:
 
-- **URL**: where BiGit sends events. See [URL restrictions](#url-restrictions).
-- **Secret token**: 8 to 256 characters, required. BiGit uses it to sign every request. You cannot read it back after saving.
+- **URL**: where BGit sends events. See [URL restrictions](#url-restrictions).
+- **Secret token**: 8 to 256 characters, required. BGit uses it to sign every request. You cannot read it back after saving.
 - **Name** and **description** (optional).
 - **Events**: the events to send (see [Events](#events)).
 - **Branch filter** for push events: a wildcard pattern (the default, for example `release/*`), a regular expression, or all branches.
@@ -93,7 +93,7 @@ A push payload, with the `project` object and the `commits` list left empty to k
 | `X-BiGit-Signature` | `sha256=<hex HMAC-SHA256 of the raw body with the secret token>` |
 | `X-BiGit-Signature-V2` | `t=<timestamp>,sha256=<hex HMAC-SHA256 of "<timestamp>.<delivery UUID>.<raw body>">` |
 
-BiGit never sends the secret token itself (GitLab's `X-Gitlab-Token` header does not exist here).
+BGit never sends the secret token itself (GitLab's `X-Gitlab-Token` header does not exist here).
 
 ## Verify the signature
 
@@ -140,7 +140,7 @@ def verify(secret: bytes, body: bytes, headers) -> bool:
 
 ## Delivery and retries
 
-- BiGit waits at most 5 seconds to connect and 10 seconds for the whole request, and follows at most 5 redirects (each is checked again against the [URL restrictions](#url-restrictions)). TLS certificates are always verified.
+- BGit waits at most 5 seconds to connect and 10 seconds for the whole request, and follows at most 5 redirects (each is checked again against the [URL restrictions](#url-restrictions)). TLS certificates are always verified.
 - Any `2xx` answer is a success.
 - Timeouts, DNS, connection, TLS and protocol errors, `408`, `429` and `5xx` answers are retried 3 times: after 1 minute, 10 minutes and 1 hour. Other `4xx` answers and blocked destinations are not retried.
 - A webhook gets at most 120 deliveries per minute; the rest are retried later. Bodies over 4 MiB are not sent.
@@ -154,7 +154,7 @@ Each delivery attempt is logged for 7 days, newest first. A log entry shows:
 
 - the event, the trigger (`event`, `retry`, `redelivery` or `test`), the attempt number and the status (`pending`, `succeeded` or `failed`),
 - the response status, the duration and an error class such as `timeout`, `dns`, `tls`, `blocked` or `http_status`,
-- in the details, the request headers (signatures hidden), the exact request body, the response headers and the first 16 KiB of the response body. For a receiver that BiGit reaches only through the administrator's outbound allowlist (an internal service), the response body is not stored and only the content type, length and date headers are kept: check the receiver's own logs.
+- in the details, the request headers (signatures hidden), the exact request body, the response headers and the first 16 KiB of the response body. For a receiver that BGit reaches only through the administrator's outbound allowlist (an internal service), the response body is not stored and only the content type, length and date headers are kept: check the receiver's own logs.
 
 To send a logged delivery again, redeliver it. The redelivery has the same body and the same `X-BiGit-Delivery` UUID.
 
@@ -176,7 +176,7 @@ Use any event setting name instead of `push_events`. A test answers 400 when the
 
 ## URL restrictions
 
-To protect your network, BiGit refuses webhook URLs that point to internal systems:
+To protect your network, BGit refuses webhook URLs that point to internal systems:
 
 - the URL must be `https` (plain `http` only for allowlisted destinations),
 - no user name or password in the URL, at most 2048 characters,

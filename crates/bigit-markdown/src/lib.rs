@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! GitLab-flavoured Markdown for BiGit.
+//! GitLab-flavoured Markdown for BGit.
 //!
 //! The pipeline is `comrak` (GFM: tables, strikethrough, task lists, autolinks, footnotes,
 //! fenced code with a `language-*` class, heading anchors) with raw HTML **escaped**, a pass

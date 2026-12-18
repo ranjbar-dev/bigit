@@ -1,8 +1,8 @@
 <!-- prompt: ci_convert v1 -->
-Task: convert a {{from}} CI configuration into a BiGit `.bigit-ci.yml` for project
+Task: convert a {{from}} CI configuration into a BGit `.bigit-ci.yml` for project
 {{project}}.
 
-BiGit CI reads a GitLab CI compatible YAML subset: `stages`, `variables`, `default`,
+BGit CI reads a GitLab CI compatible YAML subset: `stages`, `variables`, `default`,
 `workflow:rules`, `include:local`, and jobs with `stage`, `image`, `services`, `script`,
 `before_script`, `after_script`, `rules`, `needs`, `artifacts`, `cache`, `parallel`,
 `tags`, `timeout`, `retry`, `allow_failure`, `when` and `environment`. Write the converted

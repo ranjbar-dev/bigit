@@ -5,7 +5,7 @@
 //! to the current source head only if those lines are unchanged there (otherwise 409).
 //! The commit's author is the suggestion's author (the applier when several authors are
 //! batched), its committer the applier. The ref moves through `refs::apply` with the
-//! server-commit policy (push access level; the BiGit-created commit is exempt from
+//! server-commit policy (push access level; the BGit-created commit is exempt from
 //! signature verification).
 use super::*;
 use axum::extract::Path;

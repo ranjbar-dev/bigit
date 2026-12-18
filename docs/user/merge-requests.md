@@ -74,7 +74,7 @@ On **Overview**, you can also add a general comment: choose **Comment** for a pl
 
 ## Suggest changes
 
-When you comment on a diff line, select **Insert suggestion** in the editor toolbar. BiGit inserts a fenced code block with the info string `suggestion:-0+0` containing the current line. Edit the line to what it should be and post the comment.
+When you comment on a diff line, select **Insert suggestion** in the editor toolbar. BGit inserts a fenced code block with the info string `suggestion:-0+0` containing the current line. Edit the line to what it should be and post the comment.
 
 To cover more lines, change the numbers: `suggestion:-1+2` replaces the commented line together with 1 line above and 2 lines below.
 
@@ -141,7 +141,7 @@ With the **Merge commit** or **Fast-forward merge** method, you can still squash
 
 ### Merge when pipeline succeeds
 
-When a pipeline for the latest commit is still running and every other check passes, select **Merge when pipeline succeeds**. When the pipeline succeeds, BiGit merges automatically as you, checking everything again. The widget shows who set it.
+When a pipeline for the latest commit is still running and every other check passes, select **Merge when pipeline succeeds**. When the pipeline succeeds, BGit merges automatically as you, checking everything again. The widget shows who set it.
 
 The automatic merge is canceled when the pipeline fails, when a check no longer passes, or when someone pushes to the source branch. To cancel it yourself, select **Cancel auto-merge**.
 

@@ -12,7 +12,7 @@ Each row shows the avatar, name, `@username`, email, badges (**Administrator**, 
 
 ## Invite a user
 
-BiGit has no public sign-up. Select **New user** (`/-/admin/users/new`, also **Create new** → **New user**), enter **Username**, **Name** and **Email**, and select **Send invitation**. The link works once for 24 hours. For a pending user, **Resend invitation** sends a new link; earlier links stop working.
+BGit has no public sign-up. Select **New user** (`/-/admin/users/new`, also **Create new** → **New user**), enter **Username**, **Name** and **Email**, and select **Send invitation**. The link works once for 24 hours. For a pending user, **Resend invitation** sends a new link; earlier links stop working.
 
 ## The user page
 
@@ -23,7 +23,7 @@ BiGit has no public sign-up. Select **New user** (`/-/admin/users/new`, also **C
 **Edit** (`/-/admin/users/<username>/edit`) changes:
 
 - **Name**, **Username** and **Email**. A new username renames the personal namespace. An email address you set counts as confirmed: the user is signed out everywhere, open password-reset and email-change links stop working, the previous address stays a verified secondary address, and both addresses get a notice.
-- **Access level**: **Regular** (access to their own groups and projects) or **Administrator** (the admin area, every user and instance setting). GitLab's Auditor and External levels are Enterprise features and do not exist in BiGit.
+- **Access level**: **Regular** (access to their own groups and projects) or **Administrator** (the admin area, every user and instance setting). GitLab's Auditor and External levels are Enterprise features and do not exist in BGit.
 
 Rules the server enforces, and the form explains:
 

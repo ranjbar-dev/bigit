@@ -1,9 +1,9 @@
-# AGENTS.md — Rules for coding agents working on BiGit
+# AGENTS.md — Rules for coding agents working on BGit
 
 Read this file in full before you write any code. The specs in `PRD.md` and `docs/*.md` are the source of truth. If the code and the docs disagree, fix the code, or record a decision in `docs/DECISIONS.md` and update the doc.
 
 ## Project in one paragraph
-BiGit is a secure, lean, self-hosted GitLab alternative. The backend is Rust (Axum, SQLx/Postgres, gix, russh) in a Cargo workspace under `crates/`. The frontend is Next.js 15, TypeScript, shadcn/ui, and Tailwind in `web/`. The CI runner is a separate Rust binary (`crates/bigit-runner`). It deploys with Docker Compose and Caddy: the web app, API, and Git at `bigit.nshub.net`, and the OCI registry at `bigit-docker.nshub.net`.
+BGit is a secure, lean, self-hosted GitLab alternative. The backend is Rust (Axum, SQLx/Postgres, gix, russh) in a Cargo workspace under `crates/`. The frontend is Next.js 15, TypeScript, shadcn/ui, and Tailwind in `web/`. The CI runner is a separate Rust binary (`crates/bigit-runner`). It deploys with Docker Compose and Caddy: the web app, API, and Git at `bgit.nshub.net`, and the OCI registry at `bigit-docker.nshub.net`.
 
 ## Where things are
 | Read this | For |
@@ -19,10 +19,10 @@ BiGit is a secure, lean, self-hosted GitLab alternative. The backend is Rust (Ax
 | `docs/FRONTEND.md` | UI stack, routes, components |
 | `docs/DEPLOYMENT.md` | Compose, Caddy, env |
 | `docs/ROADMAP.md` | Milestones and the task checklist (tick boxes as you finish) |
-| GitLab FOSS source (external) | Reference implementation for any feature BiGit needs (see below) |
+| GitLab FOSS source (external) | Reference implementation for any feature BGit needs (see below) |
 
 ## Use open-source GitLab as the reference implementation
-GitLab's open-source edition is public, so use it as the reference when you implement a feature: <https://gitlab.com/gitlab-org/gitlab-foss> (Community Edition, MIT), or the CE parts of <https://gitlab.com/gitlab-org/gitlab>. Before you design a feature, look at how GitLab does it, then build the BiGit version in Rust and Next.js following our specs.
+GitLab's open-source edition is public, so use it as the reference when you implement a feature: <https://gitlab.com/gitlab-org/gitlab-foss> (Community Edition, MIT), or the CE parts of <https://gitlab.com/gitlab-org/gitlab>. Before you design a feature, look at how GitLab does it, then build the BGit version in Rust and Next.js following our specs.
 - **What to look at:**
   - Behavior and edge cases: `app/models`, `app/services`, `lib/gitlab` (merge checks, permissions, CI rules).
   - Database design and indexes: `db/structure.sql`, `db/migrate`.
@@ -89,7 +89,7 @@ cd e2e && pnpm playwright test
   ```bash
   ssh bigit "set -e; cd /opt/bigit; git fetch -q origin; git checkout -q --detach <SHA>; deploy/release.sh"
   ```
-  Deploy only commits whose gates pass. Afterwards check that `https://bigit.nshub.net/-/health` returns 200 and that the containers run the new SHA. If the release is unhealthy, run `deploy/release.sh rollback` and report it. `release.sh` does not update the CI runner or its helper and agent images.
+  Deploy only commits whose gates pass. Afterwards check that `https://bgit.nshub.net/-/health` returns 200 and that the containers run the new SHA. If the release is unhealthy, run `deploy/release.sh rollback` and report it. `release.sh` does not update the CI runner or its helper and agent images.
 
 ## Parallel work (multiple agents)
 - **Ownership by workstream:**

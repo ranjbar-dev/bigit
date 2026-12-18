@@ -17,7 +17,7 @@ for (const width of [375, 1280]) {
     const response = await page.goto("/");
     expect(response?.headers()["content-security-policy"]).toContain("'nonce-");
     await expect(
-      page.getByRole("heading", { name: "Sign in to BiGit" }),
+      page.getByRole("heading", { name: "Sign in to BGit" }),
     ).toBeVisible();
     await expect(page.getByLabel("Password", { exact: true })).toBeEditable();
     await expect(page.locator("html")).toHaveClass(/light/);

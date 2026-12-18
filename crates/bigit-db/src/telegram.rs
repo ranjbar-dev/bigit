@@ -193,7 +193,7 @@ pub struct Chat<'a> {
     pub name: &'a str,
 }
 
-/// Redeem a one-time link: connect its user to the chat and return the BiGit username.
+/// Redeem a one-time link: connect its user to the chat and return the BGit username.
 /// The chat leaves any account it was connected to before. A reconnecting user keeps their
 /// choices; a new one starts with `defaults`. A security email goes out.
 pub async fn connect(

@@ -135,7 +135,7 @@ fn route(parts: &Parts) -> Option<(&str, Service, bool)> {
 fn challenge() -> Response {
     (
         Status::UNAUTHORIZED,
-        [(header::WWW_AUTHENTICATE, "Basic realm=\"BiGit\"")],
+        [(header::WWW_AUTHENTICATE, "Basic realm=\"BGit\"")],
     )
         .into_response()
 }

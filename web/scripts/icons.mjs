@@ -47,14 +47,14 @@ await writeFile("src/app/favicon.ico", Buffer.concat([directory, ...frames]));
 // Draw the social card lettering as paths so generation needs no system fonts.
 const card = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
   <rect width="1200" height="630" fill="#09090b"/>
-  <g transform="translate(526 239) scale(2)" fill="none" stroke="#fafafa" stroke-width="12">
+  <g transform="translate(549 239) scale(2)" fill="none" stroke="#fafafa" stroke-width="12">
     <path d="M6 38H30a16 16 0 0 0 0-32H6v64h26a16 16 0 0 0 0-32H30
-      M69 24v52 M140 16a32 32 0 1 0 0 44V40h-23 M166 24v52
-      M193 10v49q0 13 15 11 M181 30h28"/>
-    <path stroke-linecap="round" stroke-width="14" d="M69 8h0M166 8h0"/>
+      M117 16a32 32 0 1 0 0 44V40h-23 M143 24v52
+      M170 10v49q0 13 15 11 M158 30h28"/>
+    <path stroke-linecap="round" stroke-width="14" d="M143 8h0"/>
   </g>
 </svg>`;
 await sharp(Buffer.from(card))
-  .composite([{ input: await render(224), top: 203, left: 246 }])
+  .composite([{ input: await render(224), top: 203, left: 269 }])
   .png()
   .toFile("src/app/opengraph-image.png");

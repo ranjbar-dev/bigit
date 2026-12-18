@@ -35,7 +35,7 @@ register() {
 ensure_builder() {
 	grep -q "^name = \"$builder\"\$" "$config" && return 0
 	register --name "$builder" \
-		--description "BiGit development runner for image builds (Kaniko, image user)" \
+		--description "BGit development runner for image builds (Kaniko, image user)" \
 		--tags kaniko
 	tmp=$(mktemp /etc/bigit-runner/config.XXXXXX)
 	awk -v entry="$builder" '
@@ -85,7 +85,7 @@ if [ -f "$config" ]; then
 		case $out in
 		*"server answered 403"*) break ;;
 		esac
-		echo "waiting for BiGit: $out" >&2
+		echo "waiting for BGit: $out" >&2
 		sleep 3
 	done
 	case ${out:-} in
@@ -96,7 +96,7 @@ if [ -f "$config" ]; then
 fi
 
 register --name "$name" \
-	--description "BiGit development runner (Docker-in-Docker)" \
+	--description "BGit development runner (Docker-in-Docker)" \
 	--tags docker,linux \
 	--concurrent 2
 ensure_builder

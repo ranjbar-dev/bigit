@@ -1,11 +1,11 @@
-# BiGit — Product Requirements Document
+# BGit — Product Requirements Document
 
 | | |
 |---|---|
-| **Product** | BiGit — a secure, lean, self-hosted Git platform (GitLab alternative) |
+| **Product** | BGit — a secure, lean, self-hosted Git platform (GitLab alternative) |
 | **Version** | 1.0 (initial PRD) |
 | **Date** | 2026-12-13 |
-| **Web / API / Git** | `https://bigit.nshub.net` |
+| **Web / API / Git** | `https://bgit.nshub.net` |
 | **Container registry** | `https://bigit-docker.nshub.net` |
 | **Stack** | Rust (Axum) backend · Next.js (App Router) + shadcn/ui frontend · PostgreSQL · local disk storage · Caddy · Docker Compose |
 
@@ -13,7 +13,7 @@
 
 ## 1. Vision
 
-BiGit is a self-hosted DevOps platform with the parts of GitLab that a small team uses every day: repositories, merge requests, issues, CI/CD with a runner, and a container and package registry. It leaves out everything else. It favors:
+BGit is a self-hosted DevOps platform with the parts of GitLab that a small team uses every day: repositories, merge requests, issues, CI/CD with a runner, and a container and package registry. It leaves out everything else. It favors:
 
 1. **Security by default.** Memory-safe Rust, 2FA, passkeys, scoped tokens that expire, signed commits, an audit trail that can't be changed, and isolated CI.
 2. **Fewer features, done well.** Every feature must work well. Nothing is half-built.
@@ -37,7 +37,7 @@ BiGit is a self-hosted DevOps platform with the parts of GitLab that a small tea
 - S3 or object storage. Everything lives on local disk, behind a storage interface so it can be swapped later.
 - Public sign-up, billing, multi-tenancy, or horizontal scaling across many nodes.
 - Epics, roadmaps, time tracking, Pages, environments and deployments dashboards, a security dashboard, a built-in LLM or hosted model (AI goes only through the CLIs, see §4.11), a Web IDE, or a GraphQL API.
-- A complete clone of GitLab CI. BiGit supports only the subset defined in `docs/CI_SPEC.md`.
+- A complete clone of GitLab CI. BGit supports only the subset defined in `docs/CI_SPEC.md`.
 
 ## 3. Users and scale
 
@@ -152,7 +152,7 @@ Priority: **P0** is required for MVP, **P1** is required for v1.0, and **P2** is
 | ID | Requirement | P |
 |---|---|---|
 | PKG-1 | **npm** registry, scoped per project or group, which supports `npm publish` and `npm install` with a token. | P1 |
-| PKG-2 | **Cargo** registry: a sparse index (`sparse+https://bigit.nshub.net/api/v1/packages/cargo/{group}/index/`) plus publish, yank, and download. | P1 |
+| PKG-2 | **Cargo** registry: a sparse index (`sparse+https://bgit.nshub.net/api/v1/packages/cargo/{group}/index/`) plus publish, yank, and download. | P1 |
 | PKG-3 | **Generic** packages: `PUT/GET /api/v1/projects/:id/packages/generic/:name/:version/:file`. | P1 |
 | PKG-4 | Package UI showing versions, files, the README, and install instructions, with the ability to delete. | P1 |
 
@@ -213,7 +213,7 @@ AI tasks run as **jobs on a dedicated `agent` executor** in `bigit-runner`. The 
 - Metrics are exposed in Prometheus format at `/metrics` (internal only). Logs are JSON (tracing).
 
 ### 5.4 UX
-- **GitLab-familiar, modern look.** The information architecture, page structure, navigation, URL scheme, terminology, and workflows follow self-hosted GitLab, so anyone who has used GitLab can work in BiGit without training. The visual design is modern and clean (shadcn/ui, Tailwind), not a copy of GitLab's styling or branding. See `docs/FRONTEND.md` → "GitLab-familiar structure".
+- **GitLab-familiar, modern look.** The information architecture, page structure, navigation, URL scheme, terminology, and workflows follow self-hosted GitLab, so anyone who has used GitLab can work in BGit without training. The visual design is modern and clean (shadcn/ui, Tailwind), not a copy of GitLab's styling or branding. See `docs/FRONTEND.md` → "GitLab-familiar structure".
 - Next.js App Router with shadcn/ui and Tailwind. Dark and light modes follow the system setting.
 - A command palette (⌘K / Ctrl+K) for navigation and actions, plus keyboard shortcuts (`g p`, `g i`, `g m`, `/` for search, `t` for the file finder).
 - Responsive layout down to 375 px. Meets WCAG 2.1 AA.
@@ -222,7 +222,7 @@ AI tasks run as **jobs on a dedicated `agent` executor** in `bigit-runner`. The 
 ## 6. Success metrics (v1.0)
 - Every P0 and P1 requirement is implemented, with e2e tests for the main user flows.
 - The team migrates its real GitLab projects, including CI, with fewer than 5% of `.gitlab-ci.yml` files needing edits.
-- There are no high or critical findings from `cargo audit`, `pnpm audit`, Trivy on the BiGit images, or an OWASP ZAP baseline scan.
+- There are no high or critical findings from `cargo audit`, `pnpm audit`, Trivy on the BGit images, or an OWASP ZAP baseline scan.
 
 ## 7. Milestones
 See `docs/ROADMAP.md`. In short: **M0** scaffolding → **M1** auth and groups → **M2** Git hosting → **M3** MRs and issues → **M4** CI and runner → **M5** container registry → **M6** packages, webhooks, and search → **M7** boards, wiki, snippets, mirroring, and LFS → **M8** AI assist → **M9** hardening and release.

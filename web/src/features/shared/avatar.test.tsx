@@ -84,13 +84,13 @@ it("derives a stable colour from the id, else from the name", () => {
 it("marks bots and deleted users", () => {
   const { container } = render(
     <UserAvatar
-      user={{ id: 2, username: "bigit-bot", name: "BiGit Bot", is_bot: true }}
+      user={{ id: 2, username: "bigit-bot", name: "BGit Bot", is_bot: true }}
       size={32}
       alone
     />,
   );
   expect(container.querySelector("[data-avatar=bot]")).not.toBeNull();
-  expect(screen.getByText("BiGit Bot (bot)").className).toBe("sr-only");
+  expect(screen.getByText("BGit Bot (bot)").className).toBe("sr-only");
   cleanup();
   const ghost = render(<UserAvatar user={null} size={24} alone />);
   expect(ghost.container.querySelector("[data-avatar=ghost]")).not.toBeNull();

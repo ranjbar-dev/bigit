@@ -1,5 +1,5 @@
 # Development only (deploy/docker-compose.dev.yml, profile `ci`): the HTTPS endpoint of the
-# BiGit server for the runner and its job containers. It is reachable only on the `ci`
+# BGit server for the runner and its job containers. It is reachable only on the `ci`
 # network; deploy/docker/runner-pki.sh issues its certificate.
 {
 	admin off
