@@ -14,6 +14,7 @@ import { History, Blame, CommitView, Compare } from "./history";
 import { Refs } from "./refs";
 import { titlePath, usePageTitle } from "@/features/shared/title";
 import { AddMenu } from "@/features/editor/actions";
+import { ProjectHeading, ProjectInformation } from "./information";
 
 function Title({ parts }: { parts: string[] }) {
   usePageTitle(...parts);
@@ -57,7 +58,12 @@ export function Repository({
   route: string[];
 }) {
   if (project.access_level < 20 && project.visibility !== "internal")
-    return <p>Repository access requires the Reporter role.</p>;
+    return (
+      <div className="grid min-w-0 gap-5">
+        {!route.length && <ProjectHeading project={project} />}
+        <p>Repository access requires the Reporter role.</p>
+      </div>
+    );
   const [view = "tree", argument, ...parts] = route;
   const revision =
     ["tree", "blob", "raw", "blame", "commits"].includes(view) && argument
@@ -97,40 +103,44 @@ export function Repository({
       active: view === "compare",
     },
   ];
-  return (
-    <div className="grid min-w-0 gap-5">
+  const home = !route.length;
+  const content = (
+    <div className="grid min-w-0 content-start gap-5">
       {view !== "commit" && (
         <Title
           parts={viewTitle(
             view,
             revision,
             path,
-            !route.length,
+            home,
             titlePath(project.full_path),
           )}
         />
       )}
-      <nav
-        aria-label="Repository"
-        className="flex gap-4 overflow-x-auto border-b border-line"
-      >
-        {nav.map(({ label, href, icon: Icon, active }) => (
-          <Link
-            className={
-              "flex shrink-0 items-center gap-2 border-b-2 py-3 font-medium " +
-              (active
-                ? "border-accent text-accent"
-                : "border-transparent text-muted hover:text-accent")
-            }
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-          >
-            <Icon size={16} />
-            {label}
-          </Link>
-        ))}
-      </nav>
+      {/* The project's home page links to these from "Project information". */}
+      {!home && (
+        <nav
+          aria-label="Repository"
+          className="flex gap-4 overflow-x-auto border-b border-line"
+        >
+          {nav.map(({ label, href, icon: Icon, active }) => (
+            <Link
+              className={
+                "flex shrink-0 items-center gap-2 border-b-2 py-3 font-medium " +
+                (active
+                  ? "border-accent text-accent"
+                  : "border-transparent text-muted hover:text-accent")
+              }
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+            >
+              <Icon size={16} />
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
       {["tree", "blob", "blame", "raw", "commits"].includes(view) && (
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Picker browse={browse} />
@@ -169,7 +179,7 @@ export function Repository({
           <Clone browse={browse} />
         </div>
       )}
-      {view === "tree" && <Tree browse={browse} home={!route.length} />}
+      {view === "tree" && <Tree browse={browse} home={home} />}
       {(view === "blob" || view === "raw") && (
         <FileView browse={browse} raw={view === "raw"} />
       )}
@@ -181,5 +191,16 @@ export function Repository({
         <Refs project={project} tags={view === "tags"} />
       )}
     </div>
+  );
+  return home ? (
+    <div className="grid min-w-0 gap-5">
+      <ProjectHeading project={project} />
+      <div className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        {content}
+        <ProjectInformation project={project} />
+      </div>
+    </div>
+  ) : (
+    content
   );
 }

@@ -156,6 +156,36 @@ pub struct HookResult {
     pub message: String,
 }
 
+/// The newest commit that touched one entry of a directory.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TreeCommit {
+    /// The entry's path, as in `TreeEntry`.
+    pub path: String,
+    pub commit_id: String,
+    pub title: String,
+    pub committed_at: String,
+}
+/// The "Project information" of a repository's home page, for its default branch.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepositorySummary {
+    pub commit_count: u64,
+    pub branch_count: u64,
+    pub tag_count: u64,
+    /// Bytes of Git objects on disk.
+    pub repository_size: u64,
+    /// Paths of well-known files in the root directory; `null` when missing.
+    pub readme: Option<String>,
+    pub license: Option<String>,
+    pub changelog: Option<String>,
+    pub contributing: Option<String>,
+    /// The CI/CD configuration file that pipelines use.
+    pub ci_config: Option<String>,
+    /// When the project was created.
+    pub created_at: String,
+}
+
 macro_rules! endpoint {
     ($name:ident,$method:ident,$path:literal,$($spec:tt)*)=>{
         #[utoipa::path($method,path=$path,$($spec)*)]
@@ -166,6 +196,18 @@ macro_rules! endpoint {
     }
 }
 endpoint!(tree,get,"/api/v1/projects/{id}/repository/tree",params(("id"=String,Path),("ref"=Option<String>,Query),("path"=Option<String>,Query),("recursive"=Option<bool>,Query),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[TreeEntry]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
+endpoint!(tree_commits,get,"/api/v1/projects/{id}/repository/tree/commits",params(("id"=String,Path),("ref"=Option<String>,Query),("path"=Option<String>,Query),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query,maximum=25)),responses((status=200,body=[TreeCommit],description="The last commit of each entry, in the order of the tree"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
+endpoint!(
+    summary,
+    get,
+    "/api/v1/projects/{id}/repository/summary",
+    params(("id" = String, Path)),
+    responses(
+        (status = 200, body = RepositorySummary),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
 endpoint!(file,get,"/api/v1/projects/{id}/repository/files/{path}",params(("id"=String,Path),("path"=String,Path),("ref"=Option<String>,Query)),responses((status=200,body=RepositoryFile),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
 endpoint!(raw_file,get,"/api/v1/projects/{id}/repository/files/{path}/raw",params(("id"=String,Path),("path"=String,Path),("ref"=Option<String>,Query)),responses((status=200,body=Vec<u8>,content_type="application/octet-stream"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
 endpoint!(blame,get,"/api/v1/projects/{id}/repository/blame/{path}",params(("id"=String,Path),("path"=String,Path),("ref"=Option<String>,Query),("cursor"=Option<String>,Query),("per_page"=Option<i64>,Query)),responses((status=200,body=[BlameRange]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Insufficient role"),(status=404,description="Not found"),(status=409,description="Ref conflict"),(status=413,description="Too large")));
@@ -359,6 +401,8 @@ endpoint!(
 #[openapi(
     paths(
         languages,
+        tree_commits,
+        summary,
         tree,
         file,
         raw_file,
@@ -384,6 +428,8 @@ endpoint!(
     ),
     components(schemas(
         TreeEntry,
+        TreeCommit,
+        RepositorySummary,
         RepositoryFile,
         Commit,
         FileDiff,

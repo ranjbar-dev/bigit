@@ -37,6 +37,8 @@ fn error(e: read::Error) -> Status {
 
 pub fn register(mut r: Router) -> Router {
     r = api::tree(r, tree);
+    r = api::tree_commits(r, tree_commits);
+    r = api::summary(r, summary);
     r = api::file(r, file);
     r = api::raw_file(r, raw);
     r = api::languages(r, languages);
@@ -82,6 +84,14 @@ impl Page {
     fn respond<T: Serialize>(&self, mut rows: Vec<T>, uri: OriginalUri) -> Result<Response> {
         let more = rows.len() > self.count;
         rows.truncate(self.count);
+        self.respond_with(rows, more, uri)
+    }
+    fn respond_with<T: Serialize>(
+        &self,
+        rows: Vec<T>,
+        more: bool,
+        uri: OriginalUri,
+    ) -> Result<Response> {
         let mut response = Json(rows).into_response();
         if more {
             let next = (self.offset + self.count).to_string();
@@ -171,6 +181,111 @@ async fn tree(
     })
     .await?;
     page.respond(rows, uri)
+}
+/// The last commit of each entry of a directory, for the same pages as `tree` but at most
+/// 25 entries at a time, because each needs a walk of the history.
+async fn tree_commits(
+    auth: Authorized,
+    Path(id): Path<String>,
+    Query(mut opt): Query<Options>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    const MAX: usize = 25;
+    let p = auth.repository(&id, 20).await?;
+    let count = *opt.per_page.get_or_insert(MAX);
+    if count > MAX {
+        return Err(BAD);
+    }
+    let page = opt.page()?;
+    let (rows, more) = storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let path = opt.path.as_deref().unwrap_or_default();
+        let name = opt.reference.as_deref().unwrap_or(&p.default_branch);
+        let target = match reader.resolve(name) {
+            Err(read::Error::Missing) if name == p.default_branch && path.is_empty() => {
+                return Ok((vec![], false));
+            }
+            result => result.map_err(error)?,
+        };
+        let mut paths: Vec<String> = reader
+            .entries(target, path, false, page.offset, page.count + 1)
+            .map_err(error)?
+            .into_iter()
+            .map(|e| e.path)
+            .collect();
+        let more = paths.len() > page.count;
+        paths.truncate(page.count);
+        let commits = reader.last_commits(target, &paths).map_err(error)?;
+        let rows: Vec<api::TreeCommit> = paths
+            .into_iter()
+            .zip(commits)
+            .map(|(path, c)| api::TreeCommit {
+                path,
+                title: c.message.lines().next().unwrap_or_default().into(),
+                commit_id: c.id,
+                committed_at: c.committed_at,
+            })
+            .collect();
+        Ok((rows, more))
+    })
+    .await?;
+    page.respond_with(rows, more, uri)
+}
+
+/// The first root entry called `name`, alone or with a text extension, in any case.
+fn well_known(entries: &[read::Entry], names: &[&str]) -> Option<String> {
+    entries
+        .iter()
+        .filter(|e| e.kind == "blob")
+        .find(|e| {
+            let lower = e.name.to_ascii_lowercase();
+            let (stem, extension) = lower.split_once('.').unwrap_or((&lower, ""));
+            names.contains(&stem) && matches!(extension, "" | "md" | "markdown" | "txt" | "rst")
+        })
+        .map(|e| e.path.clone())
+}
+
+async fn summary(auth: Authorized, Path(id): Path<String>) -> Result<Json<api::RepositorySummary>> {
+    let p = auth.repository(&id, 20).await?;
+    let facts = bigit_db::namespaces::project_facts(&auth.pool, p.id)
+        .await
+        .map_err(|_| ERROR)?
+        .ok_or(MISSING)?;
+    storage::run(move || {
+        let root = storage::root(p.id)?;
+        let reader = Reader::open(&root).map_err(error)?;
+        let head = match reader.resolve(&p.default_branch) {
+            Err(read::Error::Missing) => None,
+            v => Some(v.map_err(error)?),
+        };
+        let stats = read::statistics(&root, head).map_err(error)?;
+        let entries = match head {
+            Some(head) => reader.entries(head, "", false, 0, 10_000).map_err(error)?,
+            None => Vec::new(),
+        };
+        // As pipelines look for it: the configured path, then GitLab's.
+        let ci_config = match head {
+            Some(head) => [facts.ci_config_path.as_str(), ".gitlab-ci.yml"]
+                .into_iter()
+                .find(|path| reader.file(head, path, 0).is_ok())
+                .map(str::to_owned),
+            None => None,
+        };
+        Ok(Json(api::RepositorySummary {
+            commit_count: stats.commits,
+            branch_count: stats.branches,
+            tag_count: stats.tags,
+            repository_size: stats.bytes,
+            readme: well_known(&entries, &["readme"]),
+            license: well_known(&entries, &["license", "licence", "copying"]),
+            changelog: well_known(&entries, &["changelog", "changes", "history", "news"]),
+            contributing: well_known(&entries, &["contributing"]),
+            ci_config,
+            created_at: facts.created_at,
+        }))
+    })
+    .await
 }
 async fn file(
     auth: Authorized,

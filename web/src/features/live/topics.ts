@@ -100,6 +100,8 @@ const PROJECT: Record<string, Pattern[]> = {
   ],
   repository: [
     ["tree", ID],
+    ["tree-commits", ID],
+    ["summary", ID],
     ["refs", ID],
     ["file", ID],
     ["commits", ID],

@@ -18418,6 +18418,40 @@
         }
       }
     },
+    "/api/v1/projects/{id}/repository/summary": {
+      "get": {
+        "tags": [],
+        "operationId": "summary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositorySummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/repository/tags": {
       "get": {
         "tags": [],
@@ -18671,6 +18705,80 @@
           },
           "413": {
             "description": "Too large"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/repository/tree/commits": {
+      "get": {
+        "tags": [],
+        "operationId": "tree_commits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The last commit of each entry, in the order of the tree",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TreeCommit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }
@@ -31830,6 +31938,77 @@
         },
         "additionalProperties": false
       },
+      "RepositorySummary": {
+        "type": "object",
+        "description": "The \"Project information\" of a repository's home page, for its default branch.",
+        "required": [
+          "commit_count",
+          "branch_count",
+          "tag_count",
+          "repository_size",
+          "created_at"
+        ],
+        "properties": {
+          "branch_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "changelog": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ci_config": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The CI/CD configuration file that pipelines use."
+          },
+          "commit_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "contributing": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When the project was created."
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paths of well-known files in the root directory; `null` when missing."
+          },
+          "repository_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of Git objects on disk.",
+            "minimum": 0
+          },
+          "tag_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "ResetPassword": {
         "type": "object",
         "required": [
@@ -33729,6 +33908,32 @@
           "namespace_id": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TreeCommit": {
+        "type": "object",
+        "description": "The newest commit that touched one entry of a directory.",
+        "required": [
+          "path",
+          "commit_id",
+          "title",
+          "committed_at"
+        ],
+        "properties": {
+          "commit_id": {
+            "type": "string"
+          },
+          "committed_at": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "The entry's path, as in `TreeEntry`."
+          },
+          "title": {
+            "type": "string"
           }
         },
         "additionalProperties": false

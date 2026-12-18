@@ -1,6 +1,10 @@
 "use client";
-import { useInfiniteQuery, type QueryKey } from "@tanstack/react-query";
-import { api, ApiFailure, type Models } from "@/lib/api/client";
+import {
+  useInfiniteQuery,
+  useQueries,
+  type QueryKey,
+} from "@tanstack/react-query";
+import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import type { Browse, Project } from "./model";
 export function useGitPages<T>(
   key: QueryKey,
@@ -49,6 +53,43 @@ export function useTree(
         },
       }),
   );
+}
+/** Entries whose last commit one request looks up (the server's limit). */
+const COMMIT_PAGE = 25;
+/**
+ * The last commit of each of the first `count` entries of a directory, by path. They
+ * load after the list, 25 at a time, because each needs a walk of the history; a page
+ * that fails leaves its cells empty.
+ */
+export function useTreeCommits(
+  { project, revision, path }: Browse,
+  count: number,
+) {
+  return useQueries({
+    queries: Array.from({ length: Math.ceil(count / COMMIT_PAGE) }, (_, n) => ({
+      queryKey: ["tree-commits", project.id, revision, path, n],
+      queryFn: () =>
+        read(
+          api.GET("/api/v1/projects/{id}/repository/tree/commits", {
+            params: {
+              path: { id: String(project.id) },
+              query: {
+                ref: revision,
+                path: path || undefined,
+                per_page: COMMIT_PAGE,
+                cursor: n ? String(n * COMMIT_PAGE) : undefined,
+              },
+            },
+          }),
+        ),
+    })),
+    combine: (results) =>
+      new Map(
+        results.flatMap(({ data }) =>
+          (data ?? []).map((entry) => [entry.path, entry] as const),
+        ),
+      ),
+  });
 }
 export function useRefs(
   project: Pick<Project, "id">,

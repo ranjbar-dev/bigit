@@ -144,7 +144,7 @@ test("a push shows on the open tree page, starting from an empty repository", as
   await confidential("First push", async () => {
     commit("hello.txt", "Say hello");
   });
-  const files = page.getByRole("list", { name: "Repository files" });
+  const files = page.getByRole("table", { name: "Repository files" });
   await expect(files.getByRole("link", { name: "hello.txt" })).toBeVisible({
     timeout: 15000,
   });
@@ -356,11 +356,15 @@ test("runners, pipelines and the merge request widget follow the runner", async 
   await list.unchanged();
 
   // The merge request widget shows the pipeline pass.
-  const mr = await mutate<Schema["MergeRequest"]>(page, api + "/merge_requests", {
-    source_branch: "feature",
-    target_branch: "main",
-    title: "Add CI " + suffix,
-  } satisfies Schema["CreateMergeRequest"]);
+  const mr = await mutate<Schema["MergeRequest"]>(
+    page,
+    api + "/merge_requests",
+    {
+      source_branch: "feature",
+      target_branch: "main",
+      title: "Add CI " + suffix,
+    } satisfies Schema["CreateMergeRequest"],
+  );
   await page.goto(base + "/-/merge_requests/" + String(mr.iid));
   const row = page
     .getByRole("region", { name: "Merge request status" })
@@ -390,16 +394,12 @@ test("new projects and groups show on the open dashboards", async () => {
   while (await more.isVisible()) await more.click();
   const projects = await mark(page);
   // Created through the API (not the page), as from another tab.
-  const created = await mutate<Schema["Project"]>(
-    page,
-    "/projects",
-    {
-      name: "Dashboard " + suffix,
-      path: "dashboard-" + suffix,
-      visibility: "private",
-      namespace_id: group.namespace_id,
-    } satisfies Schema["CreateProject"],
-  );
+  const created = await mutate<Schema["Project"]>(page, "/projects", {
+    name: "Dashboard " + suffix,
+    path: "dashboard-" + suffix,
+    visibility: "private",
+    namespace_id: group.namespace_id,
+  } satisfies Schema["CreateProject"]);
   await expect(
     page.getByRole("link", { name: new RegExp(created.name) }).first(),
   ).toBeVisible({ timeout: 15000 });
@@ -424,7 +424,9 @@ test("new projects and groups show on the open dashboards", async () => {
   // The group overview lists its subgroups and projects.
   await page.goto("/" + group.full_path);
   const children = page.getByRole("list", { name: "Subgroups and projects" });
-  await expect(children.getByRole("link", { name: subgroup.name })).toBeVisible();
+  await expect(
+    children.getByRole("link", { name: subgroup.name }),
+  ).toBeVisible();
   await following(page, "group:" + String(group.id));
   const overview = await mark(page);
   const later = await mutate<Schema["Project"]>(page, "/projects", {
@@ -433,8 +435,8 @@ test("new projects and groups show on the open dashboards", async () => {
     visibility: "private",
     namespace_id: group.namespace_id,
   } satisfies Schema["CreateProject"]);
-  await expect(
-    children.getByRole("link", { name: later.name }),
-  ).toBeVisible({ timeout: 15000 });
+  await expect(children.getByRole("link", { name: later.name })).toBeVisible({
+    timeout: 15000,
+  });
   await overview.unchanged();
 });

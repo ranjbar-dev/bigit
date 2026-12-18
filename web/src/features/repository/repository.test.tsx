@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, ApiFailure } from "@/lib/api/client";
@@ -382,4 +383,68 @@ it("shows the last commit as GitLab's header with copy and History", () => {
     screen.getByRole("button", { name: "Show commit description" }),
   );
   expect(screen.getByText("Move every port to localhost.")).toBeDefined();
+});
+it("shows the last commit of each entry and the project information on the home page", () => {
+  const cache = client();
+  cache.setQueryData(
+    ["tree", 19, "main", "", false],
+    page([
+      { id: "1", kind: "tree", name: "src", path: "src", mode: "040000" },
+      { id: "2", kind: "blob", name: "a.txt", path: "a.txt", mode: "100644" },
+    ]),
+  );
+  cache.setQueryData(
+    ["tree-commits", 19, "main", "", 0],
+    [
+      {
+        path: "src",
+        commit_id: "ab".repeat(20),
+        title: "Split the parser",
+        committed_at: "2026-01-02T03:04:05Z",
+      },
+    ],
+  );
+  cache.setQueryData(["languages", 19], { Rust: 100 });
+  cache.setQueryData(["summary", 19], {
+    commit_count: 2798,
+    branch_count: 1,
+    tag_count: 0,
+    repository_size: 2048,
+    readme: null,
+    license: "LICENSE",
+    changelog: null,
+    contributing: null,
+    ci_config: null,
+    created_at: "2024-04-26T10:00:00Z",
+  });
+  vi.spyOn(api, "GET").mockRejectedValue(new ApiFailure(500));
+  mount(<Repository project={project} route={[]} />, cache);
+  const files = screen.getByRole("table", { name: "Repository files" });
+  expect(
+    within(files)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent),
+  ).toEqual(["Name", "Last commit", "Last update"]);
+  expect(
+    within(files)
+      .getByRole("link", { name: "Split the parser" })
+      .getAttribute("href"),
+  ).toBe("/group/release/-/commit/" + "ab".repeat(20));
+  expect(within(files).queryByText("100644")).toBeNull();
+  const info = screen.getByRole("complementary", {
+    name: "Project information",
+  });
+  expect(info.textContent).toContain("2,798 Commits");
+  expect(info.textContent).toContain("1 Branch");
+  expect(info.textContent).toContain("2.0 KiB");
+  expect(
+    within(info).getByRole("link", { name: "LICENSE" }).getAttribute("href"),
+  ).toBe("/group/release/-/blob/main/LICENSE");
+  expect(
+    within(info)
+      .getByRole("link", { name: "Add CHANGELOG" })
+      .getAttribute("href"),
+  ).toBe("/group/release/-/new/main?file_name=CHANGELOG.md");
+  expect(within(info).queryByRole("link", { name: "Add LICENSE" })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Repository" })).toBeNull();
 });

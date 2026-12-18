@@ -3727,6 +3727,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/repository/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/repository/tags": {
         parameters: {
             query?: never;
@@ -3767,6 +3783,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/repository/tree/commits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tree_commits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7645,6 +7677,29 @@ export interface components {
             protected: boolean;
             target: string;
         };
+        /** @description The "Project information" of a repository's home page, for its default branch. */
+        RepositorySummary: {
+            /** Format: int64 */
+            branch_count: number;
+            changelog?: string | null;
+            /** @description The CI/CD configuration file that pipelines use. */
+            ci_config?: string | null;
+            /** Format: int64 */
+            commit_count: number;
+            contributing?: string | null;
+            /** @description When the project was created. */
+            created_at: string;
+            license?: string | null;
+            /** @description Paths of well-known files in the root directory; `null` when missing. */
+            readme?: string | null;
+            /**
+             * Format: int64
+             * @description Bytes of Git objects on disk.
+             */
+            repository_size: number;
+            /** Format: int64 */
+            tag_count: number;
+        };
         ResetPassword: {
             password: string;
             token: string;
@@ -8218,6 +8273,14 @@ export interface components {
         TransferProject: {
             /** Format: int64 */
             namespace_id: number;
+        };
+        /** @description The newest commit that touched one entry of a directory. */
+        TreeCommit: {
+            commit_id: string;
+            committed_at: string;
+            /** @description The entry's path, as in `TreeEntry`. */
+            path: string;
+            title: string;
         };
         TreeEntry: {
             id: string;
@@ -25310,6 +25373,41 @@ export interface operations {
             };
         };
     };
+    summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositorySummary"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     tags: {
         parameters: {
             query?: {
@@ -25568,6 +25666,54 @@ export interface operations {
             };
             /** @description Too large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tree_commits: {
+        parameters: {
+            query?: {
+                ref?: string;
+                path?: string;
+                cursor?: string;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last commit of each entry, in the order of the tree */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreeCommit"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

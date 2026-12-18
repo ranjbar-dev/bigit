@@ -2,7 +2,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileWarning, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -244,9 +244,11 @@ function NewFile({
 }) {
   const finish = useFinish(project, reference);
   const branch = useIsBranch(project, reference);
-  const [name, setName] = useState("");
+  // `?file_name=` suggests a name, as in GitLab ("Add LICENSE").
+  const suggested = useSearchParams().get("file_name") ?? "";
+  const [name, setName] = useState(suggested);
   const [content, setContent] = useState("");
-  useUnsavedChanges(!!(name || content));
+  useUnsavedChanges(name !== suggested || !!content);
   if (branch.isPending) return <Loading variant="page" />;
   if (branch.isError)
     return <Retry error={branch.error} refetch={branch.refetch} />;

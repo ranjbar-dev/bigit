@@ -18,13 +18,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pickerInvalidations, type PickerUser } from "@/features/users/queries";
 import { UserPicker } from "@/features/users/user-picker";
 import {
-  BookMarked,
   ChevronRight,
   FolderPlus,
   Lock,
   Plus,
   Users,
   UsersRound,
+  BookMarked,
 } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
@@ -743,6 +743,7 @@ export function Overview({
     );
   const full = "/" + item.full_path;
   const segments = item.full_path.split("/");
+  const home = "visibility" in item && !members && !route.length;
   return (
     <div className="grid min-w-0 gap-5">
       {(members || !("visibility" in item)) && (
@@ -785,100 +786,78 @@ export function Overview({
           )}
         </ol>
       </nav>
-      <Section
-        title={item.name}
-        description={
-          "archived" in item && item.archived
-            ? "Archived · This project is read-only."
-            : members
-              ? item.access_level === 50
-                ? "Manage direct members and their access levels."
-                : "Direct members and their access levels."
-              : undefined
-        }
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {item.access_level >= ("visibility" in item ? 40 : 50) && (
+      {home ? (
+        <Repository project={item} route={route} />
+      ) : (
+        <Section
+          title={item.name}
+          description={
+            "archived" in item && item.archived
+              ? "Archived · This project is read-only."
+              : members
+                ? item.access_level === 50
+                  ? "Manage direct members and their access levels."
+                  : "Direct members and their access levels."
+                : undefined
+          }
+          actions={
+            <div className="flex flex-wrap gap-2">
+              {item.access_level >= ("visibility" in item ? 40 : 50) && (
+                <Button variant="outline" asChild>
+                  <Link href={full + "/-/settings/general"}>Settings</Link>
+                </Button>
+              )}
               <Button variant="outline" asChild>
-                <Link href={full + "/-/settings/general"}>Settings</Link>
+                <Link href={members ? full : full + "/-/settings/members"}>
+                  <Users />
+                  {members ? "Overview" : "Members"}
+                </Link>
               </Button>
-            )}
-            <Button variant="outline" asChild>
-              <Link href={members ? full : full + "/-/settings/members"}>
-                <Users />
-                {members ? "Overview" : "Members"}
-              </Link>
-            </Button>
-          </div>
-        }
-      >
-        {members ? (
-          <Members item={item} />
-        ) : "visibility" in item ? (
-          <>
+            </div>
+          }
+        >
+          {members ? (
+            <Members item={item} />
+          ) : "visibility" in item ? (
             <Repository project={item} route={route} />
-            {!route.length && (
+          ) : (
+            <>
               <Panel className="grid gap-4">
-                <h2 className="flex items-center gap-2 font-semibold">
-                  <BookMarked size={18} />
-                  Project overview
-                </h2>
-                <dl className="flex flex-wrap gap-10">
-                  <div>
-                    <dt className="text-sm text-muted">Project ID</dt>
-                    <dd className="mt-1 font-mono">{item.id}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted">Visibility</dt>
-                    <dd className="mt-1 capitalize">{item.visibility}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted">Your access level</dt>
-                    <dd className="mt-1">
-                      {roles.get(item.access_level) ?? "Internal access"}
-                    </dd>
-                  </div>
-                </dl>
-              </Panel>
-            )}
-          </>
-        ) : (
-          <>
-            <Panel className="grid gap-4">
-              <h2 className="font-semibold">Group overview</h2>
-              {item.description && <p>{item.description}</p>}
-              <p className="text-muted">
-                {item.limited
-                  ? "You are not a member of this group. You can see it because you are a member of a project or subgroup in it, so only those are listed."
-                  : "Your access level · " +
-                    (roles.get(item.access_level) ?? "None")}
-              </p>
-              {item.access_level >= 40 && (
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild>
-                    <Link
-                      href={
-                        "/projects/new?namespace=" + String(item.namespace_id)
-                      }
-                    >
-                      <Plus />
-                      New project
-                    </Link>
-                  </Button>
-                  {item.full_path.split("/").length < 10 && (
-                    <Button asChild variant="outline">
-                      <Link href={"/groups/new?parent=" + String(item.id)}>
-                        New subgroup
+                <h2 className="font-semibold">Group overview</h2>
+                {item.description && <p>{item.description}</p>}
+                <p className="text-muted">
+                  {item.limited
+                    ? "You are not a member of this group. You can see it because you are a member of a project or subgroup in it, so only those are listed."
+                    : "Your access level · " +
+                      (roles.get(item.access_level) ?? "None")}
+                </p>
+                {item.access_level >= 40 && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild>
+                      <Link
+                        href={
+                          "/projects/new?namespace=" + String(item.namespace_id)
+                        }
+                      >
+                        <Plus />
+                        New project
                       </Link>
                     </Button>
-                  )}
-                </div>
-              )}
-            </Panel>
-            <GroupChildren group={item} />
-          </>
-        )}
-      </Section>
+                    {item.full_path.split("/").length < 10 && (
+                      <Button asChild variant="outline">
+                        <Link href={"/groups/new?parent=" + String(item.id)}>
+                          New subgroup
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </Panel>
+              <GroupChildren group={item} />
+            </>
+          )}
+        </Section>
+      )}
     </div>
   );
 }

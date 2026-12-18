@@ -14,7 +14,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { api, read } from "@/lib/api/client";
+import { api, read, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, Panel, Retry } from "@/features/shared/form";
@@ -22,7 +22,8 @@ import { Loading } from "@/components/ui/spinner";
 import { LoadMore } from "@/features/shared/pages";
 import { DownloadFile, FileView } from "./file";
 import { History } from "./history";
-import { useTree } from "./pages";
+import { useTree, useTreeCommits } from "./pages";
+import { useFormat } from "@/features/shared/format";
 import { RefSelector } from "./ref-selector";
 import { useShortcuts } from "@/features/shortcuts/provider";
 import { cloneUrls } from "@/features/content/ui";
@@ -299,10 +300,88 @@ export function Languages({ project }: { project: Project }) {
   );
 }
 
+/** One row of the file table: name, last commit and when it was made. */
+function EntryRow({
+  browse,
+  entry,
+  commit,
+}: {
+  browse: Browse;
+  entry: Models["TreeEntry"];
+  commit?: Models["TreeCommit"];
+}) {
+  const { project, revision } = browse;
+  const format = useFormat();
+  const Icon =
+    entry.kind === "tree" ? Folder : entry.kind === "commit" ? GitFork : File;
+  const name = (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <Icon
+        size={16}
+        aria-hidden
+        className={
+          entry.kind === "tree" ? "shrink-0 text-accent" : "shrink-0 text-muted"
+        }
+      />
+      <span className="truncate">{entry.name}</span>
+      {entry.kind === "commit" && (
+        <span className="font-mono text-xs text-muted">
+          @ {entry.id.slice(0, 8)}
+        </span>
+      )}
+    </span>
+  );
+  return (
+    <tr className="hover:bg-indigo-500/5">
+      <td className="px-4 py-2.5">
+        {entry.kind === "commit" || !validParts(entry.path.split("/")) ? (
+          name
+        ) : (
+          <Link
+            className="block min-w-0 hover:text-accent hover:underline"
+            title={entry.name}
+            href={link(
+              project,
+              entry.kind === "tree" ? "tree" : "blob",
+              revision,
+              entry.path,
+            )}
+            prefetch={false}
+          >
+            {name}
+          </Link>
+        )}
+      </td>
+      <td className="hidden px-4 py-2.5 sm:table-cell">
+        {commit && (
+          <Link
+            className="block truncate text-muted hover:text-accent hover:underline"
+            title={commit.title}
+            href={link(project, "commit", commit.commit_id)}
+            prefetch={false}
+          >
+            {commit.title || commit.commit_id.slice(0, 8)}
+          </Link>
+        )}
+      </td>
+      <td className="px-4 py-2.5 text-right whitespace-nowrap text-muted">
+        {commit && (
+          <time
+            dateTime={commit.committed_at}
+            title={format.dateTime(commit.committed_at)}
+          >
+            {format.relative(commit.committed_at)}
+          </time>
+        )}
+      </td>
+    </tr>
+  );
+}
+
 export function Tree({ browse, home }: { browse: Browse; home: boolean }) {
   const { project, path, revision } = browse;
   const list = useTree(browse);
-  const [details, setDetails] = useState("");
+  const commits = useTreeCommits(browse, list.items.length);
   if (list.isPending) return <Loading variant="page" />;
   if (list.error) return <Retry error={list.error} refetch={list.refetch} />;
   if (!list.items.length)
@@ -326,95 +405,62 @@ export function Tree({ browse, home }: { browse: Browse; home: boolean }) {
   return (
     <>
       <History browse={browse} latest />
-      <Panel className="p-0 sm:p-0">
-        <ul aria-label="Repository files" className="divide-y divide-line">
-          {path && (
-            <li>
-              <Link
-                href={link(
-                  project,
-                  "tree",
-                  revision,
-                  path.split("/").slice(0, -1).join("/"),
-                )}
-                className="block px-4 py-2 text-accent"
+      <Panel className="overflow-hidden p-0 sm:p-0">
+        <table
+          aria-label="Repository files"
+          className="w-full table-fixed text-left"
+        >
+          <thead className="border-b border-line bg-zinc-100/70 dark:bg-zinc-800/60">
+            <tr>
+              <th scope="col" className="px-4 py-2.5 font-semibold sm:w-2/5">
+                Name
+              </th>
+              <th
+                scope="col"
+                className="hidden px-4 py-2.5 font-semibold sm:table-cell"
               >
-                ..
-              </Link>
-            </li>
-          )}
-          {list.items.map((entry) => {
-            const Icon =
-              entry.kind === "tree"
-                ? Folder
-                : entry.kind === "commit"
-                  ? GitFork
-                  : File;
-            const name = (
-              <span className="flex min-w-0 items-center gap-3">
-                <Icon
-                  size={16}
-                  className={
-                    entry.kind === "tree"
-                      ? "shrink-0 text-accent"
-                      : "shrink-0 text-muted"
-                  }
-                />
-                <span className="wrap-anywhere">{entry.name}</span>
-              </span>
-            );
-            return (
-              <li
-                key={entry.path}
-                className="flex flex-wrap items-center gap-3 px-4 py-2.5 hover:bg-indigo-500/5"
+                Last commit
+              </th>
+              <th
+                scope="col"
+                className="w-32 px-4 py-2.5 text-right font-semibold sm:w-36"
               >
-                {entry.kind === "commit" ||
-                !validParts(entry.path.split("/")) ? (
-                  name
-                ) : (
+                Last update
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {path && (
+              <tr>
+                <td colSpan={3}>
                   <Link
-                    className="min-w-0 hover:text-accent hover:underline"
                     href={link(
                       project,
-                      entry.kind === "tree" ? "tree" : "blob",
+                      "tree",
                       revision,
-                      entry.path,
+                      path.split("/").slice(0, -1).join("/"),
                     )}
-                    prefetch={false}
+                    aria-label="Parent directory"
+                    className="block px-4 py-2.5 text-accent"
                   >
-                    {name}
+                    ..
                   </Link>
-                )}
-                <span className="ml-auto font-mono text-xs text-muted">
-                  {entry.kind === "commit" ? entry.id.slice(0, 8) : entry.mode}
-                </span>
-                {validParts(entry.path.split("/")) && (
-                  <button
-                    type="button"
-                    aria-label={"Last commit for " + entry.name}
-                    className="text-xs font-medium text-accent hover:underline"
-                    aria-expanded={details === entry.path}
-                    onClick={() => {
-                      setDetails(details === entry.path ? "" : entry.path);
-                    }}
-                  >
-                    Last commit
-                  </button>
-                )}
-                {details === entry.path && (
-                  <div className="w-full">
-                    <History browse={{ ...browse, path: entry.path }} latest />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                </td>
+              </tr>
+            )}
+            {list.items.map((entry) => (
+              <EntryRow
+                key={entry.path}
+                browse={browse}
+                entry={entry}
+                commit={commits.get(entry.path)}
+              />
+            ))}
+          </tbody>
+        </table>
       </Panel>
       <LoadMore list={list} />
       {readme && <FileView browse={{ ...browse, path: readme.path }} preview />}
-      {/* After the README: languages load on their own and must not push it down. */}
-      {home && <Languages project={project} />}
     </>
   );
 }

@@ -95,6 +95,54 @@ fn date(seconds: i64) -> Result<String> {
         .format(&Rfc3339)
         .map_err(|_| Error::Invalid)
 }
+/// How much a repository holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Statistics {
+    pub commits: u64,
+    pub branches: u64,
+    pub tags: u64,
+    /// Objects on disk, loose and packed.
+    pub bytes: u64,
+}
+
+/// Counts branches, tags and stored bytes, and the commits reachable from `head`.
+pub fn statistics(root: &Path, head: Option<ObjectId>) -> Result<Statistics> {
+    let number = |text: &str| text.trim().parse::<u64>().map_err(|_| Error::Storage);
+    let refs = |prefix: &str| -> Result<u64> {
+        let out = bounded(
+            command(root).args(["for-each-ref", "--format=x", prefix]),
+            16 * 1024 * 1024,
+        )?;
+        Ok(out.iter().filter(|b| **b == b'x').count() as u64)
+    };
+    let commits = match head {
+        Some(id) => {
+            let out = bounded(
+                command(root).args(["rev-list", "--count", &id.to_string(), "--"]),
+                64,
+            )?;
+            number(std::str::from_utf8(&out).map_err(|_| Error::Storage)?)?
+        }
+        None => 0,
+    };
+    let objects = bounded(command(root).args(["count-objects", "-v"]), 4096)?;
+    let mut kib = 0;
+    for line in String::from_utf8_lossy(&objects).lines() {
+        if let Some(("size" | "size-pack", value)) = line.split_once(':') {
+            kib += number(value)?;
+        }
+    }
+    Ok(Statistics {
+        commits,
+        branches: refs("refs/heads/")?,
+        tags: refs("refs/tags/")?,
+        bytes: kib * 1024,
+    })
+}
+
+/// Git processes that look up last commits at the same time, per request.
+const LAST_COMMIT_JOBS: usize = 4;
+
 pub struct Reader<'a> {
     repo: Repository,
     root: &'a Path,
@@ -284,6 +332,39 @@ impl<'a> Reader<'a> {
             committer_email: c.email.to_string(),
             committed_at: date(c.time().map_err(|_| Error::Invalid)?.seconds)?,
         })
+    }
+    /// The newest commit reachable from `head` that touched each of `paths` (as Gitaly
+    /// does it: one path-limited walk per entry, a few at a time).
+    pub fn last_commits(&self, head: ObjectId, paths: &[String]) -> Result<Vec<Commit>> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        if !paths.iter().all(|p| path_valid(p)) {
+            return Err(Error::Invalid);
+        }
+        let (root, head) = (self.root, head.to_string());
+        let find = |path: &String| -> Result<ObjectId> {
+            let out = bounded(
+                command(root).args(["rev-list", "--max-count=1", &head, "--", path]),
+                64,
+            )?;
+            let id = std::str::from_utf8(&out).map_err(|_| Error::Storage)?;
+            ObjectId::from_hex(id.trim().as_bytes()).map_err(|_| Error::Missing)
+        };
+        let size = paths.len().div_ceil(LAST_COMMIT_JOBS);
+        let ids = std::thread::scope(|scope| {
+            let jobs: Vec<_> = paths
+                .chunks(size)
+                .map(|chunk| scope.spawn(|| chunk.iter().map(find).collect::<Result<Vec<_>>>()))
+                .collect();
+            jobs.into_iter()
+                .map(|job| job.join().map_err(|_| Error::Storage)?)
+                .collect::<Result<Vec<_>>>()
+        })?;
+        ids.into_iter()
+            .flatten()
+            .map(|id| self.commit(id))
+            .collect()
     }
     pub fn commits(
         &self,

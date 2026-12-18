@@ -226,12 +226,7 @@ test("invite, secure an account and grant access to a private nested project", a
       expect(await status(memberPage, resource)).toBe(404);
     });
     await test.step("Grant Developer access in the member editor", async () => {
-      await ownerPage
-        .getByRole("link", { name: "Members", exact: true })
-        .click();
-      await ownerPage.waitForURL(
-        "/" + created.full_path + "/-/settings/members",
-      );
+      await ownerPage.goto("/" + created.full_path + "/-/settings/members");
       // The list of users is shown before typing; the search narrows it.
       await chooseUser(ownerPage, "User", member.username);
       await expect(

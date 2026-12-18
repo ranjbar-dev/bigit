@@ -2,6 +2,24 @@ use sqlx::{PgPool, Postgres, Result, Transaction};
 pub mod children;
 pub mod groups;
 pub mod lifecycle;
+/// Facts of a project that its repository page shows.
+pub struct ProjectFacts {
+    pub ci_config_path: String,
+    pub created_at: String,
+}
+
+pub async fn project_facts(pool: &PgPool, id: i64) -> Result<Option<ProjectFacts>> {
+    sqlx::query_as!(
+        ProjectFacts,
+        r#"SELECT ci_config_path,
+            to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!"
+        FROM projects WHERE id=$1 AND deleted_at IS NULL"#,
+        id
+    )
+    .fetch_optional(pool)
+    .await
+}
+
 #[cfg(test)]
 mod tests;
 

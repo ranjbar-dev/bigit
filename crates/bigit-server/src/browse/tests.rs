@@ -57,6 +57,8 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
     let base = format!("/projects/{id}/repository");
     for path in [
         "tree",
+        "tree/commits",
+        "summary",
         "files/README.md",
         "files/README.md/raw",
         "commits",
@@ -125,6 +127,27 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
                 let value: Value = serde_json::from_slice(&bytes).unwrap();
                 match path {
                     "tree" => assert_eq!(value.as_array().unwrap().len(), 3),
+                    "tree/commits" => {
+                        assert_eq!(value.as_array().unwrap().len(), 3);
+                        assert!(
+                            value
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .all(|e| e["commit_id"] == sha)
+                        );
+                        assert_eq!(value[2]["path"], "README.md");
+                    }
+                    "summary" => {
+                        assert_eq!(value["commit_count"], 1);
+                        assert_eq!(value["branch_count"], 1);
+                        assert_eq!(value["tag_count"], 0);
+                        assert!(value["repository_size"].is_u64());
+                        assert_eq!(value["readme"], "README.md");
+                        assert_eq!(value["license"], "LICENSE");
+                        assert!(value["changelog"].is_null() && value["ci_config"].is_null());
+                        assert!(value["created_at"].as_str().unwrap().ends_with('Z'));
+                    }
                     "files/README.md" => {
                         assert_eq!(value["rendered_html"], "<h1>App</h1>\n");
                         assert_eq!(
@@ -171,6 +194,21 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
     )
     .await;
     assert_eq!(first.headers()["x-next-cursor"], "1");
+    let page = |query: &str| {
+        let url = format!("{base}/tree/commits?{query}");
+        let (pool, owner) = (&pool, &owner);
+        async move { request(pool, "GET", &url, Some(owner), None, Value::Null).await }
+    };
+    assert_eq!(page("per_page=1").await.headers()["x-next-cursor"], "1");
+    assert!(
+        !page("cursor=1")
+            .await
+            .headers()
+            .contains_key("x-next-cursor")
+    );
+    assert_eq!(page("per_page=26").await.status(), 400);
+    assert_eq!(page("path=..%2Fx").await.status(), 400);
+    assert_eq!(page("ref=nope").await.status(), 404);
     for unsafe_path in ["..%2Fconfig", "%2Fetc%2Fpasswd", "a%5C..%5Cb"] {
         assert_eq!(
             request(
@@ -230,6 +268,8 @@ async fn internal_code_is_hidden_from_anonymous_callers(pool: PgPool) {
     let base = format!("/projects/{id}/repository");
     for path in [
         "tree",
+        "tree/commits",
+        "summary",
         "files/README.md",
         "files/README.md/raw",
         "commits",
