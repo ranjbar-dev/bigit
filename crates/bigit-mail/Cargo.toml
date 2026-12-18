@@ -11,6 +11,10 @@ workspace = true
 # An in-memory transport for tests of crates that send mail (never enabled in builds).
 capture = []
 
+[[example]]
+name = "preview"
+required-features = ["capture"]
+
 [dependencies]
 bigit-core.workspace = true
 lettre = {version="0.11", default-features=false, features=["builder","smtp-transport","tokio1-rustls-tls"]}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM jobs WHERE kind IN ('telegram_event','telegram_send')\n        AND state IN ('completed','dead') AND updated_at<now()-make_interval(days=>$1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a95d42d318f93b751a94fd7a4b30277dbef3ae87333576502ca78be0e5235756"
+}

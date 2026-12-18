@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 use lettre::{
     Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
-    message::MultiPart,
     transport::smtp::{
         AsyncSmtpTransportBuilder,
         authentication::Credentials,
@@ -69,30 +68,179 @@ pub fn invite_url(token: &SecretString) -> SecretString {
     format!("{}/invite/{}", origin(), token.expose_secret()).into()
 }
 
-/// The text as minimal HTML: one paragraph per block, with a line that is only a link
-/// turned into an anchor showing its full address.
-fn html(text: &str) -> String {
-    let blocks: String = text
-        .split("\n\n")
-        .map(str::trim)
-        .filter(|block| !block.is_empty())
-        .map(|block| {
-            let safe = block
-                .replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-                .replace('"', "&quot;");
-            if block.starts_with(&origin()) && !block.contains(char::is_whitespace) {
-                format!("<p><a href=\"{safe}\">{safe}</a></p>\n")
-            } else {
-                format!("<p>{safe}</p>\n")
-            }
-        })
-        .collect();
-    format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>BiGit</title></head>\n\
-         <body style=\"font-family:sans-serif;font-size:14px;line-height:1.5\">\n{blocks}</body>\n</html>\n"
-    )
+/// Subject and text of the security messages that carry no link. Also sent to a connected
+/// Telegram account.
+pub fn alert(event: &str) -> Option<(&'static str, &'static str)> {
+    Some(match event {
+        "email_changed" => (
+            "BiGit email address changed",
+            "Your primary email address was changed. Other sessions have been signed out. If you did not request this change, contact your administrator.",
+        ),
+        "password_changed" => (
+            "BiGit password changed",
+            "Your password was changed and your other sessions have been signed out. Contact your administrator if this was unexpected.",
+        ),
+        "impersonation" => (
+            "BiGit administrator access",
+            "An administrator started a read-only session for your account. You can review and revoke active sessions in your security settings.",
+        ),
+        "factors_reset" => (
+            "BiGit two-factor authentication reset",
+            "An administrator reset your two-factor authentication. All sessions and personal access tokens have been revoked. Contact your administrator if this was unexpected.",
+        ),
+        "admin_granted" => (
+            "BiGit administrator access granted",
+            "An administrator gave your account administrator access to this BiGit instance. Contact your administrator if this was unexpected.",
+        ),
+        "admin_revoked" => (
+            "BiGit administrator access removed",
+            "An administrator removed administrator access from your account. Your account is now a regular account.",
+        ),
+        "email_set_by_admin" => (
+            "BiGit email address changed by an administrator",
+            "An administrator set this address as the primary email address of your BiGit account. All sessions have been signed out. Contact your administrator if this was unexpected.",
+        ),
+        "passkey_changed" => (
+            "BiGit passkeys changed",
+            "A passkey was added to or removed from your account. Review your security settings and contact your administrator if this was unexpected.",
+        ),
+        "keys_changed" => (
+            "BiGit keys changed",
+            "An SSH or GPG key was added to or removed from your account. Review your keys and contact your administrator if this was unexpected.",
+        ),
+        "new_token" => (
+            "New BiGit personal access token",
+            "A personal access token was created for your account. If this was unexpected, revoke it in your profile and contact your administrator.",
+        ),
+        "token_expiry" => (
+            "BiGit personal access token expiring",
+            "A personal access token expires in seven days. Review your tokens in your BiGit profile.",
+        ),
+        "lock" => (
+            "Your BiGit account was locked",
+            "Too many failed attempts locked your account for 30 minutes. Contact your administrator if you did not try to sign in.",
+        ),
+        "login" => (
+            "New sign-in to BiGit",
+            "Your account was used to sign in. If this was unexpected, revoke the session and contact your administrator.",
+        ),
+        "totp" => (
+            "BiGit two-factor authentication enabled",
+            "Two-factor authentication was enabled for your account. Contact your administrator if this was unexpected.",
+        ),
+        "totp_disabled" => (
+            "BiGit two-factor authentication disabled",
+            "The authenticator app (TOTP) was removed from your account and its recovery codes no longer work. Your other sessions have been signed out. Contact your administrator if this was unexpected.",
+        ),
+        "recovery_codes" => (
+            "BiGit recovery codes regenerated",
+            "New two-factor recovery codes were generated for your account; the previous codes no longer work. Contact your administrator if this was unexpected.",
+        ),
+        "telegram_connected" => (
+            "Telegram connected to your BiGit account",
+            "A Telegram account was connected and now receives your notifications. If this was unexpected, disconnect it in your profile and contact your administrator.",
+        ),
+        _ => return None,
+    })
+}
+
+/// Where a security message's button leads: the page that shows what changed.
+fn review(event: &str) -> Option<(&'static str, &'static str)> {
+    Some(match event {
+        "login" | "impersonation" => ("Review active sessions", "/-/profile/sessions"),
+        "keys_changed" => ("Review SSH keys", "/-/profile/ssh-keys"),
+        "new_token" | "token_expiry" => ("Review access tokens", "/-/profile/tokens"),
+        "factors_reset" | "passkey_changed" | "totp" | "totp_disabled" | "recovery_codes" => {
+            ("Review security settings", "/-/profile/security")
+        }
+        "telegram_connected" => ("Review Telegram settings", "/-/profile/telegram"),
+        _ => return None,
+    })
+}
+
+/// Subject and content of an account email.
+fn account_page(
+    name: Option<&str>,
+    event: &str,
+    token: Option<&SecretString>,
+) -> Result<(&'static str, Page), MailError> {
+    let greeting = name.map(str::to_owned);
+    if let Some(token) = token {
+        let token = token.expose_secret();
+        let (subject, heading, intro, button, url, outro) = match event {
+            "confirm_email" => (
+                "Confirm your BiGit email address",
+                "Confirm your email address",
+                "You asked to use this address for your BiGit account. Sign in to that account and open the link below within 30 minutes to confirm it.",
+                "Confirm email address",
+                format!("{}/-/profile/account#confirm_email={token}", origin()),
+                "If you did not ask for this, you can ignore this email. Nothing changes until the address is confirmed.",
+            ),
+            "reset" => (
+                "Reset password instructions",
+                "Reset your password",
+                "Someone, hopefully you, asked to reset the password of your BiGit account. To choose a new password, open the link below within 30 minutes.",
+                "Choose a new password",
+                format!("{}/password/reset#{token}", origin()),
+                "If you did not ask for this, you can ignore this email. Your password stays the same until you open the link and choose a new one.",
+            ),
+            "invitation" => (
+                "Your BiGit invitation",
+                "Welcome to BiGit",
+                "An administrator created a BiGit account for you. Open the link below within 24 hours to choose a password and finish setting it up.",
+                "Set up your account",
+                format!("{}/invite/{token}", origin()),
+                "If you did not expect an invitation, you can ignore this email.",
+            ),
+            _ => return Err(MailError::Configuration),
+        };
+        return Ok((
+            subject,
+            Page {
+                heading: heading.into(),
+                greeting,
+                intro: vec![intro.into()],
+                button: Some((button.into(), url)),
+                show_address: true,
+                outro: vec![outro.into()],
+                footer: "You are receiving this email because this address was entered for a BiGit account."
+                    .into(),
+                ..Page::default()
+            },
+        ));
+    }
+    if event == "pipeline_failed" {
+        return Ok((
+            "BiGit pipeline failed",
+            Page {
+                tone: Tone::Bad,
+                heading: "Your pipeline has failed".into(),
+                greeting,
+                intro: vec![
+                    "A pipeline you started has failed. Open BiGit to see the failed jobs.".into(),
+                ],
+                button: Some(("Open BiGit".into(), format!("{}/dashboard", origin()))),
+                footer: "You are receiving this email because you started this pipeline.".into(),
+                settings: true,
+                ..Page::default()
+            },
+        ));
+    }
+    let (subject, text) = alert(event).ok_or(MailError::Configuration)?;
+    Ok((
+        subject,
+        Page {
+            heading: subject.into(),
+            greeting,
+            intro: vec![text.into()],
+            button: review(event)
+                .map(|(label, path)| (label.into(), format!("{}{path}", origin()))),
+            footer:
+                "This is a security notification about your BiGit account. It can’t be turned off."
+                    .into(),
+            ..Page::default()
+        },
+    ))
 }
 
 enum Transport {
@@ -164,53 +312,22 @@ impl Mailer {
         })
     }
 
+    /// Send an account email. `name` is the recipient's, for the greeting.
     pub async fn send(
         &self,
         email: &str,
+        name: Option<&str>,
         event: &str,
         token: Option<&SecretString>,
     ) -> Result<(), MailError> {
-        let (subject,message)=match (event,token){
-            ("confirm_email",Some(token))=>("Confirm your BiGit email address",format!(
-                "Sign in to the BiGit account that requested this change and open this link within 30 minutes. If you did not request this change, ignore this email.\n\n{}/-/profile/account#confirm_email={}\n",
-                origin(),token.expose_secret())),
-            ("email_changed",None)=>("BiGit email address changed","Your primary email address was changed. Other sessions have been signed out. If you did not request this change, contact your administrator immediately.".into()),
-            ("reset",Some(token))=>("Reset password instructions",format!(
-                "Hello,\n\nSomeone, hopefully you, asked to reset the password of the BiGit account registered with this email address. To choose a new password, open this link within 30 minutes:\n\n{}/password/reset#{}\n\nIf you did not ask for this, you can ignore this email. Your password stays the same until you open the link and choose a new one.\n",
-                origin(),token.expose_secret())),
-            ("password_changed",None)=>("BiGit password changed","Your password was changed and your other sessions have been signed out. Contact your administrator if this was unexpected.".into()),
-            ("impersonation",None)=>("BiGit administrator access","An administrator started a read-only session for your account. You can review and revoke active sessions in your security settings.".into()),
-            ("factors_reset",None)=>("BiGit two-factor authentication reset","An administrator reset your two-factor authentication. All sessions and personal access tokens have been revoked. Contact your administrator if this was unexpected.".into()),
-            ("admin_granted",None)=>("BiGit administrator access granted","An administrator gave your account administrator access to this BiGit instance. Contact your administrator if this was unexpected.".into()),
-            ("admin_revoked",None)=>("BiGit administrator access removed","An administrator removed administrator access from your account. Your account is now a regular account.".into()),
-            ("email_set_by_admin",None)=>("BiGit email address changed by an administrator","An administrator set this address as the primary email address of your BiGit account. All sessions have been signed out. Contact your administrator if this was unexpected.".into()),
-            ("passkey_changed",None)=>("BiGit passkeys changed","A passkey was added to or removed from your account. Review your security settings and contact your administrator if this was unexpected.".into()),
-            ("keys_changed",None)=>("BiGit keys changed","An SSH or GPG key was added to or removed from your account. Review your keys and contact your administrator if this was unexpected.".into()),
-            ("new_token",None)=>("New BiGit personal access token","A personal access token was created for your account. If this was unexpected, revoke it in your profile and contact your administrator.".into()),
-            ("token_expiry",None)=>("BiGit personal access token expiring","A personal access token expires in seven days. Review your tokens in your BiGit profile.".into()),
-            ("invitation",Some(token))=>("Your BiGit invitation",format!("Use this link within 24 hours to set up your account.\n\n{}\n",invite_url(token).expose_secret())),
-            ("lock",None)=>("Your BiGit account was locked","Too many failed attempts locked your account for 30 minutes. Contact your administrator if you did not try to sign in.".into()),
-            ("login",None)=>("New sign-in to BiGit","Your account was used to sign in. If this was unexpected, revoke the session and contact your administrator.".into()),
-            ("totp",None)=>("BiGit two-factor authentication enabled","Two-factor authentication was enabled for your account. Contact your administrator if this was unexpected.".into()),
-            ("totp_disabled",None)=>("BiGit two-factor authentication disabled","The authenticator app (TOTP) was removed from your account and its recovery codes no longer work. Your other sessions have been signed out. Contact your administrator if this was unexpected.".into()),
-            ("recovery_codes",None)=>("BiGit recovery codes regenerated","New two-factor recovery codes were generated for your account; the previous codes no longer work. Contact your administrator if this was unexpected.".into()),
-            ("pipeline_failed",None)=>("BiGit pipeline failed",format!("A pipeline you started has failed. Open BiGit to see the failed jobs.\n\n{}/dashboard\n",origin())),
-            _=>return Err(MailError::Configuration)
-        };
+        let (subject, page) = account_page(name, event, token)?;
         let mail = Message::builder()
             .from(self.from.clone())
             .to(email.parse().map_err(|_| MailError::Configuration)?)
             .subject(subject)
             .header(notification::AutoSubmitted("auto-generated".into()))
             .header(notification::AutoResponseSuppress("All".into()))
-            .multipart(MultiPart::alternative_plain_html(
-                format!(
-                    "{}\n\n-- \nBiGit on {}\n",
-                    message.trim_end(),
-                    notification::host()
-                ),
-                html(&format!("{message}\n\nBiGit on {}", notification::host())),
-            ))
+            .multipart(page.body(page.text())?)
             .map_err(|_| MailError::Configuration)?;
         self.deliver(mail).await
     }
@@ -254,19 +371,12 @@ impl Mailer {
 }
 
 pub mod notification;
+mod template;
+use template::{Page, Tone};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn html_escapes_text_and_links_only_whole_link_lines() {
-        let link = format!("{}/password/reset#a-b_c", origin());
-        let page = html(&format!("A <b> & \"c\"\n\n{link}\n\nSee {link}"));
-        assert!(page.contains("<p>A &lt;b&gt; &amp; &quot;c&quot;</p>"));
-        assert!(page.contains(&format!("<p><a href=\"{link}\">{link}</a></p>")));
-        assert_eq!(page.matches("<a ").count(), 1);
-    }
 
     #[cfg(feature = "capture")]
     #[tokio::test]
@@ -279,7 +389,7 @@ mod tests {
             ("confirm_email", "/-/profile/account#confirm_email="),
         ] {
             mailer
-                .send("user@example.test", event, Some(&token))
+                .send("user@example.test", Some("Ann"), event, Some(&token))
                 .await
                 .unwrap();
             let (_, raw) = mailer.captured().await.pop().unwrap();
@@ -291,11 +401,13 @@ mod tests {
             assert!(raw.contains("Content-Type: text/plain; charset=utf-8"));
             assert!(raw.contains("Content-Type: text/html; charset=utf-8"));
             assert!(raw.contains("Auto-Submitted: auto-generated"));
+            assert!(raw.contains("Content-ID: <logo@bigit>") && raw.contains("image/png"));
+            assert_eq!(flat.matches("Hello Ann,").count(), 2);
             let link = format!("{}{path}{}", origin(), token.expose_secret());
             assert_eq!(
                 flat.matches(&link).count(),
-                3,
-                "text, href and label: {flat}"
+                4,
+                "text, button, and the written-out address: {flat}"
             );
         }
     }

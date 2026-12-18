@@ -37,6 +37,7 @@ const SESSION_ONLY: &[&str] = &[
     "GET /-/events/stream",
     "GET /api/v1/user/notification_settings*",
     "PUT /api/v1/user/notification_settings",
+    "* /api/v1/user/telegram*",
     // Session management and credentials bound to the browser.
     "GET /api/v1/user/sessions",
     "DELETE /api/v1/user/sessions/{id}",

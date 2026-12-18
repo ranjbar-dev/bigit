@@ -12,7 +12,7 @@ const USAGE: &str = "usage: bigit-admin init | init-monitoring [--dir DIR] \
 | create-admin --username USER --email EMAIL | runner-registration-token [--output FILE] \
 | search-reindex [--project ID] | generate-key --output FILE \
 | rotate-key --old FILE --new FILE [--check] | backup-keygen --identity FILE --recipient FILE \
-| backup-encrypt --recipient AGE_RECIPIENT | backup-decrypt | audit-verify \
+| telegram-bot < TOKEN_FILE | backup-encrypt --recipient AGE_RECIPIENT | backup-decrypt | audit-verify \
 | audit-export --before YYYY-MM-DD | audit-prune --before YYYY-MM-DD";
 
 #[tokio::main]
@@ -105,6 +105,7 @@ async fn main() -> Result<()> {
             .await?
         }
         "create-admin" => create_admin(rest).await,
+        "telegram-bot" if rest.is_empty() => telegram_bot().await,
         "audit-verify" if rest.is_empty() => {
             if !audit::verify(&pool().await?).await? {
                 std::process::exit(audit::EXIT_BROKEN);
@@ -144,6 +145,27 @@ async fn pool() -> Result<bigit_db::PgPool> {
         .await
         .ok()
         .context("database connection failed")
+}
+
+/// Sets the Telegram notification bot. The token is read from standard input, never from
+/// the command line; it is checked with Telegram and stored sealed.
+async fn telegram_bot() -> Result<()> {
+    let mut token = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin().lock(), &mut token)?;
+    let token = secrecy::SecretString::from(token.trim().to_owned());
+    let bot = bigit_core::telegram::Bot::new()?.identify(&token).await?;
+    let sealed = bigit_crypto::MasterKey::load().await?.seal_column(
+        "telegram_bot",
+        "token_enc",
+        1,
+        token.expose_secret().as_bytes(),
+    )?;
+    bigit_db::telegram::set_bot(&pool().await?, None, &sealed, bot.id, &bot.username)
+        .await
+        .ok()
+        .context("could not store the bot")?;
+    println!("Telegram bot @{} is set", bot.username);
+    Ok(())
 }
 
 async fn create_admin(args: &[String]) -> Result<()> {

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id)\n            VALUES($1,'user.telegram.disconnect','user',$1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "231e58f5970659e8eed83a587a490daaa3a592eb3d8737373d09ce8bd257ef56"
+}

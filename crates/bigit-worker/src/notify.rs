@@ -74,6 +74,7 @@ impl Worker {
         }
         let list: Vec<(i64, &str)> = chosen.iter().map(|(u, r)| (*u, r.as_str())).collect();
         store::fan_out(&self.pool, job.id, &f, &list).await?;
+        self.telegram_noteable(job, &f, action, &chosen).await?;
         Ok(())
     }
 

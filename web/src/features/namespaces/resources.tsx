@@ -579,7 +579,7 @@ function Members({ item }: { item: Resource }) {
                     </Button>
                   </div>
                 )}
-                {canChange(member) && edit?.id === member.user_id && (
+                {canChange(member) && edit && edit.id === member.user_id && (
                   <div className="w-full rounded-lg border border-line p-4">
                     <Form
                       key={String(edit.remove)}

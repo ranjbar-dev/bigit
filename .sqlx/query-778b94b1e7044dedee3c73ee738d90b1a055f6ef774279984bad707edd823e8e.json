@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,details)\n            VALUES($1,'admin.telegram_bot.remove','instance',jsonb_build_object('username',$2::text))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "778b94b1e7044dedee3c73ee738d90b1a055f6ef774279984bad707edd823e8e"
+}

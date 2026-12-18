@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET status=$2,started_at=coalesce(started_at,now()) WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e04c4b22d8aab12edb5bef93111415aef42ccdb3ee765ba31c1b07a60552a578"
+}

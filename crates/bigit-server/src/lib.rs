@@ -13,4 +13,5 @@ pub mod registry_api;
 pub mod remotes;
 pub mod repository;
 pub mod snippet_api;
+pub mod telegram_api;
 pub mod wiki_api;

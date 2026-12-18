@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM telegram_accounts a\n        JOIN telegram_bot b ON b.bot_id=a.bot_id WHERE a.unreachable_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "88817a72886401aba176fd94c2a9c22aa9444067e2b50241ec6e4d4b7ee87494"
+}

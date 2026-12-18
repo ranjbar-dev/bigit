@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM telegram_links WHERE expires_at<now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d323c6bdc4561ea7c2075d2529fe4e34ec83c39a293ac033418af37e88a556ad"
+}

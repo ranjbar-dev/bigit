@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE telegram_accounts SET unreachable_at=now(),updated_at=now()\n        WHERE user_id=$1 AND chat_id=$2 AND unreachable_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a4ff7d917c5e1564043f363719776dde69546bd45ce05531ffdd021cdf0c5df"
+}

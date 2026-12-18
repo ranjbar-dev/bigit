@@ -31,6 +31,7 @@ mod search;
 mod signatures;
 mod snippets;
 mod ssh_keys;
+mod telegram;
 mod templates;
 mod tokens;
 mod transport;
@@ -61,6 +62,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
         schema.merge(bigit_server::remotes::RemotesApi::openapi());
         schema.merge(bigit_server::ai_api::AiApi::openapi());
+        schema.merge(bigit_server::telegram_api::TelegramApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

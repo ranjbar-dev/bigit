@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload,dedup_key)\n        SELECT 'telegram_send',$1::jsonb||jsonb_build_object('user_id',r.u,'event',r.event,\n                'also',r.also,'reason',r.reason),\n            'telegram:'||$2::bigint||':'||r.u\n        FROM unnest($3::bigint[],$4::text[],$5::text[],$6::text[]) AS r(u,reason,event,also)\n        JOIN telegram_accounts a ON a.user_id=r.u AND a.unreachable_at IS NULL\n            AND a.events && ARRAY[r.event,r.also]\n        JOIN telegram_bot b ON b.bot_id=a.bot_id\n        JOIN users usr ON usr.id=r.u AND usr.state='active'\n        WHERE noteable_visible(r.u,$7,$8)\n        ON CONFLICT (dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb",
+        "Int8",
+        "Int8Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "923be99c26deb5a71806ed97424f3e9a603b0c1e354649e59ead232f9a42cda7"
+}

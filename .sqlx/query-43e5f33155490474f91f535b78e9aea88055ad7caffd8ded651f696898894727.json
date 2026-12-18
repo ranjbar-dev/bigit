@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO telegram_bot AS b(id,token_enc,bot_id,username) VALUES(1,$1,$2,$3)\n        ON CONFLICT(id) DO UPDATE SET token_enc=$1,bot_id=$2,username=$3,updated_at=now(),\n            last_update_id=CASE WHEN b.bot_id=$2 THEN b.last_update_id ELSE 0 END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "43e5f33155490474f91f535b78e9aea88055ad7caffd8ded651f696898894727"
+}

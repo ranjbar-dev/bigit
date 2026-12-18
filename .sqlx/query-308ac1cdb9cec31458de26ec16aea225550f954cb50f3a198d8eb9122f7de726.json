@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE telegram_bot SET token_enc=$3 WHERE id=$1 AND token_enc=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "308ac1cdb9cec31458de26ec16aea225550f954cb50f3a198d8eb9122f7de726"
+}

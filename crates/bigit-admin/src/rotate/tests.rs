@@ -183,6 +183,16 @@ async fn seed(pool: &PgPool, old: &MasterKey) -> Seeded {
         .await
         .unwrap(),
     ));
+    ids.push((
+        SealedColumn::TelegramBot,
+        sqlx::query_scalar!(
+            "INSERT INTO telegram_bot(id,token_enc,bot_id,username) VALUES(1,$1,1,'bigit_bot') RETURNING id",
+            SEED
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap(),
+    ));
     assert_eq!(ids.len(), SealedColumn::ALL.len());
     for &(column, id) in &ids {
         let sealed = old
@@ -354,7 +364,7 @@ async fn rotates_every_sealed_value_and_resumes(pool: PgPool) {
 
     // --check only counts.
     let check = run(&pool, &old, &new, true).await.unwrap();
-    assert_eq!(check.sealed_rotated(), 9);
+    assert_eq!(check.sealed_rotated(), 10);
     assert_eq!(check.unreadable(), 1);
     assert_eq!(check.links.rotated, 3);
     assert!(
@@ -380,7 +390,7 @@ async fn rotates_every_sealed_value_and_resumes(pool: PgPool) {
     );
 
     let report = run(&pool, &old, &new, false).await.unwrap();
-    assert_eq!(report.sealed_rotated(), 8);
+    assert_eq!(report.sealed_rotated(), 9);
     assert_eq!(report.unreadable(), 1);
     assert_eq!(report.links.rotated, 3);
     let tally = |c: SealedColumn| report.columns.iter().find(|(x, _)| *x == c).unwrap().1;

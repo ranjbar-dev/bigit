@@ -220,6 +220,16 @@ Do not publish an MX or null MX record. BiGit receives no mail, and a null MX wo
 
 The worker reaches the relay with mandatory STARTTLS. `BIGIT__SMTP__CA_FILE` points it at `mail_ca.pem`, and with that variable set it accepts only certificates that chain to this CA (the public web PKI roots are not trusted for the relay). The worker stays disabled in production until delivery is verified.
 
+### 5.2 Telegram bot
+
+Telegram notifications need a bot that nothing else uses. Create one with @BotFather, then add its token under **Admin area > Settings > Telegram**, or on the host (the token is read from standard input):
+
+```bash
+deploy/release.sh compose exec -T server bigit admin telegram-bot < token-file
+```
+
+The worker needs outbound HTTPS to `api.telegram.org`. No inbound access is required.
+
 ## 6. First administrator
 
 Run these commands in a private terminal. Substitute the administrator's mailbox.

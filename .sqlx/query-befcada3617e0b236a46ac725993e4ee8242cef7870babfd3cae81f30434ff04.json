@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT token_enc,bot_id,username,last_update_id FROM telegram_bot WHERE id=1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "telegram_bot",
+            "name": "token_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "telegram_bot",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "telegram_bot",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_update_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "telegram_bot",
+            "name": "last_update_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "befcada3617e0b236a46ac725993e4ee8242cef7870babfd3cae81f30434ff04"
+}

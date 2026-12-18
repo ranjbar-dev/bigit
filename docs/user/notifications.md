@@ -1,10 +1,10 @@
 # Notifications
 
-BiGit keeps you informed in three ways: email notifications, the to-do list, and live updates on the pages you have open.
+BiGit keeps you informed in four ways: email notifications, Telegram messages, the to-do list, and live updates on the pages you have open.
 
 ## Email notifications
 
-BiGit sends plain-text emails to your verified primary email address. Emails about the same issue or merge request are threaded together in your mail program. Each email ends with a link to the item, the reason you received it, and a link to your notification settings.
+BiGit sends emails to your verified primary email address, as a formatted message with a plain-text version. They load nothing from the internet and contain no tracking. Emails about the same issue or merge request are threaded together in your mail program. Each email ends with a link to the item, the reason you received it, and a link to your notification settings.
 
 You get an email when one of these happens on an issue or merge request you follow:
 
@@ -24,6 +24,35 @@ When a pipeline you started fails, you get an email listing the failed jobs. Whe
 ### Security emails
 
 Security emails, such as a new sign-in, a password or email change, or a new token or key, are always sent and can't be turned off. See [Account security](account-security.md).
+
+## Telegram notifications
+
+You can also get notifications as messages from your instance's Telegram bot. An administrator has to set up the bot first.
+
+### Connect your account
+
+1. Open the avatar menu and select **Telegram**.
+2. Select **Connect Telegram**, then **Open Telegram**.
+3. Press **Start** in the chat with the bot. The page in BiGit shows that you are connected.
+
+The link works once, for 10 minutes. Don't share it: whoever opens it receives your notifications. You get a security email when an account is connected.
+
+### Choose what you receive
+
+The **Telegram** page lists every event under Repository, Pipelines, Jobs, Issues, Merge requests and Account. Turn events on or off and select **Save changes**. When you connect, everything is on except started, succeeded and canceled jobs, because a pipeline can have many jobs.
+
+For pushes, pipelines and jobs, choose whose you hear about:
+
+- **Only mine**: your own pushes, and the pipelines and jobs you started.
+- **Everything in my projects**: also other people's, in every project you are a member of. Projects whose notification level is **Disabled** are left out.
+
+Issues, merge requests and mentions follow your [notification levels](#notification-levels) and subscriptions, like email. As with email, you get no message about your own changes to them.
+
+Messages contain names, titles and links, never the text of comments or descriptions. The title of a confidential issue is left out.
+
+### Disconnect
+
+Select **Disconnect** on the **Telegram** page, or send `/stop` to the bot. If you block the bot, BiGit stops sending and the page offers to connect again.
 
 ## Notification levels
 

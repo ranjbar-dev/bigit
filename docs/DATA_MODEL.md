@@ -288,6 +288,14 @@ search_queue(id, kind ('all'|'project'|'project_acl'|'namespace'|'namespace_acl'
 search_code_state(project_id PK, indexed_sha null, files, bytes, indexed_at)
          -- the default-branch commit the code index holds; pushes are indexed as a diff from it
 notification_settings(user_id, source_type null, source_id null, level ('global'|'watch'|'participating'|'mention'|'disabled'))
+telegram_bot(id = 1, token_enc (sealed, AD telegram_bot:token_enc:1), bot_id, username, last_update_id)
+telegram_accounts(user_id PK → users cascade, bot_id, chat_id, telegram_username, telegram_name,
+         events text[] (keys of bigit_core::telegram::EVENTS), scope ('own'|'projects'),
+         unreachable_at, connected_at, unique (bot_id, chat_id), GIN (events))
+telegram_links(user_id PK → users cascade, token_hash unique, expires_at)   -- one-time, 10 minutes
+         -- triggers on ci_pipelines, ci_jobs and events (pushes) queue telegram_event jobs when a
+         -- connected account may want them; the worker fans out to telegram_send jobs
+         -- (dedup_key telegram:<source job>:<user>); finished ones are deleted after 7 days
 subscriptions(user_id, target_type ('issue'|'mr'), target_id, project_id, subscribed bool,
          created_at, updated_at)  -- PK (target_type, target_id, user_id); explicit choices only
          -- functions: noteable_participants(kind, id), notification_level(user, project)

@@ -8,6 +8,7 @@ use std::time::Duration;
 
 mod notify;
 mod pipeline;
+mod telegram;
 #[cfg(test)]
 mod tests;
 mod webhooks;
@@ -16,6 +17,8 @@ mod webhooks;
 const KINDS: [&str; 2] = ["send_email", "notify"];
 /// Job kinds of the webhook loops (outbound HTTP must not hold up e-mail).
 const HOOK_KINDS: [&str; 2] = ["webhook_event", "deliver_webhook"];
+/// Job kinds of the Telegram loop (one loop, so messages keep their order).
+const TELEGRAM_KINDS: [&str; 2] = bigit_db::telegram::KINDS;
 /// Concurrent webhook loops.
 const HOOK_LOOPS: usize = 4;
 /// The audit hash chain is verified when the last check is older than this (nightly; the
@@ -29,6 +32,7 @@ struct Worker {
     mailer: Mailer,
     key: MasterKey,
     http: bigit_core::net::SafeClient,
+    telegram: bigit_core::telegram::Bot,
 }
 
 impl Worker {
@@ -53,14 +57,19 @@ impl Worker {
                 bigit_db::profile::destination(&self.pool, user, &digest(token.expose_secret()))
                     .await?
             {
-                self.mailer.send(&address, event, Some(&token)).await?;
+                let account = identity::account(&self.pool, user).await?;
+                self.mailer
+                    .send(&address, Some(&account.name), event, Some(&token))
+                    .await?;
             }
         } else if event == "email_changed" {
             let recipient = data["recipient"]
                 .as_str()
                 .ok_or_else(|| anyhow::anyhow!("missing recipient"))?;
             let email = self.key.previous_address(job.id, recipient)?;
-            self.mailer.send(email.expose_secret(), event, None).await?;
+            self.mailer
+                .send(email.expose_secret(), None, event, None)
+                .await?;
         } else if event == "reset" {
             let nonce = data["nonce"]
                 .as_str()
@@ -72,7 +81,10 @@ impl Worker {
             if let Some(email) =
                 identity::reset_address(&self.pool, id, &digest(token.expose_secret())).await?
             {
-                self.mailer.send(&email, event, Some(&token)).await?;
+                let name = identity::name_of(&self.pool, &email).await?;
+                self.mailer
+                    .send(&email, name.as_deref(), event, Some(&token))
+                    .await?;
             }
         } else if event == "invitation" {
             let nonce = data["nonce"]
@@ -85,7 +97,10 @@ impl Worker {
             if let Some(email) =
                 identity::invitation_address(&self.pool, id, &digest(token.expose_secret())).await?
             {
-                self.mailer.send(&email, event, Some(&token)).await?;
+                let name = identity::name_of(&self.pool, &email).await?;
+                self.mailer
+                    .send(&email, name.as_deref(), event, Some(&token))
+                    .await?;
             }
         } else {
             let user_id = data["user_id"]
@@ -99,8 +114,11 @@ impl Worker {
                     return Ok(());
                 }
             }
+            self.telegram_alert(job, user_id, event).await?;
             let user = identity::account(&self.pool, user_id).await?;
-            self.mailer.send(&user.email, event, None).await?;
+            self.mailer
+                .send(&user.email, Some(&user.name), event, None)
+                .await?;
         }
         Ok(())
     }
@@ -110,6 +128,8 @@ impl Worker {
             "notify" => self.fan_out(job).await,
             "webhook_event" => self.webhook_event(job).await,
             "deliver_webhook" => self.deliver_webhook(job).await,
+            "telegram_event" => self.telegram_event(job).await,
+            "telegram_send" => self.telegram_send(job).await,
             _ => self.email(job).await,
         }
     }
@@ -167,6 +187,11 @@ impl Worker {
                 Ok(_) => {}
                 Err(_) => tracing::warn!("webhook delivery log pruning failed"),
             }
+            match self.prune_telegram().await {
+                Ok(n) if n > 0 => tracing::info!(deleted = n, "finished telegram jobs pruned"),
+                Ok(_) => {}
+                Err(_) => tracing::warn!("telegram job pruning failed"),
+            }
             match self.verify_audit_chain().await {
                 Ok(Some(r)) if r.intact() => {
                     tracing::info!(events = r.events, "audit chain verified");
@@ -197,6 +222,10 @@ impl Worker {
             tasks.spawn(async move { me.run_loop(format!("{id}-hooks-{n}"), &HOOK_KINDS).await });
         }
         let me = self.clone();
+        tasks.spawn(async move { me.run_loop(format!("{id}-telegram"), &TELEGRAM_KINDS).await });
+        let me = self.clone();
+        tasks.spawn(async move { me.telegram_poller().await });
+        let me = self.clone();
         tasks.spawn(async move { me.housekeeping().await });
         while let Some(result) = tasks.join_next().await {
             result??;
@@ -217,6 +246,7 @@ async fn main() -> anyhow::Result<()> {
         mailer: tokio::task::spawn_blocking(Mailer::load).await??,
         key: MasterKey::load().await?,
         http: webhooks::client()?,
+        telegram: bigit_core::telegram::Bot::new()?,
     });
     worker
         .run()

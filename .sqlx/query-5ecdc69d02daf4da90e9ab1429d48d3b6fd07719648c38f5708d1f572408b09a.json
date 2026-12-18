@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info,user_id)\n        VALUES($1,1,'main',$2,'push','created','{\"commit\":{\"message\":\"Fix <it>\\nbody\"}}',$3) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5ecdc69d02daf4da90e9ab1429d48d3b6fd07719648c38f5708d1f572408b09a"
+}

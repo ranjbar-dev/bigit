@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE telegram_bot SET last_update_id=greatest(last_update_id,$2) WHERE bot_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4dc6e941c5694900e9ea717ba44b78aadb36d094924b014d6acd3a0c1ff9913c"
+}

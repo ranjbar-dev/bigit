@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload,dedup_key)\n        SELECT 'telegram_send',$2::jsonb||jsonb_build_object('user_id',a.user_id),\n            'telegram:'||$1::bigint||':'||a.user_id\n        FROM telegram_accounts a\n        JOIN telegram_bot b ON b.bot_id=a.bot_id\n        JOIN users u ON u.id=a.user_id AND u.state='active'\n        JOIN projects p ON p.id=$3 AND p.deleted_at IS NULL\n        CROSS JOIN LATERAL (SELECT effective_level(u.id,p.namespace_id,p.id) AS level) l\n        WHERE a.events @> ARRAY[$4::text] AND a.unreachable_at IS NULL\n          AND (l.level>=20 OR p.visibility='internal')\n          AND ($6::text='push' OR p.ci_enabled)\n          AND (a.user_id=$5::bigint OR (a.scope='projects' AND l.level>0\n               AND notification_level(u.id,p.id)<>'disabled'))\n        ON CONFLICT (dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Jsonb",
+        "Int8",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "edbb7bac98b2275f3487c2e51615564bf59b8c1c6119a75d3b88e7b7505eecf3"
+}

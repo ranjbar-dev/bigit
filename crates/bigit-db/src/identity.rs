@@ -136,6 +136,13 @@ pub async fn invite(
     Ok(account)
 }
 
+/// The name of the account with this primary address, to greet its owner.
+pub async fn name_of(pool: &PgPool, email: &str) -> Result<Option<String>> {
+    sqlx::query_scalar!("SELECT name FROM users WHERE email=$1::text::citext", email)
+        .fetch_optional(pool)
+        .await
+}
+
 pub async fn invitation_address(
     pool: &PgPool,
     id: i64,

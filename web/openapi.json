@@ -807,6 +807,77 @@
         }
       }
     },
+    "/api/v1/admin/telegram": {
+      "get": {
+        "tags": [],
+        "operationId": "telegram_bot",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramBot"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator in sudo mode required"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "set_telegram_bot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTelegramBot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramBot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Telegram does not accept the token"
+          },
+          "403": {
+            "description": "Administrator in sudo mode required"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Telegram could not be reached"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "remove_telegram_bot",
+        "responses": {
+          "204": {
+            "description": "Removed; no more messages are sent"
+          },
+          "403": {
+            "description": "Administrator in sudo mode required"
+          }
+        }
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "tags": [],
@@ -22683,6 +22754,133 @@
         }
       }
     },
+    "/api/v1/user/telegram": {
+      "get": {
+        "tags": [],
+        "operationId": "telegram",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "operationId": "update_telegram",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTelegram"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown event or scope"
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "No Telegram account is connected"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "disconnect_telegram",
+        "responses": {
+          "204": {
+            "description": "Disconnected, or nothing was connected"
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/user/telegram/link": {
+      "post": {
+        "tags": [],
+        "operationId": "create_telegram_link",
+        "responses": {
+          "200": {
+            "description": "Valid for 10 minutes; replaces an earlier link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "The administrator has not set up a bot"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/user/telegram/test": {
+      "post": {
+        "tags": [],
+        "operationId": "test_telegram",
+        "responses": {
+          "204": {
+            "description": "Queued"
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "No reachable Telegram account is connected"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/user/tokens": {
       "get": {
         "tags": [],
@@ -32452,6 +32650,19 @@
         },
         "additionalProperties": false
       },
+      "SetTelegramBot": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token from BotFather. Stored encrypted and never returned."
+          }
+        },
+        "additionalProperties": false
+      },
       "Settings": {
         "type": "object",
         "required": [
@@ -32786,6 +32997,140 @@
           },
           "summary": {
             "$ref": "#/components/schemas/ScanSummary"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TelegramAccount": {
+        "type": "object",
+        "description": "The connected Telegram account and what it receives.",
+        "required": [
+          "name",
+          "connected_at",
+          "reachable",
+          "events",
+          "scope"
+        ],
+        "properties": {
+          "connected_at": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys of the events that are on."
+          },
+          "name": {
+            "type": "string"
+          },
+          "reachable": {
+            "type": "boolean",
+            "description": "False when the bot was blocked or replaced: connect again to receive messages."
+          },
+          "scope": {
+            "type": "string",
+            "description": "Pushes, pipelines and jobs: `own`, or `projects` for everyone's in the projects the\nuser is a member of."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The public Telegram username, without `@`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TelegramBot": {
+        "type": "object",
+        "required": [
+          "connected_accounts"
+        ],
+        "properties": {
+          "connected_accounts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Users who connected an account to this bot."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TelegramEvent": {
+        "type": "object",
+        "description": "One kind of notification, in display order.",
+        "required": [
+          "key",
+          "group",
+          "label"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Heading the event is listed under."
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TelegramLink": {
+        "type": "object",
+        "description": "A single-use link that opens the bot in Telegram and connects the account.",
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TelegramSettings": {
+        "type": "object",
+        "required": [
+          "available_events"
+        ],
+        "properties": {
+          "account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TelegramAccount"
+              }
+            ]
+          },
+          "available_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TelegramEvent"
+            },
+            "description": "Every event that can be turned on."
+          },
+          "bot_username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instance's bot, or null when the administrator has not set one up."
           }
         },
         "additionalProperties": false
@@ -34398,6 +34743,27 @@
               "string",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTelegram": {
+        "type": "object",
+        "required": [
+          "events",
+          "scope"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every event that is on; the others are off."
+          },
+          "scope": {
+            "type": "string",
+            "description": "`own` or `projects`"
           }
         },
         "additionalProperties": false

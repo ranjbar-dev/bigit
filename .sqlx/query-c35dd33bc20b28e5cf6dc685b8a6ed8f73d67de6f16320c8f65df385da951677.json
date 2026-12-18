@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload,dedup_key)\n        SELECT 'telegram_send',jsonb_build_object('type','alert','event','security',\n                'alert',$3::text,'user_id',a.user_id),\n            'telegram:'||$1::bigint||':'||a.user_id\n        FROM telegram_accounts a\n        WHERE a.user_id=$2 AND a.events @> ARRAY['security'] AND a.unreachable_at IS NULL\n        ON CONFLICT (dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c35dd33bc20b28e5cf6dc685b8a6ed8f73d67de6f16320c8f65df385da951677"
+}

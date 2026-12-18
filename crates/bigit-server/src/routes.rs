@@ -90,6 +90,7 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
     schema.merge(bigit_server::remotes::RemotesApi::openapi());
     schema.merge(bigit_server::ai_api::AiApi::openapi());
+    schema.merge(bigit_server::telegram_api::TelegramApi::openapi());
     Json(schema)
 }
 
@@ -232,6 +233,7 @@ pub fn app() -> Router {
     let router = crate::merge_requests::register(router);
     let router = crate::uploads::register(router);
     let router = crate::notify::register(router);
+    let router = crate::telegram::register(router);
     let router = crate::events::register(router);
     let router = crate::ci::register(router);
     let router = crate::registry::register(router);

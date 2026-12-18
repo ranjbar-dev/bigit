@@ -18,6 +18,7 @@ import {
   Package,
   Rocket,
   ScrollText,
+  Send,
   Server,
   Settings,
   ShieldCheck,
@@ -441,6 +442,13 @@ const adminItems = {
     command: "Admin · Settings",
     icon: Settings,
   },
+  telegram: {
+    href: "/-/admin/telegram",
+    label: "Telegram",
+    suffix: "settings",
+    command: "Admin · Telegram",
+    icon: Send,
+  },
   ai: {
     href: "/-/admin/ai",
     label: "AI",
@@ -483,7 +491,12 @@ function adminSections(): NavSection[] {
       label: "Settings",
       icon: Settings,
       routes: /^\/-\/admin\/settings(\/|$)/,
-      items: [adminItems.settings, ...adminNetworkAndRegistry, adminItems.ai],
+      items: [
+        adminItems.settings,
+        ...adminNetworkAndRegistry,
+        adminItems.telegram,
+        adminItems.ai,
+      ],
     },
   ];
 }
@@ -507,6 +520,7 @@ const PROFILE_GROUPS: { id: string; label: string; hrefs: string[] }[] = [
       "/-/profile/account",
       "/-/profile/appearance",
       "/-/profile/notifications",
+      "/-/profile/telegram",
     ],
   },
   {

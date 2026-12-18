@@ -161,6 +161,7 @@ Priority: **P0** is required for MVP, **P1** is required for v1.0, and **P2** is
 |---|---|---|
 | NOT-1 | Email notifications over SMTP for mentions, assignments, review requests, MR and issue updates, failed pipelines, and security events (new login, 2FA change, new token). Users set their notification level per project and group. | P0 |
 | NOT-2 | In-app notification inbox (to-do list). | P1 |
+| NOT-3 | Telegram notifications: an administrator sets up a bot, users connect their Telegram account and choose the events they receive (pushes, pipelines, jobs, issues, merge requests, mentions, security alerts). | P1 |
 | HOOK-1 | Project and group webhooks for push, tag, MR, issue, note, pipeline, job, and registry push events. Each delivery is signed with HMAC-SHA256 (`X-BiGit-Signature`), retried with backoff, and logged, and it can be re-delivered. | P0 |
 | HOOK-2 | SSRF protection: webhook targets that resolve to private or loopback addresses are blocked unless the admin allowlists them. | P0 |
 | SRCH-1 | Global search across projects, issues, MRs, and users, respecting permissions. | P1 |

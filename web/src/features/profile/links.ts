@@ -5,6 +5,7 @@ import {
   Laptop,
   LockKeyhole,
   Palette,
+  Send,
   ShieldCheck,
   Ticket,
   UserCog,
@@ -43,6 +44,12 @@ const all = [
     icon: Bell,
     label: "Notifications",
     menu: "Notifications",
+  },
+  {
+    href: "/-/profile/telegram",
+    icon: Send,
+    label: "Telegram",
+    menu: "Telegram",
   },
   {
     href: "/-/profile/tokens",

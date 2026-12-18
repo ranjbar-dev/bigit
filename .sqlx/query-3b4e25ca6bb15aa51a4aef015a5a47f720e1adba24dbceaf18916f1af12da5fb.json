@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.full_path::text AS \"project_path!\",j.name,s.name AS stage,\n            c.iid AS pipeline_iid,c.ref AS ref_name,j.allow_failure,\n            extract(epoch FROM j.finished_at-j.started_at)::int AS duration_s\n        FROM ci_jobs j JOIN ci_pipelines c ON c.id=j.pipeline_id\n        JOIN ci_stages s ON s.id=j.stage_id JOIN projects p ON p.id=j.project_id\n        WHERE j.id=$2 AND ci_target_visible($1,'job',j.id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stage",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_stages",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "pipeline_iid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "iid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "ref_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "ref"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "allow_failure",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "allow_failure"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "duration_s",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "3b4e25ca6bb15aa51a4aef015a5a47f720e1adba24dbceaf18916f1af12da5fb"
+}

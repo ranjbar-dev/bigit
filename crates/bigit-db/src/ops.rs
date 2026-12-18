@@ -19,10 +19,11 @@ pub enum SealedColumn {
     WebhookSecret,
     MirrorCredentials,
     ImportCredentials,
+    TelegramBot,
 }
 
 impl SealedColumn {
-    pub const ALL: [SealedColumn; 8] = [
+    pub const ALL: [SealedColumn; 9] = [
         Self::UserTotp,
         Self::CiVariable,
         Self::CiScheduleVariable,
@@ -31,6 +32,7 @@ impl SealedColumn {
         Self::WebhookSecret,
         Self::MirrorCredentials,
         Self::ImportCredentials,
+        Self::TelegramBot,
     ];
 
     pub fn table(self) -> &'static str {
@@ -43,6 +45,7 @@ impl SealedColumn {
             Self::WebhookSecret => "webhooks",
             Self::MirrorCredentials => "mirrors",
             Self::ImportCredentials => "imports",
+            Self::TelegramBot => "telegram_bot",
         }
     }
 
@@ -53,6 +56,7 @@ impl SealedColumn {
             Self::CiPipelineVariables | Self::CiPipelineRequestVariables => "variables_enc",
             Self::WebhookSecret => "secret_enc",
             Self::MirrorCredentials | Self::ImportCredentials => "credentials_enc",
+            Self::TelegramBot => "token_enc",
         }
     }
 }
@@ -149,6 +153,17 @@ pub async fn sealed_batch(
             .fetch_all(pool)
             .await
         }
+        SealedColumn::TelegramBot => {
+            sqlx::query_as!(
+                Sealed,
+                r#"SELECT id, token_enc AS "value!" FROM telegram_bot
+                    WHERE id > $1 ORDER BY id LIMIT $2"#,
+                after,
+                limit
+            )
+            .fetch_all(pool)
+            .await
+        }
         SealedColumn::ImportCredentials => {
             sqlx::query_as!(
                 Sealed,
@@ -234,6 +249,16 @@ pub async fn replace_sealed(
             SealedColumn::MirrorCredentials => {
                 sqlx::query!(
                     "UPDATE mirrors SET credentials_enc=$3 WHERE id=$1 AND credentials_enc=$2",
+                    id,
+                    old,
+                    new
+                )
+                .execute(pool)
+                .await?
+            }
+            SealedColumn::TelegramBot => {
+                sqlx::query!(
+                    "UPDATE telegram_bot SET token_enc=$3 WHERE id=$1 AND token_enc=$2",
                     id,
                     old,
                     new

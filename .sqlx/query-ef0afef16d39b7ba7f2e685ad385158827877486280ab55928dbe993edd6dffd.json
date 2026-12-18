@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO telegram_links(user_id,token_hash,expires_at)\n        VALUES($1,$2,now()+make_interval(mins=>$3))\n        ON CONFLICT(user_id) DO UPDATE SET token_hash=excluded.token_hash,\n            expires_at=excluded.expires_at,created_at=now()\n        RETURNING to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"s!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "s!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ef0afef16d39b7ba7f2e685ad385158827877486280ab55928dbe993edd6dffd"
+}

@@ -93,6 +93,7 @@ const ADMIN = [
   ["/-/admin/runners", "Admin · Runners"],
   ["/-/admin/ci_cd", "Admin · CI/CD variables"],
   ["/-/admin/ai", "Admin · AI"],
+  ["/-/admin/telegram", "Admin · Telegram"],
   ["/-/admin/registry", "Admin · Registry"],
   ["/-/admin/settings/network", "Admin · Network"],
 ];

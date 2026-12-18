@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO telegram_accounts(user_id,bot_id,chat_id,telegram_username,telegram_name,events)\n        VALUES($1,$2,$3,$4,$5,$6)\n        ON CONFLICT(user_id) DO UPDATE SET bot_id=$2,chat_id=$3,telegram_username=$4,telegram_name=$5,\n            unreachable_at=NULL,connected_at=now(),updated_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bac03dbf40d9df5a4b67e8f5f607571c7ad9380961de03fca515495368cfacc3"
+}

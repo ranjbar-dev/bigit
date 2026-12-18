@@ -118,6 +118,7 @@ Last updated: 2026-12-14, at commit `7f44437`.
 |---|---|---|---|---|
 | NOT-1 | P0 | M1/M3 | IMPLEMENTED | Security emails, notification levels, issue/MR/pipeline emails through the worker (tests against Mailpit); production delivery untested; b67c11f |
 | NOT-2 | P1 | M3 | VERIFIED (local) | To-do inbox; `e2e/issues.spec.ts`; 3b893a5 |
+| NOT-3 | P1 | M3 | IMPLEMENTED | Telegram notifications; worker tests against a fake Bot API, authz matrix; not yet run against the real Telegram |
 | HOOK-1 | P0 | M6 | IN PROGRESS | Backend done (project and group hooks for push, tag, issue, confidential issue, MR, note, pipeline and job events; HMAC V1 and V2 signatures; retries with backoff; auto-disable; delivery log; redeliver; test). Remaining: registry push events (after the registry lands), the FE settings and delivery-log pages, the M6 e2e gate |
 | HOOK-2 | P0 | M6 | IMPLEMENTED | `bigit-core::net::SafeClient` (resolve-then-pin, per-hop redirect checks) and the admin outbound allowlist; FE admin page remaining |
 | SRCH-1 | P1 | M6 | IN PROGRESS | Backend done (`GET /search`, Tantivy index with ACL filter and Postgres re-check). Remaining: FE search page and palette |

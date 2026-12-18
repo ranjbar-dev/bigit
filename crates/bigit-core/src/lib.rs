@@ -11,6 +11,7 @@ pub mod policy;
 pub mod profile;
 pub mod references;
 pub mod refs;
+pub mod telegram;
 pub mod webhooks;
 pub mod wiki;
 

@@ -6,6 +6,7 @@ use bigit_db::{
 };
 use std::collections::BTreeSet;
 
+mod telegram;
 mod webhooks;
 
 fn worker(pool: &PgPool) -> Worker {
@@ -14,6 +15,7 @@ fn worker(pool: &PgPool) -> Worker {
         mailer: Mailer::capture(),
         key: MasterKey::generate().unwrap(),
         http: crate::webhooks::client().unwrap(),
+        telegram: bigit_core::telegram::Bot::new().unwrap(),
     }
 }
 

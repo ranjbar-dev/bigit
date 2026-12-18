@@ -11,7 +11,7 @@ workspace = true
 age = { version = "0.13", default-features = false }
 anyhow.workspace = true
 bigit-db.workspace = true
-bigit-core.workspace = true
+bigit-core = { workspace = true, features = ["net"] }
 bigit-crypto = { version = "=0.1.0", path = "../bigit-crypto" }
 bigit-mail = { version = "=0.1.0", path = "../bigit-mail" }
 secrecy.workspace = true

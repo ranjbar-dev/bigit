@@ -215,6 +215,7 @@ test("the avatar menu opens by click and keyboard and every entry navigates", as
     ["Password", "/-/profile/password", "Password"],
     ["Preferences", "/-/profile/appearance", "Preferences"],
     ["Notifications", "/-/profile/notifications", "Notifications"],
+    ["Telegram", "/-/profile/telegram", "Telegram"],
     ["Access tokens", "/-/profile/tokens", null],
     ["SSH keys", "/-/profile/ssh-keys", null],
     ["GPG keys", "/-/profile/gpg-keys", null],

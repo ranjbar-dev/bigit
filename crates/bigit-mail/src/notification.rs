@@ -1,4 +1,4 @@
-//! Issue and merge request notification emails (plain text).
+//! Issue, merge request and pipeline notification emails (plain text and HTML).
 //!
 //! Headers follow GitLab's `Notify` mailer so mail clients thread and filter the same way:
 //! the first email about an object carries its root `Message-ID`, later ones reply to it
@@ -6,7 +6,10 @@
 //! RFC 8058 one-click `List-Unsubscribe` headers are set. All user text is reduced to plain
 //! text without control characters before it reaches a header or the body, and lettre
 //! encodes every header value, so titles, names and notes cannot add headers.
-use crate::{MailError, Mailer, origin};
+use crate::{
+    MailError, Mailer, origin,
+    template::{Page, Row, Tone},
+};
 use bigit_core::notifications::{Action, Reason, excerpt, line};
 use lettre::{
     Message,
@@ -197,6 +200,15 @@ impl Mailer {
             body.push_str(&text);
             body.push('\n');
         }
+        let mut rows = vec![Row::link(
+            "Project",
+            project.clone(),
+            format!("{base}/{}", n.project_path),
+        )];
+        if let Some((source, target)) = n.branches {
+            rows.push(Row::new("Source branch", line(source, 255)));
+            rows.push(Row::new("Target branch", line(target, 255)));
+        }
         let why = match n.reason {
             Reason::Assigned => "you are assigned".to_owned(),
             Reason::ReviewRequested => "your review was requested".to_owned(),
@@ -209,6 +221,27 @@ impl Mailer {
              Notification settings: {base}/-/profile/notifications\n"
         ));
 
+        let page = Page {
+            tone: if n.action == Action::Merge || n.action == Action::Approve {
+                Tone::Good
+            } else {
+                Tone::Neutral
+            },
+            heading: format!("{title} ({sigil}{})", n.iid),
+            intro: vec![format!(
+                "{actor} (@{username}) {} this {noun}.",
+                verb(n.action)
+            )],
+            rows,
+            quote: n
+                .text
+                .map(|t| excerpt(t, EXCERPT_CHARS))
+                .filter(|t| !t.is_empty()),
+            button: Some((format!("View {noun}"), url.clone())),
+            footer: format!("You are receiving this email because {why}."),
+            settings: true,
+            ..Page::default()
+        };
         let mut builder = Message::builder()
             .from(self.from.clone())
             .to(to.parse().map_err(|_| MailError::Configuration)?)
@@ -254,7 +287,9 @@ impl Mailer {
         if n.reason != Reason::Default {
             builder = builder.header(NotificationReason(n.reason.as_str().into()));
         }
-        builder.body(body).map_err(|_| MailError::Configuration)
+        builder
+            .multipart(page.body(body)?)
+            .map_err(|_| MailError::Configuration)
     }
 }
 
@@ -329,6 +364,64 @@ impl Mailer {
             "\n-- \nBiGit\nYou are receiving this email because you started this pipeline.\n\
              Notification settings: {base}/-/profile/notifications\n"
         ));
+        let mut rows = vec![Row::link(
+            "Project",
+            project.clone(),
+            format!("{base}/{path}"),
+        )];
+        match p.mr_iid {
+            Some(iid) => rows.push(Row::link(
+                "Merge request",
+                format!("!{iid}"),
+                format!("{base}/{path}/-/merge_requests/{iid}"),
+            )),
+            None if p.tag => rows.push(Row::new("Tag", ref_name.clone())),
+            None => rows.push(Row::new("Branch", ref_name.clone())),
+        }
+        rows.push(Row::link(
+            "Commit",
+            format!("{short} {}", line(p.commit_title, 255)),
+            format!("{base}/{path}/-/commit/{}", p.sha),
+        ));
+        if let Some((name, username)) = p.triggered_by {
+            rows.push(Row::new(
+                "Triggered by",
+                format!("{} (@{})", line(name, 128), line(username, 63)),
+            ));
+        }
+        let failed = p.status == "failed";
+        if failed {
+            for (n, (id, stage, name)) in p.failed_jobs.iter().enumerate() {
+                rows.push(Row::link(
+                    if n == 0 { "Failed jobs" } else { "" },
+                    format!("{} / {}", line(stage, 255), line(name, 255)),
+                    format!("{base}/{path}/-/jobs/{id}"),
+                ));
+            }
+            if p.failed_total > p.failed_jobs.len() {
+                rows.push(Row::new(
+                    "",
+                    format!("and {} more", p.failed_total - p.failed_jobs.len()),
+                ));
+            }
+        }
+        let page = Page {
+            tone: if failed { Tone::Bad } else { Tone::Good },
+            heading: headline.into(),
+            intro: vec![format!(
+                "Pipeline #{} for {ref_name} in {project} {}.",
+                p.pipeline_iid,
+                if failed { "failed" } else { "passes again" }
+            )],
+            rows,
+            button: Some((
+                "View pipeline".into(),
+                format!("{base}/{path}/-/pipelines/{}", p.pipeline_id),
+            )),
+            footer: "You are receiving this email because you started this pipeline.".into(),
+            settings: true,
+            ..Page::default()
+        };
         Message::builder()
             .from(self.from.clone())
             .to(to.parse().map_err(|_| MailError::Configuration)?)
@@ -351,7 +444,7 @@ impl Mailer {
             .header(PipelineId(p.pipeline_id.to_string()))
             .header(PipelineRef(ref_name))
             .header(PipelineStatus(p.status.to_owned()))
-            .body(body)
+            .multipart(page.body(body)?)
             .map_err(|_| MailError::Configuration)
     }
 }

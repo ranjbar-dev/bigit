@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload) VALUES('send_email',\n            jsonb_build_object('event','telegram_connected','user_id',$1::bigint))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8951ac8b73c0118483c2e96ccffbc7d84e93e2cfb7acd6ddd337750bcd70e2fd"
+}

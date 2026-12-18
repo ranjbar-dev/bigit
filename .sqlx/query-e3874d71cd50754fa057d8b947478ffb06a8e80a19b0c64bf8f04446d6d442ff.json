@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.full_path::text AS \"project_path!\",c.iid,c.ref AS ref_name,\n            split_part(coalesce(c.info->'commit'->>'message',''),E'\\n',1) AS \"commit_title!\",\n            (SELECT u.name FROM users u WHERE u.id=c.user_id) AS actor,c.duration_s\n        FROM ci_pipelines c JOIN projects p ON p.id=c.project_id\n        WHERE c.id=$2 AND ci_target_visible($1,'pipeline',c.id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "iid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "iid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ref_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "ref"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "commit_title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "actor",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "duration_s",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_pipelines",
+            "name": "duration_s"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "e3874d71cd50754fa057d8b947478ffb06a8e80a19b0c64bf8f04446d6d442ff"
+}

@@ -181,6 +181,7 @@ const USER: Pattern[] = [
   ["tokens"],
   ["emails"],
   ["notification_settings"],
+  ["telegram"],
   ["snippets", "personal"],
 ];
 
