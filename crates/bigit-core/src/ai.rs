@@ -739,6 +739,7 @@ fn redact_tokens(input: &str) -> String {
         ("bgr_", 20),
         ("bgrt_", 20),
         ("bgtt_", 20),
+        ("bgm_", 20),
         ("ghp_", 20),
         ("gho_", 20),
         ("ghs_", 20),

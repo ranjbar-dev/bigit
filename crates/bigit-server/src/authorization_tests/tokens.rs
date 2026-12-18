@@ -38,6 +38,7 @@ const SESSION_ONLY: &[&str] = &[
     "GET /api/v1/user/notification_settings*",
     "PUT /api/v1/user/notification_settings",
     "* /api/v1/user/telegram*",
+    "* /api/v1/user/mcp*",
     // Session management and credentials bound to the browser.
     "GET /api/v1/user/sessions",
     "DELETE /api/v1/user/sessions/{id}",
@@ -65,6 +66,7 @@ const SESSION_ONLY: &[&str] = &[
 /// Protocol routes with their own credentials.
 const OWN_CREDENTIALS: &[&str] = &[
     "* /api/v1/runner*",
+    "POST /api/v1/mcp",
     "GET /-/registry/token",
     "POST /api/v1/projects/{id}/trigger/pipeline",
     "POST /api/v1/notifications/unsubscribe/{token}",

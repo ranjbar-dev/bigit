@@ -529,6 +529,7 @@ const PROFILE_GROUPS: { id: string; label: string; hrefs: string[] }[] = [
     hrefs: [
       "/-/profile/password",
       "/-/profile/tokens",
+      "/-/profile/mcp",
       "/-/profile/ssh-keys",
       "/-/profile/gpg-keys",
       "/-/profile/security",

@@ -82,6 +82,7 @@ it("opens from the keyboard, lists every user settings page and returns focus on
     ["Notifications", "/-/profile/notifications"],
     ["Telegram", "/-/profile/telegram"],
     ["Access tokens", "/-/profile/tokens"],
+    ["MCP server", "/-/profile/mcp"],
     ["SSH keys", "/-/profile/ssh-keys"],
     ["GPG keys", "/-/profile/gpg-keys"],
     ["Security", "/-/profile/security"],
@@ -188,6 +189,7 @@ it("wraps profile pages in the user settings navigation", () => {
     "Notifications",
     "Telegram",
     "Access tokens",
+    "MCP server",
     "SSH keys",
     "GPG keys",
     "Security",
@@ -233,6 +235,6 @@ it("scrolls the narrow settings strip so the current page is visible", () => {
   const strip = screen
     .getByRole("navigation", { name: "User settings" })
     .querySelector("ul");
-  // "SSH keys" is the eighth item (left edge 700 px), centered in 300 px.
-  expect(strip?.scrollLeft).toBe(600);
+  // "SSH keys" is the ninth item (left edge 800 px), centered in 300 px.
+  expect(strip?.scrollLeft).toBe(700);
 });

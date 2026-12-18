@@ -15,6 +15,7 @@ pub mod issues;
 pub mod keys;
 pub mod labels;
 pub mod lfs;
+pub mod mcp;
 pub mod merge_requests;
 pub mod milestones;
 pub mod mirrors;

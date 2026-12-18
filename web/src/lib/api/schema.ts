@@ -1087,6 +1087,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mcp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/unsubscribe/{token}": {
         parameters: {
             query?: never;
@@ -4703,6 +4719,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mcp_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/mcp/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_mcp_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/mcp/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_mcp_token"];
+        post?: never;
+        delete: operations["revoke_mcp_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/notification_settings": {
         parameters: {
             query?: never;
@@ -5890,6 +5954,17 @@ export interface components {
             description?: string | null;
             name: string;
         };
+        CreateMcpToken: {
+            /**
+             * @description IP addresses or CIDR blocks; at least one. IPv4 blocks are `/8` or smaller, IPv6
+             *     blocks `/32` or smaller.
+             */
+            allowed_ips: string[];
+            /** @description RFC 3339, at most 365 days ahead. */
+            expires_at: string;
+            name: string;
+            permissions: string[];
+        };
         CreateMergeRequest: {
             assignee_ids?: number[] | null;
             description?: string | null;
@@ -6490,6 +6565,12 @@ export interface components {
             /** Format: int64 */
             opened: number;
         };
+        IssuedMcpToken: {
+            /** Format: int64 */
+            id: number;
+            /** @description Returned once. */
+            token: string;
+        };
         IssuedToken: {
             info: components["schemas"]["TokenInfo"];
             token: string;
@@ -6735,6 +6816,35 @@ export interface components {
         };
         LoginPasskey: {
             credential: unknown;
+        };
+        McpPermission: {
+            /** @description Heading the permission is listed under. */
+            group: string;
+            key: string;
+            label: string;
+            /** @description Whether it allows changes. */
+            write: boolean;
+        };
+        McpSettings: {
+            /** @description Every permission a token can have. */
+            available_permissions: components["schemas"]["McpPermission"][];
+            /** @description The address this request came from. */
+            current_ip: string;
+            tokens: components["schemas"]["McpToken"][];
+            /** @description The address AI clients connect to. */
+            url: string;
+        };
+        McpToken: {
+            /** @description CIDR blocks the token works from. */
+            allowed_ips: string[];
+            expires_at: string;
+            /** Format: int64 */
+            id: number;
+            last_used_at?: string | null;
+            last_used_ip?: string | null;
+            name: string;
+            permissions: string[];
+            token_prefix: string;
         };
         Member: {
             /** Format: int32 */
@@ -8410,6 +8520,11 @@ export interface components {
         };
         UpdateLfsSettings: {
             lfs_enabled: boolean;
+        };
+        UpdateMcpToken: {
+            allowed_ips: string[];
+            name: string;
+            permissions: string[];
         };
         UpdateMember: {
             /** Format: int32 */
@@ -13630,6 +13745,65 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mcp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The JSON-RPC response (MCP Streamable HTTP, without sessions or streams) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description A notification was accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a single JSON-RPC message, or an unsupported protocol version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown, expired or revoked MCP token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token may not be used from this address, or a foreign Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29244,6 +29418,197 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mcp_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpSettings"];
+                };
+            };
+            /** @description Session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_mcp_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMcpToken"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedMcpToken"];
+                };
+            };
+            /** @description Invalid name, permission, address or expiry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many tokens */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_mcp_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMcpToken"];
+            };
+        };
+        responses: {
+            /** @description Changed; applies to the next call */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid name, permission or address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_mcp_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sudo mode required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -336,8 +336,12 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
         let mutation = !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS);
         // Tokens are not sent by browsers on their own, so token requests need neither the
         // Origin check nor a CSRF token. A session cookie always wins (API.md order).
-        if R::TOKENS
-            && cookie(headers, SESSION)?.is_none()
+        let token_user = if !R::TOKENS {
+            None
+        } else if let Some(user) = parts.extensions.get::<crate::mcp::ActingUser>() {
+            // A tool call of the MCP endpoint, which has checked its token.
+            Some(user.0)
+        } else if cookie(headers, SESSION)?.is_none()
             && let Some(raw) = crate::tokens::presented(headers)
         {
             let scope = if mutation {
@@ -345,7 +349,11 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
             } else {
                 crate::tokens::RequireScope::ReadApi
             };
-            let user_id = scope.resolve(&pool, raw).await?;
+            Some(scope.resolve(&pool, raw).await?)
+        } else {
+            None
+        };
+        if let Some(user_id) = token_user {
             return Ok(Self {
                 pool,
                 principal: Some(db::Principal::token(user_id)),

@@ -5,6 +5,7 @@ pub mod code_review;
 pub mod content_api;
 pub mod contract;
 pub mod integrations;
+pub mod mcp_api;
 pub mod notifications;
 pub mod packages_api;
 pub mod pipelines;

@@ -14,6 +14,7 @@ New here? Start with [Getting started](getting-started.md).
 ## Organize
 
 - [Groups and projects](groups-and-projects.md): groups, members, roles, visibility and project settings.
+- [MCP server](mcp.md): connect Claude, Codex and other AI clients.
 - [Notifications](notifications.md): email, the to-do list, mentions and live updates.
 - [Search](search.md): find projects, issues, merge requests, users and code.
 

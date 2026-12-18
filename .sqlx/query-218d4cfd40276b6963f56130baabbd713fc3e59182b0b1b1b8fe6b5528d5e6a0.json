@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_events(actor_id,action,entity_type,entity_id)\n        VALUES($1,'mcp_token.revoke','mcp_token',$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "218d4cfd40276b6963f56130baabbd713fc3e59182b0b1b1b8fe6b5528d5e6a0"
+}

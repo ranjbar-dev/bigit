@@ -5283,6 +5283,49 @@
         }
       }
     },
+    "/api/v1/mcp": {
+      "post": {
+        "tags": [],
+        "operationId": "mcp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The JSON-RPC response (MCP Streamable HTTP, without sessions or streams)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification was accepted"
+          },
+          "400": {
+            "description": "Not a single JSON-RPC message, or an unsupported protocol version"
+          },
+          "401": {
+            "description": "Missing, unknown, expired or revoked MCP token"
+          },
+          "403": {
+            "description": "The token may not be used from this address, or a foreign Origin"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/notifications/unsubscribe/{token}": {
       "post": {
         "tags": [],
@@ -22448,6 +22491,149 @@
         }
       }
     },
+    "/api/v1/user/mcp": {
+      "get": {
+        "tags": [],
+        "operationId": "mcp_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          }
+        }
+      }
+    },
+    "/api/v1/user/mcp/tokens": {
+      "post": {
+        "tags": [],
+        "operationId": "create_mcp_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMcpToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedMcpToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, permission, address or expiry"
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Sudo mode required"
+          },
+          "409": {
+            "description": "Too many tokens"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/user/mcp/tokens/{id}": {
+      "put": {
+        "tags": [],
+        "operationId": "update_mcp_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMcpToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Changed; applies to the next call"
+          },
+          "400": {
+            "description": "Invalid name, permission or address"
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Sudo mode required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "revoke_mcp_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Sudo mode required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/user/notification_settings": {
       "get": {
         "tags": [],
@@ -26221,6 +26407,38 @@
         },
         "additionalProperties": false
       },
+      "CreateMcpToken": {
+        "type": "object",
+        "required": [
+          "name",
+          "permissions",
+          "allowed_ips",
+          "expires_at"
+        ],
+        "properties": {
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses or CIDR blocks; at least one. IPv4 blocks are `/8` or smaller, IPv6\nblocks `/32` or smaller."
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "RFC 3339, at most 365 days ahead."
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateMergeRequest": {
         "type": "object",
         "required": [
@@ -28268,6 +28486,24 @@
         },
         "additionalProperties": false
       },
+      "IssuedMcpToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "token": {
+            "type": "string",
+            "description": "Returned once."
+          }
+        },
+        "additionalProperties": false
+      },
       "IssuedToken": {
         "type": "object",
         "required": [
@@ -29075,6 +29311,117 @@
         ],
         "properties": {
           "credential": {}
+        },
+        "additionalProperties": false
+      },
+      "McpPermission": {
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "label",
+          "write"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Heading the permission is listed under."
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "write": {
+            "type": "boolean",
+            "description": "Whether it allows changes."
+          }
+        },
+        "additionalProperties": false
+      },
+      "McpSettings": {
+        "type": "object",
+        "required": [
+          "url",
+          "current_ip",
+          "available_permissions",
+          "tokens"
+        ],
+        "properties": {
+          "available_permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpPermission"
+            },
+            "description": "Every permission a token can have."
+          },
+          "current_ip": {
+            "type": "string",
+            "description": "The address this request came from."
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpToken"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "The address AI clients connect to."
+          }
+        },
+        "additionalProperties": false
+      },
+      "McpToken": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "token_prefix",
+          "permissions",
+          "allowed_ips",
+          "expires_at"
+        ],
+        "properties": {
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CIDR blocks the token works from."
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_used_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_prefix": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       },
@@ -34404,6 +34751,32 @@
         "properties": {
           "lfs_enabled": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateMcpToken": {
+        "type": "object",
+        "required": [
+          "name",
+          "permissions",
+          "allowed_ips"
+        ],
+        "properties": {
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false

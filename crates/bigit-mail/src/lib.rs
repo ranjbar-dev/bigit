@@ -112,6 +112,14 @@ pub fn alert(event: &str) -> Option<(&'static str, &'static str)> {
             "New BGit personal access token",
             "A personal access token was created for your account. If this was unexpected, revoke it in your profile and contact your administrator.",
         ),
+        "new_mcp_token" => (
+            "New BGit MCP token",
+            "A token that lets an AI client act for your account was created. If this was unexpected, revoke it in your profile and contact your administrator.",
+        ),
+        "mcp_token_expiry" => (
+            "BGit MCP token expiring",
+            "An MCP token of your account expires in seven days. Review your tokens in your BGit profile.",
+        ),
         "token_expiry" => (
             "BGit personal access token expiring",
             "A personal access token expires in seven days. Review your tokens in your BGit profile.",
@@ -149,6 +157,7 @@ fn review(event: &str) -> Option<(&'static str, &'static str)> {
     Some(match event {
         "login" | "impersonation" => ("Review active sessions", "/-/profile/sessions"),
         "keys_changed" => ("Review SSH keys", "/-/profile/ssh-keys"),
+        "new_mcp_token" | "mcp_token_expiry" => ("Review MCP tokens", "/-/profile/mcp"),
         "new_token" | "token_expiry" => ("Review access tokens", "/-/profile/tokens"),
         "factors_reset" | "passkey_changed" | "totp" | "totp_disabled" | "recovery_codes" => {
             ("Review security settings", "/-/profile/security")

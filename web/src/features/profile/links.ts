@@ -1,5 +1,6 @@
 import {
   Bell,
+  Bot,
   Fingerprint,
   KeyRound,
   Laptop,
@@ -56,6 +57,12 @@ const all = [
     icon: Ticket,
     label: "Access tokens",
     menu: "Access tokens",
+  },
+  {
+    href: "/-/profile/mcp",
+    icon: Bot,
+    label: "MCP server",
+    menu: "MCP server",
   },
   {
     href: "/-/profile/ssh-keys",

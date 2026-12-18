@@ -1,6 +1,8 @@
 {
 	email admin@nshub.net
 	servers {
+		# No HTTP/3: security software that inspects traffic cannot check it and warns users.
+		protocols h1 h2
 		# Large pushes, LFS objects, packages, artifacts and registry blobs stream without a
 		# body or write deadline; headers must arrive within 30 s (slow-header clients).
 		timeouts {
@@ -53,6 +55,8 @@ bgit.nshub.net {
 	# responses; Caddy adds HSTS and fills in defaults only where a response lacks them (static
 	# files such as /favicon.ico get a CSP that allows nothing and cannot be framed).
 	header {
+		# Forget an earlier HTTP/3 offer.
+		Alt-Svc clear
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 		?X-Frame-Options DENY
@@ -84,6 +88,8 @@ bigit-docker.nshub.net {
 		redir https://bgit.nshub.net/-/registry-help 302
 	}
 	header {
+		# Forget an earlier HTTP/3 offer.
+		Alt-Svc clear
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		?X-Content-Type-Options nosniff
 		-Server
@@ -121,6 +127,8 @@ bigit.nshub.net {
 		redir https://bgit.nshub.net{uri} 308
 	}
 	header {
+		# Forget an earlier HTTP/3 offer.
+		Alt-Svc clear
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		?X-Content-Type-Options nosniff
 		-Server

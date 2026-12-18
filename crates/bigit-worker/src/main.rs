@@ -106,6 +106,14 @@ impl Worker {
             let user_id = data["user_id"]
                 .as_i64()
                 .ok_or_else(|| anyhow::anyhow!("invalid user id"))?;
+            if event == "mcp_token_expiry" {
+                let token_id = data["token_id"]
+                    .as_i64()
+                    .ok_or_else(|| anyhow::anyhow!("invalid token id"))?;
+                if !bigit_db::mcp::active(&self.pool, user_id, token_id).await? {
+                    return Ok(());
+                }
+            }
             if event == "token_expiry" {
                 let token_id = data["token_id"]
                     .as_i64()

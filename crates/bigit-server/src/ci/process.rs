@@ -351,7 +351,7 @@ pub(crate) async fn finish_job(pool: &PgPool, job: i64, f: Final<'_>) -> Result<
 }
 
 /// Removes ANSI escape sequences (colors, cursor moves) from a log.
-fn strip_ansi(log: &str) -> String {
+pub(crate) fn strip_ansi(log: &str) -> String {
     let mut out = String::with_capacity(log.len());
     let mut chars = log.chars().peekable();
     while let Some(c) = chars.next() {

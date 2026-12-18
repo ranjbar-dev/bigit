@@ -184,6 +184,7 @@ const USER: Pattern[] = [
   ["emails"],
   ["notification_settings"],
   ["telegram"],
+  ["mcp"],
   ["snippets", "personal"],
 ];
 

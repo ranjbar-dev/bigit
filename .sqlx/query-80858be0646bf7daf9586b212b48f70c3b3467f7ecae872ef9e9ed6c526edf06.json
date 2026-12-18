@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs(kind,payload,run_at) SELECT 'send_email',$2,expires_at-interval '7 days'\n        FROM mcp_tokens WHERE id=$1 AND expires_at>now()+interval '7 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "80858be0646bf7daf9586b212b48f70c3b3467f7ecae872ef9e9ed6c526edf06"
+}

@@ -56,9 +56,11 @@ pub fn token() -> Result<SecretString, Error> {
     Ok(URL_SAFE_NO_PAD.encode(random::<32>()?).into())
 }
 
-/// Prefixes of the typed secrets BGit issues (personal, project and deploy tokens, CI job,
+/// Prefixes of the typed secrets BGit issues (personal, MCP, project and deploy tokens, CI job,
 /// runner and runner registration tokens, trigger tokens).
-pub const TOKEN_PREFIXES: [&str; 7] = ["bgt_", "bgp_", "bgd_", "bgj_", "bgr_", "bgrt_", "bgtt_"];
+pub const TOKEN_PREFIXES: [&str; 8] = [
+    "bgt_", "bgm_", "bgp_", "bgd_", "bgj_", "bgr_", "bgrt_", "bgtt_",
+];
 
 /// A typed secret: `prefix`, 43 base62 characters (256 bits of entropy) and the CRC32 of
 /// those characters as 8 hex digits, so leaked tokens are easy to detect and scan for.

@@ -12,6 +12,7 @@ mod identity;
 mod imports;
 mod issues;
 mod markdown;
+mod mcp;
 mod mentions;
 mod merge_requests;
 mod metrics;
@@ -63,6 +64,7 @@ async fn main() -> Result<()> {
         schema.merge(bigit_server::remotes::RemotesApi::openapi());
         schema.merge(bigit_server::ai_api::AiApi::openapi());
         schema.merge(bigit_server::telegram_api::TelegramApi::openapi());
+        schema.merge(bigit_server::mcp_api::McpApi::openapi());
         println!("{}", schema.to_pretty_json()?);
         return Ok(());
     }

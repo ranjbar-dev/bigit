@@ -878,3 +878,18 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - `bigit.nshub.net` stays. Browsers are redirected (308) to the same page. Git, `/api/*`, the health check and registry logins are still served there, because such clients drop their credentials when redirected to another host.
   - Mail is sent from `noreply@bgit.nshub.net` with its own SPF, DKIM (selector `bgit1`, same key) and DMARC records. The relay still introduces itself as `bigit.nshub.net` until the server's reverse DNS is changed, because the two must match.
 - **Consequences:** sessions belong to a host name, so everybody signs in again. Passkeys would have to be registered again; none existed. SSH asks to confirm the host key for the new name once.
+
+## 2026-12-18 - MCP server for AI clients
+- **Context:** the product owner wants to use Claude and Codex with BGit, with tokens whose access is limited to their creator's, selectable permissions and a mandatory IP allowlist (INT-1).
+- **Decision:**
+  - The server is part of `bigit-server` at `POST /api/v1/mcp`: Streamable HTTP without sessions or server-sent events, because every tool answers at once.
+  - A tool is a row in `mcp::tools` that names one REST operation. The call runs through the API router in the same process with an internal "acting user" marker that requests from outside cannot set. Authorization, validation, rate limits and audit are therefore the API's own, and a test checks every tool against the OpenAPI document.
+  - Tokens are separate from personal access tokens, so that neither kind works in place of the other.
+  - Not offered as tools: members, settings, variables, keys, tokens, deletion of projects or groups, and administration.
+  - OAuth is not supported; clients send the token as a bearer header.
+- **Consequences:** clients that only support OAuth, such as connectors of the Claude web app, cannot connect. Text that other people wrote reaches the model, so a token should have only the permissions its task needs.
+
+## 2026-12-18 - HTTP/3 is off
+- **Context:** Kaspersky warned that it could not check `bgit.nshub.net`. The site offered HTTP/3, which such products cannot inspect.
+- **Decision:** Caddy serves HTTP/1.1 and HTTP/2 only, UDP 443 is no longer published, and `Alt-Svc: clear` makes browsers forget the earlier offer.
+- **Consequences:** no measurable loss for an instance with few, nearby users.
