@@ -20,7 +20,7 @@ const EXCERPT_CHARS: usize = 4000;
 macro_rules! text_header {
     ($($ty:ident => $name:literal),* $(,)?) => {$(
         #[derive(Clone)]
-        struct $ty(String);
+        pub(crate) struct $ty(pub(crate) String);
         impl Header for $ty {
             fn name() -> HeaderName {
                 HeaderName::new_from_ascii_str($name)

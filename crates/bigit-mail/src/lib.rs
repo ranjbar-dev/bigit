@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 use lettre::{
     Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+    message::MultiPart,
     transport::smtp::{
         AsyncSmtpTransportBuilder,
         authentication::Credentials,
@@ -66,6 +67,32 @@ pub fn origin() -> String {
 
 pub fn invite_url(token: &SecretString) -> SecretString {
     format!("{}/invite/{}", origin(), token.expose_secret()).into()
+}
+
+/// The text as minimal HTML: one paragraph per block, with a line that is only a link
+/// turned into an anchor showing its full address.
+fn html(text: &str) -> String {
+    let blocks: String = text
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|block| !block.is_empty())
+        .map(|block| {
+            let safe = block
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('"', "&quot;");
+            if block.starts_with(&origin()) && !block.contains(char::is_whitespace) {
+                format!("<p><a href=\"{safe}\">{safe}</a></p>\n")
+            } else {
+                format!("<p>{safe}</p>\n")
+            }
+        })
+        .collect();
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>BiGit</title></head>\n\
+         <body style=\"font-family:sans-serif;font-size:14px;line-height:1.5\">\n{blocks}</body>\n</html>\n"
+    )
 }
 
 enum Transport {
@@ -148,7 +175,9 @@ impl Mailer {
                 "Sign in to the BiGit account that requested this change and open this link within 30 minutes. If you did not request this change, ignore this email.\n\n{}/-/profile/account#confirm_email={}\n",
                 origin(),token.expose_secret())),
             ("email_changed",None)=>("BiGit email address changed","Your primary email address was changed. Other sessions have been signed out. If you did not request this change, contact your administrator immediately.".into()),
-            ("reset",Some(token))=>("Reset your BiGit password",format!("Use this link within 30 minutes to choose a new password. If you did not request this, ignore this message.\n\n{}/password/reset#{}\n",origin(),token.expose_secret())),
+            ("reset",Some(token))=>("Reset password instructions",format!(
+                "Hello,\n\nSomeone, hopefully you, asked to reset the password of the BiGit account registered with this email address. To choose a new password, open this link within 30 minutes:\n\n{}/password/reset#{}\n\nIf you did not ask for this, you can ignore this email. Your password stays the same until you open the link and choose a new one.\n",
+                origin(),token.expose_secret())),
             ("password_changed",None)=>("BiGit password changed","Your password was changed and your other sessions have been signed out. Contact your administrator if this was unexpected.".into()),
             ("impersonation",None)=>("BiGit administrator access","An administrator started a read-only session for your account. You can review and revoke active sessions in your security settings.".into()),
             ("factors_reset",None)=>("BiGit two-factor authentication reset","An administrator reset your two-factor authentication. All sessions and personal access tokens have been revoked. Contact your administrator if this was unexpected.".into()),
@@ -172,7 +201,16 @@ impl Mailer {
             .from(self.from.clone())
             .to(email.parse().map_err(|_| MailError::Configuration)?)
             .subject(subject)
-            .body(format!("BiGit\n\n{message}"))
+            .header(notification::AutoSubmitted("auto-generated".into()))
+            .header(notification::AutoResponseSuppress("All".into()))
+            .multipart(MultiPart::alternative_plain_html(
+                format!(
+                    "{}\n\n-- \nBiGit on {}\n",
+                    message.trim_end(),
+                    notification::host()
+                ),
+                html(&format!("{message}\n\nBiGit on {}", notification::host())),
+            ))
             .map_err(|_| MailError::Configuration)?;
         self.deliver(mail).await
     }
@@ -220,6 +258,48 @@ pub mod notification;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_escapes_text_and_links_only_whole_link_lines() {
+        let link = format!("{}/password/reset#a-b_c", origin());
+        let page = html(&format!("A <b> & \"c\"\n\n{link}\n\nSee {link}"));
+        assert!(page.contains("<p>A &lt;b&gt; &amp; &quot;c&quot;</p>"));
+        assert!(page.contains(&format!("<p><a href=\"{link}\">{link}</a></p>")));
+        assert_eq!(page.matches("<a ").count(), 1);
+    }
+
+    #[cfg(feature = "capture")]
+    #[tokio::test]
+    async fn link_mails_declare_both_parts_and_carry_the_link() {
+        let token = SecretString::from("t".repeat(43));
+        let mailer = Mailer::capture();
+        for (event, path) in [
+            ("reset", "/password/reset#"),
+            ("invitation", "/invite/"),
+            ("confirm_email", "/-/profile/account#confirm_email="),
+        ] {
+            mailer
+                .send("user@example.test", event, Some(&token))
+                .await
+                .unwrap();
+            let (_, raw) = mailer.captured().await.pop().unwrap();
+            let flat = raw.replace("=\r\n", "").replace("=3D", "=");
+            assert!(
+                raw.contains("Content-Type: multipart/alternative;"),
+                "{raw}"
+            );
+            assert!(raw.contains("Content-Type: text/plain; charset=utf-8"));
+            assert!(raw.contains("Content-Type: text/html; charset=utf-8"));
+            assert!(raw.contains("Auto-Submitted: auto-generated"));
+            let link = format!("{}{path}{}", origin(), token.expose_secret());
+            assert_eq!(
+                flat.matches(&link).count(),
+                3,
+                "text, href and label: {flat}"
+            );
+        }
+    }
+
     #[test]
     fn rejects_injected_addresses_and_reserved_names() {
         assert!(valid_account("user-one", "user@example.test", "User"));
