@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Folder, FolderPlus, Lock, Plus, SearchX } from "lucide-react";
+import { FolderPlus, Lock, Plus, SearchX } from "lucide-react";
 import { api, type Models } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
-import { AvatarStack } from "@/features/shared/avatar";
+import { AvatarStack, EntityAvatar } from "@/features/shared/avatar";
 
 type Group = Models["Group"];
 type Project = Models["Project"];
@@ -76,12 +76,7 @@ function Row({
 }) {
   return (
     <li className="flex items-start gap-3 p-4">
-      <span
-        aria-hidden
-        className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-sm font-semibold text-accent uppercase dark:bg-indigo-400/10"
-      >
-        {tile}
-      </span>
+      {tile}
       <div className="grid min-w-0 flex-1 gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <Link
@@ -251,7 +246,7 @@ export function GroupChildren({ group }: { group: Group }) {
                   name={child.name}
                   description={child.description}
                   members={child.members}
-                  tile={<Folder size={16} />}
+                  tile={<EntityAvatar entity={child} kind="group" size={32} />}
                   badges={
                     <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">
                       Subgroup
@@ -267,7 +262,9 @@ export function GroupChildren({ group }: { group: Group }) {
                     name={project.name}
                     description={project.description}
                     members={project.members}
-                    tile={Array.from(project.name).at(0) ?? "?"}
+                    tile={
+                      <EntityAvatar entity={project} kind="project" size={32} />
+                    }
                     badges={
                       <>
                         <Visibility value={project.visibility} />

@@ -18,6 +18,7 @@ import {
 import { Loading } from "@/components/ui/spinner";
 import { formatBytes } from "@/features/ci/model";
 import { canEditRepository } from "@/features/editor/pages";
+import { EntityAvatar } from "@/features/shared/avatar";
 import { Retry } from "@/features/shared/form";
 import { useFormat } from "@/features/shared/format";
 import { api, read, type Models } from "@/lib/api/client";
@@ -26,7 +27,7 @@ import { link, type Project } from "./model";
 
 type Summary = Models["RepositorySummary"];
 
-/** The project's initial, name and visibility above its repository. */
+/** The project's avatar, name and visibility above its repository. */
 export function ProjectHeading({ project }: { project: Project }) {
   const internal = project.visibility === "internal";
   const Icon = internal ? ShieldHalf : LockKeyhole;
@@ -36,12 +37,7 @@ export function ProjectHeading({ project }: { project: Project }) {
   return (
     <div className="grid gap-2">
       <div className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="grid size-12 shrink-0 place-items-center rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-2xl text-accent"
-        >
-          {Array.from(project.name)[0]?.toUpperCase()}
-        </span>
+        <EntityAvatar entity={project} kind="project" size={48} />
         <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
           {project.name}
         </h1>

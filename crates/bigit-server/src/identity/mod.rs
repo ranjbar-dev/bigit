@@ -16,6 +16,7 @@ type ApiResult<T> = Result<T, Status>;
 mod factors;
 mod passkeys;
 mod profile;
+pub(crate) use profile::{AvatarQuery, image_response, known_version, reencode};
 
 pub fn register(mut router: Router) -> Router {
     router = factors::register(router);

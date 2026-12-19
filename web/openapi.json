@@ -9,6 +9,122 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/-/avatars/group/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "group_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "still",
+            "in": "query",
+            "description": "`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/-/avatars/project/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "project_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "still",
+            "in": "query",
+            "description": "`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/-/avatars/{id}": {
       "get": {
         "tags": [],
@@ -2070,6 +2186,108 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{id}/avatar": {
+      "put": {
+        "tags": [],
+        "operationId": "set_group_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAvatar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "413": {
+            "description": "Avatar upload too large"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "remove_group_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6303,6 +6521,108 @@
           },
           "404": {
             "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/avatar": {
+      "put": {
+        "tags": [],
+        "operationId": "set_project_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAvatar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "413": {
+            "description": "Avatar upload too large"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "remove_project_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -27611,6 +27931,13 @@
             "type": "integer",
             "format": "int32"
           },
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group's avatar (`/-/avatars/group/<id>?v=<version>`), or null without one.\nAlways present in responses."
+          },
           "description": {
             "type": "string",
             "description": "Always present in responses."
@@ -31345,6 +31672,13 @@
           "archived": {
             "type": "boolean"
           },
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project's avatar (`/-/avatars/project/<id>?v=<version>`), or null without one.\nAlways present in responses."
+          },
           "default_branch": {
             "type": "string"
           },
@@ -33172,6 +33506,27 @@
               "string",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetAvatar": {
+        "type": "object",
+        "description": "`PUT /projects/{id}/avatar` and `PUT /groups/{id}/avatar`: exactly one image, with the\nlimits of `UpdateProfile` (the server decodes it and stores a re-encoded copy).",
+        "properties": {
+          "avatar_gif": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Base64 GIF, may be animated: at most 2 MiB (413 above), 512 px per side, 120 frames\nand 60 s per loop. A single frame is stored as a PNG."
+          },
+          "avatar_png": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Base64 PNG still: at most 512 KiB and 512 px per side, not animated."
           }
         },
         "additionalProperties": false

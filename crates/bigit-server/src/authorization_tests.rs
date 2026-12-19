@@ -1,4 +1,5 @@
 mod admin_users;
+mod avatars;
 mod group_children;
 mod groups;
 mod limited_groups;

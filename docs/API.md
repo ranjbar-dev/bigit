@@ -36,6 +36,12 @@ User includes `default_visibility` and `enrollment_required`. While true, only s
 
 Project and group **lists** (`GET /projects`, `GET /groups`, `GET /groups/:id/projects`, `GET /groups/:id/subgroups`) add `members: {count, users}` to each item for the row's avatars: active non-bot members of the project or group and of every ancestor group, each once, highest `access_level` first, then by user id; at most 5 `UserRef`s, `count` is the total. One extra query per page. Single-resource responses (`GET /projects/:id`, `GET /groups/:id`) leave `members` out.
 
+**Project and group avatars.** Every `Project` and `Group` carries `avatar_path`: `/-/avatars/project/:id?v=<version>` or `/-/avatars/group/:id?v=<version>`, or null without an avatar.
+- `PUT /projects/:id/avatar` (Maintainer; 409 when archived) and `PUT /groups/:id/avatar` (Owner) take `SetAvatar`: exactly one of `avatar_png` and `avatar_gif` (none or both: 400), with the limits and re-encoding of the personal profile below (413 for a GIF over 2 MiB; the body limit of these routes is 3 MiB). 60 uploads per hour per user, 429 after that. They return the `Project` or `Group`.
+- `DELETE /projects/:id/avatar` and `DELETE /groups/:id/avatar` (same roles) remove it and return the `Project` or `Group`.
+- Below the role: 403 for someone who can see the project or group, 404 for everyone else, anonymous included. Each change writes an audit event (`avatar.update`, `avatar.remove`).
+- `GET /-/avatars/project/:id` and `GET /-/avatars/group/:id` serve the image to whoever may read the project or see the group (limited viewers of a group included); everyone else, anonymous included, gets 404, as does a project or group without an avatar. `?still=1`, the content type, ETag, caching and sandbox headers are those of `/-/avatars/:id`.
+
 `GET /projects/:id/users` and `GET /groups/:id/users` (`search`, `cursor`, `per_page` 1–100, default 20) list the people who can be picked there (assignees, reviewers, author/assignee/reviewer filters; GitLab's project users and group users with parents): active non-bot members of the project or group and of every ancestor group, each once with the highest `access_level`, as `[ProjectMember]` (`id, username, name, avatar_path, access_level`), ordered and keyset paged by lowercased username like `GET /users`. `search` is a case-insensitive substring of the username or name (1–255 characters; `%` and `_` are literal). Any reader of the project (Guest+, or any signed-in user on an internal project) or group (Guest+, inherited counts, or limited visibility through a membership inside it); otherwise, and for anonymous callers, 404. A personal access token with `read_api` works. Merge requests accept Reporter+ assignees and reviewers, so the picker shows Guests disabled there.
 `GET /users?search=&per_page=` (signed-in users only, 404 otherwise; 1800 lookups per hour per user) is the user picker: case-insensitive prefix of the username or name (1–64 characters), active non-bot users only, ordered by username, at most 20 (`per_page` ≤ 20). Items are `UserRef` (`id, username, name, avatar_path, is_bot`); no e-mail, state or admin flag. Every other response that names a person carries at least `id`, `username`, `name` and `avatar_path` (issue and merge request search authors, AI task `requested_by`, package `creator`, registry tag `pushed_by` included), so clients never fetch users one by one.
 
@@ -90,6 +96,7 @@ A signed-in person with no role in a group who is a direct member of a project o
 | Endpoint | Limited viewer |
 |---|---|
 | `GET /groups/:id` (by ID, by path, 308 from an old path) | 200, `limited: true`, `access_level: 0` |
+| `GET /-/avatars/group/:id` | 200: the group's avatar (it is part of the overview) |
 | `GET /groups/:id/projects` | 200: only projects they may read (own memberships, internal projects) |
 | `GET /groups/:id/subgroups` | 200: only subgroups that hold one of their memberships |
 | `GET /groups/:id/members` | 200: the group's direct members, read-only (GitLab `read_group_member`) |

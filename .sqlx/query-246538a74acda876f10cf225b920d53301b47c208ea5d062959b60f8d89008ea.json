@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT namespace_id,name,full_path::text AS \"full_path!\",visibility,default_branch,\n        (archived_at IS NOT NULL) AS \"archived!\",merge_method,squash_option,only_merge_if_threads_resolved,\n        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,\n        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description,\n        effective_level($2,namespace_id,id) AS \"level!\"\n        FROM projects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
+  "query": "SELECT namespace_id,name,full_path::text AS \"full_path!\",visibility,default_branch,\n        (archived_at IS NOT NULL) AS \"archived!\",merge_method,squash_option,only_merge_if_threads_resolved,\n        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,\n        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description,avatar_path,\n        effective_level($2,namespace_id,id) AS \"level!\"\n        FROM projects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -171,6 +171,17 @@
       },
       {
         "ordinal": 16,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "avatar_path"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
         "name": "level!",
         "type_info": "Int2",
         "origin": "Expression"
@@ -199,8 +210,9 @@
       false,
       false,
       false,
+      true,
       null
     ]
   },
-  "hash": "d606f68f4d77d0cd7e5d1fbb68ef5d32ec61b80f8780ba7bcdddea97425088bd"
+  "hash": "246538a74acda876f10cf225b920d53301b47c208ea5d062959b60f8d89008ea"
 }

@@ -37,6 +37,8 @@ password_resets(id, user_id, token_hash, expires_at, used_at)
 namespaces(id, kind ('user'|'group'), path citext, full_path citext unique,
            parent_id null → namespaces, owner_user_id null, depth smallint)
 groups(id, namespace_id unique, name, description, visibility, require_2fa bool, avatar_path)
+group_avatars(group_id pk → groups, png bytea, gif bytea null)      -- the server's re-encoded image, like user_avatars
+project_avatars(project_id pk → projects, png bytea, gif bytea null) -- projects.avatar_path points at /-/avatars/project/<id>?v=<version>
 projects(id, namespace_id, name, path citext, full_path citext unique (denormalized),
          description, visibility ('private'|'internal'), default_branch,
          repo_storage_path, wiki_enabled, issues_enabled, mrs_enabled, ci_enabled,
@@ -342,7 +344,7 @@ indexes: users_admin_username/_name/_email (lower(..) text_pattern_ops, every st
 | invitations of the account (target_type 'user') | expired |
 | sessions.impersonator_id | revoked and NULL |
 | ssh_keys.user_id, gpg_keys.user_id, members.user_id, namespaces.owner_user_id (the personal namespace) | deleted |
-| sessions.user_id, personal_access_tokens, password_resets, recovery_codes, webauthn_credentials, user_emails, user_avatars, email_changes, notification_settings, subscriptions, todos.user_id, issue_assignees, mr_assignees, mr_reviewers, mr_approvals, mr_file_views | ON DELETE CASCADE |
+| sessions.user_id, personal_access_tokens, password_resets, recovery_codes, webauthn_credentials, user_emails, user_avatars, project_avatars.project_id, group_avatars.group_id, email_changes, notification_settings, subscriptions, todos.user_id, issue_assignees, mr_assignees, mr_reviewers, mr_approvals, mr_file_views | ON DELETE CASCADE |
 | packages.creator_id, package_files.creator_id, registry_manifests.pushed_by, registry_tags.pushed_by, registry_uploads.created_by, registry_cleanup_policies.updated_by, trusted_signing_keys.created_by | ON DELETE SET NULL |
 | ssh_keys.deploy_user_id | bots only; bots are never deleted here |
 | audit_events.actor_id | no foreign key any more; rows are never changed |

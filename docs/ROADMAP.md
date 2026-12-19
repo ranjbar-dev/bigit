@@ -123,7 +123,7 @@ Backend contracts, then UI:
 - [ ] S17: CI defaults: git strategy and depth, keep latest artifacts, public pipelines (or ADR)
 - [ ] S18: merge, squash and suggestion commit message templates; auto-resolve outdated threads; auto-close referenced issues
 - [ ] S19: semi-linear merge method; merge request link printed on push
-- [ ] S20: project and group avatars; topics
+- [ ] S20: project and group avatars (done 2026-12-19); topics (open)
 - [ ] S21: group defaults: default branch name, default branch protection, project creation level (ADR for subgroup creation level)
 - [ ] S22: usage quotas pages and project housekeeping
 - [ ] S23: duplicate-package setting and package/container protection rules

@@ -14,6 +14,7 @@ import { navigate } from "@/features/shared/navigate";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { usePageTitle } from "@/features/shared/title";
 import { api, complete, read, type Models } from "@/lib/api/client";
+import { AvatarSetting } from "./avatar_setting";
 import { conflict, id as numericId, slug } from "./validation";
 
 type Group = Models["Group"];
@@ -46,6 +47,33 @@ export function useGroupCache() {
 
 const textarea =
   "min-h-24 w-full rounded-lg border border-zinc-300 bg-panel px-3 py-2 text-base shadow-xs disabled:opacity-60 sm:text-sm dark:border-zinc-600";
+
+function GroupAvatar({ group }: { group: Group }) {
+  const cache = useGroupCache();
+  const client = useQueryClient();
+  const changed = (updated: Group) => {
+    cache(updated);
+    // The group lists and parent overviews show the avatar too.
+    void client.invalidateQueries({ queryKey: ["group"] });
+  };
+  const params = { path: { id: group.id } };
+  return (
+    <AvatarSetting
+      kind="group"
+      entity={group}
+      onSave={async (body) => {
+        changed(
+          await read(api.PUT("/api/v1/groups/{id}/avatar", { params, body })),
+        );
+      }}
+      onRemove={async () => {
+        changed(
+          await read(api.DELETE("/api/v1/groups/{id}/avatar", { params })),
+        );
+      }}
+    />
+  );
+}
 
 function Naming({ group }: { group: Group }) {
   const cache = useGroupCache();
@@ -397,10 +425,13 @@ export function GroupGeneralSettings({ group }: { group: Group }) {
       <SettingsBlock
         id="naming"
         title="Naming"
-        description="Update your group name and description."
+        description="Update your group name, description and avatar."
         open
       >
-        <Naming group={group} />
+        <div className="grid gap-8">
+          <Naming group={group} />
+          <GroupAvatar group={group} />
+        </div>
       </SettingsBlock>
       <SettingsBlock
         id="permissions"

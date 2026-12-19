@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT namespace_id,name,path::text AS \"path!\",full_path::text AS \"full_path!\",visibility,default_branch,\n        (archived_at IS NOT NULL) AS \"archived!\",merge_method,squash_option,only_merge_if_threads_resolved,\n        reset_approvals_on_push,remove_source_branch_default,only_merge_if_pipeline_succeeds,\n        allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description FROM projects WHERE id=$1 AND\n        (CASE WHEN $2 THEN deleted_at>now()-interval '7 days' ELSE deleted_at IS NULL END)\n        FOR UPDATE",
+  "query": "WITH visible AS (\n      (SELECT p.id,g.level FROM group_grants($1) g\n        CROSS JOIN LATERAL (SELECT id FROM projects\n          WHERE namespace_id=g.namespace_id AND id>$2 AND deleted_at IS NULL\n          ORDER BY id LIMIT $3) p\n        ORDER BY p.id LIMIT $3)\n      UNION ALL\n      (SELECT m.source_id,m.access_level FROM members m JOIN projects p ON m.source_id=p.id\n        WHERE m.user_id=$1 AND m.source_type='project' AND m.source_id>$2 AND p.deleted_at IS NULL\n        AND (m.expires_at IS NULL OR m.expires_at>now()) ORDER BY m.source_id LIMIT $3)\n      UNION ALL\n      (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal' ORDER BY id LIMIT $3)\n    )\n    SELECT p.id,p.namespace_id,p.name,p.full_path::text as \"full_path!\",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as \"archived!\",max(v.level) as \"level!\",\n    p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description,p.avatar_path\n    FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL\n    GROUP BY p.id ORDER BY p.id LIMIT $3",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "namespace_id",
         "type_info": "Int8",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -24,12 +35,6 @@
             "name": "name"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "path!",
-        "type_info": "Text",
-        "origin": "Expression"
       },
       {
         "ordinal": 3,
@@ -67,6 +72,12 @@
       },
       {
         "ordinal": 7,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
         "name": "merge_method",
         "type_info": "Text",
         "origin": {
@@ -77,7 +88,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "squash_option",
         "type_info": "Text",
         "origin": {
@@ -88,7 +99,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "only_merge_if_threads_resolved",
         "type_info": "Bool",
         "origin": {
@@ -99,7 +110,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "reset_approvals_on_push",
         "type_info": "Bool",
         "origin": {
@@ -110,7 +121,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "remove_source_branch_default",
         "type_info": "Bool",
         "origin": {
@@ -121,7 +132,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "only_merge_if_pipeline_succeeds",
         "type_info": "Bool",
         "origin": {
@@ -132,7 +143,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "allow_merge_on_skipped_pipeline",
         "type_info": "Bool",
         "origin": {
@@ -143,7 +154,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "wiki_enabled",
         "type_info": "Bool",
         "origin": {
@@ -154,7 +165,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "snippets_enabled",
         "type_info": "Bool",
         "origin": {
@@ -165,7 +176,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -174,24 +185,35 @@
             "name": "description"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "avatar_path"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
-        "Bool"
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
       false,
       false,
-      null,
-      null,
-      false,
       false,
       null,
       false,
       false,
+      null,
+      null,
       false,
       false,
       false,
@@ -199,8 +221,11 @@
       false,
       false,
       false,
-      false
+      false,
+      false,
+      false,
+      true
     ]
   },
-  "hash": "35162c1e18454688b44d6bbdc582a744877c0256ccb583847bfffa1360248a86"
+  "hash": "4a6a978d27fd9b6c81121d8eec0581f2dd799c37a02a49493e659d9e39f0c242"
 }

@@ -118,6 +118,10 @@ pub struct Group {
     /// registry and every change stay hidden. Always present in responses.
     #[serde(default)]
     pub limited: bool,
+    /// The group's avatar (`/-/avatars/group/<id>?v=<version>`), or null without one.
+    /// Always present in responses.
+    #[serde(default)]
+    pub avatar_path: Option<String>,
     /// Only on project and group lists: who has access, for the row's avatars.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub members: Option<MembersPreview>,
@@ -144,6 +148,20 @@ pub struct UpdateGroup {
     /// 0 to 30.
     #[serde(default)]
     pub grace_days: Option<i32>,
+}
+
+/// `PUT /projects/{id}/avatar` and `PUT /groups/{id}/avatar`: exactly one image, with the
+/// limits of `UpdateProfile` (the server decodes it and stores a re-encoded copy).
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetAvatar {
+    /// Base64 PNG still: at most 512 KiB and 512 px per side, not animated.
+    #[serde(default)]
+    pub avatar_png: Option<String>,
+    /// Base64 GIF, may be animated: at most 2 MiB (413 above), 512 px per side, 120 frames
+    /// and 60 s per loop. A single frame is stored as a PNG.
+    #[serde(default)]
+    pub avatar_gif: Option<String>,
 }
 
 /// `DELETE /groups/{id}`: the group's full path, typed to confirm.
@@ -230,6 +248,10 @@ pub struct Project {
     /// on a non-standard port). Always present in responses.
     #[serde(default)]
     pub ssh_url_to_repo: Option<String>,
+    /// The project's avatar (`/-/avatars/project/<id>?v=<version>`), or null without one.
+    /// Always present in responses.
+    #[serde(default)]
+    pub avatar_path: Option<String>,
     /// Only on project and group lists: who has access, for the row's avatars.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub members: Option<MembersPreview>,
@@ -1711,6 +1733,12 @@ endpoint!(
         add_project_member,
         group_members,
         update_project,
+        set_project_avatar,
+        remove_project_avatar,
+        project_avatar,
+        set_group_avatar,
+        remove_group_avatar,
+        group_avatar,
         delete_project,
         restore_project,
         archive_project,
@@ -1724,6 +1752,7 @@ endpoint!(
     ),
     components(schemas(
         MembersPreview,
+        SetAvatar,
         WebauthnChallenge,
         RegisterPasskey,
         LoginPasskey,
@@ -1831,6 +1860,70 @@ endpoint!(
         (status = 409, description = "Conflict")
     )
 );
+endpoint!(
+    set_project_avatar,
+    put,
+    "/api/v1/projects/{id}/avatar",
+    params(("id" = i64, Path)),
+    request_body = SetAvatar,
+    responses(
+        (status = 200, body = Project),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 413, description = "Avatar upload too large"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    remove_project_avatar,
+    delete,
+    "/api/v1/projects/{id}/avatar",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 200, body = Project),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(project_avatar,get,"/-/avatars/project/{id}",params(("id"=i64,Path),("still"=Option<String>,Query,description="`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)")),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=304,description="Not modified"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found")));
+endpoint!(
+    set_group_avatar,
+    put,
+    "/api/v1/groups/{id}/avatar",
+    params(("id" = i64, Path)),
+    request_body = SetAvatar,
+    responses(
+        (status = 200, body = Group),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict"),
+        (status = 413, description = "Avatar upload too large"),
+        (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    remove_group_avatar,
+    delete,
+    "/api/v1/groups/{id}/avatar",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 200, body = Group),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    )
+);
+endpoint!(group_avatar,get,"/-/avatars/group/{id}",params(("id"=i64,Path),("still"=Option<String>,Query,description="`1` (or `true`): the first frame of an animated avatar as PNG (the same PNG for a still one)")),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=304,description="Not modified"),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=403,description="Forbidden"),(status=404,description="Not found")));
 endpoint!(
     delete_project,
     delete,

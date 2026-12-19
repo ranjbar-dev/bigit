@@ -61,12 +61,12 @@ macro_rules! group_projects {
             p.remove_source_branch_default AS "remove_source_branch_default!",
             p.only_merge_if_pipeline_succeeds AS "only_merge_if_pipeline_succeeds!",
             p.allow_merge_on_skipped_pipeline AS "allow_merge_on_skipped_pipeline!",
-            p.wiki_enabled AS "wiki_enabled!",p.snippets_enabled AS "snippets_enabled!"
+            p.wiki_enabled AS "wiki_enabled!",p.snippets_enabled AS "snippets_enabled!",p.avatar_path
             FROM v CROSS JOIN LATERAL (
                 SELECT p.id,p.namespace_id,p.name,p.full_path::text AS full_path,p.visibility,p.description,
                 p.default_branch,(p.archived_at IS NOT NULL) AS archived,p.merge_method,p.squash_option,
                 p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
-                p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,
+                p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.avatar_path,
                 coalesce((SELECT m.access_level FROM members m WHERE m.source_type='project' AND m.source_id=p.id
                     AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())),0) AS member_level
                 FROM projects p WHERE p.namespace_id=v.id AND p.deleted_at IS NULL
@@ -210,7 +210,7 @@ pub async fn subgroups(
         )
         SELECT g.id,g.require_2fa,g.two_factor_grace_days AS grace_days,g.namespace_id,g.name,
         n.full_path::text AS "full_path!",$3::bigint AS "parent_id?",n.depth,
-        coalesce(a.level,0)::smallint AS "level!",g.description,g.visibility,
+        coalesce(a.level,0)::smallint AS "level!",g.description,g.visibility,g.avatar_path,
         (coalesce(a.level,0)<10) AS "limited!"
         FROM namespaces n JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL
         LEFT JOIN (SELECT namespace_id,max(level) AS level FROM group_grants($2) GROUP BY namespace_id) a

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH visible AS (\n      (SELECT p.id,g.level FROM group_grants($1) g\n        CROSS JOIN LATERAL (SELECT id FROM projects\n          WHERE namespace_id=g.namespace_id AND id>$2 AND deleted_at IS NULL\n          ORDER BY id LIMIT $3) p\n        ORDER BY p.id LIMIT $3)\n      UNION ALL\n      (SELECT m.source_id,m.access_level FROM members m JOIN projects p ON m.source_id=p.id\n        WHERE m.user_id=$1 AND m.source_type='project' AND m.source_id>$2 AND p.deleted_at IS NULL\n        AND (m.expires_at IS NULL OR m.expires_at>now()) ORDER BY m.source_id LIMIT $3)\n      UNION ALL\n      (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal' ORDER BY id LIMIT $3)\n    )\n    SELECT p.id,p.namespace_id,p.name,p.full_path::text as \"full_path!\",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as \"archived!\",max(v.level) as \"level!\",\n    p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description\n    FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL\n    GROUP BY p.id ORDER BY p.id LIMIT $3",
+  "query": "SELECT id,namespace_id,name,full_path::text as \"full_path!\",visibility,default_branch,(archived_at IS NOT NULL) AS \"archived!\",\n        effective_level($1,namespace_id,id) as \"level!\",\n        merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,\n        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description,avatar_path\n        FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)",
   "describe": {
     "columns": [
       {
@@ -185,13 +185,24 @@
             "name": "description"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "avatar_path"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
         "Int8",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -212,8 +223,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "08c05c3fac32e8ddfccdf3d5a33fc1c5a73b76f2d84155d572819d3e0735894c"
+  "hash": "bf79cd0b2428400b6eabfba014aa386692680e9698b0ed244a6087d95547f332"
 }

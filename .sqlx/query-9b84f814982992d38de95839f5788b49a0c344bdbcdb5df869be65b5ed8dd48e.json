@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id,p.namespace_id,p.name,p.default_branch,\n        p.full_path::text AS \"full_path!\",p.visibility,(p.archived_at IS NOT NULL) AS \"archived!\",\n        (CASE WHEN u.is_bot AND u.id=ai_bot_id() THEN coalesce((SELECT max(CASE WHEN 'write_repository'=ANY(t.scopes)\n          THEN 30 ELSE 20 END) FROM repository_tokens t JOIN ci_jobs j ON j.id=t.job_id\n          WHERE t.project_id=p.id AND t.kind='ai_job' AND t.revoked_at IS NULL AND t.expires_at>now()\n          AND j.status='running' AND j.cancel_requested_at IS NULL),0)\n          ELSE effective_level($1,p.namespace_id,p.id) END)::smallint AS \"level!\",p.merge_method,p.squash_option,\n        p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n        p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description\n        FROM projects p JOIN users u ON u.id=$1\n        WHERE p.id=$2 AND p.deleted_at IS NULL AND u.state='active' AND (u.is_bot OR NOT enrollment_due(u.id))",
+  "query": "SELECT p.id,p.namespace_id,p.name,p.default_branch,\n        p.full_path::text AS \"full_path!\",p.visibility,(p.archived_at IS NOT NULL) AS \"archived!\",\n        (CASE WHEN u.is_bot AND u.id=ai_bot_id() THEN coalesce((SELECT max(CASE WHEN 'write_repository'=ANY(t.scopes)\n          THEN 30 ELSE 20 END) FROM repository_tokens t JOIN ci_jobs j ON j.id=t.job_id\n          WHERE t.project_id=p.id AND t.kind='ai_job' AND t.revoked_at IS NULL AND t.expires_at>now()\n          AND j.status='running' AND j.cancel_requested_at IS NULL),0)\n          ELSE effective_level($1,p.namespace_id,p.id) END)::smallint AS \"level!\",p.merge_method,p.squash_option,\n        p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n        p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description,p.avatar_path\n        FROM projects p JOIN users u ON u.id=$1\n        WHERE p.id=$2 AND p.deleted_at IS NULL AND u.state='active' AND (u.is_bot OR NOT enrollment_due(u.id))",
   "describe": {
     "columns": [
       {
@@ -185,6 +185,17 @@
             "name": "description"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "avatar_path"
+          }
+        }
       }
     ],
     "parameters": {
@@ -211,8 +222,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "82e90868558aca92a831e01630c5daf9f14ea22e453a854a2236df87a8b481cf"
+  "hash": "9b84f814982992d38de95839f5788b49a0c344bdbcdb5df869be65b5ed8dd48e"
 }

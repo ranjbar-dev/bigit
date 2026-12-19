@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET avatar_path=CASE WHEN $2::bytea IS NULL THEN NULL\n            ELSE '/-/avatars/project/'||id||'?v='||left(encode(sha256(coalesce($3::bytea,$2::bytea)),'hex'),16) END\n        WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d7d1c5d2588851378040dbc87032b305f0ec4832f826e9ec87432218f535e70d"
+}

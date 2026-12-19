@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE groups SET avatar_path=CASE WHEN $2::bytea IS NULL THEN NULL\n            ELSE '/-/avatars/group/'||id||'?v='||left(encode(sha256(coalesce($3::bytea,$2::bytea)),'hex'),16) END\n        WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82ffac77f843d5092bbcb0035c23a7a36ecedef0531e0d372235eca98f32988a"
+}

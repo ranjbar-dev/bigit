@@ -39,7 +39,7 @@ async fn mutate(a: &Authorized, id: i64, change: Change) -> Result<Json<Project>
                 DB
             }
         })? {
-        Outcome::Applied(row) => Ok(Json(project_json(row))),
+        Outcome::Applied(row) => Ok(Json(project_json(*row))),
         Outcome::Hidden => Err(HIDDEN),
         Outcome::Conflict => Err(Status::CONFLICT),
     }
@@ -93,7 +93,7 @@ async fn update(
             .await
             .map_err(|_| DB)?
         {
-            Outcome::Applied(row) => Ok(Json(project_json(row))),
+            Outcome::Applied(row) => Ok(Json(project_json(*row))),
             Outcome::Hidden => Err(HIDDEN),
             Outcome::Conflict => Err(Status::CONFLICT),
         };

@@ -1,5 +1,9 @@
 "use client";
-import { AvatarStack, UserAvatar } from "@/features/shared/avatar";
+import {
+  AvatarStack,
+  EntityAvatar,
+  UserAvatar,
+} from "@/features/shared/avatar";
 import { NotFound } from "@/features/issues/components";
 import dynamic from "next/dynamic";
 import { useState, useEffect, Suspense } from "react";
@@ -17,15 +21,7 @@ import { contentRoute } from "@/features/content/routes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pickerInvalidations, type PickerUser } from "@/features/users/queries";
 import { UserPicker } from "@/features/users/user-picker";
-import {
-  ChevronRight,
-  FolderPlus,
-  Lock,
-  Plus,
-  Users,
-  UsersRound,
-  BookMarked,
-} from "lucide-react";
+import { ChevronRight, FolderPlus, Lock, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 import { api, ApiFailure, read, complete, type Models } from "@/lib/api/client";
@@ -157,16 +153,17 @@ function ResourceList({ items }: { items: Resource[] }) {
     <Panel className="p-0 sm:p-0">
       <ul className="divide-y divide-line">
         {items.map((item) => {
-          const Icon = "visibility" in item ? BookMarked : UsersRound;
           return (
             <li key={item.id}>
               <Link
                 href={"/" + item.full_path}
                 className="flex items-center gap-4 rounded-lg p-4 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
               >
-                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-accent dark:bg-indigo-400/10">
-                  <Icon size={19} />
-                </span>
+                <EntityAvatar
+                  entity={item}
+                  kind={"visibility" in item ? "project" : "group"}
+                  size={40}
+                />
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <strong className="font-semibold wrap-anywhere">
                     {item.name}
@@ -791,6 +788,13 @@ export function Overview({
       ) : (
         <Section
           title={item.name}
+          icon={
+            <EntityAvatar
+              entity={item}
+              kind={"visibility" in item ? "project" : "group"}
+              size={48}
+            />
+          }
           description={
             "archived" in item && item.archived
               ? "Archived · This project is read-only."

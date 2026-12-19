@@ -234,22 +234,28 @@ export function Section({
   description,
   children,
   actions,
+  icon,
 }: {
   title: string;
   description?: string;
   children: ReactNode;
   actions?: ReactNode;
+  /** A decorative picture before the title (a project or group avatar). */
+  icon?: ReactNode;
 }) {
   return (
     <section className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="grid min-w-0 gap-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
-            {title}
-          </h1>
-          {description && (
-            <p className="text-muted wrap-anywhere">{description}</p>
-          )}
+        <div className="flex min-w-0 items-center gap-3">
+          {icon}
+          <div className="grid min-w-0 gap-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
+              {title}
+            </h1>
+            {description && (
+              <p className="text-muted wrap-anywhere">{description}</p>
+            )}
+          </div>
         </div>
         {actions}
       </div>

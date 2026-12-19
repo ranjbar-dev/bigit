@@ -1,4 +1,5 @@
 use sqlx::{PgPool, Postgres, Result, Transaction};
+pub mod avatars;
 pub mod children;
 pub mod groups;
 pub mod lifecycle;
@@ -35,6 +36,8 @@ pub struct Group {
     pub level: i16,
     pub description: String,
     pub visibility: String,
+    /// `/-/avatars/group/<id>?v=<version>`, when the group has an avatar.
+    pub avatar_path: Option<String>,
     /// The viewer has no role in the group (`level` 0) but may see it in a limited way,
     /// because they are a direct member of a project or group inside it (`member_paths`;
     /// docs/SECURITY.md "Limited group visibility"). Never set together with a role.
@@ -64,6 +67,8 @@ pub struct Project {
     /// Project features (Settings > General > Visibility, project features).
     pub wiki_enabled: bool,
     pub snippets_enabled: bool,
+    /// `/-/avatars/project/<id>?v=<version>`, when the project has an avatar.
+    pub avatar_path: Option<String>,
 }
 
 /// The project settings a Maintainer can change (merge requests, wiki and snippet
@@ -124,7 +129,7 @@ pub async fn groups(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Resul
             JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL
             WHERE NOT EXISTS (SELECT 1 FROM granted r WHERE r.group_id=g.id)
         )
-        SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,v.level as "level!",g.description,g.visibility,v.limited AS "limited!"
+        SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,v.level as "level!",g.description,g.visibility,g.avatar_path,v.limited AS "limited!"
         FROM visible v JOIN groups g ON g.id=v.group_id
         JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
         WHERE g.id>$2 ORDER BY g.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
@@ -145,7 +150,7 @@ pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Res
     )
     SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!",
     p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
-    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description
+    p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description,p.avatar_path
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
     GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
 }
@@ -231,7 +236,7 @@ pub async fn group(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Option
     // same ancestry test as group transfer and delete). Both expressions sit in the select
     // list, so they run for the matching row only.
     let row = sqlx::query_as!(Group,r#"SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,
-        effective_level($1,n.id,NULL) as "level!",g.description,g.visibility,
+        effective_level($1,n.id,NULL) as "level!",g.description,g.visibility,g.avatar_path,
         EXISTS(SELECT 1 FROM member_paths($1) m
             WHERE left(m.path,length(n.full_path::text)+1)=n.full_path::text||'/') AS "limited!"
         FROM groups g JOIN namespaces n ON g.namespace_id=n.id
@@ -247,7 +252,7 @@ pub async fn project(pool: &PgPool, viewer: i64, key: Lookup<'_>) -> Result<Opti
     sqlx::query_as!(Project,r#"SELECT id,namespace_id,name,full_path::text as "full_path!",visibility,default_branch,(archived_at IS NOT NULL) AS "archived!",
         effective_level($1,namespace_id,id) as "level!",
         merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
-        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description
+        only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,wiki_enabled,snippets_enabled,description,avatar_path
         FROM projects WHERE deleted_at IS NULL AND (id=$2 OR full_path=$3::text::citext)"#,viewer,id,path).fetch_optional(pool).await
 }
 
@@ -312,6 +317,7 @@ pub async fn create_group(
         level: 50,
         description: String::new(),
         visibility: "private".into(),
+        avatar_path: None,
         limited: false,
     })
 }
@@ -365,6 +371,7 @@ pub async fn begin_project(
             wiki_enabled: row.wiki_enabled,
             snippets_enabled: row.snippets_enabled,
             description: row.description,
+            avatar_path: None,
         },
         tx,
     ))

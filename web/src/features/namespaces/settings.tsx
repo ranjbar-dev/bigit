@@ -17,6 +17,7 @@ import { usePageTitle } from "@/features/shared/title";
 import { CopyField } from "@/features/content/ui";
 import { conflict, id, projectSchema, slug } from "./validation";
 import { ProjectFeatures } from "./features";
+import { AvatarSetting } from "./avatar_setting";
 
 type Project = Models["Project"];
 
@@ -99,6 +100,35 @@ function verify(project: Project, input: unknown) {
 const changed = conflict(
   "The project could not be changed: the path may be taken, or the project changed in the meantime. Reload and try again.",
 );
+
+/** The project avatar (Maintainer and above, as in GitLab). */
+function ProjectAvatar({ project }: { project: Project }) {
+  const cache = useProjectCache();
+  const client = useQueryClient();
+  const changed = (updated: Project) => {
+    cache(updated);
+    // The project lists and group overviews show the avatar too.
+    void client.invalidateQueries({ queryKey: ["project", "list"] });
+    void client.invalidateQueries({ queryKey: ["group"] });
+  };
+  const params = { path: { id: project.id } };
+  return (
+    <AvatarSetting
+      kind="project"
+      entity={project}
+      onSave={async (body) => {
+        changed(
+          await read(api.PUT("/api/v1/projects/{id}/avatar", { params, body })),
+        );
+      }}
+      onRemove={async () => {
+        changed(
+          await read(api.DELETE("/api/v1/projects/{id}/avatar", { params })),
+        );
+      }}
+    />
+  );
+}
 
 function Naming({
   project,
@@ -440,10 +470,13 @@ export function Settings({ project }: { project: Project }) {
       <SettingsBlock
         id="naming"
         title="Naming"
-        description="Update your project name and see its ID and description."
+        description="Update your project name and avatar, and see its ID and description."
         open
       >
-        <Naming project={project} editable={owner && !archived} />
+        <div className="grid gap-8">
+          <Naming project={project} editable={owner && !archived} />
+          {!archived && <ProjectAvatar project={project} />}
+        </div>
       </SettingsBlock>
       {!archived && (
         <SettingsBlock

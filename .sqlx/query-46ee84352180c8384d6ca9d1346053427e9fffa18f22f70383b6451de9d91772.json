@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT split_part(g.avatar_path,'?v=',2) AS \"version!\",\n        CASE WHEN split_part(g.avatar_path,'?v=',2) IS DISTINCT FROM $2\n            THEN CASE WHEN $3 THEN a.png ELSE coalesce(a.gif,a.png) END END AS bytes,\n        (a.gif IS NOT NULL AND NOT $3) AS \"gif!\"\n        FROM groups g JOIN group_avatars a ON a.group_id=g.id\n        WHERE g.id=$1 AND g.deleted_at IS NULL AND g.avatar_path IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "bytes",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "gif!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "46ee84352180c8384d6ca9d1346053427e9fffa18f22f70383b6451de9d91772"
+}

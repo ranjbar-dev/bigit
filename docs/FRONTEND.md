@@ -255,6 +255,15 @@ Every place that shows another person shows their avatar (GitLab does the same),
 - Accessibility: next to a visible name the avatar is hidden from assistive technology (`alt=""` inside an `aria-hidden` wrapper); standing alone (`alone`) it is named by `sr-only` text, never by an `aria-label` that differs from visible text. Fixed width and height, lazy loading.
 - Lists get user data with the rows (`UserRef` or a shape with `avatar_path`), never one request per row.
 
+## Showing projects and groups
+
+A project or group is shown with `EntityAvatar` from the same file: its uploaded avatar (`avatar_path`, only `/-/avatars/project/:id` and `/-/avatars/group/:id` on this origin), else a default tile.
+- The shape is a rounded square, as in GitLab, so it never reads as a person (people are circles).
+- The default tile draws the initials of the name (first letters of the first two words: "forex-terminal" → "FT"; one letter below 24 px) in white on one of eight two-colour gradients chosen from the id, so neighbouring rows differ and a project keeps its colour everywhere. White on every start colour is above 4.5:1. No request is made.
+- Sizes: 32 in group overview rows, 40 in the Projects and Groups lists, 48 beside the page title of a project or group, 96 in settings.
+- It is always decorative (`aria-hidden`): it sits next to the name. Animated avatars follow the rules for people.
+- The avatar is changed under **Settings > General > Naming** with `AvatarSetting` (`features/namespaces/avatar_setting.tsx`): choose, preview at the final size, then save or cancel; remove.
+
 ## Performance budgets
 
 - First load JS on project pages is under 200 KB gzipped. Shiki, CodeMirror, and the diff virtualizer are dynamically imported.

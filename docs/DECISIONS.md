@@ -893,3 +893,14 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** Kaspersky warned that it could not check `bgit.nshub.net`. The site offered HTTP/3, which such products cannot inspect.
 - **Decision:** Caddy serves HTTP/1.1 and HTTP/2 only, UDP 443 is no longer published, and `Alt-Svc: clear` makes browsers forget the earlier offer.
 - **Consequences:** no measurable loss for an instance with few, nearby users.
+
+## 2026-12-19 - Project and group avatars, and a new default tile
+- **Context:** the product owner asked for an image per project and group, and for a better default than the pale letter tile (ROADMAP S20).
+- **Decision:**
+  - **Storage and upload** follow user avatars: `project_avatars` and `group_avatars` hold the server's re-encoded PNG (and GIF when animated); `avatar_path` on `projects` and `groups` carries the content version. The same codec, limits and response headers are used (SECURITY.md, "Avatars").
+  - **Own endpoints**, not fields of `PATCH /projects/:id`: `PUT` and `DELETE …/avatar`. The 3 MiB body limit and the upload rate limit (60 per hour per user) then apply to these routes only. GitLab sends the file with the project update as multipart; BGit's API is JSON, so the image is base64 as in `PATCH /user`.
+  - **Roles** as in GitLab (`admin_project`, `admin_group`): Maintainer for a project, Owner for a group. An archived project refuses the change (409).
+  - **Visibility differs from user avatars.** A user avatar is visible to every signed-in user; a project or group avatar only to those who may see the project or group (limited group viewers included). Everyone else gets 404, so the image cannot reveal that a private project exists or what it looks like. Each request costs the permission query plus the image query.
+  - **Default tile:** initials (up to two) in white on a gradient chosen from the id, as a rounded square. It replaces the single letter on pale indigo and the generic folder and book icons in lists.
+- **Not covered:** project search results (`SearchProject` has no `avatar_path`), the project picker of new merge requests and the admin lists still show no avatar. Imports from GitLab do not copy the avatar. Topics, the other half of S20, are still open.
+- **Consequences:** avatars are stored in Postgres (at most 2.5 MiB per project or group) and are part of the database backup.

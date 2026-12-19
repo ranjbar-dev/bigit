@@ -43,7 +43,7 @@ You don't get a role in the group: you can't see its other projects or subgroups
 
 Owners of a group open its settings with **Settings** in the group header, or **Settings > General** in the sidebar (`/<group>/-/settings/general`). Other members don't see this page. Select **Expand** to open a section:
 
-- **Naming**: change the **Group name** and the **Group description (optional)**, then select **Save changes**. The **Group ID** is shown with a copy button.
+- **Naming**: change the **Group name** and the **Group description (optional)**, then select **Save changes**. The **Group ID** is shown with a copy button. Below it you can set the **Group avatar**; see [Project and group avatars](#project-and-group-avatars).
 - **Permissions and group features**: require two-factor authentication for the group's members. See [Enforced two-factor authentication](account-security.md#enforced-two-factor-authentication).
 - **Advanced**: change the group URL, transfer the group or delete it.
 
@@ -129,11 +129,21 @@ Merge request settings are described in [Merge request settings](merge-requests.
 
 **General settings** has three sections:
 
-- **Naming**: the **Project name** (Owners can change it), the **Project ID** with a copy button, and the project description.
+- **Naming**: the **Project name** (Owners can change it), the **Project ID** with a copy button, the project description, and the **Project avatar**.
 - **Visibility, project features, permissions**: the **Project visibility** (Owners) and, for Maintainers, switches for **Wiki**, **Snippets**, **Container registry**, **Package registry** and **Git Large File Storage (LFS)**. Select **Save changes** after changing them. Turned-off features leave the sidebar and their pages are not found.
 - **Advanced** (Owners): change the path, archive, transfer or delete the project.
 
 Changes are saved on the page; a message confirms them.
+
+### Project and group avatars
+
+A project or group without an avatar shows a coloured tile with its initials. To use your own picture:
+
+1. Open **Settings > General**. The avatar is in the **Naming** section. You need the Maintainer role for a project and the Owner role for a group.
+2. Under **Project avatar** (or **Group avatar**), choose a PNG, JPEG, WebP or GIF image. It is cropped to a square and resized to at most 512 × 512 pixels. Animated GIFs stay animated (at most 2 MB, 120 frames and 60 seconds).
+3. Check the preview and select **Save avatar**, or **Cancel** to keep the current one.
+
+Select **Remove avatar** to go back to the coloured tile. Everyone who can see the project or group sees its avatar; nobody else can load it. The avatar of an archived project can't be changed.
 
 ### Rename a project or change its visibility
 

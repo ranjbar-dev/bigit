@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as \"full_path!\",parent.id as \"parent_id?\",n.depth,\n        effective_level($1,n.id,NULL) as \"level!\",g.description,g.visibility,\n        EXISTS(SELECT 1 FROM member_paths($1) m\n            WHERE left(m.path,length(n.full_path::text)+1)=n.full_path::text||'/') AS \"limited!\"\n        FROM groups g JOIN namespaces n ON g.namespace_id=n.id\n        LEFT JOIN groups parent ON parent.namespace_id=n.parent_id\n        WHERE g.deleted_at IS NULL AND (g.id=$2 OR n.full_path=$3::text::citext OR n.id=$4)",
+  "query": "WITH inside AS MATERIALIZED (\n            SELECT DISTINCT ($7::text||'/'||split_part(substr(m.path,length($7::text)+2),'/',1))::citext AS path\n            FROM member_paths($2) m WHERE left(m.path,length($7::text)+1)=$7::text||'/'\n        )\n        SELECT g.id,g.require_2fa,g.two_factor_grace_days AS grace_days,g.namespace_id,g.name,\n        n.full_path::text AS \"full_path!\",$3::bigint AS \"parent_id?\",n.depth,\n        coalesce(a.level,0)::smallint AS \"level!\",g.description,g.visibility,g.avatar_path,\n        (coalesce(a.level,0)<10) AS \"limited!\"\n        FROM namespaces n JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n        LEFT JOIN (SELECT namespace_id,max(level) AS level FROM group_grants($2) GROUP BY namespace_id) a\n          ON a.namespace_id=n.id\n        WHERE n.parent_id=$1\n        AND (a.level>=10 OR n.full_path IN (SELECT path FROM inside))\n        AND ($4::text IS NULL OR g.name ILIKE $4 OR n.path::text ILIKE $4)\n        AND ($5::bigint IS NULL OR (g.name,g.id)>((SELECT c.name FROM groups c\n             JOIN namespaces cn ON cn.id=c.namespace_id WHERE c.id=$5 AND cn.parent_id=$1),$5))\n        ORDER BY g.name,g.id LIMIT $6",
   "describe": {
     "columns": [
       {
@@ -68,12 +68,7 @@
         "ordinal": 6,
         "name": "parent_id?",
         "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "groups",
-            "name": "id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 7,
@@ -116,6 +111,17 @@
       },
       {
         "ordinal": 11,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "groups",
+            "name": "avatar_path"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "limited!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -125,8 +131,11 @@
       "Left": [
         "Int8",
         "Int8",
+        "Int8",
         "Text",
-        "Int8"
+        "Int8",
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -136,13 +145,14 @@
       false,
       false,
       null,
-      true,
+      null,
       false,
       null,
       false,
       false,
+      true,
       null
     ]
   },
-  "hash": "a17ff1c8ddc17d735249554e3503f96614cc59ebeab7bd41466a22a04b3f6ca5"
+  "hash": "b9f5db80778a7d0b5101391c9385dec08da54614caa07bfe28fd09374a8a3601"
 }

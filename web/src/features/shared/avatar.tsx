@@ -56,14 +56,17 @@ export function initials(user: { name: string; username?: string | null }) {
 }
 
 /**
- * Only same-origin avatar paths are rendered. The server appends a content
- * version (`?v=` and 16 hex digits) that already changes with every upload;
- * an unversioned path gets the local revision instead.
+ * Only same-origin avatar paths are rendered: a user's (`/-/avatars/:id`), a
+ * project's (`/-/avatars/project/:id`) or a group's (`/-/avatars/group/:id`).
+ * The server appends a content version (`?v=` and 16 hex digits) that already
+ * changes with every upload; an unversioned path gets the local revision
+ * instead.
  */
 export function avatarSource(path: string | null | undefined, rev: number) {
   if (!path) return undefined;
-  if (/^\/-\/avatars\/\d+\?v=[0-9a-f]{16}$/.test(path)) return path;
-  if (!/^\/-\/avatars\/\d+$/.test(path)) return undefined;
+  const base = "^\\/-\\/avatars\\/(?:(?:project|group)\\/)?\\d+";
+  if (new RegExp(base + "\\?v=[0-9a-f]{16}$").test(path)) return path;
+  if (!new RegExp(base + "$").test(path)) return undefined;
   return rev ? path + "?v=" + String(rev) : path;
 }
 
@@ -366,6 +369,132 @@ export function UserHandle({
       <span className="truncate" title={user.name || undefined}>
         @{user.username}
       </span>
+    </span>
+  );
+}
+
+/** A project or group as the API returns it (`Project`, `Group`). */
+export interface AvatarEntity {
+  id: number;
+  name: string;
+  avatar_path?: string | null;
+}
+
+export type EntityAvatarSize = 16 | 20 | 24 | 32 | 40 | 48 | 64 | 96;
+
+/**
+ * Default project and group tiles: white letters on a two-colour gradient.
+ * Every start colour keeps white text above 4.5:1.
+ */
+export const ENTITY_TONES = [
+  "from-indigo-600 to-violet-800",
+  "from-sky-700 to-blue-900",
+  "from-emerald-700 to-teal-900",
+  "from-amber-700 to-orange-900",
+  "from-rose-600 to-pink-800",
+  "from-fuchsia-700 to-purple-900",
+  "from-teal-700 to-cyan-900",
+  "from-slate-600 to-slate-800",
+] as const;
+
+/** Stable tone index; a group and a project with the same id differ. */
+export function entityTone(kind: "project" | "group", id: number) {
+  return (Math.abs(id) + (kind === "group" ? 3 : 0)) % ENTITY_TONES.length;
+}
+
+/** "gateway" → "G", "forex-terminal" → "FT", "Web App v2" → "WA". */
+export function entityInitials(name: string) {
+  const words = name.split(/[\s._/-]+/).filter(Boolean);
+  const first = Array.from(words.at(0) ?? "").at(0) ?? "?";
+  const second = Array.from(words.at(1) ?? "").at(0) ?? "";
+  return (first + second).toUpperCase();
+}
+
+/**
+ * The picture of a project or group: its uploaded avatar, else its initials
+ * on a gradient derived from its id (no request). A rounded square, as in
+ * GitLab, so it never reads as a person. Always decorative: it sits next to
+ * the name.
+ */
+export function EntityAvatar({
+  entity,
+  kind,
+  size = 32,
+  className,
+}: {
+  entity: AvatarEntity;
+  kind: "project" | "group";
+  size?: EntityAvatarSize;
+  className?: string;
+}) {
+  const rev = useAvatarRevision();
+  const src = avatarSource(entity.avatar_path, rev);
+  const [failed, setFailed] = useState<string>();
+  const radius =
+    size >= 64
+      ? "rounded-2xl"
+      : size >= 40
+        ? "rounded-xl"
+        : size >= 24
+          ? "rounded-lg"
+          : "rounded-md";
+  let face: ReactNode;
+  if (src && failed !== src) {
+    const still = stillSource(src);
+    const img = (
+      // eslint-disable-next-line @next/next/no-img-element -- same-origin, fixed size, no optimizer
+      <img
+        src={size <= 24 ? still : src}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        data-avatar="image"
+        className={cn(
+          "size-full border border-line bg-panel object-cover",
+          radius,
+        )}
+        onError={() => {
+          setFailed(src);
+        }}
+      />
+    );
+    face =
+      size <= 24 ? (
+        img
+      ) : (
+        <picture className="contents">
+          <source media="(prefers-reduced-motion: reduce)" srcSet={still} />
+          {img}
+        </picture>
+      );
+  } else {
+    const letters = entityInitials(entity.name);
+    face = (
+      <span
+        data-avatar="initials"
+        className={cn(
+          // Drawn by CSS, like user initials: never part of the row's text.
+          "grid size-full place-items-center bg-linear-to-br leading-none font-semibold tracking-tight text-white before:content-[attr(data-initials)]",
+          "shadow-[inset_0_1px_0_rgb(255_255_255/0.28),inset_0_-1px_0_rgb(0_0_0/0.18)]",
+          radius,
+          ENTITY_TONES[entityTone(kind, entity.id)],
+        )}
+        // Two letters need room: small tiles show the first one only.
+        data-initials={size < 24 ? Array.from(letters)[0] : letters}
+        style={{ fontSize: Math.max(9, Math.round(size * 0.42)) }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      data-entity={kind}
+      className={cn("inline-grid shrink-0 align-middle", className)}
+      style={{ width: size, height: size }}
+    >
+      {face}
     </span>
   );
 }

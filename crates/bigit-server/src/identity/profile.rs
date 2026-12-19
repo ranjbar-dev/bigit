@@ -42,6 +42,27 @@ fn decode_gif(encoded: &str) -> Result<codec::Avatar, Status> {
     })
 }
 
+/// Decode an uploaded avatar (base64 PNG still, or else base64 GIF) and re-encode it from
+/// its pixels, on a blocking thread; the GIF codec also has its own time budget. 400 for
+/// anything refused, 413 for a GIF over the size limit.
+pub(crate) async fn reencode(png: Option<String>, gif: Option<String>) -> ApiResult<codec::Avatar> {
+    match (png, gif) {
+        (Some(encoded), _) => {
+            let png = tokio::task::spawn_blocking(move || decode_avatar(&encoded))
+                .await
+                .map_err(internal)?;
+            Ok(codec::Avatar {
+                png: png.ok_or(BAD)?,
+                gif: None,
+            })
+        }
+        (None, Some(encoded)) => tokio::task::spawn_blocking(move || decode_gif(&encoded))
+            .await
+            .map_err(internal)?,
+        (None, None) => Err(BAD),
+    }
+}
+
 async fn respond(auth: &Authorized<Authenticated>) -> ApiResult<Json<User>> {
     let p = auth.principal()?;
     let mut account = user(db::account(&auth.pool, p.user_id).await.map_err(internal)?);
@@ -81,27 +102,12 @@ async fn update(
     {
         return Err(BAD);
     }
-    // Decoding runs on a blocking thread; the GIF codec also has its own time budget.
     let image = match (input.avatar_png, input.avatar_gif) {
-        (Some(encoded), _) => {
-            auth.limit("avatar", &id.to_string()).await?;
-            let png = tokio::task::spawn_blocking(move || decode_avatar(&encoded))
-                .await
-                .map_err(internal)?;
-            Some(codec::Avatar {
-                png: png.ok_or(BAD)?,
-                gif: None,
-            })
-        }
-        (None, Some(encoded)) => {
-            auth.limit("avatar", &id.to_string()).await?;
-            Some(
-                tokio::task::spawn_blocking(move || decode_gif(&encoded))
-                    .await
-                    .map_err(internal)??,
-            )
-        }
         (None, None) => None,
+        (png, gif) => {
+            auth.limit("avatar", &id.to_string()).await?;
+            Some(reencode(png, gif).await?)
+        }
     };
     let avatar = match (&image, remove) {
         (Some(image), _) => Avatar::Replace {
@@ -132,13 +138,13 @@ async fn update(
 /// authorship and activity. Anonymous requests are rejected by the extractor.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AvatarQuery {
+pub(crate) struct AvatarQuery {
     /// The content version in `avatar_path`; only busts caches.
     #[serde(rename = "v")]
     _version: Option<String>,
     /// The PNG still of an animated avatar: `1` (as `avatar_path`-based URLs use) or `true`.
     #[serde(default, deserialize_with = "flag")]
-    still: bool,
+    pub(crate) still: bool,
 }
 
 /// `1`/`true` and `0`/`false`; anything else is a 400 like any bad query.
@@ -158,18 +164,29 @@ async fn avatar(
 ) -> ApiResult<Response> {
     auth.principal()?;
     let still = q.still;
-    // The still has its own entity tag (`<version>-s`), as its bytes may differ.
+    let image = store::avatar(&auth.pool, id, known_version(&headers, still), still)
+        .await
+        .map_err(internal)?
+        .ok_or(Status::NOT_FOUND)?;
+    image_response(image, still)
+}
+
+/// The version the client already holds (`If-None-Match`). The still has its own entity
+/// tag (`<version>-s`), as its bytes may differ.
+pub(crate) fn known_version(headers: &HeaderMap, still: bool) -> Option<&str> {
     let suffix = if still { "-s" } else { "" };
-    let known = headers
+    headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
         .map(|v| v.trim().trim_start_matches("W/").trim_matches('"'))
         .and_then(|v| v.strip_suffix(suffix))
-        .filter(|v| v.len() == 16 && v.bytes().all(|b| b.is_ascii_hexdigit()));
-    let image = store::avatar(&auth.pool, id, known, still)
-        .await
-        .map_err(internal)?
-        .ok_or(Status::NOT_FOUND)?;
+        .filter(|v| v.len() == 16 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// An avatar (user, project or group) as a response: the image or 304, with its entity
+/// tag, private caching and the sandbox headers every served upload gets.
+pub(crate) fn image_response(image: store::AvatarImage, still: bool) -> ApiResult<Response> {
+    let suffix = if still { "-s" } else { "" };
     let etag =
         HeaderValue::from_str(&format!("\"{}{suffix}\"", image.version)).map_err(internal)?;
     let (kind, file) = if image.gif {

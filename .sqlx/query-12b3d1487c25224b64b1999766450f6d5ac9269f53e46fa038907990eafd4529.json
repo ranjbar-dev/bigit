@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH RECURSIVE tree(id) AS (\n                SELECT $1::bigint\n                UNION ALL\n                SELECT n.id FROM tree t JOIN namespaces n ON n.parent_id=t.id\n                JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n                WHERE $3::bool\n            ), v AS MATERIALIZED (\n                SELECT t.id,coalesce(max(g.level),0)::smallint AS level FROM tree t\n                LEFT JOIN group_grants($2) g ON g.namespace_id=t.id GROUP BY t.id\n            )\n            SELECT p.id AS \"id!\",p.namespace_id AS \"namespace_id!\",p.name AS \"name!\",\n            p.full_path AS \"full_path!\",p.visibility AS \"visibility!\",p.description AS \"description!\",\n            p.default_branch AS \"default_branch!\",p.archived AS \"archived!\",\n            greatest(v.level,p.member_level)::smallint AS \"level!\",\n            p.merge_method AS \"merge_method!\",p.squash_option AS \"squash_option!\",\n            p.only_merge_if_threads_resolved AS \"only_merge_if_threads_resolved!\",\n            p.reset_approvals_on_push AS \"reset_approvals_on_push!\",\n            p.remove_source_branch_default AS \"remove_source_branch_default!\",\n            p.only_merge_if_pipeline_succeeds AS \"only_merge_if_pipeline_succeeds!\",\n            p.allow_merge_on_skipped_pipeline AS \"allow_merge_on_skipped_pipeline!\",\n            p.wiki_enabled AS \"wiki_enabled!\",p.snippets_enabled AS \"snippets_enabled!\"\n            FROM v CROSS JOIN LATERAL (\n                SELECT p.id,p.namespace_id,p.name,p.full_path::text AS full_path,p.visibility,p.description,\n                p.default_branch,(p.archived_at IS NOT NULL) AS archived,p.merge_method,p.squash_option,\n                p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n                p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,\n                coalesce((SELECT m.access_level FROM members m WHERE m.source_type='project' AND m.source_id=p.id\n                    AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())),0) AS member_level\n                FROM projects p WHERE p.namespace_id=v.id AND p.deleted_at IS NULL\n                AND (v.level>=10 OR p.visibility='internal' OR EXISTS(SELECT 1 FROM members m\n                     WHERE m.source_type='project' AND m.source_id=p.id AND m.user_id=$2\n                     AND (m.expires_at IS NULL OR m.expires_at>now())))\n                AND ($4::text IS NULL OR p.name ILIKE $4 OR p.path::text ILIKE $4) AND p.id<$5 ORDER BY p.id DESC LIMIT $6) p ORDER BY p.id DESC LIMIT $6",
+  "query": "WITH RECURSIVE tree(id) AS (\n                SELECT $1::bigint\n                UNION ALL\n                SELECT n.id FROM tree t JOIN namespaces n ON n.parent_id=t.id\n                JOIN groups g ON g.namespace_id=n.id AND g.deleted_at IS NULL\n                WHERE $3::bool\n            ), v AS MATERIALIZED (\n                SELECT t.id,coalesce(max(g.level),0)::smallint AS level FROM tree t\n                LEFT JOIN group_grants($2) g ON g.namespace_id=t.id GROUP BY t.id\n            )\n            SELECT p.id AS \"id!\",p.namespace_id AS \"namespace_id!\",p.name AS \"name!\",\n            p.full_path AS \"full_path!\",p.visibility AS \"visibility!\",p.description AS \"description!\",\n            p.default_branch AS \"default_branch!\",p.archived AS \"archived!\",\n            greatest(v.level,p.member_level)::smallint AS \"level!\",\n            p.merge_method AS \"merge_method!\",p.squash_option AS \"squash_option!\",\n            p.only_merge_if_threads_resolved AS \"only_merge_if_threads_resolved!\",\n            p.reset_approvals_on_push AS \"reset_approvals_on_push!\",\n            p.remove_source_branch_default AS \"remove_source_branch_default!\",\n            p.only_merge_if_pipeline_succeeds AS \"only_merge_if_pipeline_succeeds!\",\n            p.allow_merge_on_skipped_pipeline AS \"allow_merge_on_skipped_pipeline!\",\n            p.wiki_enabled AS \"wiki_enabled!\",p.snippets_enabled AS \"snippets_enabled!\",p.avatar_path\n            FROM v CROSS JOIN LATERAL (\n                SELECT p.id,p.namespace_id,p.name,p.full_path::text AS full_path,p.visibility,p.description,\n                p.default_branch,(p.archived_at IS NOT NULL) AS archived,p.merge_method,p.squash_option,\n                p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,\n                p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.avatar_path,\n                coalesce((SELECT m.access_level FROM members m WHERE m.source_type='project' AND m.source_id=p.id\n                    AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())),0) AS member_level\n                FROM projects p WHERE p.namespace_id=v.id AND p.deleted_at IS NULL\n                AND (v.level>=10 OR p.visibility='internal' OR EXISTS(SELECT 1 FROM members m\n                     WHERE m.source_type='project' AND m.source_id=p.id AND m.user_id=$2\n                     AND (m.expires_at IS NULL OR m.expires_at>now())))\n                AND ($4::text IS NULL OR p.name ILIKE $4 OR p.path::text ILIKE $4) ORDER BY p.id ASC LIMIT $5) p ORDER BY p.id ASC LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -185,6 +185,17 @@
             "name": "snippets_enabled"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "avatar_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "avatar_path"
+          }
+        }
       }
     ],
     "parameters": {
@@ -193,7 +204,6 @@
         "Int8",
         "Bool",
         "Text",
-        "Int8",
         "Int8"
       ]
     },
@@ -215,8 +225,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "2b980c6445be1376f5b526179b1d316da82e0913155bc5817eb486f9a79670bd"
+  "hash": "12b3d1487c25224b64b1999766450f6d5ac9269f53e46fa038907990eafd4529"
 }

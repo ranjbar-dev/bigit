@@ -2,10 +2,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import {
   AvatarStack,
+  ENTITY_TONES,
+  EntityAvatar,
   TONES,
   UserAvatar,
   UserLink,
+  avatarSource,
   avatarTone,
+  entityInitials,
+  entityTone,
   stillSource,
 } from "./avatar";
 
@@ -154,4 +159,86 @@ it("counts members beyond the preview in the +N bubble", () => {
   // A full preview shows every avatar and no bubble.
   render(<AvatarStack users={users.slice(0, 2)} total={2} max={4} />);
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
+});
+
+it("accepts only same-origin user, project and group avatar paths", () => {
+  for (const path of [
+    "/-/avatars/4?v=0123456789abcdef",
+    "/-/avatars/project/12?v=0123456789abcdef",
+    "/-/avatars/group/3?v=0123456789abcdef",
+  ])
+    expect(avatarSource(path, 0)).toBe(path);
+  expect(avatarSource("/-/avatars/project/12", 2)).toBe(
+    "/-/avatars/project/12?v=2",
+  );
+  for (const path of [
+    "https://evil.example/-/avatars/project/1",
+    "//evil.example/-/avatars/1",
+    "/-/avatars/team/1",
+    "/-/avatars/project/1/../../x",
+    "/-/avatars/project/1?v=zz",
+  ])
+    expect(avatarSource(path, 0)).toBeUndefined();
+});
+
+it("draws a project or group default tile from its name and id", () => {
+  expect(entityInitials("gateway")).toBe("G");
+  expect(entityInitials("forex-terminal")).toBe("FT");
+  expect(entityInitials("Web App v2")).toBe("WA");
+  expect(entityInitials("  ")).toBe("?");
+  expect(entityTone("project", 1)).not.toBe(entityTone("group", 1));
+  const { container } = render(
+    <EntityAvatar
+      entity={{ id: 1, name: "forex-terminal" }}
+      kind="project"
+      size={48}
+    />,
+  );
+  const root = container.firstElementChild as HTMLElement;
+  expect(root.getAttribute("aria-hidden")).toBe("true");
+  expect(root.style.width).toBe("48px");
+  // Drawn by CSS: the letters never join the heading's text.
+  expect(root.textContent).toBe("");
+  const tile = container.querySelector("[data-avatar=initials]");
+  expect(tile?.getAttribute("data-initials")).toBe("FT");
+  expect(tile?.className).toContain(ENTITY_TONES[entityTone("project", 1)]);
+  expect(container.querySelector("img")).toBeNull();
+  cleanup();
+  // Small tiles keep one letter.
+  const small = render(
+    <EntityAvatar
+      entity={{ id: 1, name: "forex-terminal" }}
+      kind="project"
+      size={20}
+    />,
+  );
+  expect(
+    small.container
+      .querySelector("[data-avatar=initials]")
+      ?.getAttribute("data-initials"),
+  ).toBe("F");
+});
+
+it("shows an uploaded project avatar and falls back when it fails", () => {
+  const entity = {
+    id: 12,
+    name: "Gateway",
+    avatar_path: "/-/avatars/project/12?v=0123456789abcdef",
+  };
+  const { container } = render(
+    <EntityAvatar entity={entity} kind="project" size={40} />,
+  );
+  const img = container.querySelector("img") as HTMLImageElement;
+  expect(img.getAttribute("src")).toBe(entity.avatar_path);
+  expect(img.getAttribute("width")).toBe("40");
+  expect(container.querySelector("source")?.getAttribute("srcset")).toBe(
+    entity.avatar_path + "&still=1",
+  );
+  fireEvent.error(img);
+  expect(container.querySelector("img")).toBeNull();
+  expect(
+    container
+      .querySelector("[data-avatar=initials]")
+      ?.getAttribute("data-initials"),
+  ).toBe("G");
 });

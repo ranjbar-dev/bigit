@@ -14,6 +14,7 @@ use bigit_server::contract::{
 };
 use serde::{Deserialize, Serialize};
 
+mod avatars;
 mod children;
 pub(crate) mod clone_urls;
 mod groups;
@@ -21,6 +22,7 @@ mod lifecycle;
 pub fn register(mut app: Router) -> Router {
     app = lifecycle::register(app);
     app = groups::register(app);
+    app = avatars::register(app);
     app = children::register(app);
     app = api::groups(app, groups);
     app = api::projects(app, projects);
@@ -77,6 +79,8 @@ pub(crate) enum Bucket {
     DeployKey,
     /// User lookups for pickers (`GET /users?search=`).
     UserLookup,
+    /// Project and group avatar uploads (decoded and re-encoded on the server).
+    Avatar,
 }
 
 impl Bucket {
@@ -96,6 +100,7 @@ impl Bucket {
             Self::MirrorSync => 60,
             Self::DeployKey => 60,
             Self::UserLookup => 1800,
+            Self::Avatar => 60,
         };
         bigit_db::identity::Limit {
             max,
@@ -118,6 +123,7 @@ impl Bucket {
             Self::MirrorSync => "mirror-sync",
             Self::DeployKey => "deploy-key",
             Self::UserLookup => "user-lookup",
+            Self::Avatar => "namespace-avatar",
         }
     }
 }
@@ -333,6 +339,7 @@ fn group_json(g: db::Group) -> Group {
         parent_id: g.parent_id,
         description: g.description,
         limited: g.limited,
+        avatar_path: g.avatar_path,
         members: None,
     }
 }
@@ -360,6 +367,7 @@ fn project_json(p: db::Project) -> Project {
         snippets_enabled: p.snippets_enabled,
         http_url_to_repo,
         ssh_url_to_repo,
+        avatar_path: p.avatar_path,
         members: None,
     }
 }
