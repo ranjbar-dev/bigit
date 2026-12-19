@@ -8,7 +8,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
-import { McpTokens, parseAddresses, tokenSchema } from "./mcp";
+import { McpTokens, expirySchema, parseAddresses, tokenSchema } from "./mcp";
 
 afterEach(() => {
   cleanup();
@@ -116,7 +116,7 @@ it("creates a read-only token for the current address and shows the setup once",
   fireEvent.change(screen.getByLabelText("Token name"), {
     target: { value: "Claude" },
   });
-  fireEvent.change(screen.getByLabelText("Expiration date"), {
+  fireEvent.change(screen.getByLabelText("Expiration date (optional)"), {
     target: { value: date },
   });
   fireEvent.change(screen.getByLabelText("Current password"), {
@@ -161,5 +161,46 @@ it("changes the permissions and addresses of a token", async () => {
         allowed_ips: ["10.0.0.0/24"],
       },
     });
+  });
+});
+
+it("accepts an empty expiration date as a token that never expires", () => {
+  expect(expirySchema.parse("")).toBeNull();
+  const date = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  expect(expirySchema.parse(date)).toBe(date + "T00:00:00Z");
+  expect(expirySchema.safeParse("2020-01-01").success).toBe(false);
+  expect(expirySchema.safeParse("2100-01-01").success).toBe(false);
+});
+
+it("creates a token without an expiration date", async () => {
+  const post = vi
+    .spyOn(api, "POST")
+    .mockImplementation(((path: string) =>
+      Promise.resolve(
+        path === "/api/v1/auth/sudo"
+          ? reply()
+          : reply({ id: 9, token: "bgm_secret" }),
+      )) as never);
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Add new token" }));
+  expect(
+    screen.getByLabelText<HTMLInputElement>("Expiration date (optional)")
+      .required,
+  ).toBe(false);
+  fireEvent.change(screen.getByLabelText("Token name"), {
+    target: { value: "Claude" },
+  });
+  const password = screen.queryByLabelText("Current password");
+  if (password)
+    fireEvent.change(password, { target: { value: "a long password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+  await screen.findByLabelText("Token");
+  expect(post).toHaveBeenCalledWith("/api/v1/user/mcp/tokens", {
+    body: {
+      name: "Claude",
+      permissions: ["issues:read"],
+      allowed_ips: ["203.0.113.7"],
+      expires_at: null,
+    },
   });
 });

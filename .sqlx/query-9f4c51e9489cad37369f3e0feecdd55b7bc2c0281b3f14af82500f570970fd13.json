@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO mcp_tokens(user_id,name,permissions,allowed_ips,expires_at,token_prefix,token_hash)\n        SELECT $1,$2,$3,$4::text[]::cidr[],to_timestamp($5::bigint),$6,$7\n        WHERE to_timestamp($5::bigint)>now() AND to_timestamp($5::bigint)<=now()+interval '365 days'\n        RETURNING id",
+  "query": "INSERT INTO mcp_tokens(user_id,name,permissions,allowed_ips,expires_at,token_prefix,token_hash)\n        SELECT $1,$2,$3,$4::text[]::cidr[],to_timestamp($5::bigint),$6,$7\n        WHERE $5::bigint IS NULL\n            OR (to_timestamp($5::bigint)>now() AND to_timestamp($5::bigint)<=now()+interval '365 days')\n        RETURNING id",
   "describe": {
     "columns": [
       {
@@ -30,5 +30,5 @@
       false
     ]
   },
-  "hash": "3ba3b8849a1cc71a3491ab3bc9f502b0f808cf0be843660d2057a879544003c7"
+  "hash": "9f4c51e9489cad37369f3e0feecdd55b7bc2c0281b3f14af82500f570970fd13"
 }

@@ -26732,8 +26732,7 @@
         "required": [
           "name",
           "permissions",
-          "allowed_ips",
-          "expires_at"
+          "allowed_ips"
         ],
         "properties": {
           "allowed_ips": {
@@ -26744,8 +26743,11 @@
             "description": "IP addresses or CIDR blocks; at least one. IPv4 blocks are `/8` or smaller, IPv6\nblocks `/32` or smaller."
           },
           "expires_at": {
-            "type": "string",
-            "description": "RFC 3339, at most 365 days ahead."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339, at most 365 days ahead. Omitted or null: the token never expires and\nworks until it is revoked."
           },
           "name": {
             "type": "string"
@@ -29707,8 +29709,7 @@
           "name",
           "token_prefix",
           "permissions",
-          "allowed_ips",
-          "expires_at"
+          "allowed_ips"
         ],
         "properties": {
           "allowed_ips": {
@@ -29719,7 +29720,11 @@
             "description": "CIDR blocks the token works from."
           },
           "expires_at": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null: the token never expires."
           },
           "id": {
             "type": "integer",

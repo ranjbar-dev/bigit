@@ -399,3 +399,50 @@ async fn tools_act_with_the_owners_access_and_the_tokens_permissions(pool: PgPoo
     .unwrap();
     assert_eq!(calls, 1);
 }
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn a_token_without_expiry_works_until_revoked(pool: PgPool) {
+    let owner = signed_in(&pool, false, true).await;
+    let list = rpc("tools/list", json!({}));
+    // Omitted and null both mean "never expires".
+    for input in [
+        json!({"name":"Forever","permissions":["issues:read"],"allowed_ips":[HOME]}),
+        json!({"name":"Forever","permissions":["issues:read"],"allowed_ips":[HOME],"expires_at":null}),
+    ] {
+        let (status, v) = rest(&pool, "POST", "/user/mcp/tokens", &owner, input).await;
+        assert_eq!(status, 200, "{v}");
+        let (id, raw) = (v["id"].as_i64().unwrap(), v["token"].as_str().unwrap());
+        let (_, settings) = rest(&pool, "GET", "/user/mcp", &owner, Value::Null).await;
+        let listed = settings["tokens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap();
+        assert!(listed["expires_at"].is_null());
+        assert_eq!(post(&pool, raw, HOME, &[], &list).await.0, 200);
+        // The allowlist still applies.
+        assert_eq!(post(&pool, raw, "198.51.100.9", &[], &list).await.0, 403);
+        // No expiry reminder is queued for it.
+        let reminders = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM jobs WHERE payload->>'event'='mcp_token_expiry'
+            AND (payload->>'token_id')::bigint=$1"#,
+            id
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(reminders, 0);
+        let one = format!("/user/mcp/tokens/{id}");
+        let (status, _) = rest(&pool, "DELETE", &one, &owner, Value::Null).await;
+        assert_eq!(status, 204);
+        assert_eq!(post(&pool, raw, HOME, &[], &list).await.0, 401);
+    }
+    // A malformed date is still refused.
+    let bad =
+        json!({"name":"x","permissions":["issues:read"],"allowed_ips":[HOME],"expires_at":""});
+    assert_eq!(
+        rest(&pool, "POST", "/user/mcp/tokens", &owner, bad).await.0,
+        400
+    );
+}

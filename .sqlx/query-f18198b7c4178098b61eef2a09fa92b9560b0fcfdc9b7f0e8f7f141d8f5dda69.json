@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,name,token_prefix,permissions,\n            ARRAY(SELECT a::text FROM unnest(allowed_ips) a) AS \"allowed_ips!\",\n            to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"expires_at!\",\n            to_char(last_used_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS last_used_at,\n            host(last_used_ip) AS last_used_ip\n        FROM mcp_tokens WHERE user_id=$1 AND revoked_at IS NULL ORDER BY id",
+  "query": "SELECT id,name,token_prefix,permissions,\n            ARRAY(SELECT a::text FROM unnest(allowed_ips) a) AS \"allowed_ips!\",\n            to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS expires_at,\n            to_char(last_used_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS last_used_at,\n            host(last_used_ip) AS last_used_ip\n        FROM mcp_tokens WHERE user_id=$1 AND revoked_at IS NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -55,7 +55,7 @@
       },
       {
         "ordinal": 5,
-        "name": "expires_at!",
+        "name": "expires_at",
         "type_info": "Text",
         "origin": "Expression"
       },
@@ -88,5 +88,5 @@
       null
     ]
   },
-  "hash": "13a1b250b94df67557eb9e95d54f1ad61a15145acf5f5b6e6bb49d97c74a6c63"
+  "hash": "f18198b7c4178098b61eef2a09fa92b9560b0fcfdc9b7f0e8f7f141d8f5dda69"
 }

@@ -21,10 +21,12 @@ Changes a client makes appear under your name, and are recorded in the audit log
 2. Select **Add new token** and enter a name.
 3. Under **Allowed IP addresses**, enter the addresses the client connects from, one per line. The page fills in the address you are using now. You can also enter blocks, such as `10.1.2.0/24`.
 4. Choose the permissions. A new token starts with reading only.
-5. Choose an expiration date within a year, confirm your password, and select **Create token**.
+5. Choose an expiration date within a year, or leave **Expiration date (optional)** empty for a token that never expires. Confirm your password and select **Create token**.
 6. Copy the token. It is shown only once.
 
 You get a security email when a token is created, and another a week before it expires.
+
+A token without an expiration date works until you revoke it, and no reminder is sent for it. Give it only the permissions and addresses its task needs, and revoke it when the client no longer uses it.
 
 ## Connect Claude Code
 

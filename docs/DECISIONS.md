@@ -904,3 +904,8 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
   - **Default tile:** initials (up to two) in white on a gradient chosen from the id, as a rounded square. It replaces the single letter on pale indigo and the generic folder and book icons in lists.
 - **Not covered:** project search results (`SearchProject` has no `avatar_path`), the project picker of new merge requests and the admin lists still show no avatar. Imports from GitLab do not copy the avatar. Topics, the other half of S20, are still open.
 - **Consequences:** avatars are stored in Postgres (at most 2.5 MiB per project or group) and are part of the database backup.
+
+## 2026-12-19 - MCP tokens without an expiry
+- **Context:** the product owner wants MCP tokens that do not expire, so a long-lived AI client need not be reconfigured every year. Until now an expiry of at most 365 days was mandatory.
+- **Decision:** `expires_at` is optional when a token is created (`mcp_tokens.expires_at` is nullable). Without it the token works until it is revoked. Everything else stays mandatory: the IP allowlist, the chosen permissions, sudo mode to create, change or revoke, the audit events and the creation email. A date, when given, is still at most 365 days ahead. An existing token's expiry cannot be changed.
+- **Consequences:** a leaked token without an expiry stays usable from the allowed addresses until its owner revokes it; no expiry reminder is sent for it. Personal access tokens are unchanged.

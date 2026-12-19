@@ -28,7 +28,8 @@ pub struct McpToken {
     pub permissions: Vec<String>,
     /// CIDR blocks the token works from.
     pub allowed_ips: Vec<String>,
-    pub expires_at: String,
+    /// Null: the token never expires.
+    pub expires_at: Option<String>,
     pub last_used_at: Option<String>,
     pub last_used_ip: Option<String>,
 }
@@ -53,8 +54,10 @@ pub struct CreateMcpToken {
     /// IP addresses or CIDR blocks; at least one. IPv4 blocks are `/8` or smaller, IPv6
     /// blocks `/32` or smaller.
     pub allowed_ips: Vec<String>,
-    /// RFC 3339, at most 365 days ahead.
-    pub expires_at: String,
+    /// RFC 3339, at most 365 days ahead. Omitted or null: the token never expires and
+    /// works until it is revoked.
+    #[serde(default)]
+    pub expires_at: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]

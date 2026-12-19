@@ -182,9 +182,13 @@ async fn create(
     let user = auth.principal()?.user_id;
     auth.limit("mcp-tokens", &user.to_string()).await?;
     let choice = Choice::new(&input.name, &input.permissions, &input.allowed_ips)?;
-    let expires = OffsetDateTime::parse(&input.expires_at, &Rfc3339)
-        .map_err(|_| BAD)?
-        .unix_timestamp();
+    // No date: the token stays valid until it is revoked.
+    let expires = input
+        .expires_at
+        .as_deref()
+        .map(|at| OffsetDateTime::parse(at, &Rfc3339).map(OffsetDateTime::unix_timestamp))
+        .transpose()
+        .map_err(|_| BAD)?;
     let token = crate::tokens::issue_secret(PREFIX)?;
     let raw = token.expose_secret();
     let hash = bigit_crypto::digest(raw);

@@ -49,15 +49,19 @@ export const tokenSchema = z.object({
     .min(1, "Enter at least one IP address. The token works only from there.")
     .max(50, "Use at most 50 addresses."),
 });
-const expirySchema = z.iso
-  .date("Select an expiration date.")
-  .transform((value) => value + "T00:00:00Z")
-  .refine(
-    (value) =>
-      Date.parse(value) > Date.now() &&
-      Date.parse(value) <= Date.now() + 365 * 86400000,
-    "Select a date within the next 365 days.",
-  );
+/** An empty date means a token that never expires (`null`). */
+export const expirySchema = z.union([
+  z.literal("").transform(() => null),
+  z.iso
+    .date("Select an expiration date, or leave it empty.")
+    .transform((value) => value + "T00:00:00Z")
+    .refine(
+      (value) =>
+        Date.parse(value) > Date.now() &&
+        Date.parse(value) <= Date.now() + 365 * 86400000,
+      "Select a date within the next 365 days, or leave it empty.",
+    ),
+]);
 
 function describe(error: unknown) {
   if (error instanceof ApiFailure && error.status === 400)
@@ -398,10 +402,10 @@ function Editor({
         </fieldset>
         {!token && (
           <Field
-            label="Expiration date"
-            hint="Expires at midnight UTC, within 365 days."
+            label="Expiration date (optional)"
+            hint="Expires at midnight UTC, within 365 days. Leave empty for a token that never expires: it works until you revoke it."
           >
-            <Input type="date" name="expires_at" required />
+            <Input type="date" name="expires_at" />
           </Field>
         )}
         <CurrentPassword />
@@ -437,7 +441,10 @@ function Row({ token, settings }: { token: Token; settings: Settings }) {
                 format.dateTime(token.last_used_at) +
                 (token.last_used_ip ? " from " + token.last_used_ip : "")
               : "Never used"}{" "}
-            · Expires {format.dateTime(token.expires_at)}
+            ·{" "}
+            {token.expires_at
+              ? "Expires " + format.dateTime(token.expires_at)
+              : "Never expires"}
           </span>
         </div>
         <div className="flex flex-wrap gap-2">

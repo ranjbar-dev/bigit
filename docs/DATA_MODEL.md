@@ -24,7 +24,7 @@ sessions(id, user_id, token_hash unique, ip inet, user_agent, mfa_verified bool,
 personal_access_tokens(id, user_id, name, token_hash unique, token_prefix, scopes text[],
          expires_at not null, last_used_at, revoked_at)
 mcp_tokens(id, user_id → users cascade, name, token_hash unique, token_prefix, permissions text[],
-         allowed_ips cidr[] (1-50), expires_at, last_used_at, last_used_ip, revoked_at)
+         allowed_ips cidr[] (1-50), expires_at null (never expires), last_used_at, last_used_ip, revoked_at)
 ssh_keys(id, user_id null, project_id null (deploy key), title, key_type, public_key,
          fingerprint_sha256 unique, can_push bool, expires_at, last_used_at)
 gpg_keys(id, user_id, key_id, fingerprint, public_key, emails text[])

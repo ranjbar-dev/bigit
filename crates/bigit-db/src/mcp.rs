@@ -11,7 +11,8 @@ pub struct Token {
     pub token_prefix: String,
     pub permissions: Vec<String>,
     pub allowed_ips: Vec<String>,
-    pub expires_at: String,
+    /// `None`: valid until revoked.
+    pub expires_at: Option<String>,
     pub last_used_at: Option<String>,
     pub last_used_ip: Option<String>,
 }
@@ -21,7 +22,7 @@ pub async fn list(pool: &PgPool, user: i64) -> Result<Vec<Token>> {
         Token,
         r#"SELECT id,name,token_prefix,permissions,
             ARRAY(SELECT a::text FROM unnest(allowed_ips) a) AS "allowed_ips!",
-            to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "expires_at!",
+            to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS expires_at,
             to_char(last_used_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_used_at,
             host(last_used_ip) AS last_used_ip
         FROM mcp_tokens WHERE user_id=$1 AND revoked_at IS NULL ORDER BY id"#,
@@ -40,7 +41,7 @@ pub struct Grant<'a> {
 
 pub enum Issued {
     Created(i64),
-    /// The expiry is in the past or more than a year away.
+    /// The expiry is in the past or more than a year away (`None` never expires).
     Expiry,
     TooMany,
 }
@@ -49,7 +50,7 @@ pub async fn issue(
     pool: &PgPool,
     user: i64,
     grant: &Grant<'_>,
-    expires: i64,
+    expires: Option<i64>,
     prefix: &str,
     hash: &[u8],
 ) -> Result<Issued> {
@@ -66,7 +67,8 @@ pub async fn issue(
     let Some(id) = sqlx::query_scalar!(
         "INSERT INTO mcp_tokens(user_id,name,permissions,allowed_ips,expires_at,token_prefix,token_hash)
         SELECT $1,$2,$3,$4::text[]::cidr[],to_timestamp($5::bigint),$6,$7
-        WHERE to_timestamp($5::bigint)>now() AND to_timestamp($5::bigint)<=now()+interval '365 days'
+        WHERE $5::bigint IS NULL
+            OR (to_timestamp($5::bigint)>now() AND to_timestamp($5::bigint)<=now()+interval '365 days')
         RETURNING id",
         user,
         grant.name,
@@ -166,7 +168,7 @@ pub async fn revoke(pool: &PgPool, user: i64, id: i64) -> Result<bool> {
 pub async fn active(pool: &PgPool, user: i64, id: i64) -> Result<bool> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM mcp_tokens WHERE user_id=$1 AND id=$2
-            AND revoked_at IS NULL AND expires_at>now()) AS "x!""#,
+            AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())) AS "x!""#,
         user,
         id
     )
@@ -191,7 +193,8 @@ pub async fn resolve(pool: &PgPool, hash: &[u8], ip: &str) -> Result<Option<Prin
             SELECT t.id,t.user_id,t.permissions,t.last_used_at,t.last_used_ip,
                 $2::text::inet <<= ANY(t.allowed_ips) AS ok
             FROM mcp_tokens t JOIN users u ON u.id=t.user_id
-            WHERE t.token_hash=$1 AND t.revoked_at IS NULL AND t.expires_at>now()
+            WHERE t.token_hash=$1 AND t.revoked_at IS NULL
+              AND (t.expires_at IS NULL OR t.expires_at>now())
               AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)
         ), used AS (
             UPDATE mcp_tokens m SET last_used_at=now(),last_used_ip=$2::text::inet FROM t

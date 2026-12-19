@@ -6024,8 +6024,11 @@ export interface components {
              *     blocks `/32` or smaller.
              */
             allowed_ips: string[];
-            /** @description RFC 3339, at most 365 days ahead. */
-            expires_at: string;
+            /**
+             * @description RFC 3339, at most 365 days ahead. Omitted or null: the token never expires and
+             *     works until it is revoked.
+             */
+            expires_at?: string | null;
             name: string;
             permissions: string[];
         };
@@ -6906,7 +6909,8 @@ export interface components {
         McpToken: {
             /** @description CIDR blocks the token works from. */
             allowed_ips: string[];
-            expires_at: string;
+            /** @description Null: the token never expires. */
+            expires_at?: string | null;
             /** Format: int64 */
             id: number;
             last_used_at?: string | null;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS(SELECT 1 FROM mcp_tokens WHERE user_id=$1 AND id=$2\n            AND revoked_at IS NULL AND expires_at>now()) AS \"x!\"",
+  "query": "SELECT EXISTS(SELECT 1 FROM mcp_tokens WHERE user_id=$1 AND id=$2\n            AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())) AS \"x!\"",
   "describe": {
     "columns": [
       {
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "a2faefc1518c2e0406bacf308f1169aafa01debd633d91c77137e5e4d7041609"
+  "hash": "f06b3dd9396218d06eceb392b44a46233cb0ef7029eee3860837d038c313e371"
 }

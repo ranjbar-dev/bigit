@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH t AS (\n            SELECT t.id,t.user_id,t.permissions,t.last_used_at,t.last_used_ip,\n                $2::text::inet <<= ANY(t.allowed_ips) AS ok\n            FROM mcp_tokens t JOIN users u ON u.id=t.user_id\n            WHERE t.token_hash=$1 AND t.revoked_at IS NULL AND t.expires_at>now()\n              AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)\n        ), used AS (\n            UPDATE mcp_tokens m SET last_used_at=now(),last_used_ip=$2::text::inet FROM t\n            WHERE m.id=t.id AND t.ok AND (t.last_used_at IS NULL\n                OR t.last_used_at<now()-interval '10 minutes'\n                OR t.last_used_ip IS DISTINCT FROM $2::text::inet)\n        )\n        SELECT id AS \"id!\",user_id AS \"user_id!\",permissions AS \"permissions!\",\n            ok AS \"address_allowed!\" FROM t",
+  "query": "WITH t AS (\n            SELECT t.id,t.user_id,t.permissions,t.last_used_at,t.last_used_ip,\n                $2::text::inet <<= ANY(t.allowed_ips) AS ok\n            FROM mcp_tokens t JOIN users u ON u.id=t.user_id\n            WHERE t.token_hash=$1 AND t.revoked_at IS NULL\n              AND (t.expires_at IS NULL OR t.expires_at>now())\n              AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)\n        ), used AS (\n            UPDATE mcp_tokens m SET last_used_at=now(),last_used_ip=$2::text::inet FROM t\n            WHERE m.id=t.id AND t.ok AND (t.last_used_at IS NULL\n                OR t.last_used_at<now()-interval '10 minutes'\n                OR t.last_used_ip IS DISTINCT FROM $2::text::inet)\n        )\n        SELECT id AS \"id!\",user_id AS \"user_id!\",permissions AS \"permissions!\",\n            ok AS \"address_allowed!\" FROM t",
   "describe": {
     "columns": [
       {
@@ -56,5 +56,5 @@
       null
     ]
   },
-  "hash": "58e120ba065da4445111fb3a69a0756912af6673cc93e3504c21bba1005e4e57"
+  "hash": "a3cdd48fa025aa5b0e6d343062b9bac5d5b0252445f678e6bcd889c0d46ff2e6"
 }
