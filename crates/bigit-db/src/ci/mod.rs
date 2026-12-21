@@ -5,6 +5,7 @@
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Result};
 
+pub mod admin;
 pub mod files;
 pub mod mail;
 pub mod reports;

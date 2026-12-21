@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id,r.runner_type,r.description,r.token_prefix,r.tags,r.run_untagged,r.locked,r.paused,r.protected_only,\n r.executors,r.max_concurrent,r.maximum_timeout_s,r.version,r.platform,r.architecture,r.ip_address,\n to_char(r.contacted_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS contacted_at,\n to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n coalesce(r.contacted_at>now()-interval '2 hours',false) AS \"online!\"\n FROM ci_runners r WHERE r.id=$1",
+  "query": "SELECT r.id,r.runner_type,r.description,r.token_prefix,r.tags,r.run_untagged,r.locked,r.paused,r.protected_only,\n r.executors,r.max_concurrent,r.maximum_timeout_s,r.version,r.platform,r.architecture,r.ip_address,\n to_char(r.contacted_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS contacted_at,\n to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n coalesce(r.contacted_at>now()-interval '2 hours',false) AS \"online!\",\n (SELECT count(*) FROM ci_jobs j WHERE j.runner_id=r.id AND j.status='running') AS \"running_jobs?\"\n FROM ci_runners r WHERE r.id>$1 AND ($2::text IS NULL OR r.runner_type=$2)\n AND ($3::text IS NULL\n   OR ($3='online' AND r.contacted_at>now()-interval '2 hours')\n   OR ($3='offline' AND r.contacted_at<=now()-interval '2 hours')\n   OR ($3='never_contacted' AND r.contacted_at IS NULL))\n AND ($4::boolean IS NULL OR r.paused=$4) AND r.tags @> $5::text[]\n ORDER BY r.id LIMIT $6",
   "describe": {
     "columns": [
       {
@@ -196,10 +196,21 @@
         "name": "online!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "running_jobs?",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "TextArray",
         "Int8"
       ]
     },
@@ -222,8 +233,9 @@
       true,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "4ec6fb497f3ec4c83b4cedd52bf12e3ee73da758b078327410533287a7819f0c"
+  "hash": "416b15ffac1d061b5d1938cae50d8ee7aad05571d8f39a5730a6174a0c01bce2"
 }

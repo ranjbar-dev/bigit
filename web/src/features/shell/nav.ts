@@ -424,6 +424,18 @@ const adminItems = {
     command: "Admin · Runners",
     icon: Server,
   },
+  pipelines: {
+    href: "/-/admin/pipelines",
+    label: "Pipelines",
+    command: "Admin · Pipelines",
+    icon: GitBranch,
+  },
+  jobs: {
+    href: "/-/admin/jobs",
+    label: "Jobs",
+    command: "Admin · Jobs",
+    icon: ListTodo,
+  },
   variables: {
     href: "/-/admin/ci_cd",
     label: "CI/CD variables",
@@ -478,7 +490,12 @@ function adminSections(): NavSection[] {
       id: "ci_cd",
       label: "CI/CD",
       icon: Rocket,
-      items: [adminItems.runners, adminItems.variables],
+      items: [
+        adminItems.runners,
+        adminItems.pipelines,
+        adminItems.jobs,
+        adminItems.variables,
+      ],
     },
     {
       id: "monitoring",

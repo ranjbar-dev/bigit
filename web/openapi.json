@@ -494,6 +494,122 @@
         }
       }
     },
+    "/api/v1/admin/ci/jobs": {
+      "get": {
+        "tags": [],
+        "operationId": "admin_ci_jobs",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first, X-Next-Cursor when more follow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminCiJob"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or pagination"
+          },
+          "403": {
+            "description": "Sudo required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ci/pipelines": {
+      "get": {
+        "tags": [],
+        "operationId": "admin_ci_pipelines",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first, X-Next-Cursor when more follow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminCiPipeline"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or pagination"
+          },
+          "403": {
+            "description": "Sudo required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/admin/ci/variables": {
       "get": {
         "tags": [],
@@ -24146,6 +24262,130 @@
         },
         "additionalProperties": false
       },
+      "AdminCiJob": {
+        "type": "object",
+        "required": [
+          "id",
+          "pipeline_id",
+          "project_path",
+          "can_read",
+          "ref",
+          "sha",
+          "status",
+          "allow_failure",
+          "name",
+          "stage",
+          "created_at"
+        ],
+        "properties": {
+          "allow_failure": {
+            "type": "boolean"
+          },
+          "can_read": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "duration": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pipeline_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "runner_description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runner_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminCiPipeline": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_path",
+          "can_read",
+          "ref",
+          "sha",
+          "status",
+          "warnings",
+          "source",
+          "created_at"
+        ],
+        "properties": {
+          "can_read": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "duration": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "boolean"
+          }
+        }
+      },
       "AdminDeleteUser": {
         "type": "object",
         "description": "`DELETE /admin/users/{id}`: the username, typed to confirm.",
@@ -32828,6 +33068,14 @@
           "runner_type": {
             "type": "string",
             "description": "`instance_type`, `group_type` or `project_type`"
+          },
+          "running_jobs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Occupied job slots, only on the administrator's runner list."
           },
           "tag_list": {
             "type": "array",

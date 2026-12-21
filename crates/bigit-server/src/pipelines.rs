@@ -342,6 +342,42 @@ pub struct MergeRequestTestReport {
 }
 
 // ---------------------------------------------------------------------------------------
+#[derive(Serialize, ToSchema)]
+pub struct AdminCiPipeline {
+    pub id: i64,
+    pub project_path: String,
+    pub can_read: bool,
+    #[serde(rename = "ref")]
+    #[schema(rename = "ref")]
+    pub ref_name: String,
+    pub sha: String,
+    pub status: String,
+    pub warnings: bool,
+    pub source: String,
+    pub created_at: String,
+    pub duration: Option<i32>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AdminCiJob {
+    pub id: i64,
+    pub pipeline_id: i64,
+    pub project_path: String,
+    pub can_read: bool,
+    #[serde(rename = "ref")]
+    #[schema(rename = "ref")]
+    pub ref_name: String,
+    pub sha: String,
+    pub status: String,
+    pub allow_failure: bool,
+    pub name: String,
+    pub stage: String,
+    pub runner_id: Option<i64>,
+    pub runner_description: Option<String>,
+    pub created_at: String,
+    pub duration: Option<f64>,
+}
+
 // Runners.
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
@@ -368,6 +404,9 @@ pub struct Runner {
     pub contacted_at: Option<String>,
     pub created_at: String,
     pub online: bool,
+    /// Occupied job slots, only on the administrator's runner list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub running_jobs: Option<i64>,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
@@ -1194,6 +1233,30 @@ endpoint!(
     )
 );
 endpoint!(
+    admin_ci_pipelines,
+    get,
+    "/api/v1/admin/ci/pipelines",
+    params(("cursor" = Option<i64>, Query), ("per_page" = Option<i64>, Query), ("status" = Option<String>, Query)),
+    responses(
+        (status = 200, body = Vec<AdminCiPipeline>, description = "Newest first, X-Next-Cursor when more follow"),
+        (status = 400, description = "Invalid filter or pagination"),
+        (status = 403, description = "Sudo required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    admin_ci_jobs,
+    get,
+    "/api/v1/admin/ci/jobs",
+    params(("cursor" = Option<i64>, Query), ("per_page" = Option<i64>, Query), ("status" = Option<String>, Query)),
+    responses(
+        (status = 200, body = Vec<AdminCiJob>, description = "Newest first, X-Next-Cursor when more follow"),
+        (status = 400, description = "Invalid filter or pagination"),
+        (status = 403, description = "Sudo required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
     instance_runners,
     get,
     "/api/v1/runners/all",
@@ -1910,6 +1973,8 @@ endpoint!(
         cancel_merge_when_pipeline_succeeds,
         project_runners,
         group_runners,
+        admin_ci_pipelines,
+        admin_ci_jobs,
         instance_runners,
         update_runner,
         delete_runner,
@@ -1980,6 +2045,8 @@ endpoint!(
         TestSuiteSummary,
         TestReportSummary,
         MergeRequestTestReport,
+        AdminCiPipeline,
+        AdminCiJob,
         Runner,
         UpdateRunner,
         RegistrationToken,

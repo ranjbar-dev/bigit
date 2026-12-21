@@ -143,6 +143,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ci/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_ci_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ci/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_ci_pipelines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ci/variables": {
         parameters: {
             query?: never;
@@ -5216,6 +5248,40 @@ export interface components {
             public_key: string;
             title: string;
         };
+        AdminCiJob: {
+            allow_failure: boolean;
+            can_read: boolean;
+            created_at: string;
+            /** Format: double */
+            duration?: number | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            pipeline_id: number;
+            project_path: string;
+            ref: string;
+            runner_description?: string | null;
+            /** Format: int64 */
+            runner_id?: number | null;
+            sha: string;
+            stage: string;
+            status: string;
+        };
+        AdminCiPipeline: {
+            can_read: boolean;
+            created_at: string;
+            /** Format: int32 */
+            duration?: number | null;
+            /** Format: int64 */
+            id: number;
+            project_path: string;
+            ref: string;
+            sha: string;
+            source: string;
+            status: string;
+            warnings: boolean;
+        };
         /** @description `DELETE /admin/users/{id}`: the username, typed to confirm. */
         AdminDeleteUser: {
             confirm: string;
@@ -7922,6 +7988,11 @@ export interface components {
             run_untagged: boolean;
             /** @description `instance_type`, `group_type` or `project_type` */
             runner_type: string;
+            /**
+             * Format: int64
+             * @description Occupied job slots, only on the administrator's runner list.
+             */
+            running_jobs?: number | null;
             tag_list: string[];
             token_prefix: string;
             version?: string | null;
@@ -9362,6 +9433,96 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    admin_ci_jobs: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, X-Next-Cursor when more follow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCiJob"][];
+                };
+            };
+            /** @description Invalid filter or pagination */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sudo required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    admin_ci_pipelines: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, X-Next-Cursor when more follow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCiPipeline"][];
+                };
+            };
+            /** @description Invalid filter or pagination */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sudo required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

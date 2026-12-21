@@ -289,6 +289,7 @@ GET|PUT /admin/settings/outbound_requests
 GET|POST /admin/users ; GET|PATCH|DELETE /admin/users/:id ; POST /admin/users/:id/block|unblock|reset_2fa|impersonate|resend_invite
 GET|PUT /admin/settings ; GET /admin/audit_events?actor=&action=&from=&to=&format=csv|json
 GET  /admin/health ; GET /admin/jobs ; POST /admin/jobs/:id/retry
+GET  /admin/ci/pipelines ; GET /admin/ci/jobs
 POST /admin/registry/gc ; GET /admin/runners
 ```
 
@@ -529,8 +530,12 @@ These routes come from the generated CiApi (`crates/bigit-server/src/pipelines.r
 | Group variables | group Maintainer |
 | Group runners and registration token | group Owner |
 | Delete a pipeline | Owner |
-| Instance runners, variables and registration token | administrator in sudo mode |
+| Instance CI summaries, runners, variables and registration token | administrator in sudo mode |
 | "Merge when pipeline succeeds" | the same as merging |
+
+**Admin CI/CD.** `GET /admin/ci/pipelines` and `GET /admin/ci/jobs` return read-only summaries across all non-deleted projects, including private projects and retried jobs. AI tasks are separate. Both take `status`, `cursor` (exclusive ID from `X-Next-Cursor`), and `per_page` (1–100, default 20), newest first. Each row has `id, project_path, can_read, ref, sha, status, created_at, duration` (seconds). Pipelines add `source, warnings`. Jobs add `pipeline_id, name, stage, allow_failure, runner_id, runner_description`. Only link to details when `can_read` is true. Project permissions still apply to details, logs and artifacts.
+
+`GET /runners/all` alone includes `running_jobs`, the count of assigned jobs still running, independent of connectivity and pause state. Use `after` with `X-Next-Cursor` to continue.
 
 **Pipelines.** Lists are newest first with keyset pagination (`before=<id>`, `per_page` ≤ 100) and filters `status`, `ref`, `sha`, `source`, `username` (the user who started it). List items and `GET .../pipelines/:pid` carry `stages` (`name`, `position`, `status`, and `warnings`: the stage passed but a job allowed to fail failed in it, GitLab's "passed with warnings"). `POST /projects/:id/pipeline` returns 201, or 400 when the configuration creates no pipeline for the ref. A configuration error still creates a pipeline with status `failed` and `yaml_errors`. Run-time variables (≤50) are sealed with the pipeline and never returned. Pushes queue pipeline creation (one per project, sha, ref and source). `[ci skip]` or `[skip ci]` in the commit message, or `git push -o ci.skip`, creates a pipeline with status `skipped` and no jobs (projects without CI configuration get none). `git push -o ci.variable="KEY=VALUE"` adds run-time variables to the push's pipelines (at most 50; invalid keys, values over 10 000 bytes and other options are ignored, never failing the push); they are sealed while queued. Configuration-error and skipped pipelines finish like any other: BGit's commit status, the pipeline email, merge request refresh. Pipelines also carry `queued_duration` (seconds until the first job started), `coverage` (average of the current jobs' coverage) and `commit_title`. Deleting a pipeline that is still pending or running is 409.
 

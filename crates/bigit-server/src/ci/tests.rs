@@ -606,6 +606,112 @@ async fn matrix(
 const MANUAL: &str = "stages: [build, deploy]\nbuild:\n  stage: build\n  script: [make]\ndeploy:\n  stage: deploy\n  script: [ship]\n  when: manual\n";
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn admin_ci_monitor(pool: PgPool) {
+    let first = fixture(&pool, 97198, "first", PIPE).await;
+    let second = fixture(&pool, 97199, "second", PIPE).await;
+    let admin = signed_in(&pool, true, true).await;
+    let unconfirmed = signed_in(&pool, true, false).await;
+    ns::add_member(
+        &pool,
+        second.owner.user_id,
+        "group",
+        second.group_id,
+        admin.user_id,
+        20,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let token = first.runner(&pool, &[], true).await;
+    first.web_pipeline(&pool, "main", json!([])).await;
+    let job = request_job(&pool, &token).await.unwrap();
+    second.web_pipeline(&pool, "main", json!([])).await;
+    for kind in ["pipelines", "jobs"] {
+        let path = format!("/admin/ci/{kind}");
+        for (session, status) in [
+            (None, 404),
+            (Some(&first.owner), 404),
+            (Some(&unconfirmed), 403),
+        ] {
+            assert_eq!(
+                code(&pool, "GET", &path, session, Value::Null).await,
+                status
+            );
+        }
+        for bad in ["cursor=0", "status=bogus", "per_page=101"] {
+            assert_eq!(
+                code(
+                    &pool,
+                    "GET",
+                    &format!("{path}?{bad}"),
+                    Some(&admin),
+                    Value::Null
+                )
+                .await,
+                400
+            );
+        }
+        let page = call(
+            &pool,
+            "GET",
+            &format!("{path}?per_page=1"),
+            Some(&admin),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(page.status, 200);
+        let newest = page.json();
+        assert_eq!(newest.as_array().unwrap().len(), 1);
+        assert_eq!(newest[0]["project_path"], "second/app");
+        assert_eq!(newest[0]["can_read"], true);
+        let cursor = page.header("x-next-cursor").unwrap();
+        assert_eq!(cursor, newest[0]["id"].to_string());
+        let older = ok(
+            &pool,
+            "GET",
+            &format!("{path}?cursor={cursor}"),
+            &admin,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(older[0]["project_path"], "first/app");
+        assert_eq!(older[0]["can_read"], false);
+        assert_eq!(older[0]["ref"], "main");
+        assert_eq!(older[0]["status"], "running");
+        let running = ok(
+            &pool,
+            "GET",
+            &format!("{path}?status=running"),
+            &admin,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(running.as_array().unwrap().len(), 1);
+        assert_eq!(running[0]["id"], older[0]["id"]);
+        if kind == "jobs" {
+            assert_eq!(older[0]["id"], job["id"]);
+            assert_eq!(older[0]["runner_description"], "test runner");
+        }
+    }
+    let runners = ok(&pool, "GET", "/runners/all", &admin, Value::Null).await;
+    assert_eq!(runners[0]["running_jobs"], 1);
+    let scoped = ok(
+        &pool,
+        "GET",
+        &format!("{}/runners", first.base),
+        &first.owner,
+        Value::Null,
+    )
+    .await;
+    assert!(scoped[0].get("running_jobs").is_none());
+    finish(&pool, &job, "success", json!({})).await;
+    assert_eq!(
+        ok(&pool, "GET", "/runners/all", &admin, Value::Null).await[0]["running_jobs"],
+        0
+    );
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
 async fn ci_endpoint_matrix(pool: PgPool) {
     let f = fixture(&pool, 97101, "team", MANUAL).await;
     let b = &f.base;

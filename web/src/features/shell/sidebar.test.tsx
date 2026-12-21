@@ -91,6 +91,8 @@ const ADMIN = [
   ["/-/admin/settings", "Admin · Settings"],
   ["/-/admin/audit", "Audit events"],
   ["/-/admin/runners", "Admin · Runners"],
+  ["/-/admin/pipelines", "Admin · Pipelines"],
+  ["/-/admin/jobs", "Admin · Jobs"],
   ["/-/admin/ci_cd", "Admin · CI/CD variables"],
   ["/-/admin/ai", "Admin · AI"],
   ["/-/admin/telegram", "Admin · Telegram"],

@@ -374,6 +374,28 @@ test("a pushed pipeline shows live in the list, graph and job log", async () => 
 
   build = await runner.take();
   expect(build.name).toBe("build");
+  const monitor = await page.context().newPage();
+  await monitor.goto("/-/admin/runners");
+  await expect(
+    monitor.getByRole("listitem", {
+      name: "Runner #" + String(runner.id),
+      exact: true,
+    }),
+  ).toContainText("Busy · 1/1 slots used");
+  for (const [kind, id] of [
+    ["pipelines", main.id],
+    ["jobs", build.id],
+  ] as const) {
+    await monitor.goto("/-/admin/" + kind);
+    await monitor.setViewportSize({ width: 375, height: 840 });
+    await monitor.getByLabel("Filter by status").selectOption("running");
+    const entry = monitor.locator(
+      'main a[href="' + base + "/-/" + kind + "/" + String(id) + '"]',
+    );
+    await expect(entry).toBeVisible();
+    await noHorizontalOverflow(monitor);
+  }
+  await monitor.close();
   // Subscribed to job:<id> before the runner writes (events are not replayed).
   // The tab's one stream carries every topic of the page, in any order.
   const subscribed = page.waitForResponse((response) =>

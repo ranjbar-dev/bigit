@@ -512,6 +512,8 @@ async fn payload(
     timeout: u64,
     executor: &str,
 ) -> Result<serde_json::Value> {
+    // The claim must release its job lock before processing takes the pipeline lock.
+    process::process(pool, picked.pipeline_id).await?;
     let pipeline = db::pipeline(pool, picked.project_id, picked.pipeline_id)
         .await
         .map_err(internal)?

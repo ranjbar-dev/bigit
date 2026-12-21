@@ -120,14 +120,16 @@ BGit must feel immediately familiar to anyone who has used self-hosted GitLab, w
                                     accepted for blobs; default blobs inside a project, else projects. The header
                                     field and the command palette search the current project or group)
 /-/profile/{account,password,security,tokens,ssh-keys,gpg-keys,notifications,appearance,sessions}
-/-/admin/{overview,users,groups,projects,runners,ci_cd,settings,audit,health,jobs,ai}
-                                    (runners: instance runners and registration; ci_cd: instance CI/CD variables;
+/-/admin/{overview,users,groups,projects,runners,pipelines,jobs,ci_cd,settings,audit,health,ai}
+                                    (runners: connectivity, busy/free slots and registration;
+                                    pipelines and jobs: all projects, newest first, filter by status,
+                                    link to readable details, refresh every 10 s like runner workload;
+                                    ci_cd: instance CI/CD variables;
                                     ai: instance AI switch, pause, backends, quotas, runner tag, agent runners, usage;
                                     sudo mode like every admin page)
 /-/help[/<page>]                    → user guide compiled from docs/user/*.md (`pnpm gen:help`); unknown pages 404.
                                     The administrator guide (docs/admin) is linked from the help index for
                                     administrators, not rendered (DECISIONS.md)
-                                    (runners: instance runners and registration; ci_cd: instance CI/CD variables)
 /-/admin/registry                   → garbage collection and instance signing keys (sudo)
 /-/admin/users                      → user list (default view): tabs, search, sort, row actions (sudo)
 /-/admin/users/new                  → invite a user ("New user")

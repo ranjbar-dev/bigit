@@ -185,6 +185,7 @@ pub struct RunnerView {
     pub contacted_at: Option<String>,
     pub created_at: String,
     pub online: bool,
+    pub running_jobs: Option<i64>,
 }
 
 /// Runners available to a project (instance, its groups' and its own), or registered on
@@ -203,7 +204,7 @@ pub async fn list(
  r.executors,r.max_concurrent,r.maximum_timeout_s,r.version,r.platform,r.architecture,r.ip_address,
  to_char(r.contacted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS contacted_at,
  to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
- coalesce(r.contacted_at>now()-interval '2 hours',false) AS "online!"
+ coalesce(r.contacted_at>now()-interval '2 hours',false) AS "online!", NULL::bigint AS running_jobs
  FROM ci_runners r WHERE r.id>$4 AND (
    ($1='instance' AND r.runner_type='instance')
    OR ($1='group' AND EXISTS (SELECT 1 FROM ci_runner_scopes s WHERE s.runner_id=r.id AND s.group_id=$2))
@@ -242,7 +243,8 @@ pub async fn all(pool: &PgPool, f: &AllRunners<'_>) -> Result<Vec<RunnerView>> {
  r.executors,r.max_concurrent,r.maximum_timeout_s,r.version,r.platform,r.architecture,r.ip_address,
  to_char(r.contacted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS contacted_at,
  to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
- coalesce(r.contacted_at>now()-interval '2 hours',false) AS "online!"
+ coalesce(r.contacted_at>now()-interval '2 hours',false) AS "online!",
+ (SELECT count(*) FROM ci_jobs j WHERE j.runner_id=r.id AND j.status='running') AS "running_jobs?"
  FROM ci_runners r WHERE r.id>$1 AND ($2::text IS NULL OR r.runner_type=$2)
  AND ($3::text IS NULL
    OR ($3='online' AND r.contacted_at>now()-interval '2 hours')
@@ -268,7 +270,7 @@ pub async fn get(pool: &PgPool, id: i64) -> Result<Option<RunnerView>> {
  r.executors,r.max_concurrent,r.maximum_timeout_s,r.version,r.platform,r.architecture,r.ip_address,
  to_char(r.contacted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS contacted_at,
  to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
- coalesce(r.contacted_at>now()-interval '2 hours',false) AS "online!"
+ coalesce(r.contacted_at>now()-interval '2 hours',false) AS "online!", NULL::bigint AS running_jobs
  FROM ci_runners r WHERE r.id=$1"#,
         id
     )

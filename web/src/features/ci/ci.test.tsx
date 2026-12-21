@@ -14,6 +14,7 @@ import { makeUser } from "@/features/profile/testing";
 import type { Project } from "@/features/issues/model";
 import { MergeWidget } from "@/features/merge_requests/widget";
 import { ciKeys, findCiConfig } from "./api";
+import { AdminCiList } from "./admin";
 import { CommitPipeline } from "./commit";
 import { JobRow } from "./components";
 import { PipelineDetail } from "./pipeline";
@@ -109,6 +110,110 @@ function job(
     ...extra,
   };
 }
+
+describe("Admin CI/CD", () => {
+  const pipeline: Models["AdminCiPipeline"] = {
+    id: 31,
+    ref: "main",
+    sha: "a".repeat(40),
+    status: "running",
+    project_path: "eng/web",
+    can_read: true,
+    created_at: "2026-12-14T00:00:00Z",
+    warnings: false,
+    source: "push",
+  };
+
+  it("links readable pipelines and filters across projects", async () => {
+    const get = vi
+      .spyOn(api, "GET")
+      .mockResolvedValueOnce({
+        response: new Response(null),
+        data: [
+          pipeline,
+          { ...pipeline, id: 30, project_path: "ops/app", can_read: false },
+        ],
+      })
+      .mockResolvedValue({ response: new Response(null), data: [] });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminCiList kind="pipelines" />
+      </QueryClientProvider>,
+    );
+    expect(
+      (await screen.findByRole("link", { name: "#31" })).getAttribute("href"),
+    ).toBe("/eng/web/-/pipelines/31");
+    expect(screen.getByText("ops/app")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "#30" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Filter by status"), {
+      target: { value: "failed" },
+    });
+    expect(
+      await screen.findByText("No pipelines match this status."),
+    ).toBeTruthy();
+    expect(get).toHaveBeenLastCalledWith("/api/v1/admin/ci/pipelines", {
+      params: { query: { status: "failed", per_page: 50, cursor: undefined } },
+    });
+  });
+
+  it("shows the runner and links the job and its pipeline", async () => {
+    const item: Models["AdminCiJob"] = {
+      ...pipeline,
+      id: 52,
+      pipeline_id: 31,
+      stage: "test",
+      name: "unit",
+      runner_id: 2,
+      runner_description: "docker",
+      allow_failure: false,
+    };
+    vi.spyOn(api, "GET").mockResolvedValue({
+      response: new Response(null),
+      data: [item],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminCiList kind="jobs" />
+      </QueryClientProvider>,
+    );
+    expect(
+      (await screen.findByRole("link", { name: "unit #52" })).getAttribute(
+        "href",
+      ),
+    ).toBe("/eng/web/-/jobs/52");
+    expect(screen.getByRole("link", { name: "#31" }).getAttribute("href")).toBe(
+      "/eng/web/-/pipelines/31",
+    );
+    expect(screen.getByText(/#2 docker/)).toBeTruthy();
+  });
+
+  it("separates occupied slots from connectivity and pause state", async () => {
+    const runners = [
+      { online: true, running_jobs: 1 },
+      { online: true, running_jobs: 0 },
+      { online: true, running_jobs: 0, paused: true },
+      { online: false, running_jobs: 0 },
+    ].map((fields, i) => ({
+      ...fields,
+      id: i + 1,
+      max_concurrent: 4,
+      executors: [],
+      tag_list: [],
+    }));
+    vi.spyOn(api, "GET").mockResolvedValue({
+      response: new Response(null),
+      data: runners,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Runners scope={{ kind: "instance" }} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Busy · 1/4 slots used")).toBeTruthy();
+    expect(screen.getByText("Free · 0/4 slots used")).toBeTruthy();
+    expect(screen.getAllByText("Idle · 0/4 slots used")).toHaveLength(2);
+  });
+});
 
 describe("status mapping", () => {
   const every: [string, StatusKind, string][] = [

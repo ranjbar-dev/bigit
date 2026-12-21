@@ -10,6 +10,7 @@ use bigit_server::contract::{
     self as api, AdminDeleteUser, AdminDeletionBlocker, AdminHealth, AdminMembership,
     AdminUpdateUser, AdminUser, AdminUserDetail, AuditChainHealth, AuditEvent, Settings,
 };
+use bigit_server::pipelines as ci;
 use secrecy::ExposeSecret;
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -26,6 +27,8 @@ const USER_WRITES: bigit_db::identity::Limit = bigit_db::identity::Limit {
 const MEMBERSHIPS: i64 = 100;
 type Admin = Authorized<AdminSudo>;
 pub fn register(app: Router) -> Router {
+    let app = ci::admin_ci_pipelines(app, ci_pipelines);
+    let app = ci::admin_ci_jobs(app, ci_jobs);
     let app = api::admin_users(app, users);
     let app = api::admin_user(app, user);
     let app = api::update_admin_user(app, update);
@@ -73,6 +76,97 @@ fn paged(mut response: Response, uri: OriginalUri, cursor: Option<i64>) -> Resul
     }
     Ok(response)
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CiQuery {
+    cursor: Option<i64>,
+    per_page: Option<i64>,
+    status: Option<String>,
+}
+
+impl CiQuery {
+    fn size(&self) -> Result<i64> {
+        if self
+            .status
+            .as_deref()
+            .is_some_and(|s| bigit_ci::Status::parse(s).is_none())
+        {
+            return Err(BAD);
+        }
+        Page {
+            cursor: self.cursor,
+            per_page: self.per_page,
+        }
+        .size()
+    }
+}
+
+async fn ci_pipelines(auth: Admin, uri: OriginalUri, Query(q): Query<CiQuery>) -> Result<Response> {
+    let n = q.size()?;
+    let mut rows = bigit_db::ci::admin::pipelines(
+        &auth.pool,
+        auth.principal()?.user_id,
+        q.cursor.unwrap_or(i64::MAX),
+        q.status.as_deref(),
+        n + 1,
+    )
+    .await
+    .map_err(crate::ci::internal)?;
+    let cursor = (rows.len() > n as usize).then(|| rows[n as usize - 1].id);
+    rows.truncate(n as usize);
+    let out: Vec<_> = rows
+        .into_iter()
+        .map(|r| ci::AdminCiPipeline {
+            id: r.id,
+            project_path: r.project_path,
+            can_read: r.can_read,
+            ref_name: r.ref_name,
+            sha: r.sha,
+            status: r.status,
+            warnings: r.warnings,
+            source: r.source,
+            created_at: r.created_at,
+            duration: r.duration,
+        })
+        .collect();
+    paged(Json(out).into_response(), uri, cursor)
+}
+
+async fn ci_jobs(auth: Admin, uri: OriginalUri, Query(q): Query<CiQuery>) -> Result<Response> {
+    let n = q.size()?;
+    let mut rows = bigit_db::ci::admin::jobs(
+        &auth.pool,
+        auth.principal()?.user_id,
+        q.cursor.unwrap_or(i64::MAX),
+        q.status.as_deref(),
+        n + 1,
+    )
+    .await
+    .map_err(crate::ci::internal)?;
+    let cursor = (rows.len() > n as usize).then(|| rows[n as usize - 1].id);
+    rows.truncate(n as usize);
+    let out: Vec<_> = rows
+        .into_iter()
+        .map(|r| ci::AdminCiJob {
+            id: r.id,
+            pipeline_id: r.pipeline_id,
+            project_path: r.project_path,
+            can_read: r.can_read,
+            ref_name: r.ref_name,
+            sha: r.sha,
+            status: r.status,
+            allow_failure: r.allow_failure,
+            name: r.name,
+            stage: r.stage,
+            runner_id: r.runner_id,
+            runner_description: r.runner_description,
+            created_at: r.created_at,
+            duration: r.duration,
+        })
+        .collect();
+    paged(Json(out).into_response(), uri, cursor)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UserQuery {

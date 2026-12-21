@@ -909,3 +909,9 @@ Format: `## NNN — Title (date)` then **Context**, **Decision**, **Consequences
 - **Context:** the product owner wants MCP tokens that do not expire, so a long-lived AI client need not be reconfigured every year. Until now an expiry of at most 365 days was mandatory.
 - **Decision:** `expires_at` is optional when a token is created (`mcp_tokens.expires_at` is nullable). Without it the token works until it is revoked. Everything else stays mandatory: the IP allowlist, the chosen permissions, sudo mode to create, change or revoke, the audit events and the creation email. A date, when given, is still at most 365 days ahead. An existing token's expiry cannot be changed.
 - **Consequences:** a leaked token without an expiry stays usable from the allowed addresses until its owner revokes it; no expiry reminder is sent for it. Personal access tokens are unchanged.
+
+## 2026-12-21 - Instance CI monitoring
+
+Administrators need to see activity across projects without joining each one. Admin > CI/CD shows read-only pipeline and job summaries with project paths, refs, commit IDs and runner assignments in sudo mode. The lists include private projects and history from projects with CI turned off, exclude deleted projects, and follow the project CI lists in keeping AI tasks separate. The existing project policy controls detail links and access to logs and artifacts. The CI endpoints use `/admin/ci/` because `/admin/jobs` is reserved for background jobs.
+
+The admin runner list counts all running assignments, including jobs finishing cancellation, separately from contact and pause state. Only an online, unpaused runner with no running assignments is labeled free. The visible admin views refresh every 10 seconds so project activity stays off shared runner event topics.

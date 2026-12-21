@@ -25,11 +25,14 @@ export function usePages<T>(
   queryKey: QueryKey,
   request: (query: Pagination) => Promise<{ response: Response; data?: T[] }>,
   /** Keep the previous results while filters change (see `keepWithin`). */
-  keep?: { scope: number },
+  options?: { scope?: number; refetchInterval?: number },
 ) {
   const pages = useInfiniteQuery({
     queryKey,
-    placeholderData: keep ? keepWithin(queryKey, keep.scope) : undefined,
+    placeholderData: options?.scope
+      ? keepWithin(queryKey, options.scope)
+      : undefined,
+    refetchInterval: options?.refetchInterval,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const { response, data } = await request({

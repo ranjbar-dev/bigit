@@ -105,6 +105,7 @@ fn runner_view(r: rdb::RunnerView) -> api::Runner {
         contacted_at: r.contacted_at,
         created_at: r.created_at,
         online: r.online,
+        running_jobs: r.running_jobs,
     }
 }
 
@@ -167,10 +168,7 @@ struct AllQuery {
 
 /// `GET /runners/all`: every runner (instance, group and project), for administrators in
 /// sudo mode, filtered like GitLab (`type`, `status`, `paused`, `tag_list`).
-async fn instance_runners(
-    a: Identity<AdminSudo>,
-    Query(q): Query<AllQuery>,
-) -> Result<Json<Vec<api::Runner>>> {
+async fn instance_runners(a: Identity<AdminSudo>, Query(q): Query<AllQuery>) -> Result<Response> {
     a.principal()?;
     let runner_type = match q.runner_type.as_deref() {
         None => None,
@@ -194,7 +192,8 @@ async fn instance_runners(
         })
         .transpose()?
         .unwrap_or_default();
-    let rows = rdb::all(
+    let limit = per_page(q.per_page)?;
+    let mut rows = rdb::all(
         &a.pool,
         &rdb::AllRunners {
             runner_type,
@@ -202,12 +201,21 @@ async fn instance_runners(
             paused: q.paused,
             tags: &tags,
             after: q.after.unwrap_or(0),
-            limit: per_page(q.per_page)?,
+            limit: limit + 1,
         },
     )
     .await
     .map_err(internal)?;
-    Ok(Json(rows.into_iter().map(runner_view).collect()))
+    let mut headers = axum::http::HeaderMap::new();
+    if rows.len() > limit as usize {
+        rows.pop();
+        headers.insert("x-next-cursor", rows[limit as usize - 1].id.into());
+    }
+    Ok((
+        headers,
+        Json(rows.into_iter().map(runner_view).collect::<Vec<_>>()),
+    )
+        .into_response())
 }
 
 /// Who may change a runner: an administrator for instance runners, a group Owner for group

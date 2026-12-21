@@ -212,6 +212,8 @@ repository_tokens (kind 'job'): job_id → ci_jobs (cascade); the CI_JOB_TOKEN
 ```
 SQL function `ci_project_visible(viewer, project)`: active user, project not deleted, CI enabled, and Reporter or internal visibility. Triggers notify `pipeline:<id>` (`updated`, `jobs`) and `job:<id>` (`updated`, `trace`).
 
+Migration `20261221110000_admin_ci_status.sql` adds instance-wide indexes on `(status, id DESC)` for CI pipeline and job lists, excluding AI pipelines and agent jobs. Runner activity uses the existing `ci_jobs_running` partial index.
+
 ## Registry and packages
 ```
 registry_repositories(id, project_id, name ('' or the image part, OCI grammar), created_at, unique(project_id,name))

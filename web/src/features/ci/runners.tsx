@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -38,7 +38,8 @@ const runnersKey = (scope: RunnerScope) =>
     scope.kind === "instance" ? 0 : scope.id,
   ] as const;
 
-/** How often a runners list refreshes to show runners that went offline. */
+/** Job assignments do not trigger runner contact events. */
+const WORKLOAD_POLL_MS = 10_000;
 const OFFLINE_POLL_MS = 5 * 60 * 1000;
 
 /** GitLab: a runner that has not contacted the server for 7 days is stale. */
@@ -369,6 +370,24 @@ function RunnerItem({ scope, runner }: { scope: RunnerScope; runner: Runner }) {
             Paused
           </span>
         )}
+        {runner.running_jobs != null && (
+          <span
+            className={cn(
+              "inline-flex h-6 items-center rounded-full border px-2 text-xs font-semibold tabular-nums",
+              runner.running_jobs > 0
+                ? "border-blue-600/30 bg-blue-50 text-blue-700 dark:bg-blue-400/10 dark:text-blue-400"
+                : "border-line text-muted",
+            )}
+          >
+            {runner.running_jobs > 0
+              ? "Busy"
+              : runner.online && !runner.paused
+                ? "Free"
+                : "Idle"}
+            {" · "}
+            {runner.running_jobs}/{runner.max_concurrent} slots used
+          </span>
+        )}
         <strong className="min-w-0 wrap-anywhere">
           #{runner.id} {runner.description || "(no description)"}
         </strong>
@@ -464,10 +483,12 @@ function RunnerItem({ scope, runner }: { scope: RunnerScope; runner: Runner }) {
             <dd>{runner.executors.join(", ")}</dd>
           </div>
         )}
-        <div className="flex gap-1">
-          <dt>Concurrent:</dt>
-          <dd>{runner.max_concurrent}</dd>
-        </div>
+        {runner.running_jobs == null && (
+          <div className="flex gap-1">
+            <dt>Concurrent:</dt>
+            <dd>{runner.max_concurrent}</dd>
+          </div>
+        )}
         {runner.ip_address && (
           <div className="flex gap-1">
             <dt>IP address:</dt>
@@ -700,18 +721,11 @@ export function Runners({
         });
       return api.GET("/api/v1/runners/all", { params: { query } });
     },
+    {
+      refetchInterval:
+        scope.kind === "instance" ? WORKLOAD_POLL_MS : OFFLINE_POLL_MS,
+    },
   );
-  // Contacts and changes arrive as live events; going offline (no contact for
-  // two hours) is the absence of one, so the list also refreshes slowly.
-  const { refetch } = runners;
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refetch();
-    }, OFFLINE_POLL_MS);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [refetch]);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Registration scope={scope} heading={Heading} />
