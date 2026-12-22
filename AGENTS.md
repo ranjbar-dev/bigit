@@ -87,7 +87,7 @@ cd e2e && pnpm playwright test
 - **Git:** small commits in Conventional Commits format (`feat(ci): …`, `fix(auth): …`), and one roadmap task per commit or a few commits per task.
 - **Commit, push and deploy after every task:** when a feature or task is done (its gates pass), commit it and push to `origin` (`https://github.com/ranjbar-dev/bigit.git`) right away. Do not leave finished work uncommitted or unpushed. Run `git pull --rebase` before pushing, and never force-push shared branches. Then deploy the pushed commit to production; the owner has approved this for every finished change, so do not ask again:
   ```bash
-  ssh bigit "set -e; cd /opt/bigit; git fetch -q origin; git checkout -q --detach <SHA>; deploy/release.sh"
+  ssh bgit "set -e; cd /opt/bigit; git fetch -q origin; git checkout -q --detach <SHA>; deploy/release.sh"
   ```
   Deploy only commits whose gates pass. Afterwards check that `https://bgit.nshub.net/-/health` returns 200 and that the containers run the new SHA. If the release is unhealthy, run `deploy/release.sh rollback` and report it. `release.sh` does not update the CI runner or its helper and agent images.
 
