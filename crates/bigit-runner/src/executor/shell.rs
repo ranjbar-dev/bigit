@@ -2,8 +2,8 @@
 //!
 //! Jobs run as the runner's own user, directly on the host, in
 //! `<builds_dir>/<runner>/<project_id>/<slot>`, with an environment cleared
-//! down to a fixed PATH, HOME and locale plus the job variables. There is no
-//! sandbox: a job can read and write anything the runner's user can. Use it
+//! down to a fixed PATH, HOME, DOCKER_CONFIG and locale plus the job variables.
+//! There is no sandbox: a job can read and write anything the runner's user can. Use it
 //! only for trusted projects (SECURITY.md §7); the config refuses it unless
 //! `trusted_projects_only = true`, and it refuses to run as root.
 
@@ -72,6 +72,36 @@ pub struct ShellEnv {
     vars: Vec<JobVar>,
     shell: String,
     home: String,
+    docker_config: PathBuf,
+}
+
+/// Gives a job its own Docker client configuration in `dir`, based on the runner
+/// user's (`base`). Jobs share HOME, and with it `~/.docker/config.json`: a
+/// `docker login` in one job replaced the credentials of the others, whose pushes then
+/// failed with 401 once that job had ended and its token was revoked. `config.json` is
+/// copied, so the operator's settings (current context, static logins) still apply;
+/// everything else (contexts, buildx builders, CLI plugins) is linked.
+fn docker_config(base: &Path, dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
+    std::fs::DirBuilder::new().mode(0o700).create(dir)?;
+    let base = std::path::absolute(base)?;
+    let entries = match std::fs::read_dir(&base) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let name = entry?.file_name();
+        let (from, to) = (base.join(&name), dir.join(&name));
+        if name == "config.json" {
+            std::fs::copy(&from, &to)?;
+            std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o600))?;
+        } else if !name.to_string_lossy().starts_with("config.json") {
+            // Not the temporary files of a `docker login` that is writing the original.
+            symlink(&from, &to)?;
+        }
+    }
+    Ok(())
 }
 
 async fn remove_tree(p: &Path) {
@@ -107,6 +137,18 @@ impl Executor for ShellExecutor {
         let tmp_dir = tmp.to_string_lossy().into_owned();
         let vars = job_vars(&ctx.job, &project_dir, &self.builds_dir);
         let home = std::env::var("HOME").unwrap_or_else(|_| tmp_dir.clone());
+        let docker_dir = tmp.join("docker-config");
+        let base = std::env::var_os("DOCKER_CONFIG")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| Path::new(&home).join(".docker"), PathBuf::from);
+        let target = docker_dir.clone();
+        tokio::task::spawn_blocking(move || docker_config(&base, &target))
+            .await
+            .map_err(std::io::Error::other)
+            .flatten()
+            .map_err(|e| {
+                PhaseError::Failed(format!("cannot prepare the job's Docker config: {e}"))
+            })?;
         ctx.trace.info(&format!(
             "Using Shell executor ({}) in {project_dir} ...",
             self.shell
@@ -119,6 +161,7 @@ impl Executor for ShellExecutor {
             vars,
             shell: self.shell.clone(),
             home,
+            docker_config: docker_dir,
         })
     }
 }
@@ -192,6 +235,7 @@ impl JobEnv for ShellEnv {
             .env_clear()
             .env("PATH", SAFE_PATH)
             .env("HOME", &self.home)
+            .env("DOCKER_CONFIG", &self.docker_config)
             .env("LANG", "C.UTF-8")
             .env("SHELL", format!("/bin/{}", self.shell))
             .stdin(Stdio::null())
@@ -302,4 +346,52 @@ impl JobEnv for ShellEnv {
 
 fn end_kind(ctx: &JobCtx) -> Option<StepResult> {
     ctx.abort.is_aborted().then_some(StepResult::Aborted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn docker_config_is_copied_and_the_rest_is_linked() {
+        let root = tempfile::tempdir().unwrap();
+        let base = root.path().join("base");
+        std::fs::create_dir_all(base.join("contexts/meta")).unwrap();
+        std::fs::write(base.join("contexts/meta/m.json"), "ctx").unwrap();
+        std::fs::write(base.join("config.json"), r#"{"currentContext":"rootless"}"#).unwrap();
+        std::fs::write(base.join("config.json123"), "partial").unwrap();
+
+        let (a, b) = (root.path().join("a"), root.path().join("b"));
+        docker_config(&base, &a).unwrap();
+        docker_config(&base, &b).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&a), 0o700);
+        assert_eq!(mode(&a.join("config.json")), 0o600);
+        assert!(!a.join("config.json123").exists());
+        assert_eq!(
+            std::fs::read_to_string(a.join("contexts/meta/m.json")).unwrap(),
+            "ctx"
+        );
+
+        // A login in one job changes neither another job's file nor the runner user's.
+        std::fs::write(a.join("config.json"), "job a").unwrap();
+        for other in [&b, &base] {
+            assert_eq!(
+                std::fs::read_to_string(other.join("config.json")).unwrap(),
+                r#"{"currentContext":"rootless"}"#
+            );
+        }
+        // Removing the job's directory leaves the linked originals alone.
+        std::fs::remove_dir_all(&a).unwrap();
+        assert!(base.join("contexts/meta/m.json").exists());
+    }
+
+    #[test]
+    fn docker_config_without_a_base_is_empty() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("job");
+        docker_config(&root.path().join("missing"), &dir).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    }
 }

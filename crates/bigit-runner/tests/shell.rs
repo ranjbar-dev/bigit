@@ -193,3 +193,61 @@ async fn shell_cancel_and_background_processes_after_success() {
     assert!(started.elapsed() < Duration::from_secs(20));
     assert_eq!(mock.final_update(203).unwrap()["state"], "canceled");
 }
+
+/// Two jobs at the same time, each writing its registry login the way `docker login`
+/// does: neither sees the other's, during the job and after the other one has ended.
+#[tokio::test]
+async fn concurrent_shell_jobs_have_their_own_docker_login() {
+    let mock = start("127.0.0.1:0").await;
+    let builds = tempfile::tempdir().unwrap();
+    let Some((exec, settings)) = runner(&mock, builds.path()) else {
+        return;
+    };
+    let sync = tempfile::tempdir().unwrap();
+    let dir = sync.path().display();
+    let config = "${DOCKER_CONFIG:-$HOME/.docker}/config.json";
+    // The slow job logs in first, and reads its login after the quick job has ended.
+    let slow = [
+        format!("echo login-slow > \"{config}\""),
+        format!("touch {dir}/slow-in"),
+        format!("while [ ! -e {dir}/quick-ended ]; do sleep 0.05; done"),
+        format!("echo \"found $(cat \"{config}\")\""),
+    ];
+    let quick = [
+        format!("while [ ! -e {dir}/slow-in ]; do sleep 0.05; done"),
+        format!("echo login-quick > \"{config}\""),
+        format!("echo \"found $(cat \"{config}\")\""),
+    ];
+    let mut jobs = Vec::new();
+    for (id, script) in [(204, slow.as_slice()), (205, quick.as_slice())] {
+        let mut v = job_json(id, &mock.url(), &[]);
+        v["steps"][0]["script"] = serde_json::json!(script);
+        v["timeout"] = 30.into();
+        jobs.push(register(&mock, &v));
+    }
+    let quick_job = jobs.pop().unwrap();
+    let slow_job = jobs.pop().unwrap();
+    let ended = sync.path().join("quick-ended");
+    let (slow, quick) = tokio::join!(
+        run_job(
+            exec.clone(),
+            settings.clone(),
+            slow_job,
+            0,
+            CancellationToken::new()
+        ),
+        async {
+            let outcome = run_job(exec, settings, quick_job, 1, CancellationToken::new()).await;
+            std::fs::write(ended, "").unwrap();
+            outcome
+        }
+    );
+    let text = |id| String::from_utf8_lossy(&mock.trace(id)).into_owned();
+    assert_eq!(slow, Outcome::Success, "{}", text(204));
+    assert_eq!(quick, Outcome::Success, "{}", text(205));
+    assert!(text(204).contains("found login-slow"), "{}", text(204));
+    assert!(text(205).contains("found login-quick"), "{}", text(205));
+    // The logins are removed with the jobs.
+    assert!(!builds.path().join("shelltest/7/0.tmp").exists());
+    assert!(!builds.path().join("shelltest/7/1.tmp").exists());
+}

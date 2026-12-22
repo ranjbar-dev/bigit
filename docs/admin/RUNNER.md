@@ -113,5 +113,5 @@ The user's Docker daemon must be running before the runner starts. Lingering (§
 
 ## 5. Updating and removing
 
-- **Update:** repeat §2, then run `systemctl restart bigit-runner`. Restart when no job is running, because a restart interrupts running jobs.
+- **Update:** repeat §2, then run `systemctl restart bigit-runner`. Restart when no job is running, because a restart interrupts running jobs. If the server also has a shell runner (`bigit-runner-shell`), it uses the same binary: restart it too.
 - **Remove:** `sudo -u bigit-runner bigit-runner unregister --name build-01`, then `systemctl disable --now bigit-runner`. To delete everything, run `loginctl disable-linger bigit-runner` and `userdel -r bigit-runner`.
