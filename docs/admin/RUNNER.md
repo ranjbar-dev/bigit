@@ -113,15 +113,21 @@ The user's Docker daemon must be running before the runner starts. Lingering (§
 
 ## 5. Agent runner (AI assist and AI chat)
 
-AI tasks need a runner with the `agent` executor. It runs as its own service with its own configuration, so that restarting it never interrupts CI jobs. It uses the same user, binary, helper image and rootless daemon as §1 and §2.
+AI tasks need a runner with the `agent` executor. It runs as its own service with its own configuration, binary and helper image tag, so that installing, updating or restarting it never touches CI jobs. It uses the same user and rootless daemon as §1.
 
-1. Build the sandbox image from the deployed checkout and copy it into the rootless daemon (about 3 GB; the build runs both CLIs once, so an image that builds also works):
+1. Build the two images of §2 and the sandbox image from the deployed checkout. Install the binary next to, not over, the one CI uses, and load the helper image without moving its `latest` tag. The sandbox image takes about 3 GB; its build runs both CLIs once, so an image that builds also works:
 
    ```bash
    cd /opt/bigit && SHA=$(git rev-parse HEAD) && R=$(id -u bigit-runner)
+   docker build -f deploy/docker/runner.Dockerfile --target runner -t bigit-runner:$SHA .
+   docker build -f deploy/docker/runner.Dockerfile --target helper -t bigit-runner-helper:$SHA .
    docker build -f deploy/docker/agent.Dockerfile -t bigit-agent:$SHA deploy/docker
-   docker save bigit-agent:$SHA |
-     sudo -u bigit-runner env DOCKER_HOST=unix:///run/user/$R/docker.sock docker load
+   install -d -m 0755 /usr/local/lib/bigit-agent-runner
+   id=$(docker create bigit-runner:$SHA)
+   docker cp "$id:/usr/local/bin/bigit-runner" /usr/local/lib/bigit-agent-runner/bigit-runner && docker rm "$id"
+   for i in bigit-runner-helper:$SHA bigit-agent:$SHA; do
+     docker save $i | sudo -u bigit-runner env DOCKER_HOST=unix:///run/user/$R/docker.sock docker load
+   done
    sudo -u bigit-runner env DOCKER_HOST=unix:///run/user/$R/docker.sock \
      docker tag bigit-agent:$SHA bigit-agent:latest
    ```
@@ -138,15 +144,16 @@ AI tasks need a runner with the `agent` executor. It runs as its own service wit
 
    ```bash
    sudo -u bigit-runner env BIGIT_RUNNER_CONFIG=/etc/bigit-agent-runner/config.toml \
-     /usr/local/bin/bigit-runner register --url https://bgit.nshub.net \
+     /usr/local/lib/bigit-agent-runner/bigit-runner register --url https://bgit.nshub.net \
      --registration-token-file /etc/bigit-agent-runner/registration-token \
-     --executor agent --tags ai --description ai-01 \
+     --executor agent --tags ai --name ai-01 --description ai-01 \
+     --helper-image bigit-runner-helper:$SHA \
      --claude-oauth-token-file /etc/bigit-agent-runner/claude-oauth-token \
      --docker-host unix:///run/user/$R/docker.sock --concurrent 2
    shred -u /etc/bigit-agent-runner/registration-token
    ```
 
-4. Copy the unit of §4 to `/etc/systemd/system/bigit-runner-agent.service`. Change the description, add `Environment=BIGIT_RUNNER_CONFIG=/etc/bigit-agent-runner/config.toml` and set `ReadWritePaths=/etc/bigit-agent-runner`. Then `systemctl daemon-reload && systemctl enable --now bigit-runner-agent`.
+4. In `/etc/bigit-agent-runner/config.toml`, set `listen_metrics` to a free port (CI runners use 9252 and 9253; production uses 9254 here). Copy the unit of §4 to `/etc/systemd/system/bigit-runner-agent.service`. Change the description, add `Environment=BIGIT_RUNNER_CONFIG=/etc/bigit-agent-runner/config.toml`, and set `ExecStart=/usr/local/lib/bigit-agent-runner/bigit-runner run` and `ReadWritePaths=/etc/bigit-agent-runner`. Then `systemctl daemon-reload && systemctl enable --now bigit-runner-agent`.
 
 5. In BGit: **Admin → AI**, enable AI assist, set the agent runner tag to `ai`, and check that the runner is listed as online. A Maintainer then enables AI in each project under **Settings → AI**. Raise **Tasks per person per day** (default 20) if people chat a lot: each message and each automatic fix counts as one task.
 
@@ -154,5 +161,5 @@ Chat tasks may download from the public package registries (`chat_egress_allow` 
 
 ## 6. Updating and removing
 
-- **Update:** repeat §2, then run `systemctl restart bigit-runner`. Restart when no job is running, because a restart interrupts running jobs. If the server also has a shell runner (`bigit-runner-shell`) or an agent runner (`bigit-runner-agent`), it uses the same binary: restart it too. An agent runner also needs a new sandbox image when `deploy/docker/agent*` changed (§5, step 1).
+- **Update:** repeat §2, then run `systemctl restart bigit-runner`. Restart when no job is running, because a restart interrupts running jobs. If the server also has a shell runner (`bigit-runner-shell`), it uses the same binary: restart it too. The agent runner has its own copy: repeat §5 step 1, set the new `helper_image` tag in its configuration and run `systemctl restart bigit-runner-agent`.
 - **Remove:** `sudo -u bigit-runner bigit-runner unregister --name build-01`, then `systemctl disable --now bigit-runner`. To delete everything, run `loginctl disable-linger bigit-runner` and `userdel -r bigit-runner`.
