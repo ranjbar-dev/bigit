@@ -34,6 +34,9 @@ pub(crate) struct Request {
     pub content: Option<String>,
     pub from: Option<String>,
     pub vulnerability_id: Option<String>,
+    /// Chat: the model alias and effort level.
+    pub model: Option<String>,
+    pub effort: Option<String>,
 }
 
 /// The trigger and its origin.
@@ -519,6 +522,8 @@ pub(super) async fn insert(
             chat_id: turn.map(|t| t.chat),
             fix_of_id: turn.and_then(|t| t.fix_of),
             fix_attempt: turn.map_or(0, |t| t.fix_attempt),
+            model: r.model.as_deref(),
+            effort: r.effort.as_deref(),
         },
         &quota(settings, p),
     )
@@ -813,6 +818,7 @@ pub(crate) async fn retry(pool: &PgPool, user: i64, task: &db::Task) -> Result<i
         content: s("content"),
         from: s("from"),
         vulnerability_id: s("vulnerability_id"),
+        ..Default::default()
     };
     let origin = Origin {
         trigger: "api",

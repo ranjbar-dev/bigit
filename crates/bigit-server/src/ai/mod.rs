@@ -86,7 +86,7 @@ impl Default for Settings {
             enabled: false,
             paused: false,
             default_backend: "claude".into(),
-            backends: vec!["claude".into(), "codex".into()],
+            backends: vec!["claude".into()],
             runner_tag: None,
             project_daily_limit: Some(50),
             user_daily_limit: Some(20),

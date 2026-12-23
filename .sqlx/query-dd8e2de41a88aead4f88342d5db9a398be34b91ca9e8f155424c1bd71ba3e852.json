@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,\n input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,\n cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,\n chat_id,pushed_sha,fix_attempt,\n to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at,\n to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at\n FROM ai_tasks WHERE id=$1",
+  "query": "SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,\n input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,\n cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,\n chat_id,pushed_sha,fix_attempt,model,effort,model_used,context_tokens,context_window,\n to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at,\n to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at\n FROM ai_tasks WHERE project_id=$1 AND ($2::bigint IS NULL OR id<$2) AND ($3::text IS NULL OR status=$3)\n AND ($4::text IS NULL OR (target_type=$4 AND target_id=$5)) AND ($8::text IS NULL OR kind=$8)\n AND (target_type<>'issue' OR issue_visible($7,target_id)) ORDER BY id DESC LIMIT $6",
   "describe": {
     "columns": [
       {
@@ -308,18 +308,73 @@
       },
       {
         "ordinal": 28,
+        "name": "model",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "effort",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "effort"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "model_used",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "model_used"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "context_tokens",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "context_tokens"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "context_window",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "context_window"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
         "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 29,
+        "ordinal": 34,
         "name": "started_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 30,
+        "ordinal": 35,
         "name": "finished_at",
         "type_info": "Text",
         "origin": "Expression"
@@ -327,7 +382,14 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -359,10 +421,15 @@
       true,
       true,
       false,
+      true,
+      true,
+      true,
+      true,
+      true,
       null,
       null,
       null
     ]
   },
-  "hash": "4667f5d1de9bf28725863b1a1fbb8128e63a88b9c232543d73a68c428fa8603d"
+  "hash": "dd8e2de41a88aead4f88342d5db9a398be34b91ca9e8f155424c1bd71ba3e852"
 }

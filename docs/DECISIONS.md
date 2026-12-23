@@ -930,3 +930,13 @@ The admin runner list counts all running assignments, including jobs finishing c
   - Only `chat` gets the repository's instruction files and the package registries. The other kinds can be started on text that strangers wrote and stay closed.
   - The `chat` kind is added to projects that had AI turned off; projects already using AI keep their list until a Maintainer allows it.
 - **Consequences:** changes reach production unreviewed, and text the agent reads can influence them (AI_AGENTS.md §6.5 lists the limits an owner can set). Chats are visible to Reporters and above, like AI tasks. The agent image grows by the language toolchains. Agent runners need a new `bigit-runner`, helper image and agent image. Renaming and deleting chats is not built.
+
+## 2026-12-23 - AI chat: files, model and effort, usage meters; Claude Code only
+- **Context:** the product owner asked for a chat that feels like Claude Code: attach and paste files and images, choose the model and effort, see how much context and how much of the 5-hour and weekly limits is used, and no Codex among the options.
+- **Decision:**
+  - Files are ordinary project uploads, so their checks (size, type sniffing, access) apply; the runner fetches them with the job token instead of receiving them in the payload.
+  - Models are Claude Code's aliases, not fixed versions, so a new CLI release brings new models without a BGit release. The answer shows the exact model.
+  - The plan limits are read from the provider's response headers in the credential gateway, not from the CLI's output: the sandbox could make that up, and the CLI does not document it for headless runs.
+  - Each message still starts a new Claude Code session with the conversation in its prompt. The context meter therefore shows what the last answer used; it does not grow without end like a terminal session.
+  - `claude` is the only backend by default and in the settings pages; stored settings were changed by the migration. The Codex code stays in place, unused.
+- **Consequences:** everyone who can write in a chat sees the usage of the operator's Claude plan. The first real run showed that the runner missed the push marker of its own helper, so a change was pushed to its `ai/` branch and never committed. The marker is now found anywhere in a line, and a push step that reports nothing fails the task instead of counting as "no change".

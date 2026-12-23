@@ -354,7 +354,8 @@ indexes: users_admin_username/_name/_email (lower(..) text_pattern_ops, every st
 The search index entry of the user is re-queued (`search_enqueue('user', id)`) and dropped by the indexer.
 
 ## AI assist
-Migrations `20261214080000_ai.sql`, `20261223120000_ai_chat.sql`.
+Migrations `20261214080000_ai.sql`, `20261223120000_ai_chat.sql`,
+`20261223150000_ai_chat_options.sql`.
 ```
 users: one system row `bigit-bot` (is_bot, no password, e-mail bigit-bot@bots.invalid) with a
        user namespace; trigger ai_bot_guard keeps it from being renamed, deleted, made admin
@@ -381,9 +382,15 @@ ai_tasks(id, project_id → projects cascade,
          chat_id → ai_chats null (set iff kind 'chat'), pushed_sha null (the commit on the
          default branch), fix_of_id → ai_tasks null (the turn this repair follows),
          fix_attempt smallint 0..3 (0: a person's message),
+         model null, effort null (what the member chose), model_used null,
+         context_tokens null, context_window null,
          created_at, updated_at, started_at null, finished_at null  -- set iff finished)
 ai_chats(id, project_id → projects cascade, created_by → users, title, created_at,
          updated_at)  -- a conversation; its turns are the ai_tasks with its chat_id
+ai_task_attachments(task_id → ai_tasks, upload_id → uploads, position; both cascade;
+         PK task_id, upload_id)
+ai_runner_limits(runner_id → ci_runners PK, status, five_hour_used, five_hour_resets_at,
+         seven_day_used, seven_day_resets_at, updated_at)  -- last limits of the Claude plan
 repository_tokens.kind + 'ai_job': owned by bigit-bot, job_id required, scopes only
          read_repository / write_repository. Accepted only by repository_tokens::resolve
          (while its agent job runs) and the runner trace/state/ai_result endpoints.

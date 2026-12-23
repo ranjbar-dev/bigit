@@ -237,6 +237,51 @@ pub struct AiChatPipeline {
     pub jobs: Vec<AiChatJob>,
 }
 
+/// A file attached to a chat message.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatAttachment {
+    pub name: String,
+    /// Where the file is served: `/-/uploads/<project_id>/<secret>/<name>`.
+    pub url: String,
+    pub size: i64,
+    /// A PNG, JPEG, GIF or WebP image.
+    pub image: bool,
+}
+
+/// What a member can choose in the chat, and what is left of the Claude plan.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatOptions {
+    /// Model aliases, each the newest model of its family.
+    pub models: Vec<String>,
+    /// Effort levels, lowest first.
+    pub efforts: Vec<String>,
+    /// An agent runner that takes this project's messages is online.
+    pub runner_online: bool,
+    /// Null until a run reported them, and with an API key (no plan).
+    pub limits: Option<AiPlanLimits>,
+}
+
+/// The usage limits of the runner's Claude plan, as of the last run.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiPlanLimits {
+    /// `allowed`, `allowed_warning` or `rejected`.
+    pub status: String,
+    pub five_hour: Option<AiPlanWindow>,
+    pub seven_day: Option<AiPlanWindow>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiPlanWindow {
+    /// 0 to 100.
+    pub used_percent: f64,
+    pub resets_at: Option<String>,
+}
+
 /// One message and its answer.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -248,6 +293,16 @@ pub struct AiChatTurn {
     pub fix_attempt: i16,
     /// The reply, rendered and sanitized.
     pub reply_html: Option<String>,
+    /// The files attached to the message.
+    pub attachments: Vec<AiChatAttachment>,
+    /// The model alias and effort level that were asked for (null: Claude Code's default).
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// The model that answered.
+    pub model_used: Option<String>,
+    /// Tokens in the model's context at the end of the turn, and the size of its window.
+    pub context_tokens: Option<i64>,
+    pub context_window: Option<i64>,
     /// The commit on the default branch, when files were changed.
     pub commit_sha: Option<String>,
     pub commit_title: Option<String>,
@@ -269,10 +324,18 @@ pub struct AiChatDetail {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SendAiChatMessage {
-    /// At most 16000 bytes.
+    /// At most 16000 bytes. May be empty when files are attached.
     pub message: String,
     /// `claude` or `codex` (default: the project's backend).
     pub backend: Option<String>,
+    /// `fable`, `opus`, `sonnet` or `haiku` (default: Claude Code's).
+    pub model: Option<String>,
+    /// `low`, `medium`, `high`, `xhigh` or `max` (default: the model's).
+    pub effort: Option<String>,
+    /// Files uploaded with `POST /projects/{id}/uploads`: the secret in each `url`
+    /// (at most 10).
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 /// Tasks per day, project, user and kind.
@@ -521,6 +584,20 @@ endpoint!(
     )
 );
 endpoint!(
+    ai_chat_options,
+    get,
+    "/api/v1/projects/{id}/ai/chat_options",
+    params(("id" = String, Path)),
+    responses(
+        (status = 200, body = AiChatOptions),
+        (
+            status = 403,
+            description = "The viewer may not write in the chat"
+        ),
+        (status = 404, description = "Not found or no access")
+    )
+);
+endpoint!(
     create_ai_chat,
     post,
     "/api/v1/projects/{id}/ai/chats",
@@ -658,6 +735,52 @@ endpoint!(
     )
 );
 
+endpoint!(
+    runner_ai_usage,
+    put,
+    "/api/v1/runner/jobs/{id}/ai_usage",
+    params(
+        ("id" = i64, Path),
+        (
+            "JOB-TOKEN" = String,
+            Header,
+            description = "The AI job token"
+        )
+    ),
+    request_body = Object,
+    responses(
+        (
+            status = 204,
+            description = "Stored: `{model?, context_tokens?, context_window?, limits?}`"
+        ),
+        (status = 400, description = "Invalid input"),
+        (
+            status = 403,
+            description = "Not this job's live AI job token"
+        )
+    )
+);
+endpoint!(
+    runner_ai_attachment,
+    get,
+    "/api/v1/runner/jobs/{id}/ai_attachments/{file_id}",
+    params(
+        ("id" = i64, Path),
+        ("file_id" = i64, Path),
+        ("JOB-TOKEN" = String, Header, description = "The AI job token")
+    ),
+    responses(
+        (
+            status = 200,
+            content_type = "application/octet-stream",
+            body = Vec<u8>,
+            description = "A file attached to the job's chat"
+        ),
+        (status = 403, description = "Not this job's live AI job token"),
+        (status = 404, description = "Not a file of the job's chat")
+    )
+);
+
 #[derive(OpenApi)]
 #[openapi(
     paths(
@@ -670,13 +793,16 @@ endpoint!(
         cancel_ai_task,
         retry_ai_task,
         ai_chats,
+        ai_chat_options,
         create_ai_chat,
         ai_chat,
         send_ai_chat_message,
         admin_ai_settings,
         update_admin_ai_settings,
         admin_ai_usage,
-        runner_ai_result
+        runner_ai_result,
+        runner_ai_usage,
+        runner_ai_attachment
     ),
     components(schemas(
         AiSettings,
@@ -689,6 +815,10 @@ endpoint!(
         AiChat,
         AiChatJob,
         AiChatPipeline,
+        AiChatAttachment,
+        AiChatOptions,
+        AiPlanLimits,
+        AiPlanWindow,
         AiChatTurn,
         AiChatDetail,
         SendAiChatMessage,

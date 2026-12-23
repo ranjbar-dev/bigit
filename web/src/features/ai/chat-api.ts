@@ -90,11 +90,32 @@ export function useChat(project: ProjectRef, id: number | undefined) {
   return { ...chat, refresh };
 }
 
+/** What the composer offers and what is left of the plan (only for writers). */
+export function useChatOptions(project: ProjectRef, enabled: boolean) {
+  return useQuery({
+    // Under `chats`: refreshed with them, so the meters move when a turn ends.
+    queryKey: [...aiKeys.chats(project.id), "options"],
+    enabled,
+    refetchInterval: 60_000,
+    queryFn: () =>
+      read(
+        api.GET("/api/v1/projects/{id}/ai/chat_options", {
+          params: { path: path(project) },
+        }),
+      ),
+  });
+}
+
 /** Sends a message: to `chat`, or as the start of a new one. */
 export function useSendMessage(project: ProjectRef, chat: number | undefined) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { message: string; backend?: string }) =>
+    mutationFn: (body: {
+      message: string;
+      model?: string;
+      effort?: string;
+      attachments: string[];
+    }) =>
       chat === undefined
         ? read(
             api.POST("/api/v1/projects/{id}/ai/chats", {

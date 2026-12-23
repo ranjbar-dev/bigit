@@ -28,6 +28,14 @@ pub const MAX_YAML: usize = 128 * 1024;
 pub const MAX_CHAT_MESSAGE: usize = 16_000;
 /// How many times in a row an AI chat tries to repair a failed pipeline on its own.
 pub const MAX_CHAT_FIXES: i16 = 3;
+/// Files one chat message may carry, and files a chat turn is given (its own and those of
+/// earlier messages).
+pub const MAX_CHAT_FILES: usize = 10;
+pub const MAX_CHAT_CONTEXT_FILES: usize = 20;
+/// Claude Code's aliases for the newest model of each family.
+pub const CHAT_MODELS: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
+/// Effort levels of the CLI, lowest first.
+pub const CHAT_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// The exit code an agent job reports when the runner found one of its own provider
 /// credentials in what the agent left behind (work tree, output): the task fails with a
 /// fixed reason and nothing is pushed or sent. The runner never passes the agent's own
@@ -156,6 +164,118 @@ pub struct AgentTask {
     pub write: bool,
     /// Conversation turn cap passed to the CLI.
     pub max_turns: u32,
+    /// Chat: the model alias and effort the member chose ([`CHAT_MODELS`], [`CHAT_EFFORTS`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// Chat: files the helper downloads into the sandbox's read-only context.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<TaskFile>,
+}
+
+/// A file a member attached to a chat message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskFile {
+    pub id: i64,
+    /// The name in `/context/attachments` ([`attachment_name`]).
+    pub name: String,
+    pub size: u64,
+}
+
+/// A file name for the sandbox: the id keeps it unique, the rest is plain ASCII.
+pub fn attachment_name(id: i64, original: &str) -> String {
+    let mut safe: String = original
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    // The end carries the extension.
+    if safe.len() > 80 {
+        safe = safe.split_off(safe.len() - 80);
+    }
+    format!("{id}-{safe}")
+}
+
+/// Whether `name` is one [`attachment_name`] can produce (no separators, no `..` alone).
+pub fn valid_attachment_name(name: &str) -> bool {
+    name.len() <= 101
+        && name.starts_with(|c: char| c.is_ascii_digit())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+}
+
+/// Body of `PUT /api/v1/runner/jobs/{id}/ai_usage`: what a run used, sent also when it
+/// failed. The limits come from the provider's answers to the runner's gateway; the rest
+/// is the CLI's own report.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunReport {
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub context_tokens: Option<i64>,
+    #[serde(default)]
+    pub context_window: Option<i64>,
+    #[serde(default)]
+    pub limits: Option<PlanLimits>,
+}
+
+/// Usage limits of a Claude plan; shares are fractions (1 = all of the window), times are
+/// seconds since the Unix epoch.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanLimits {
+    pub status: String,
+    #[serde(default)]
+    pub five_hour_used: Option<f64>,
+    #[serde(default)]
+    pub five_hour_resets_at: Option<i64>,
+    #[serde(default)]
+    pub seven_day_used: Option<f64>,
+    #[serde(default)]
+    pub seven_day_resets_at: Option<i64>,
+}
+
+impl RunReport {
+    /// Drops values that make no sense; `limits` without a known status go entirely.
+    pub fn sanitized(self) -> RunReport {
+        let count = |v: Option<i64>| v.filter(|n| (1..=100_000_000).contains(n));
+        let share = |v: Option<f64>| v.filter(|n| n.is_finite() && (0.0..=100.0).contains(n));
+        // 2020 to 2100.
+        let time = |v: Option<i64>| v.filter(|n| (1_577_836_800..4_102_444_800).contains(n));
+        RunReport {
+            model: self.model.filter(|m| {
+                (1..=80).contains(&m.len())
+                    && m.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+            }),
+            context_tokens: count(self.context_tokens),
+            context_window: count(self.context_window),
+            limits: self
+                .limits
+                .filter(|l| {
+                    matches!(
+                        l.status.as_str(),
+                        "allowed" | "allowed_warning" | "rejected"
+                    )
+                })
+                .map(|l| PlanLimits {
+                    status: l.status,
+                    five_hour_used: share(l.five_hour_used),
+                    five_hour_resets_at: time(l.five_hour_resets_at),
+                    seven_day_used: share(l.seven_day_used),
+                    seven_day_resets_at: time(l.seven_day_resets_at),
+                }),
+        }
+    }
 }
 
 /// Token and cost figures the CLI reported (all optional).
@@ -1165,6 +1285,59 @@ mod tests {
         ] {
             assert!(!withheld_path(p, false) && !withheld_path(p, true), "{p}");
         }
+    }
+
+    #[test]
+    fn attachment_names_are_plain() {
+        assert_eq!(attachment_name(7, "Bild 1/../ü.png"), "7-Bild_1_..__.png");
+        for n in [
+            "../../etc/passwd",
+            "a\nb",
+            "..",
+            "",
+            "x".repeat(300).as_str(),
+        ] {
+            let name = attachment_name(3, n);
+            assert!(valid_attachment_name(&name), "{name}");
+        }
+        assert!(attachment_name(1, &format!("{}.png", "x".repeat(300))).ends_with(".png"));
+        for bad in ["", "..", "a.png", "1/x", "1-a b"] {
+            assert!(!valid_attachment_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn run_reports_are_bounded() {
+        let limits = |status: &str| PlanLimits {
+            status: status.into(),
+            five_hour_used: Some(0.42),
+            five_hour_resets_at: Some(5),
+            seven_day_used: Some(f64::NAN),
+            seven_day_resets_at: Some(1_800_000_000),
+        };
+        let r = RunReport {
+            model: Some("claude <x>".into()),
+            context_tokens: Some(-1),
+            context_window: Some(200_000),
+            limits: Some(limits("allowed")),
+        }
+        .sanitized();
+        assert_eq!((r.model, r.context_tokens), (None, None));
+        assert_eq!(r.context_window, Some(200_000));
+        let l = r.limits.unwrap();
+        assert_eq!(
+            (l.five_hour_used, l.five_hour_resets_at),
+            (Some(0.42), None)
+        );
+        assert_eq!(
+            (l.seven_day_used, l.seven_day_resets_at),
+            (None, Some(1_800_000_000))
+        );
+        let odd = RunReport {
+            limits: Some(limits("<b>")),
+            ..Default::default()
+        };
+        assert_eq!(odd.sanitized().limits, None);
     }
 
     #[test]

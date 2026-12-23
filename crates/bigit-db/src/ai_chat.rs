@@ -135,3 +135,134 @@ pub async fn jobs(pool: &PgPool, pipelines: &[i64]) -> Result<Vec<Job>> {
     .fetch_all(pool)
     .await
 }
+
+/// A file attached to a chat message.
+pub struct Attachment {
+    pub task_id: i64,
+    pub upload_id: i64,
+    pub secret: String,
+    pub file_name: String,
+    pub size: i64,
+    pub kind: String,
+}
+
+/// Attaches uploads of the task's project by secret; returns how many were found.
+pub async fn attach_files(
+    conn: &mut PgConnection,
+    project: i64,
+    task: i64,
+    secrets: &[String],
+) -> Result<u64> {
+    Ok(sqlx::query!(
+        "INSERT INTO ai_task_attachments(task_id,upload_id,position)
+ SELECT $2,u.id,s.n FROM unnest($3::text[]) WITH ORDINALITY AS s(secret,n)
+ JOIN uploads u ON u.secret=s.secret AND u.project_id=$1",
+        project,
+        task,
+        secrets
+    )
+    .execute(conn)
+    .await?
+    .rows_affected())
+}
+
+/// The files of a chat's messages up to turn `last`: the newest `limit`, oldest first.
+pub async fn files(pool: &PgPool, chat: i64, last: i64, limit: i64) -> Result<Vec<Attachment>> {
+    let mut rows = sqlx::query_as!(
+        Attachment,
+        "SELECT f.task_id,f.upload_id,u.secret,u.file_name,u.size,u.kind
+ FROM ai_tasks t JOIN ai_task_attachments f ON f.task_id=t.id JOIN uploads u ON u.id=f.upload_id
+ WHERE t.chat_id=$1 AND t.id<=$2 ORDER BY f.task_id DESC,f.position DESC LIMIT $3",
+        chat,
+        last,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.reverse();
+    Ok(rows)
+}
+
+/// Records the model that answered a job's task and the context it used.
+pub async fn set_run(
+    pool: &PgPool,
+    job: i64,
+    model: Option<&str>,
+    context_tokens: Option<i64>,
+    context_window: Option<i64>,
+) -> Result<()> {
+    sqlx::query!(
+        "UPDATE ai_tasks SET model_used=coalesce($2,model_used),context_tokens=coalesce($3,context_tokens),
+ context_window=coalesce($4,context_window),updated_at=now() WHERE ci_job_id=$1",
+        job,
+        model,
+        context_tokens,
+        context_window
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Usage limits of a provider plan. Times are seconds since the Unix epoch.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Limits {
+    pub status: String,
+    pub five_hour_used: Option<f64>,
+    pub five_hour_resets_at: Option<i64>,
+    pub seven_day_used: Option<f64>,
+    pub seven_day_resets_at: Option<i64>,
+    /// When the provider reported them.
+    pub updated_at: i64,
+}
+
+/// Stores what the provider last told the runner of `job`.
+pub async fn set_limits(pool: &PgPool, job: i64, l: &Limits) -> Result<()> {
+    sqlx::query!(
+        "INSERT INTO ai_runner_limits(runner_id,status,five_hour_used,five_hour_resets_at,seven_day_used,
+ seven_day_resets_at,updated_at)
+ SELECT j.runner_id,$2,$3,to_timestamp($4::bigint),$5,to_timestamp($6::bigint),now() FROM ci_jobs j
+ WHERE j.id=$1 AND j.runner_id IS NOT NULL
+ ON CONFLICT(runner_id) DO UPDATE SET status=excluded.status,five_hour_used=excluded.five_hour_used,
+ five_hour_resets_at=excluded.five_hour_resets_at,seven_day_used=excluded.seven_day_used,
+ seven_day_resets_at=excluded.seven_day_resets_at,updated_at=now()",
+        job,
+        l.status,
+        l.five_hour_used,
+        l.five_hour_resets_at,
+        l.seven_day_used,
+        l.seven_day_resets_at
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The newest limits any agent runner reported.
+pub async fn limits(pool: &PgPool) -> Result<Option<Limits>> {
+    sqlx::query_as!(
+        Limits,
+        r#"SELECT status,five_hour_used,extract(epoch FROM five_hour_resets_at)::bigint AS five_hour_resets_at,
+ seven_day_used,extract(epoch FROM seven_day_resets_at)::bigint AS seven_day_resets_at,
+ extract(epoch FROM updated_at)::bigint AS "updated_at!"
+ FROM ai_runner_limits ORDER BY updated_at DESC LIMIT 1"#
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// Whether an agent runner that takes jobs with `tag` contacted the server just now.
+pub async fn runner_online(pool: &PgPool, project: i64, tag: Option<&str>) -> Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM ci_runners r WHERE 'agent'=ANY(r.executors) AND NOT r.paused
+ AND r.contacted_at>now()-interval '5 minutes'
+ AND CASE WHEN $2::text IS NULL THEN r.run_untagged ELSE $2=ANY(r.tags) END
+ AND (r.runner_type='instance' OR EXISTS(SELECT 1 FROM ci_runner_scopes s WHERE s.runner_id=r.id
+   AND (s.project_id=$1 OR s.group_id=ANY((SELECT ancestor_group_ids(p.namespace_id) FROM projects p
+     WHERE p.id=$1)::bigint[]))))) AS "online!""#,
+        project,
+        tag
+    )
+    .fetch_one(pool)
+    .await
+}

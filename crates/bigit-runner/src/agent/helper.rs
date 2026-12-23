@@ -28,6 +28,8 @@ pub const GIT_DIR: &str = "/agent/git";
 pub const WORK_DIR: &str = "/agent/work";
 pub const CONTEXT_DIR: &str = "/agent/context";
 pub const OUTPUT_DIR: &str = "/agent/output";
+/// Attached files inside the context directory.
+pub const ATTACHMENTS: &str = "attachments";
 /// Helper scratch space (tmpfs).
 const SCRATCH: &str = "/tmp/agent-helper";
 /// The sandbox user.
@@ -66,6 +68,11 @@ pub struct AgentHelperRequest {
     /// (`bigit_core::ai::Kind::trusted_checkout`).
     #[serde(default)]
     pub trusted_checkout: bool,
+    /// `prepare`: files for `/context/attachments`, downloaded with the job token.
+    #[serde(default)]
+    pub job_id: i64,
+    #[serde(default)]
+    pub attachments: Vec<bigit_core::ai::TaskFile>,
     /// `push`: the task's branch and the commit message.
     #[serde(default)]
     pub branch: Option<String>,
@@ -269,6 +276,7 @@ async fn prepare(req: &AgentHelperRequest, d: &Dirs, log: &dyn Log) -> Result<()
     tokio::fs::write(d.context.join("task.json"), &req.task_json)
         .await
         .map_err(|e| fail(format!("cannot write task.json: {e}")))?;
+    attach(req, &url, d, log).await?;
     tokio::fs::create_dir_all(&d.output)
         .await
         .map_err(|e| fail(format!("cannot create output directory: {e}")))?;
@@ -276,6 +284,38 @@ async fn prepare(req: &AgentHelperRequest, d: &Dirs, log: &dyn Log) -> Result<()
         let _ = tokio::fs::remove_file(ca).await;
     }
     hand_over(d).await
+}
+
+/// Downloads the chat's files into the context directory (read-only in the sandbox).
+async fn attach(
+    req: &AgentHelperRequest,
+    repo: &url::Url,
+    d: &Dirs,
+    log: &dyn Log,
+) -> Result<(), String> {
+    if req.attachments.is_empty() {
+        return Ok(());
+    }
+    let mut server = repo.clone();
+    server.set_path("");
+    let client =
+        crate::client::Client::new(server.as_str(), req.ca_pem.as_deref().map(str::as_bytes))
+            .map_err(|e| fail(format!("cannot reach the server: {e}")))?;
+    let dir = d.context.join(ATTACHMENTS);
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| fail(format!("cannot create the attachments directory: {e}")))?;
+    for f in &req.attachments {
+        if !bigit_core::ai::valid_attachment_name(&f.name) {
+            return Err(fail("invalid attachment name in job payload"));
+        }
+        client
+            .ai_attachment(req.job_id, f.id, &req.token, &dir.join(&f.name), f.size)
+            .await
+            .map_err(|e| fail(format!("cannot download attachment {}: {e}", f.name)))?;
+    }
+    log.info(&format!("Added {} attached files", req.attachments.len()));
+    Ok(())
 }
 
 /// Removes the withheld files from the fresh checkout, before the sandbox sees it, and
@@ -375,13 +415,16 @@ async fn hand_over(d: &Dirs) -> Result<(), String> {
         lchown(&output, id, id).map_err(|e| fail(format!("cannot hand over the output: {e}")))?;
         std::fs::set_permissions(&output, std::fs::Permissions::from_mode(0o700))
             .map_err(|e| fail(format!("cannot protect the output: {e}")))?;
-        for entry in std::fs::read_dir(&context).map_err(|e| fail(e.to_string()))? {
+        for entry in walkdir::WalkDir::new(&context).follow_links(false) {
             let entry = entry.map_err(|e| fail(e.to_string()))?;
-            std::fs::set_permissions(entry.path(), std::fs::Permissions::from_mode(0o644))
+            let mode = if entry.file_type().is_dir() {
+                0o755
+            } else {
+                0o644
+            };
+            std::fs::set_permissions(entry.path(), std::fs::Permissions::from_mode(mode))
                 .map_err(|e| fail(e.to_string()))?;
         }
-        std::fs::set_permissions(&context, std::fs::Permissions::from_mode(0o755))
-            .map_err(|e| fail(e.to_string()))?;
         Ok(())
     })
     .await
@@ -416,6 +459,19 @@ fn remove_nested_git(work: &Path) -> Result<usize, String> {
         res.map_err(|e| fail(format!("cannot remove {}: {e}", path.display())))?;
     }
     Ok(found.len())
+}
+
+/// What the push step reported in its output. The markers follow a log section's control
+/// characters on the same line, so they are looked for anywhere in a line. `None`: neither
+/// was printed, and the push cannot be trusted to have happened or not.
+pub fn push_outcome(output: &str) -> Option<Option<String>> {
+    output.lines().rev().find_map(|l| {
+        if let Some((_, sha)) = l.split_once(PUSHED_MARKER) {
+            let sha = sha.trim();
+            return valid_sha(sha).then(|| Some(sha.to_owned()));
+        }
+        l.contains(UNCHANGED_MARKER).then_some(None)
+    })
 }
 
 /// A commit message: printable text, at most 8 KiB, never empty.
@@ -565,6 +621,33 @@ mod tests {
         assert_eq!(commit_message("  \u{1b}[31mFix\u{7}  "), "[31mFix");
         assert_eq!(commit_message(""), "Changes by bigit-bot");
         assert!(commit_message(&"a".repeat(20_000)).len() <= 8 * 1024);
+    }
+
+    /// The helper's real output, as the runner sees it: the marker shares its line with the
+    /// end of the log section.
+    #[test]
+    fn push_outcomes_are_found_after_section_marks() {
+        struct Capture(std::sync::Mutex<Vec<u8>>);
+        impl Log for Capture {
+            fn raw(&self, b: &[u8]) {
+                self.0.lock().unwrap().extend_from_slice(b);
+            }
+        }
+        let sha = "dd0bf23ef34a3de47540b841a4fa0beb48778384";
+        let print = |marker: &str| {
+            let log = Capture(std::sync::Mutex::new(Vec::new()));
+            log.section_start("push_changes", "Pushing the agent's changes");
+            log.raw(b"remote: Push recorded        \n");
+            log.section_end("push_changes");
+            log.raw(format!("{marker}\n").as_bytes());
+            String::from_utf8(log.0.into_inner().unwrap()).unwrap()
+        };
+        let pushed = print(&format!("{PUSHED_MARKER}{sha}"));
+        assert!(!pushed.lines().any(|l| l.starts_with(PUSHED_MARKER)));
+        assert_eq!(push_outcome(&pushed), Some(Some(sha.to_owned())));
+        assert_eq!(push_outcome(&print(UNCHANGED_MARKER)), Some(None));
+        assert_eq!(push_outcome(&print("")), None);
+        assert_eq!(push_outcome(&print(&format!("{PUSHED_MARKER}main"))), None);
     }
 
     #[test]

@@ -9,9 +9,15 @@ export type ChatDetail = Models["AiChatDetail"];
 export type ChatTurn = Models["AiChatTurn"];
 export type ChatJob = Models["AiChatJob"];
 export type ChatPipeline = Models["AiChatPipeline"];
+export type ChatOptions = Models["AiChatOptions"];
+export type PlanWindow = Models["AiPlanWindow"];
 
 /** The server's limit for one message, in UTF-8 bytes. */
 export const MAX_MESSAGE = 16_000;
+/** Files on one message, and the size of each (the upload limit). */
+export const MAX_FILES = 10;
+/** Pasted text longer than this becomes an attached file. */
+export const LONG_PASTE = 6_000;
 /** Automatic repairs in a row (docs/AI_AGENTS.md §6). */
 export const MAX_FIXES = 3;
 
@@ -45,6 +51,80 @@ export function chatTopics(project: number, detail: Pick<ChatDetail, "turns">) {
     ...(job ? ["job:" + String(job)] : []),
     ...pipelines.map((id) => "pipeline:" + String(id)),
   ];
+}
+
+/** The newest context size the running agent reported (`◔ <tokens>` lines). */
+export function liveContext(lines: readonly Pick<LogLine, "text">[]) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const found = /^◔ (\d{1,9})$/.exec(lines[i].text);
+    if (found) return Number(found[1]);
+  }
+  return undefined;
+}
+
+/** The context to show for a chat: its newest turn that reported one. */
+export function chatContext(turns: readonly ChatTurn[]) {
+  const last = turns.findLast((turn) => turn.context_tokens != null);
+  const window = turns.findLast((turn) => turn.context_window != null);
+  return {
+    tokens: last?.context_tokens ?? undefined,
+    window: window?.context_window ?? undefined,
+  };
+}
+
+export const percent = (part: number, whole: number) =>
+  Math.min(100, Math.max(0, Math.round((part / whole) * 100)));
+
+/** `45k`, `1M`. */
+export function shortCount(n: number) {
+  if (n >= 1_000_000) return String(Math.round(n / 100_000) / 10) + "M";
+  if (n >= 1000) return String(Math.round(n / 1000)) + "k";
+  return String(n);
+}
+
+const FAMILY: Record<string, { label: string; hint: string } | undefined> = {
+  fable: { label: "Fable", hint: "Hardest and longest tasks" },
+  opus: { label: "Opus", hint: "Most coding and multi-step work" },
+  sonnet: { label: "Sonnet", hint: "Lighter, well-defined tasks" },
+  haiku: { label: "Haiku", hint: "Fast, for simple tasks" },
+};
+export const familyLabel = (alias: string) => FAMILY[alias]?.label ?? alias;
+export const familyHint = (alias: string) => FAMILY[alias]?.hint;
+
+/** `claude-opus-5-6` or `claude-haiku-4-5-20251001` as people say it. */
+export function modelName(id: string) {
+  const found = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
+  if (!found) return id;
+  return (
+    familyLabel(found[1]) + " " + found[2] + (found[3] ? "." + found[3] : "")
+  );
+}
+
+const EFFORT: Record<string, { label: string; hint: string } | undefined> = {
+  low: { label: "Low", hint: "Fastest, uses the least of your plan" },
+  medium: { label: "Medium", hint: "Balanced" },
+  high: { label: "High", hint: "Difficult problems" },
+  xhigh: { label: "Extra high", hint: "Long, demanding work" },
+  max: { label: "Max", hint: "No restraint; uses your plan quickly" },
+};
+export const effortLabel = (level: string) => EFFORT[level]?.label ?? level;
+export const effortHint = (level: string) => EFFORT[level]?.hint;
+
+/** Chats under Today, Yesterday, Previous 7 days and Older, by last use. */
+export function chatGroups(chats: readonly Chat[], now = new Date()) {
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  const day = 86_400_000;
+  const groups = [
+    { label: "Today", since: midnight },
+    { label: "Yesterday", since: midnight - day },
+    { label: "Previous 7 days", since: midnight - 7 * day },
+    { label: "Older", since: -Infinity },
+  ].map((group) => ({ ...group, chats: [] as Chat[] }));
+  for (const chat of chats) {
+    const used = Date.parse(chat.updated_at);
+    groups.find((group) => used >= group.since)?.chats.push(chat);
+  }
+  return groups.filter((group) => group.chats.length > 0);
 }
 
 export type Step =

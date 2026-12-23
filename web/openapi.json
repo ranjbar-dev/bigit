@@ -6141,6 +6141,40 @@
         }
       }
     },
+    "/api/v1/projects/{id}/ai/chat_options": {
+      "get": {
+        "tags": [],
+        "operationId": "ai_chat_options",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatOptions"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer may not write in the chat"
+          },
+          "404": {
+            "description": "Not found or no access"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/ai/chats": {
       "get": {
         "tags": [],
@@ -21558,6 +21592,64 @@
         }
       }
     },
+    "/api/v1/runner/jobs/{id}/ai_attachments/{file_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "runner_ai_attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "JOB-TOKEN",
+            "in": "header",
+            "description": "The AI job token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A file attached to the job's chat",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not this job's live AI job token"
+          },
+          "404": {
+            "description": "Not a file of the job's chat"
+          }
+        }
+      }
+    },
     "/api/v1/runner/jobs/{id}/ai_result": {
       "put": {
         "tags": [],
@@ -21614,6 +21706,53 @@
           },
           "422": {
             "description": "The output does not match the task kind's schema, or the pushed branch is wrong; the task fails"
+          }
+        }
+      }
+    },
+    "/api/v1/runner/jobs/{id}/ai_usage": {
+      "put": {
+        "tags": [],
+        "operationId": "runner_ai_usage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "JOB-TOKEN",
+            "in": "header",
+            "description": "The AI job token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Stored: `{model?, context_tokens?, context_window?, limits?}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Not this job's live AI job token"
           }
         }
       }
@@ -24945,6 +25084,34 @@
         },
         "additionalProperties": false
       },
+      "AiChatAttachment": {
+        "type": "object",
+        "description": "A file attached to a chat message.",
+        "required": [
+          "name",
+          "url",
+          "size",
+          "image"
+        ],
+        "properties": {
+          "image": {
+            "type": "boolean",
+            "description": "A PNG, JPEG, GIF or WebP image."
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the file is served: `/-/uploads/<project_id>/<secret>/<name>`."
+          }
+        },
+        "additionalProperties": false
+      },
       "AiChatDetail": {
         "type": "object",
         "description": "A conversation with its newest turns, oldest first.",
@@ -25005,6 +25172,47 @@
         },
         "additionalProperties": false
       },
+      "AiChatOptions": {
+        "type": "object",
+        "description": "What a member can choose in the chat, and what is left of the Claude plan.",
+        "required": [
+          "models",
+          "efforts",
+          "runner_online"
+        ],
+        "properties": {
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Effort levels, lowest first."
+          },
+          "limits": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AiPlanLimits",
+                "description": "Null until a run reported them, and with an API key (no plan)."
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Model aliases, each the newest model of its family."
+          },
+          "runner_online": {
+            "type": "boolean",
+            "description": "An agent runner that takes this project's messages is online."
+          }
+        },
+        "additionalProperties": false
+      },
       "AiChatPipeline": {
         "type": "object",
         "description": "The pipeline of a chat's commit.",
@@ -25036,9 +25244,17 @@
         "description": "One message and its answer.",
         "required": [
           "task",
-          "fix_attempt"
+          "fix_attempt",
+          "attachments"
         ],
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiChatAttachment"
+            },
+            "description": "The files attached to the message."
+          },
           "commit_sha": {
             "type": [
               "string",
@@ -25052,10 +25268,45 @@
               "null"
             ]
           },
+          "context_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Tokens in the model's context at the end of the turn, and the size of its window."
+          },
+          "context_window": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "fix_attempt": {
             "type": "integer",
             "format": "int32",
             "description": "0 for a message somebody wrote; 1 to 3 for an automatic repair of a failed pipeline."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model alias and effort level that were asked for (null: Claude Code's default)."
+          },
+          "model_used": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model that answered."
           },
           "pipeline": {
             "oneOf": [
@@ -25078,6 +25329,64 @@
           "task": {
             "$ref": "#/components/schemas/AiTask",
             "description": "The task that answers the message (`instructions`). Its log, cancel and retry\nendpoints work as for every task."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiPlanLimits": {
+        "type": "object",
+        "description": "The usage limits of the runner's Claude plan, as of the last run.",
+        "required": [
+          "status",
+          "updated_at"
+        ],
+        "properties": {
+          "five_hour": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AiPlanWindow"
+              }
+            ]
+          },
+          "seven_day": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AiPlanWindow"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "`allowed`, `allowed_warning` or `rejected`."
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiPlanWindow": {
+        "type": "object",
+        "required": [
+          "used_percent"
+        ],
+        "properties": {
+          "resets_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "used_percent": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 100."
           }
         },
         "additionalProperties": false
@@ -34136,6 +34445,13 @@
           "message"
         ],
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files uploaded with `POST /projects/{id}/uploads`: the secret in each `url`\n(at most 10)."
+          },
           "backend": {
             "type": [
               "string",
@@ -34143,9 +34459,23 @@
             ],
             "description": "`claude` or `codex` (default: the project's backend)."
           },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`low`, `medium`, `high`, `xhigh` or `max` (default: the model's)."
+          },
           "message": {
             "type": "string",
-            "description": "At most 16000 bytes."
+            "description": "At most 16000 bytes. May be empty when files are attached."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`fable`, `opus`, `sonnet` or `haiku` (default: Claude Code's)."
           }
         },
         "additionalProperties": false

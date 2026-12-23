@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_tasks SET model_used=coalesce($2,model_used),context_tokens=coalesce($3,context_tokens),\n context_window=coalesce($4,context_window),updated_at=now() WHERE ci_job_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8ff2c0f09e4e70ad732cae97e6bf601d3a860e3ece286bf3dcb2898c19692673"
+}

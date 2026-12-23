@@ -20,6 +20,9 @@ export type AgentJob = {
     backend: string;
     branch: string | null;
     write: boolean;
+    model?: string;
+    effort?: string;
+    attachments?: { id: number; name: string; size: number }[];
   };
 };
 
@@ -173,6 +176,20 @@ export class FakeAgentRunner {
       [200],
     );
     return (await response.json()) as { task_id: number; status: string };
+  }
+
+  /** Reports the model, context and plan limits of a run. */
+  async usage(job: AgentJob, body: object) {
+    await call(
+      "AI usage report",
+      "/runner/jobs/" + String(job.id) + "/ai_usage",
+      {
+        method: "PUT",
+        headers: { ...json, "JOB-TOKEN": job.token },
+        body: JSON.stringify(body),
+      },
+      [204],
+    );
   }
 
   /** Reports the job's final state. */

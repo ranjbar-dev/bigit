@@ -28,7 +28,10 @@ const DEPTH: u32 = 50;
 pub(super) fn register(router: Router) -> Router {
     let r = api::runner_ai_result(Router::new(), submit)
         .layer(DefaultBodyLimit::max(2 * MAX_OUTPUT_BYTES + 64 * 1024));
-    router.merge(r)
+    let more = api::runner_ai_usage(Router::new(), usage).layer(DefaultBodyLimit::max(16 * 1024));
+    router
+        .merge(r)
+        .merge(api::runner_ai_attachment(more, attachment))
 }
 
 /// Starts a claimed agent job: marks it running, issues its AI job token and builds the
@@ -138,6 +141,9 @@ async fn payload(
             settings.max_turns
         })
         .unwrap_or(40),
+        model: task.model.clone(),
+        effort: task.effort.clone(),
+        attachments: super::chat::files(pool, task).await?,
     };
     Ok(json!({
         "id": picked.id,
@@ -262,7 +268,11 @@ pushed or applied.",
             )
             .await;
         }
-        _ => fail(pool, &task, "The agent job failed.").await,
+        _ => {
+            let limit = limit_message(pool, &task).await;
+            let message = limit.as_deref().unwrap_or("The agent job failed.");
+            fail(pool, &task, message).await;
+        }
     }
     true
 }
@@ -318,6 +328,109 @@ async fn throttle(pool: &PgPool, ip: &str) -> Result<()> {
     } else {
         Err(Status::TOO_MANY_REQUESTS)
     }
+}
+
+/// The running agent job `id` whose live AI job token the request carries.
+async fn own_job(pool: &PgPool, parts: &axum::http::request::Parts, id: i64) -> Result<db::Task> {
+    throttle(pool, &crate::identity::client_ip(parts).to_string()).await?;
+    let token = parts
+        .headers
+        .get("job-token")
+        .and_then(|v| v.to_str().ok())
+        .filter(|t| t.starts_with("bgj_") && t.len() == 55)
+        .ok_or(DENIED)?;
+    let found = db::job_for_token(pool, &bigit_crypto::digest(token))
+        .await
+        .map_err(internal)?
+        .filter(|j| j.job_id == id && j.live)
+        .ok_or(DENIED)?;
+    db::task_for_job(pool, found.job_id)
+        .await
+        .map_err(internal)?
+        .ok_or(DENIED)
+}
+
+/// `PUT /api/v1/runner/jobs/{id}/ai_usage`: the model, context and plan limits of the run.
+async fn usage(Path(id): Path<i64>, request: Request) -> Result<Status> {
+    let (parts, body) = request.into_parts();
+    let pool = parts.extensions.get::<PgPool>().cloned().ok_or(ERROR)?;
+    own_job(&pool, &parts, id).await?;
+    let bytes = axum::body::to_bytes(body, 16 * 1024)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let report: bigit_core::ai::RunReport = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
+    let report = report.sanitized();
+    bigit_db::ai_chat::set_run(
+        &pool,
+        id,
+        report.model.as_deref(),
+        report.context_tokens,
+        report.context_window,
+    )
+    .await
+    .map_err(internal)?;
+    if let Some(l) = report.limits {
+        let limits = bigit_db::ai_chat::Limits {
+            status: l.status,
+            five_hour_used: l.five_hour_used,
+            five_hour_resets_at: l.five_hour_resets_at,
+            seven_day_used: l.seven_day_used,
+            seven_day_resets_at: l.seven_day_resets_at,
+            updated_at: 0,
+        };
+        bigit_db::ai_chat::set_limits(&pool, id, &limits)
+            .await
+            .map_err(internal)?;
+    }
+    Ok(Status::NO_CONTENT)
+}
+
+/// `GET /api/v1/runner/jobs/{id}/ai_attachments/{file_id}`: a file of the job's chat, for
+/// the sandbox. Only files listed in the job's payload are served.
+async fn attachment(Path((id, file)): Path<(i64, i64)>, request: Request) -> Result<Response> {
+    let (parts, _) = request.into_parts();
+    let pool = parts.extensions.get::<PgPool>().cloned().ok_or(ERROR)?;
+    let task = own_job(&pool, &parts, id).await?;
+    let limit = bigit_core::ai::MAX_CHAT_CONTEXT_FILES as i64;
+    let found = bigit_db::ai_chat::files(&pool, task.chat_id.ok_or(HIDDEN)?, task.id, limit)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .find(|f| f.upload_id == file)
+        .ok_or(HIDDEN)?;
+    crate::uploads::content(task.project_id, &found.secret).await
+}
+
+/// The plan's limit is why the CLI failed: say so, with the time it resets.
+async fn limit_message(pool: &PgPool, task: &db::Task) -> Option<String> {
+    if task.backend != "claude" {
+        return None;
+    }
+    let l = bigit_db::ai_chat::limits(pool).await.ok().flatten()?;
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    if l.status != "rejected" || now - l.updated_at > 600 {
+        return None;
+    }
+    let weekly = l.seven_day_used.is_some_and(|u| u >= 1.0);
+    let (name, resets) = if weekly {
+        ("weekly", l.seven_day_resets_at)
+    } else {
+        ("5-hour", l.five_hour_resets_at)
+    };
+    let at = resets
+        .and_then(|t| time::OffsetDateTime::from_unix_timestamp(t).ok())
+        .map(|t| {
+            format!(
+                " It resets on {} at {:02}:{:02} UTC.",
+                t.date(),
+                t.hour(),
+                t.minute()
+            )
+        })
+        .unwrap_or_default();
+    Some(format!(
+        "The {name} usage limit of the Claude plan is reached.{at}"
+    ))
 }
 
 /// `PUT /api/v1/runner/jobs/{id}/ai_result`.

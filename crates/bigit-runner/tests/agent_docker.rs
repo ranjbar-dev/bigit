@@ -219,6 +219,9 @@ async fn egress_is_limited_to_the_allowlist() {
         branch: None,
         write: false,
         max_turns: 1,
+        model: None,
+        effort: None,
+        attachments: Vec::new(),
     };
     let plan = agent::credential::plan(&cfg, task.backend).unwrap();
     let mut body = agent::sandbox_spec(&cfg, &helper_image(), &names, &task, &plan, l.clone());

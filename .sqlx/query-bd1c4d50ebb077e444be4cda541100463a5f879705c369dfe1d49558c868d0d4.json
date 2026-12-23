@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ai_task_attachments(task_id,upload_id,position)\n SELECT $2,u.id,s.n FROM unnest($3::text[]) WITH ORDINALITY AS s(secret,n)\n JOIN uploads u ON u.secret=s.secret AND u.project_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd1c4d50ebb077e444be4cda541100463a5f879705c369dfe1d49558c868d0d4"
+}

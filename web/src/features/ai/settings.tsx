@@ -247,29 +247,31 @@ function SettingsForm({
           </fieldset>
         </Panel>
         <Panel className="grid gap-4">
-          <label className="grid gap-1.5">
-            <span className="font-medium">Backend</span>
-            <Select
-              value={value.backend}
-              onChange={(event) => {
-                set("backend", event.target.value);
-              }}
-              className="sm:w-72"
-            >
-              <option value="">
-                Instance default ({backendLabel(settings.effective_backend)})
-              </option>
-              {settings.backends.map((backend) => (
-                <option key={backend} value={backend}>
-                  {backendLabel(backend)}
+          {settings.backends.length > 1 && (
+            <label className="grid gap-1.5">
+              <span className="font-medium">Backend</span>
+              <Select
+                value={value.backend}
+                onChange={(event) => {
+                  set("backend", event.target.value);
+                }}
+                className="sm:w-72"
+              >
+                <option value="">
+                  Instance default ({backendLabel(settings.effective_backend)})
                 </option>
-              ))}
-            </Select>
-            <span className="text-sm text-muted">
-              The command-line agent that runs this project’s tasks. People can
-              still pick another offered backend for a single review.
-            </span>
-          </label>
+                {settings.backends.map((backend) => (
+                  <option key={backend} value={backend}>
+                    {backendLabel(backend)}
+                  </option>
+                ))}
+              </Select>
+              <span className="text-sm text-muted">
+                The command-line agent that runs this project’s tasks. People
+                can still pick another offered backend for a single review.
+              </span>
+            </label>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <LimitField
               label="Tasks per day for this project"

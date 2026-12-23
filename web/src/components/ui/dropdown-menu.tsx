@@ -1,11 +1,13 @@
 "use client";
 import type { ComponentProps } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const DropdownMenu = Menu.Root;
 export const DropdownMenuTrigger = Menu.Trigger;
 export const DropdownMenuGroup = Menu.Group;
+export const DropdownMenuRadioGroup = Menu.RadioGroup;
 
 export function DropdownMenuContent({
   className,
@@ -61,5 +63,33 @@ export function DropdownMenuSeparator({
       className={cn("-mx-1.5 my-1.5 h-px bg-line", className)}
       {...props}
     />
+  );
+}
+
+/** One of several choices, with an optional line of explanation. */
+export function DropdownMenuRadioItem({
+  className,
+  children,
+  hint,
+  ...props
+}: ComponentProps<typeof Menu.RadioItem> & { hint?: string }) {
+  return (
+    <Menu.RadioItem
+      className={cn(
+        "flex cursor-pointer items-start gap-2.5 rounded-md py-2 pr-3 pl-2.5 text-sm outline-none select-none data-[highlighted]:bg-zinc-100 dark:data-[highlighted]:bg-zinc-800",
+        className,
+      )}
+      {...props}
+    >
+      <span className="flex h-5 w-4 shrink-0 items-center">
+        <Menu.ItemIndicator>
+          <Check size={16} className="text-accent" aria-hidden />
+        </Menu.ItemIndicator>
+      </span>
+      <span className="grid min-w-0">
+        <span className="leading-5 font-medium">{children}</span>
+        {hint && <span className="text-xs text-muted">{hint}</span>}
+      </span>
+    </Menu.RadioItem>
   );
 }

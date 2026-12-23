@@ -46,6 +46,15 @@ impl World {
         panic!("{what}: {:#}", self.detail(pool, chat).await);
     }
 
+    /// The turns of the project's only chat.
+    async fn chat_turns(&self, pool: &PgPool) -> Vec<Value> {
+        let id = self.get(pool, "/ai/chats").await[0]["id"].clone();
+        self.get(pool, &format!("/ai/chats/{id}")).await["turns"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
     async fn protect_main(&self, pool: &PgPool) {
         ok(
             pool,
@@ -535,4 +544,228 @@ async fn chat_authorization(pool: PgPool) {
     )
     .await;
     assert_eq!(rest[0]["title"], "Hello");
+}
+
+/// Uploads a file like the web app does; returns its secret.
+async fn upload(pool: &PgPool, base: &str, s: &TestSession, name: &str, data: &[u8]) -> String {
+    let r = send(
+        pool,
+        "POST",
+        &format!("{base}/uploads?filename={name}"),
+        Some(s),
+        &[("content-type", "application/octet-stream".into())],
+        Body::from(data.to_vec()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let url = r.json()["url"].as_str().unwrap().to_owned();
+    url.split('/').nth(2).unwrap().to_owned()
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0";
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn files_model_and_effort_reach_the_agent(pool: PgPool) {
+    let w = world(&pool, 93106).await;
+    let chats = format!("{}/ai/chats", w.base);
+    let shot = upload(&pool, &w.base, &w.developer, "my%20shot.png", PNG).await;
+    let elsewhere = format!("/projects/{}", w.other);
+    let foreign = upload(&pool, &elsewhere, &w.owner, "secret.txt", b"other project").await;
+    // Unknown choices, files of another project and too many files are refused.
+    for bad in [
+        json!({"message": "x", "model": "gpt-9"}),
+        json!({"message": "x", "effort": "extreme"}),
+        json!({"message": "x", "attachments": [foreign]}),
+        json!({"message": "x", "attachments": ["0".repeat(32)]}),
+        json!({"message": "", "attachments": []}),
+        json!({"message": "x", "attachments": (0..11).map(|i| format!("{i:032x}")).collect::<Vec<_>>()}),
+    ] {
+        let c = code(&pool, "POST", &chats, Some(&w.developer), bad.clone()).await;
+        assert_eq!(c, 400, "{bad}");
+    }
+    assert_eq!(task_count(&pool, w.id).await, 0);
+
+    // A file alone is a message.
+    let input = json!({"message": " ", "model": "opus", "effort": "xhigh", "attachments": [shot]});
+    let chat = ok(&pool, "POST", &chats, &w.developer, input).await;
+    let turn = &chat["turns"][0];
+    assert_eq!(turn["task"]["instructions"], "Look at the attached files.");
+    assert_eq!(
+        (&turn["model"], &turn["effort"]),
+        (&json!("opus"), &json!("xhigh"))
+    );
+    let file = &turn["attachments"][0];
+    assert_eq!(
+        (&file["image"], &file["size"]),
+        (&json!(true), &json!(PNG.len()))
+    );
+    assert!(
+        file["url"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("/-/uploads/{}/{shot}/", w.id))
+    );
+
+    let c = claim(&pool, &w).await;
+    assert_eq!(c.task.model.as_deref(), Some("opus"));
+    assert_eq!(c.task.effort.as_deref(), Some("xhigh"));
+    let given = c.task.attachments[0].clone();
+    assert!(given.name.ends_with("-my_shot.png"), "{}", given.name);
+    assert!(
+        c.task
+            .prompt
+            .contains(&format!("- /context/attachments/{}\n", given.name))
+    );
+    // The job's token fetches the files of its chat, and nothing else does or gets more.
+    let fetch = async |job: i64, file: i64, token: &str| {
+        let path = format!("/runner/jobs/{job}/ai_attachments/{file}");
+        send(
+            &pool,
+            "GET",
+            &path,
+            None,
+            &[("job-token", token.to_owned())],
+            Body::empty(),
+        )
+        .await
+    };
+    let r = fetch(c.id, given.id, &c.token).await;
+    assert_eq!((r.status, r.body.as_slice()), (StatusCode::OK, PNG));
+    assert_eq!(r.headers["content-type"], "application/octet-stream");
+    let foreign_id = sqlx::query_scalar!("SELECT id FROM uploads WHERE secret=$1", foreign)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        fetch(c.id, foreign_id, &c.token).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        fetch(c.id + 1, given.id, &c.token).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        fetch(c.id, given.id, "bgj_nope").await.status,
+        StatusCode::FORBIDDEN
+    );
+    let body = json!({"output": {"reply": "A pixel."}});
+    assert_eq!(submit(&pool, &c, body).await.status, StatusCode::OK);
+    finish(&pool, &c, "success").await;
+    assert_eq!(
+        fetch(c.id, given.id, &c.token).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    // Later messages still have the file, as something attached earlier.
+    let messages = format!("{chats}/{}/messages", chat["chat"]["id"]);
+    ok(
+        &pool,
+        "POST",
+        &messages,
+        &w.developer,
+        json!({"message": "Bigger?"}),
+    )
+    .await;
+    let c = claim(&pool, &w).await;
+    assert_eq!(
+        (c.task.model.as_deref(), c.task.attachments.len()),
+        (None, 1)
+    );
+    assert!(c.task.prompt.contains("section=\"files_attached_earlier\""));
+    let body = json!({"output": {"reply": "Yes."}});
+    assert_eq!(submit(&pool, &c, body).await.status, StatusCode::OK);
+    finish(&pool, &c, "success").await;
+
+    // Files keep the order they were added in, not the one they were uploaded in.
+    let first = upload(&pool, &w.base, &w.developer, "a.txt", b"a").await;
+    let second = upload(&pool, &w.base, &w.developer, "b.txt", b"b").await;
+    let input = json!({"message": "Two", "attachments": [second, first, second]});
+    let detail = ok(&pool, "POST", &messages, &w.developer, input).await;
+    let names: Vec<_> = detail["turns"][2]["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].clone())
+        .collect();
+    assert_eq!(names, ["b.txt", "a.txt"]);
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn usage_is_shown_to_those_who_spend_it(pool: PgPool) {
+    let w = world(&pool, 93107).await;
+    let options = format!("{}/ai/chat_options", w.base);
+    for (s, expected) in [
+        (None, 404),
+        (Some(&w.outsider), 404),
+        (Some(&w.guest), 404),
+        (Some(&w.reporter), 403),
+        (Some(&w.developer), 200),
+    ] {
+        assert_eq!(code(&pool, "GET", &options, s, json!(null)).await, expected);
+    }
+    let o = ok(&pool, "GET", &options, &w.developer, json!(null)).await;
+    assert_eq!(o["models"], json!(["fable", "opus", "sonnet", "haiku"]));
+    assert_eq!(
+        o["efforts"],
+        json!(["low", "medium", "high", "xhigh", "max"])
+    );
+    assert!(o["limits"].is_null());
+    // A job asks for a tag no runner has: the page can say why nothing happens.
+    w.chat(&pool, &w.developer, "Hello").await;
+    let c = claim(&pool, &w).await;
+    let o = ok(&pool, "GET", &options, &w.developer, json!(null)).await;
+    assert_eq!(o["runner_online"], true);
+    let mut settings = instance_settings();
+    settings["runner_tag"] = json!("ai");
+    ok(&pool, "PUT", "/admin/ai/settings", &w.admin, settings).await;
+    let o = ok(&pool, "GET", &options, &w.developer, json!(null)).await;
+    assert_eq!(o["runner_online"], false);
+
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let report = async |token: &str, body: Value| {
+        let path = format!("/runner/jobs/{}/ai_usage", c.id);
+        let headers = [
+            ("job-token", token.to_owned()),
+            ("content-type", "application/json".into()),
+        ];
+        let body = Body::from(body.to_string());
+        send(&pool, "PUT", &path, None, &headers, body)
+            .await
+            .status
+            .as_u16()
+    };
+    let body = json!({"model": "claude-opus-5-6", "context_tokens": 45_000, "context_window": 200_000,
+        "limits": {"status": "allowed", "five_hour_used": 0.424, "five_hour_resets_at": now + 3600,
+            "seven_day_used": 0.9, "seven_day_resets_at": now - 60}});
+    assert_eq!(report("bgj_nope", body.clone()).await, 403);
+    assert_eq!(report(&c.token, json!({"evil": 1})).await, 400);
+    assert_eq!(report(&c.token, body).await, 204);
+    let turns = w.chat_turns(&pool).await;
+    assert_eq!(turns[0]["model_used"], "claude-opus-5-6");
+    assert_eq!(turns[0]["context_tokens"], 45_000);
+    assert_eq!(turns[0]["context_window"], 200_000);
+    let limits = ok(&pool, "GET", &options, &w.developer, json!(null)).await["limits"].clone();
+    assert_eq!(limits["five_hour"]["used_percent"], 42.4);
+    assert!(
+        limits["five_hour"]["resets_at"]
+            .as_str()
+            .unwrap()
+            .contains('T')
+    );
+    // The week is over since: nothing of the new one is used.
+    assert_eq!(
+        limits["seven_day"],
+        json!({"used_percent": 0.0, "resets_at": null})
+    );
+
+    // The limit is reached: the failed turn says so.
+    let full = json!({"limits": {"status": "rejected", "five_hour_used": 1.0,
+        "five_hour_resets_at": now + 3600}});
+    assert_eq!(report(&c.token, full).await, 204);
+    finish(&pool, &c, "failed").await;
+    let task = w.settled(&pool, c.task.task_id).await;
+    let error = task["error"].as_str().unwrap();
+    assert!(
+        error.starts_with("The 5-hour usage limit of the Claude plan is reached. It resets on ")
+    );
 }

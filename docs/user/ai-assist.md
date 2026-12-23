@@ -39,6 +39,9 @@ Release notes and fixes for container scanning findings are also task kinds. The
 
 You can write in the chat if you may push to the default branch yourself. Reporters and above can read a project's chats, including every message, so do not paste passwords or keys.
 
+- **Files and images.** Select the paper clip, paste a screenshot or drop files on the page: up to 10 files of 10 MiB per message. Long pasted text becomes a file by itself. The AI can still see the files later in the same chat.
+- **Model and effort.** Choose them below the message. **Opus** suits most work, **Fable** the hardest tasks, **Sonnet** and **Haiku** are faster and use less of the plan. More effort means more thinking and more use. **Default** leaves the choice to Claude Code. Your last choice is remembered.
+- **Usage.** Three meters show how much of the model's context the last answer used, and how much of the 5-hour and weekly limits of the instance's Claude plan is used and left. The limits are as of the last answer.
 - **Ask or change.** A question about the code gets an answer and changes nothing.
 - **Follow along.** While the AI works you see each step: files it reads and edits, and commands it runs. **Stop** ends the work; nothing is committed.
 - **After the commit** the chat links to it and shows the pipeline. **Manual jobs** of the pipeline, such as deployments, are listed with a **Run** button. The AI never starts them.
@@ -49,7 +52,7 @@ The AI follows the project's `CLAUDE.md` and `AGENTS.md`. It can download packag
 
 ## Reviews
 
-Select **AI review** at the top of a merge request. If your administrator offers more than one AI backend, the arrow next to the button lets you pick one for this review.
+Select **AI review** at the top of a merge request.
 
 The assistant reads the changes and posts:
 
@@ -130,7 +133,6 @@ Open **Settings > AI** in the project sidebar (Maintainer role):
 - **Enable AI assist in this project**.
 - **Review merge requests automatically**.
 - **Allowed tasks**: the kinds of task people can start.
-- **Backend**: the instance default, or one of the backends your administrator offers.
 - **Tasks per day for this project** and **Tasks per person per day**: leave empty to use the instance limits.
 
-Administrators set the instance switch, pause, backends, limits and the agent runner tag in **Admin · AI**, which also lists the agent runners and the usage per day, project, person and kind.
+Administrators set the instance switch, pause, limits and the agent runner tag in **Admin · AI**, which also lists the agent runners and the usage per day, project, person and kind.

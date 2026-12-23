@@ -16,13 +16,15 @@
 //! --gateway-listen`), which the runner starts outside the sandbox and feeds the
 //! configuration through stdin (never arguments, environment or files, so `docker
 //! inspect` shows nothing). Closing stdin closes the gateway. It never logs headers,
-//! bodies or the query string.
+//! bodies or the query string, except the usage limits of a Claude plan, which the
+//! runner reads back from its output ([`LIMITS_MARKER`]).
 
 use crate::secret::Secret;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderName, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use bigit_core::ai::PlanLimits;
 use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -33,6 +35,8 @@ use tokio::sync::Semaphore;
 /// The gateway's port in the egress-proxy container (the sandbox reaches it as
 /// `http://egress-proxy:8081`).
 pub const GATEWAY_PORT: u16 = 8081;
+/// Precedes the plan's usage limits, as JSON, on the gateway's standard output.
+pub const LIMITS_MARKER: &str = "bigit-plan-limits: ";
 /// Largest request body forwarded (the Messages API's own limit is 32 MB).
 const MAX_BODY: usize = 32 * 1024 * 1024;
 /// Concurrent upstream requests.
@@ -117,6 +121,8 @@ struct Inner {
     client: reqwest::Client,
     open: AtomicBool,
     slots: Semaphore,
+    /// The limits printed last.
+    limits: std::sync::Mutex<Option<PlanLimits>>,
 }
 
 /// A running gateway's state; [`Gateway::router`] serves it.
@@ -160,6 +166,7 @@ impl Gateway {
                 client,
                 open: AtomicBool::new(true),
                 slots: Semaphore::new(MAX_REQUESTS),
+                limits: std::sync::Mutex::new(None),
             }),
         }
     }
@@ -251,6 +258,26 @@ fn dropped_response_header(name: &HeaderName) -> bool {
     )
 }
 
+/// The usage limits Anthropic reports with every answer to a subscription login
+/// (`anthropic-ratelimit-unified-*`); API keys have none.
+fn plan_limits(headers: &HeaderMap) -> Option<PlanLimits> {
+    let get = |name: &str| {
+        headers
+            .get(format!("anthropic-ratelimit-unified-{name}"))
+            .and_then(|v| v.to_str().ok())
+    };
+    let share = |name: &str| get(name).and_then(|v| v.parse::<f64>().ok());
+    let time = |name: &str| get(name).and_then(|v| v.parse::<i64>().ok());
+    let limits = PlanLimits {
+        status: get("status").unwrap_or("allowed").to_owned(),
+        five_hour_used: share("5h-utilization"),
+        five_hour_resets_at: time("5h-reset"),
+        seven_day_used: share("7d-utilization"),
+        seven_day_resets_at: time("7d-reset"),
+    };
+    (limits.five_hour_used.is_some() || limits.seven_day_used.is_some()).then_some(limits)
+}
+
 fn refuse(status: StatusCode) -> Response {
     (
         status,
@@ -315,6 +342,15 @@ async fn handle(State(g): State<Gateway>, req: Request) -> Response {
     };
     let status = resp.status();
     tracing::info!(method = %method, path = %path, status = status.as_u16(), "gateway request");
+    if let Some(limits) = plan_limits(resp.headers())
+        && let Ok(mut last) = inner.limits.lock()
+        && last.as_ref() != Some(&limits)
+    {
+        if let Ok(line) = serde_json::to_string(&limits) {
+            println!("{LIMITS_MARKER}{line}");
+        }
+        *last = Some(limits);
+    }
     let mut builder = Response::builder().status(status.as_u16());
     for (name, value) in resp.headers() {
         if !dropped_response_header(name) {
@@ -376,6 +412,29 @@ mod tests {
     use std::sync::Mutex;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn plan_limits_come_from_the_provider_headers() {
+        let mut h = HeaderMap::new();
+        assert_eq!(plan_limits(&h), None);
+        for (k, v) in [
+            ("status", "allowed_warning"),
+            ("5h-utilization", "0.42"),
+            ("5h-reset", "1798040000"),
+            ("7d-utilization", "0.9"),
+            ("7d-reset", "soon"),
+        ] {
+            let name = format!("anthropic-ratelimit-unified-{k}");
+            h.insert(HeaderName::try_from(name).unwrap(), v.parse().unwrap());
+        }
+        let l = plan_limits(&h).unwrap();
+        assert_eq!(l.status, "allowed_warning");
+        assert_eq!(
+            (l.five_hour_used, l.five_hour_resets_at),
+            (Some(0.42), Some(1_798_040_000))
+        );
+        assert_eq!((l.seven_day_used, l.seven_day_resets_at), (Some(0.9), None));
+    }
 
     const REAL: &str = "sk-ant-api03-REALSECRETREALSECRETREALSECRET";
     const PLACEHOLDER: &str = "bigit-placeholder-0123456789abcdef0123456789abcdef";

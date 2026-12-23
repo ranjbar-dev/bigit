@@ -312,10 +312,12 @@ GET  /projects/:id/ai/settings ; PUT /projects/:id/ai/settings
 POST /projects/:id/ai/tasks ; GET /projects/:id/ai/tasks[/:task_id]
 GET  /projects/:id/ai/tasks/:task_id/log
 POST /projects/:id/ai/tasks/:task_id/cancel|retry
+GET  /projects/:id/ai/chat_options
 GET|POST /projects/:id/ai/chats ; GET /projects/:id/ai/chats/:chat_id
 POST /projects/:id/ai/chats/:chat_id/messages
 GET|PUT /admin/ai/settings ; GET /admin/ai/usage?days=
 PUT  /runner/jobs/:id/ai_result   (JOB-TOKEN: the AI job token)
+PUT  /runner/jobs/:id/ai_usage ; GET /runner/jobs/:id/ai_attachments/:file_id
 ```
 
 ### Internal (Unix socket / internal network only, never routed by Caddy)
@@ -696,13 +698,16 @@ tasks are 404. Contract: `crates/bigit-server/src/ai_api.rs` (utoipa).
 | `GET /projects/:id/ai/tasks/:task_id/log` | Reporter | `text/plain`, the last 4 MiB of the agent job log, `Cache-Control: no-store` |
 | `POST /projects/:id/ai/tasks/:task_id/cancel` | Developer, or the requester | 409 when finished; revokes the job token; audited |
 | `POST /projects/:id/ai/tasks/:task_id/retry` | Developer | 201 new task (`retried_from_id`); 409 while the task is active |
+| `GET /projects/:id/ai/chat_options` | may write in the chat (403 otherwise) | `AiChatOptions`: `models`, `efforts`, `runner_online`, `limits` (`five_hour`, `seven_day`: `used_percent`, `resets_at`; null before the first run and with an API key) |
 | `GET /projects/:id/ai/chats` | Reporter | `[AiChat]`, newest first; `?cursor=&per_page=` (≤ 100, keyset on id), `X-Next-Cursor` |
-| `POST /projects/:id/ai/chats` | may push to the default branch (at least Developer) | `SendAiChatMessage` (`message` ≤ 16000 bytes, `backend?`) → 201 `AiChatDetail`. 403 also when AI or the `chat` kind is off; 409 archived; 422 empty repository; 429 as for tasks |
-| `GET /projects/:id/ai/chats/:chat_id` | Reporter | `AiChatDetail`: `chat`, the newest 100 `turns` oldest first (`task`, `fix_attempt`, `reply_html`, `commit_sha`, `commit_title`, `pipeline` with its manual and failed `jobs`), `truncated`. Stop, log and retry: the task endpoints; manual jobs: `POST /projects/:id/jobs/:job_id/play` |
+| `POST /projects/:id/ai/chats` | may push to the default branch (at least Developer) | `SendAiChatMessage` (`message` ≤ 16000 bytes, may be empty with files; `model?`, `effort?`, `attachments?`: secrets of up to 10 project uploads; `backend?`) → 201 `AiChatDetail`. 403 also when AI or the `chat` kind is off; 409 archived; 422 empty repository; 429 as for tasks |
+| `GET /projects/:id/ai/chats/:chat_id` | Reporter | `AiChatDetail`: `chat`, the newest 100 `turns` oldest first (`task`, `attachments`, `model`, `effort`, `model_used`, `context_tokens`, `context_window`, `fix_attempt`, `reply_html`, `commit_sha`, `commit_title`, `pipeline` with its manual and failed `jobs`), `truncated`. Stop, log and retry: the task endpoints; manual jobs: `POST /projects/:id/jobs/:job_id/play` |
 | `POST /projects/:id/ai/chats/:chat_id/messages` | as for a new chat | as above; 409 also while the chat works on its last message |
 | `GET /admin/ai/settings` | Admin (sudo) | `AiSettings` |
 | `PUT /admin/ai/settings` | Admin (sudo) | `AiSettings` (all fields); 400 invalid; audited `ai.settings` |
 | `GET /admin/ai/usage` | Admin (sudo) | `?days=1..90` → `AiUsage {rows, runners}` |
+| `PUT /runner/jobs/:id/ai_usage` | the job's live AI job token | `{model?, context_tokens?, context_window?, limits?}` → 204; values out of range are dropped; 403 for any other token |
+| `GET /runner/jobs/:id/ai_attachments/:file_id` | the job's live AI job token | A file of the job's chat (`application/octet-stream`); 404 for any other file |
 | `PUT /runner/jobs/:id/ai_result` | the job's live AI job token | `AiResult` → `AiResultApplied`; 403 (+`job-status`) for any other token or a finished job; 400 malformed; 413 too large; 422 rejected by validation (the task fails); idempotent once applied |
 
 The bot has no API access. `@bigit-bot` mentions in issue and merge request comments

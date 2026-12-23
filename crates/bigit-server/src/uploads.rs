@@ -175,6 +175,23 @@ async fn create(
     }))
 }
 
+/// The bytes of an upload of `project`, for a caller that checked access itself (the agent
+/// runner fetching a chat's files). Never rendered: an attachment with `nosniff`.
+pub(crate) async fn content(project: i64, secret: &str) -> Result<Response> {
+    let secret = UploadSecret::parse(secret).ok_or(HIDDEN)?;
+    let key = StorageKey::upload(project, &secret).map_err(|_| ERROR)?;
+    let object = storage()
+        .await?
+        .open(&key)
+        .await
+        .map_err(|_| ERROR)?
+        .ok_or(HIDDEN)?;
+    let mut headers = download_headers("application/octet-stream", "attachment");
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(object.size));
+    let body = Body::from_stream(ReaderStream::new(object.reader));
+    Ok((headers, body).into_response())
+}
+
 fn body_length(headers: &HeaderMap) -> Option<u64> {
     headers
         .get(header::CONTENT_LENGTH)?

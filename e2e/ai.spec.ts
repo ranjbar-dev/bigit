@@ -214,8 +214,8 @@ test("Admin and project settings turn AI assist on", async () => {
   await expect(form).toBeVisible();
   await form.getByLabel("Enable AI assist on this instance").check();
   await form.getByLabel("Pause all new AI tasks").uncheck();
-  await form.getByLabel("Claude Code").check();
-  await form.getByLabel("Default backend").selectOption("claude");
+  // Claude Code is the only agent: nothing to choose.
+  await expect(form.getByText("Codex")).toHaveCount(0);
   await form.getByLabel("Agent runner tag").fill(runner.tag);
   const save = form.getByRole("button", { name: "Save changes" });
   if (await save.isEnabled()) {
@@ -423,22 +423,62 @@ test("AI chat commits to the default branch and lists the manual jobs", async ()
   await shoot("ai-chat-new");
   const box = page.getByRole("textbox", { name: "Message to the AI" });
   await box.fill("Add a pipeline with a manual deployment");
+  // An image and a text file, a model and an effort level.
+  await page.getByLabel("Files to attach").setInputFiles([
+    {
+      name: "sketch.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    },
+    {
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Deploy by hand.\n"),
+    },
+  ]);
+  const files = page.getByRole("list", { name: "Attached files" });
+  await expect(files.getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: /^Model: / }).click();
+  await page.getByRole("menuitemradio", { name: /^Opus/ }).click();
+  await page.getByRole("button", { name: /^Effort: / }).click();
+  await page.getByRole("menuitemradio", { name: /^High/ }).click();
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  await shoot("ai-chat-compose");
   await box.press("Enter");
   await expect(page).toHaveURL(/\/-\/ai\/chat\/\d+$/);
-  await expect(page.getByText("Waiting for an agent runner…")).toBeVisible();
+  await expect(page.getByText("Waiting for the agent runner…")).toBeVisible();
   const job = await runner.take();
   expect(job.agent.kind).toBe("chat");
+  expect(job.agent.model).toBe("opus");
+  expect(job.agent.effort).toBe("high");
+  expect(job.agent.attachments?.map((file) => file.size)).toEqual([70, 16]);
   const branch = job.agent.branch ?? "";
   expect(branch).toMatch(/^ai\/chat-\d+$/);
   // Steps appear while the agent works, without a reload.
   await runner.trace(
     job,
-    "Cloning\n│ Writing the pipeline\n» Write .bigit-ci.yml\n",
+    "Cloning\n◔ 21000\n│ Writing the pipeline\n» Write .bigit-ci.yml\n◔ 45000\n",
   );
   const steps = page.getByRole("list", { name: "Steps" });
   await expect(steps).toContainText("Writing the pipeline");
   await expect(steps).toContainText(".bigit-ci.yml");
   await expect(steps).not.toContainText("Cloning");
+  await expect(page.getByText("45k tokens")).toBeVisible();
+  await runner.usage(job, {
+    model: "claude-opus-5-6",
+    context_tokens: 45000,
+    context_window: 200000,
+    limits: {
+      status: "allowed",
+      five_hour_used: 0.42,
+      five_hour_resets_at: Math.floor(Date.now() / 1000) + 7200,
+      seven_day_used: 0.81,
+      seven_day_resets_at: Math.floor(Date.now() / 1000) + 200000,
+    },
+  });
   await shoot("ai-chat-working");
   const sha = await confidential("AI push", async () => {
     mkdirSync(join(root, "chat"));
@@ -479,6 +519,17 @@ test("AI chat commits to the default branch and lists the manual jobs", async ()
     timeout: 20000,
   });
   await expect(page.getByText("Committed to main")).toBeVisible();
+  // What the run used, and what is left of the plan.
+  await expect(page.getByText(/^Opus 5\.6 · High effort/)).toBeVisible();
+  await expect(page.getByRole("meter", { name: "Context" })).toHaveAttribute(
+    "aria-valuetext",
+    "23% used, 77% left",
+  );
+  await expect(
+    page.getByRole("meter", { name: "Weekly limit" }),
+  ).toHaveAttribute("aria-valuetext", "81% used, 19% left");
+  // The picture is shown in the message.
+  await expect(page.getByRole("img", { name: "sketch.png" })).toBeVisible();
   const run = page.getByRole("button", { name: "Run deploy" });
   await expect(run).toBeVisible({ timeout: 20000 });
   await shoot("ai-chat-done");

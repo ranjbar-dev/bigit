@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ai_runner_limits(runner_id,status,five_hour_used,five_hour_resets_at,seven_day_used,\n seven_day_resets_at,updated_at)\n SELECT j.runner_id,$2,$3,to_timestamp($4::bigint),$5,to_timestamp($6::bigint),now() FROM ci_jobs j\n WHERE j.id=$1 AND j.runner_id IS NOT NULL\n ON CONFLICT(runner_id) DO UPDATE SET status=excluded.status,five_hour_used=excluded.five_hour_used,\n five_hour_resets_at=excluded.five_hour_resets_at,seven_day_used=excluded.seven_day_used,\n seven_day_resets_at=excluded.seven_day_resets_at,updated_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Float8",
+        "Int8",
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85f525c8b195d0655483339e5a681e8e9f366f418dbac337f57cb90357736f2f"
+}

@@ -59,7 +59,13 @@ claude)
     # these flags also keep the CLI from loading any from the work tree. (A chat's
     # checkout has CLAUDE.md and AGENTS.md; the prompt says to read them.)
     if [ "$kind" = chat ]; then
+        # The runner passes known values only.
+        options=()
+        [ -z "${BIGIT_AGENT_MODEL:-}" ] || options+=(--model "$BIGIT_AGENT_MODEL")
+        [ -z "${BIGIT_AGENT_EFFORT:-}" ] || options+=(--effort "$BIGIT_AGENT_EFFORT")
+        [ ! -d /context/attachments ] || options+=(--add-dir /context/attachments)
         claude -p \
+            "${options[@]}" \
             --setting-sources user \
             --strict-mcp-config \
             --output-format stream-json \

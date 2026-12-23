@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO ai_tasks(project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,\n discussion_id,input,prompt_text,branch,retried_from_id,chat_id,fix_of_id,fix_attempt)\n VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id",
+  "query": "INSERT INTO ai_tasks(project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,\n discussion_id,input,prompt_text,branch,retried_from_id,chat_id,fix_of_id,fix_attempt,\n model,effort)\n VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -32,12 +32,14 @@
         "Int8",
         "Int8",
         "Int8",
-        "Int2"
+        "Int2",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "0b9a0f7afe514b39cd9bd9350d7f114d1dac56ae12dcf2bb67d798d8fe48e3ec"
+  "hash": "a02da3e08c7ca6b88daea86b22bad7b7c1fec38fe19cb4b58cea0db940a4d115"
 }

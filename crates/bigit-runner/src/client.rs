@@ -278,6 +278,46 @@ impl Client {
         Ok(())
     }
 
+    /// `PUT /runner/jobs/:id/ai_usage`: the context and plan limits of an AI run.
+    pub async fn report_ai_usage(
+        &self,
+        job_id: i64,
+        token: &Secret,
+        body: &bigit_core::ai::RunReport,
+    ) -> Result<(), ClientError> {
+        let resp = self
+            .req(Method::PUT, &format!("{}/ai_usage", job_path(job_id)))
+            .timeout(SMALL_REQUEST_TIMEOUT)
+            .header(JOB_TOKEN_HEADER, token.expose())
+            .json(body)
+            .send()
+            .await?;
+        ok(resp).await?;
+        Ok(())
+    }
+
+    /// Downloads a file attached to the chat of AI job `job_id`, refusing more than `max`
+    /// bytes.
+    pub async fn ai_attachment(
+        &self,
+        job_id: i64,
+        file: i64,
+        token: &Secret,
+        dest: &Path,
+        max: u64,
+    ) -> Result<u64, ClientError> {
+        let resp = self
+            .req(
+                Method::GET,
+                &format!("{}/ai_attachments/{file}", job_path(job_id)),
+            )
+            .header(JOB_TOKEN_HEADER, token.expose())
+            .send()
+            .await?;
+        let resp = ok(resp).await?;
+        stream_to_file(resp, dest, max).await
+    }
+
     /// Streams an artifact file to the server as multipart field `file`.
     pub async fn upload_artifact(
         &self,

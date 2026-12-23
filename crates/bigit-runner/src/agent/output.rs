@@ -72,6 +72,30 @@ pub fn read_archive(tar_bytes: &[u8]) -> Result<Files, String> {
     Ok(files)
 }
 
+/// The model and context figures `bigit-agent-stream` leaves in `/output/usage.json`
+/// (`limits` never come from the sandbox). Anything unexpected counts as nothing.
+pub fn run_report(tar_bytes: &[u8]) -> rules::RunReport {
+    let read = || -> Option<rules::RunReport> {
+        for entry in tar::Archive::new(tar_bytes).entries().ok()? {
+            let entry = entry.ok()?;
+            let named = entry
+                .path()
+                .ok()
+                .is_some_and(|p| p.file_name().is_some_and(|n| n == "usage.json"));
+            if entry.header().entry_type().is_file() && named {
+                let mut data = Vec::new();
+                entry.take(4096).read_to_end(&mut data).ok()?;
+                return serde_json::from_slice(&data).ok();
+            }
+        }
+        None
+    };
+    rules::RunReport {
+        limits: None,
+        ..read().unwrap_or_default()
+    }
+}
+
 /// The agent's final message and its usage figures.
 #[derive(Debug, PartialEq)]
 pub struct Final {
@@ -309,6 +333,20 @@ mod tests {
         ]))
         .unwrap();
         assert!(final_message(&files).is_err());
+    }
+
+    #[test]
+    fn run_reports_never_carry_limits() {
+        let json = br#"{"model":"claude-opus-5-6","context_tokens":45000,"context_window":200000,
+            "limits":{"status":"rejected"}}"#;
+        let r = run_report(&tar_of(&[("usage.json", json)]));
+        assert_eq!(r.context_tokens, Some(45_000));
+        assert_eq!(r.limits, None);
+        assert_eq!(
+            run_report(&tar_of(&[("usage.json", b"nope")])),
+            Default::default()
+        );
+        assert_eq!(run_report(b"not a tar"), Default::default());
     }
 
     #[test]

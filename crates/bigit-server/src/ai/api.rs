@@ -297,6 +297,7 @@ async fn create(
         content: input.content,
         from: input.from,
         vulnerability_id: input.vulnerability_id,
+        ..Default::default()
     };
     let origin = Origin {
         trigger: "api",

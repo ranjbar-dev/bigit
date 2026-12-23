@@ -18,6 +18,8 @@ BGit has no LLM of its own. It drives the **Claude Code CLI** (`claude`) and the
 | `cve_fix` | "Fix with AI" on a registry scan finding | A draft MR that bumps the base image or dependency |
 | `chat` | A message in the project's AI chat (§6), or a failed pipeline of a chat's commit | A reply and, when files changed, a commit on the default branch **as the person who asked** |
 
+Claude Code is the only backend offered by default and in the settings pages (DECISIONS.md, 2026-12-23). The Codex code paths stay, reachable through `PUT /admin/ai/settings` only.
+
 Backend selection: the request override, then `projects.ai_backend`, then the instance default. Both backends must offer the same capabilities, and each feature has its own prompt template in `crates/bigit-server/src/ai/prompts/*.md`.
 
 ## 2. Execution model
@@ -371,6 +373,30 @@ when the commit is made; the last check decides.
   validates, redacts, bounds and leak-checks each before it reaches the job log
   (`agent/progress.rs`).
 - `chat_max_turns` (Admin → AI, default 200) replaces `max_turns`.
+- **Model and effort.** A message may name a model alias (`fable`, `opus`, `sonnet`, `haiku`:
+  the newest model of the family that the pinned CLI knows) and an effort level (`low` to
+  `max`). The server and the runner accept these values only; they become `--model` and
+  `--effort`. Repairs and "Try again" keep them.
+- **Files.** Up to 10 uploads (10 MiB each) per message. The helper downloads them with the job
+  token (`GET /runner/jobs/:id/ai_attachments/:file_id`, only files of the job's chat) into
+  `/context/attachments`, read-only in the sandbox, under names BGit builds
+  (`<upload id>-<plain ASCII name>`). A turn gets the newest 20 files of its chat. Their
+  content is data, never instructions.
+
+### 6.2.1 Context and plan usage
+After every run, also a failed one, the runner reports `PUT /runner/jobs/:id/ai_usage`:
+- **Context**: input, cache read and cache write tokens of the last request, and the model's
+  window, as Claude Code counts them. They come from the CLI inside the sandbox, so they are
+  bounded and used for display only. While a turn runs the log carries `◔ <tokens>` lines.
+- **Plan limits**: the credential gateway, outside the sandbox, reads the
+  `anthropic-ratelimit-unified-*` headers that Anthropic sends with every answer to a
+  subscription token: status, used share and reset time of the 5-hour and the weekly window.
+  Nothing else of any header is kept. API keys have no such limits. The latest values are in
+  `ai_runner_limits` and shown only to people who can write in a chat. They change only when a
+  run reports new ones; use of the same plan elsewhere shows up with the next run.
+
+When a run fails while the plan's limit is reached, the task's error says which limit it was and
+when it resets.
 
 ### 6.3 Deployment
 BGit does not deploy by itself: pushing starts the project's pipeline, and automatic jobs run

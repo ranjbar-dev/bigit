@@ -39,7 +39,9 @@ use crate::executor::docker::{
 use crate::executor::{Executor, JobEnv, PhaseError, StepResult, clone_url};
 use crate::job::JobCtx;
 use crate::protocol::{PullPolicy, Step};
-use bigit_core::ai::{AgentTask, CREDENTIAL_LEAK_EXIT};
+use bigit_core::ai::{
+    AgentTask, CHAT_EFFORTS, CHAT_MODELS, CREDENTIAL_LEAK_EXIT, PlanLimits, RunReport,
+};
 use bollard::Docker;
 use bollard::container::AttachContainerResults;
 use bollard::container::LogOutput;
@@ -49,12 +51,12 @@ use bollard::models::{
 };
 use bollard::query_parameters::{
     AttachContainerOptions, CreateContainerOptions, CreateImageOptions,
-    DownloadFromContainerOptionsBuilder, KillContainerOptions, RemoveContainerOptions,
+    DownloadFromContainerOptionsBuilder, KillContainerOptions, LogsOptions, RemoveContainerOptions,
     WaitContainerOptions,
 };
 use credential::{Delivery, Plan};
 use futures_util::StreamExt;
-use helper::{AgentAction, AgentHelperRequest, PUSHED_MARKER, SANDBOX_UID, UNCHANGED_MARKER};
+use helper::{AgentAction, AgentHelperRequest, SANDBOX_UID, push_outcome};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -174,6 +176,15 @@ pub fn sandbox_spec(
         "HOME=/tmp/home".to_owned(),
         "LANG=C.UTF-8".to_owned(),
     ];
+    // Known values only: they become command line arguments in the sandbox.
+    for (name, value, known) in [
+        ("MODEL", &task.model, &CHAT_MODELS[..]),
+        ("EFFORT", &task.effort, &CHAT_EFFORTS[..]),
+    ] {
+        if let Some(v) = value.as_deref().filter(|v| known.contains(v)) {
+            env.push(format!("BIGIT_AGENT_{name}={v}"));
+        }
+    }
     if task.kind.trusted_checkout() {
         // Package managers and compilers need more room than the tmpfs has.
         env.extend(CACHE_ENV.map(|(k, dir)| format!("{k}={CACHE_MOUNT}/{dir}")));
@@ -749,6 +760,12 @@ impl AgentEnv {
                 String::new()
             },
             trusted_checkout: self.task.kind.trusted_checkout(),
+            job_id: job.id,
+            attachments: if action == AgentAction::Prepare {
+                self.task.attachments.clone()
+            } else {
+                Vec::new()
+            },
             branch: self.task.branch.clone(),
             commit_message: String::new(),
             dirs: None,
@@ -930,6 +947,51 @@ impl AgentEnv {
         out
     }
 
+    /// Tells the server which model ran, how much context it used and what is left of the
+    /// Claude plan, also when the run failed. Never fails the task.
+    async fn report_usage(&self, ctx: &JobCtx, archive: Option<&[u8]>) {
+        let mut report = archive
+            .filter(|a| !self.scanner.found_in(a))
+            .map(output::run_report)
+            .unwrap_or_default();
+        report.limits = self.plan_limits().await;
+        let report = report.sanitized();
+        if report == RunReport::default() {
+            return;
+        }
+        if let Err(e) = ctx
+            .settings
+            .client
+            .report_ai_usage(ctx.job.id, &ctx.job.token, &report)
+            .await
+        {
+            tracing::warn!(job = ctx.job.id, error = %e, "ai usage not reported");
+        }
+    }
+
+    /// The last limits the job's gateway printed (outside the sandbox: not the agent's word).
+    async fn plan_limits(&self) -> Option<PlanLimits> {
+        let mut logs = self.docker().logs(
+            &self.names.proxy,
+            Some(LogsOptions {
+                stdout: true,
+                ..Default::default()
+            }),
+        );
+        let mut text = Vec::new();
+        while let Some(Ok(chunk)) = logs.next().await {
+            text.extend_from_slice(&chunk.into_bytes());
+            if text.len() > 1 << 20 {
+                break;
+            }
+        }
+        String::from_utf8_lossy(&text)
+            .lines()
+            .rev()
+            .find_map(|l| l.strip_prefix(gateway::LIMITS_MARKER))
+            .and_then(|json| serde_json::from_str(json).ok())
+    }
+
     async fn agent_step(&mut self, ctx: &JobCtx, limit: Duration) -> StepResult {
         let trace = &ctx.trace;
         trace.section_start("agent", "Running the agent in its sandbox");
@@ -939,6 +1001,7 @@ impl AgentEnv {
             StepResult::Exit(c) => c,
             other => return other,
         };
+        self.report_usage(ctx, ran.archive.as_deref()).await;
         // Before anything of the agent's is shown, pushed or sent: does it contain a
         // credential of this runner?
         let leaked = ran
@@ -1017,12 +1080,16 @@ Nothing was pushed or sent (failure code: credential_leak).",
                 }
                 other => return other,
             }
-            pushed = tail
-                .lines()
-                .find_map(|l| l.strip_prefix(PUSHED_MARKER))
-                .map(|sha| serde_json::json!({"branch": self.task.branch, "sha": sha.trim()}));
-            if pushed.is_none() && tail.lines().any(|l| l.trim() == UNCHANGED_MARKER) {
-                trace.warn("The agent did not change any file");
+            match push_outcome(&tail) {
+                Some(Some(sha)) => {
+                    pushed = Some(serde_json::json!({"branch": self.task.branch, "sha": sha}));
+                }
+                Some(None) => trace.warn("The agent did not change any file"),
+                // Never report "nothing changed" when a change may have been pushed.
+                None => {
+                    trace.error("The push step did not say whether it pushed the changes");
+                    return StepResult::Exit(1);
+                }
             }
         }
         let body = serde_json::json!({
@@ -1311,6 +1378,9 @@ mod tests {
             branch: write.then(|| "ai/issue-1-x".to_owned()),
             write,
             max_turns: 40,
+            model: None,
+            effort: None,
+            attachments: Vec::new(),
         }
     }
 
@@ -1403,6 +1473,8 @@ mod tests {
         let names = Names::new("r1", 5, "abc");
         let mut chat = task(true);
         chat.kind = Kind::Chat;
+        chat.model = Some("opus".into());
+        chat.effort = Some("high; rm -rf /".into());
         let body = sandbox_spec(&cfg, "helper:x", &names, &chat, &plan, HashMap::new());
         let mounts = body.host_config.clone().unwrap().mounts.unwrap();
         assert_eq!(mounts.len(), 4);
@@ -1412,7 +1484,10 @@ mod tests {
                 .any(|m| m.source.as_ref() == Some(&names.cache)
                     && m.target.as_deref() == Some("/cache"))
         );
-        assert!(body.env.unwrap().contains(&"GOPATH=/cache/go".to_owned()));
+        let env = body.env.unwrap();
+        assert!(env.contains(&"GOPATH=/cache/go".to_owned()));
+        assert!(env.contains(&"BIGIT_AGENT_MODEL=opus".to_owned()));
+        assert!(!env.iter().any(|e| e.starts_with("BIGIT_AGENT_EFFORT")));
         // Everything else is as locked down as for the other kinds.
         let other = sandbox_spec(&cfg, "helper:x", &names, &task(true), &plan, HashMap::new());
         let (mut a, mut b) = (body.host_config.unwrap(), other.host_config.unwrap());

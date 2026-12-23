@@ -1,7 +1,7 @@
 //! What a chat agent is doing, shown live in the job log (docs/AI_AGENTS.md §6).
 //!
 //! The sandbox prints one JSON line per step (`deploy/docker/agent-stream.mjs`):
-//! `{"tool": "Bash", "detail": "npm test"}` or `{"text": "…"}`. The sandbox is not
+//! `{"tool": "Bash", "detail": "npm test"}`, `{"text": "…"}` or `{"context": 45000}`. The sandbox is not
 //! trusted, so every line is parsed strictly, stripped of control characters (it cannot
 //! forge log sections or colours), redacted, cut to a fixed size and checked for the
 //! runner's credentials. Anything else is dropped.
@@ -12,6 +12,8 @@ use serde::Deserialize;
 /// Marks a step and a line of text in the log; the web app reads these prefixes.
 pub const TOOL_PREFIX: &str = "» ";
 pub const TEXT_PREFIX: &str = "│ ";
+/// Precedes the number of context tokens in use.
+pub const CONTEXT_PREFIX: &str = "◔ ";
 
 /// Longest accepted line, and what one run may write to the log.
 const MAX_LINE: usize = 64 * 1024;
@@ -29,6 +31,8 @@ struct Step {
     detail: Option<String>,
     #[serde(default)]
     text: Option<String>,
+    #[serde(default)]
+    context: Option<u32>,
 }
 
 /// Turns the sandbox's output into log lines.
@@ -106,6 +110,8 @@ impl<'a> Feed<'a> {
                     .to_owned();
                 out.push('\n');
             }
+        } else if let Some(tokens) = step.context {
+            out = format!("{CONTEXT_PREFIX}{tokens}\n");
         } else if let Some(mut text) = step.text {
             bigit_core::ai::truncate(&mut text, MAX_TEXT);
             for l in text.lines() {
@@ -140,6 +146,7 @@ mod tests {
             "» Bash npm test\n│ Now I run\n│ the tests\n"
         );
         assert_eq!(f.push(b"{\"tool\":\"Read\"}\n"), "» Read\n");
+        assert_eq!(f.push(b"{\"context\":45000}\n"), "◔ 45000\n");
     }
 
     #[test]

@@ -1295,6 +1295,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/ai/chat_options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ai_chat_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/ai/chats": {
         parameters: {
             query?: never;
@@ -4431,6 +4447,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runner/jobs/{id}/ai_attachments/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["runner_ai_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runner/jobs/{id}/ai_result": {
         parameters: {
             query?: never;
@@ -4440,6 +4472,22 @@ export interface paths {
         };
         get?: never;
         put: operations["runner_ai_result"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner/jobs/{id}/ai_usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["runner_ai_usage"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5445,6 +5493,16 @@ export interface components {
             title: string;
             updated_at: string;
         };
+        /** @description A file attached to a chat message. */
+        AiChatAttachment: {
+            /** @description A PNG, JPEG, GIF or WebP image. */
+            image: boolean;
+            name: string;
+            /** Format: int64 */
+            size: number;
+            /** @description Where the file is served: `/-/uploads/<project_id>/<secret>/<name>`. */
+            url: string;
+        };
         /** @description A conversation with its newest turns, oldest first. */
         AiChatDetail: {
             chat: components["schemas"]["AiChat"];
@@ -5463,6 +5521,16 @@ export interface components {
             stage: string;
             status: string;
         };
+        /** @description What a member can choose in the chat, and what is left of the Claude plan. */
+        AiChatOptions: {
+            /** @description Effort levels, lowest first. */
+            efforts: string[];
+            limits?: null | components["schemas"]["AiPlanLimits"];
+            /** @description Model aliases, each the newest model of its family. */
+            models: string[];
+            /** @description An agent runner that takes this project's messages is online. */
+            runner_online: boolean;
+        };
         /** @description The pipeline of a chat's commit. */
         AiChatPipeline: {
             /** Format: int64 */
@@ -5473,14 +5541,28 @@ export interface components {
         };
         /** @description One message and its answer. */
         AiChatTurn: {
+            /** @description The files attached to the message. */
+            attachments: components["schemas"]["AiChatAttachment"][];
             /** @description The commit on the default branch, when files were changed. */
             commit_sha?: string | null;
             commit_title?: string | null;
+            /**
+             * Format: int64
+             * @description Tokens in the model's context at the end of the turn, and the size of its window.
+             */
+            context_tokens?: number | null;
+            /** Format: int64 */
+            context_window?: number | null;
+            effort?: string | null;
             /**
              * Format: int32
              * @description 0 for a message somebody wrote; 1 to 3 for an automatic repair of a failed pipeline.
              */
             fix_attempt: number;
+            /** @description The model alias and effort level that were asked for (null: Claude Code's default). */
+            model?: string | null;
+            /** @description The model that answered. */
+            model_used?: string | null;
             pipeline?: null | components["schemas"]["AiChatPipeline"];
             /** @description The reply, rendered and sanitized. */
             reply_html?: string | null;
@@ -5489,6 +5571,22 @@ export interface components {
              *     endpoints work as for every task.
              */
             task: components["schemas"]["AiTask"];
+        };
+        /** @description The usage limits of the runner's Claude plan, as of the last run. */
+        AiPlanLimits: {
+            five_hour?: null | components["schemas"]["AiPlanWindow"];
+            seven_day?: null | components["schemas"]["AiPlanWindow"];
+            /** @description `allowed`, `allowed_warning` or `rejected`. */
+            status: string;
+            updated_at: string;
+        };
+        AiPlanWindow: {
+            resets_at?: string | null;
+            /**
+             * Format: double
+             * @description 0 to 100.
+             */
+            used_percent: number;
         };
         /** @description Body of `PUT /api/v1/runner/jobs/{id}/ai_result` (`JOB-TOKEN`: the AI job token). */
         AiResult: {
@@ -8295,10 +8393,19 @@ export interface components {
         };
         /** @description A message to the AI chat. */
         SendAiChatMessage: {
+            /**
+             * @description Files uploaded with `POST /projects/{id}/uploads`: the secret in each `url`
+             *     (at most 10).
+             */
+            attachments?: string[];
             /** @description `claude` or `codex` (default: the project's backend). */
             backend?: string | null;
-            /** @description At most 16000 bytes. */
+            /** @description `low`, `medium`, `high`, `xhigh` or `max` (default: the model's). */
+            effort?: string | null;
+            /** @description At most 16000 bytes. May be empty when files are attached. */
             message: string;
+            /** @description `fable`, `opus`, `sonnet` or `haiku` (default: Claude Code's). */
+            model?: string | null;
         };
         Session: {
             current: boolean;
@@ -15004,6 +15111,41 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_chat_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatOptions"];
+                };
+            };
+            /** @description The viewer may not write in the chat */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28778,6 +28920,46 @@ export interface operations {
             };
         };
     };
+    runner_ai_attachment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The AI job token */
+                "JOB-TOKEN": string;
+            };
+            path: {
+                id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A file attached to the job's chat */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Not this job's live AI job token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a file of the job's chat */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     runner_ai_result: {
         parameters: {
             query?: never;
@@ -28827,6 +29009,47 @@ export interface operations {
             };
             /** @description The output does not match the task kind's schema, or the pushed branch is wrong; the task fails */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runner_ai_usage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The AI job token */
+                "JOB-TOKEN": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Stored: `{model?, context_tokens?, context_window?, limits?}` */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not this job's live AI job token */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

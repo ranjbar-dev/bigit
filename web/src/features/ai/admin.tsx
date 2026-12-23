@@ -14,9 +14,7 @@ import { TimeAgo } from "@/features/issues/components";
 import { useFormat } from "@/features/shared/format";
 import { aiKeys } from "./api";
 import { Check } from "./settings";
-import { backendLabel, formatCost, kindLabel, type AiSettings } from "./model";
-
-const BACKENDS = ["claude", "codex"] as const;
+import { formatCost, kindLabel, type AiSettings } from "./model";
 
 const optionalLimit = z
   .string()
@@ -44,8 +42,6 @@ const range = (name: string, min: number, max: number) =>
 const schema = z.object({
   enabled: z.boolean(),
   paused: z.boolean(),
-  backends: z.array(z.enum(BACKENDS)).min(1, "Choose at least one backend."),
-  default_backend: z.enum(BACKENDS),
   runner_tag: z
     .string()
     .trim()
@@ -65,12 +61,6 @@ const text = (n: number | null | undefined) => (n == null ? "" : String(n));
 const toForm = (s: AiSettings): Form => ({
   enabled: s.enabled,
   paused: s.paused,
-  backends: s.backends.filter((b): b is (typeof BACKENDS)[number] =>
-    (BACKENDS as readonly string[]).includes(b),
-  ),
-  default_backend: (BACKENDS as readonly string[]).includes(s.default_backend)
-    ? (s.default_backend as (typeof BACKENDS)[number])
-    : "claude",
   runner_tag: s.runner_tag ?? "",
   project_daily_limit: text(s.project_daily_limit),
   user_daily_limit: text(s.user_daily_limit),
@@ -141,11 +131,7 @@ function AdminForm({ settings }: { settings: AiSettings }) {
   }
   async function save() {
     setError("");
-    const parsed = schema
-      .refine((v) => v.backends.includes(v.default_backend), {
-        error: "The default backend must be one of the offered backends.",
-      })
-      .safeParse(value);
+    const parsed = schema.safeParse(value);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Check your entries.");
       return;
@@ -153,7 +139,14 @@ function AdminForm({ settings }: { settings: AiSettings }) {
     setSaving(true);
     try {
       const updated = await read(
-        api.PUT("/api/v1/admin/ai/settings", { body: parsed.data }),
+        api.PUT("/api/v1/admin/ai/settings", {
+          // Claude Code is the only agent offered (docs/DECISIONS.md).
+          body: {
+            ...parsed.data,
+            backends: ["claude"],
+            default_backend: "claude",
+          },
+        }),
       );
       client.setQueryData([...aiKeys.admin, "settings"], updated);
       void client.invalidateQueries({ queryKey: ["ai"] });
@@ -195,46 +188,7 @@ function AdminForm({ settings }: { settings: AiSettings }) {
           />
         </Panel>
         <Panel className="grid gap-4">
-          <h2 className="font-semibold">Backends and runners</h2>
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 font-medium">Offered backends</legend>
-            {BACKENDS.map((backend) => (
-              <Check
-                key={backend}
-                label={backendLabel(backend)}
-                checked={value.backends.includes(backend)}
-                onChange={(next) => {
-                  set(
-                    "backends",
-                    next
-                      ? [...value.backends, backend]
-                      : value.backends.filter((b) => b !== backend),
-                  );
-                }}
-              />
-            ))}
-          </fieldset>
-          <Field label="Default backend">
-            {(id) => (
-              <Select
-                id={id}
-                className="sm:w-72"
-                value={value.default_backend}
-                onChange={(event) => {
-                  set(
-                    "default_backend",
-                    event.target.value === "codex" ? "codex" : "claude",
-                  );
-                }}
-              >
-                {BACKENDS.map((backend) => (
-                  <option key={backend} value={backend}>
-                    {backendLabel(backend)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+          <h2 className="font-semibold">Agent runner</h2>
           <Field
             label="Agent runner tag"
             hint="AI jobs run only on agent runners with this tag. Leave empty to use any agent runner that runs untagged jobs."

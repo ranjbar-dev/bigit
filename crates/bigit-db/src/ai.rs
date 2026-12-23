@@ -170,6 +170,8 @@ pub struct NewTask<'a> {
     pub chat_id: Option<i64>,
     pub fix_of_id: Option<i64>,
     pub fix_attempt: i16,
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
 }
 
 /// Limits checked when a task is created (`None`: unlimited).
@@ -246,8 +248,9 @@ pub async fn admit(
     }
     let id = sqlx::query_scalar!(
         "INSERT INTO ai_tasks(project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,
- discussion_id,input,prompt_text,branch,retried_from_id,chat_id,fix_of_id,fix_attempt)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id",
+ discussion_id,input,prompt_text,branch,retried_from_id,chat_id,fix_of_id,fix_attempt,
+ model,effort)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id",
         t.project_id,
         t.kind,
         t.backend,
@@ -263,7 +266,9 @@ pub async fn admit(
         t.retried_from_id,
         t.chat_id,
         t.fix_of_id,
-        t.fix_attempt
+        t.fix_attempt,
+        t.model,
+        t.effort
     )
     .fetch_one(&mut *conn)
     .await?;
@@ -312,6 +317,11 @@ pub struct Task {
     pub chat_id: Option<i64>,
     pub pushed_sha: Option<String>,
     pub fix_attempt: i16,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub model_used: Option<String>,
+    pub context_tokens: Option<i64>,
+    pub context_window: Option<i64>,
     pub created_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
@@ -324,7 +334,7 @@ macro_rules! task_query {
             r#"SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,
  input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,
  cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,
- chat_id,pushed_sha,fix_attempt,
+ chat_id,pushed_sha,fix_attempt,model,effort,model_used,context_tokens,context_window,
  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "created_at!",
  to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS started_at,
  to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS finished_at
