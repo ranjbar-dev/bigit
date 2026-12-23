@@ -57,6 +57,7 @@ const schema = z.object({
   project_concurrency: range("Concurrent tasks per project", 1, 20),
   timeout_minutes: range("The timeout", 5, 180),
   max_turns: range("Turns", 1, 200),
+  chat_max_turns: range("Turns per chat message", 1, 500),
 });
 
 type Form = z.input<typeof schema>;
@@ -77,6 +78,7 @@ const toForm = (s: AiSettings): Form => ({
   project_concurrency: String(s.project_concurrency),
   timeout_minutes: String(s.timeout_minutes),
   max_turns: String(s.max_turns),
+  chat_max_turns: String(s.chat_max_turns),
 });
 
 /** `/-/admin/ai`: instance AI settings, agent runners and usage (sudo mode). */
@@ -291,6 +293,7 @@ function AdminForm({ settings }: { settings: AiSettings }) {
                   "5 to 180.",
                 ],
                 ["max_turns", "Agent turns per task", "1 to 200."],
+                ["chat_max_turns", "Agent turns per chat message", "1 to 500."],
               ] as const
             ).map(([key, label, hint]) => (
               <Field key={key} label={label} hint={hint}>

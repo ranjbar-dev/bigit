@@ -1,0 +1,232 @@
+//! HTTP handlers of the AI chat (`bigit_server::ai_api` is the contract).
+//!
+//! | Endpoint | Minimum |
+//! |---|---|
+//! | list and read chats | Reporter |
+//! | start a chat, send a message | may push to the default branch (at least Developer) |
+//!
+//! Stopping a turn, its log and running it again are the AI task endpoints; starting a
+//! manual job is the CI job endpoint, with its own checks.
+use super::api::{project, views};
+use super::chat::{self, Message};
+use super::*;
+use crate::namespaces::Authorized;
+use axum::{
+    Json, Router,
+    extract::{Path, Query},
+    response::{IntoResponse, Response},
+};
+use bigit_db::ai_chat as chats;
+use bigit_server::ai_api as api;
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// Turns shown of one chat.
+const TURNS: i64 = 100;
+
+pub(super) fn register(app: Router) -> Router {
+    let app = api::ai_chats(app, list);
+    let app = api::create_ai_chat(app, create);
+    let app = api::ai_chat(app, show);
+    api::send_ai_chat_message(app, send)
+}
+
+async fn chat_views(pool: &PgPool, rows: Vec<chats::Chat>) -> Result<Vec<api::AiChat>> {
+    let mut ids: Vec<i64> = rows.iter().map(|c| c.created_by).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let users: HashMap<i64, db::User> = db::users(pool, &ids)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(|u| (u.id, u))
+        .collect();
+    rows.into_iter()
+        .map(|c| {
+            let u = users.get(&c.created_by).ok_or(ERROR)?;
+            Ok(api::AiChat {
+                id: c.id,
+                project_id: c.project_id,
+                title: c.title,
+                created_by: api::AiUser {
+                    id: u.id,
+                    username: u.username.clone(),
+                    name: u.name.clone(),
+                    avatar_path: u.avatar_path.clone(),
+                },
+                status: c.status,
+                created_at: c.created_at,
+                updated_at: c.updated_at,
+            })
+        })
+        .collect()
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    cursor: Option<i64>,
+    per_page: Option<i64>,
+}
+
+async fn list(a: Authorized, Path(id): Path<String>, Query(q): Query<Page>) -> Result<Response> {
+    let p = project(&a, &id).await?;
+    let size = q.per_page.unwrap_or(20);
+    if !(1..=100).contains(&size) || q.cursor.is_some_and(|c| c <= 0) {
+        return Err(BAD);
+    }
+    let mut rows = chats::chats(&a.pool, p.id, None, q.cursor, size + 1)
+        .await
+        .map_err(internal)?;
+    let mut headers = axum::http::HeaderMap::new();
+    if rows.len() as i64 > size {
+        rows.truncate(size as usize);
+        if let Some(last) = rows.last() {
+            headers.insert("x-next-cursor", last.id.into());
+        }
+    }
+    Ok((headers, Json(chat_views(&a.pool, rows).await?)).into_response())
+}
+
+/// A chat of the project with its newest turns, their replies rendered for the viewer and
+/// the pipelines of their commits, in a constant number of queries.
+async fn detail(a: &Authorized, p: &db::Project, id: i64) -> Result<api::AiChatDetail> {
+    let pool = &a.pool;
+    let row = chats::chats(pool, p.id, Some(id), None, 1)
+        .await
+        .map_err(internal)?;
+    let chat = chat_views(pool, row).await?.pop().ok_or(HIDDEN)?;
+    let mut rows = db::chat_turns(pool, id, None, TURNS + 1)
+        .await
+        .map_err(internal)?;
+    let truncated = rows.len() as i64 > TURNS;
+    if truncated {
+        rows.remove(0);
+    }
+    let shas: Vec<String> = rows.iter().filter_map(|t| t.pushed_sha.clone()).collect();
+    let pipelines = chats::pipelines(pool, p.id, &shas)
+        .await
+        .map_err(internal)?;
+    let ids: Vec<i64> = pipelines.iter().map(|p| p.id).collect();
+    let mut jobs: HashMap<i64, Vec<api::AiChatJob>> = HashMap::new();
+    for j in chats::jobs(pool, &ids).await.map_err(internal)? {
+        jobs.entry(j.pipeline_id).or_default().push(api::AiChatJob {
+            id: j.id,
+            name: j.name,
+            stage: j.stage,
+            status: j.status,
+            manual: j.manual,
+            allow_failure: j.allow_failure,
+        });
+    }
+    let mut by_sha: HashMap<String, api::AiChatPipeline> = pipelines
+        .into_iter()
+        .map(|p| {
+            let jobs = jobs.remove(&p.id).unwrap_or_default();
+            let view = api::AiChatPipeline {
+                id: p.id,
+                status: p.status,
+                jobs,
+            };
+            (p.sha, view)
+        })
+        .collect();
+    let field = |t: &db::Task, k: &str| {
+        t.result
+            .as_ref()
+            .and_then(|r| r.get(k))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    let replies: Vec<String> = rows
+        .iter()
+        .map(|t| field(t, "reply").unwrap_or_default())
+        .collect();
+    let ctx = crate::markdown::Context {
+        viewer: a.viewer,
+        project: Some((p.id, &p.full_path)),
+    };
+    let html = crate::markdown::render(pool, &ctx, replies).await?;
+    let facts: Vec<_> = rows
+        .iter()
+        .map(|t| {
+            (
+                t.fix_attempt,
+                t.pushed_sha.clone(),
+                field(t, "commit_title"),
+            )
+        })
+        .collect();
+    let turns = views(pool, rows)
+        .await?
+        .into_iter()
+        .zip(html)
+        .zip(facts)
+        .map(
+            |((task, html), (fix_attempt, commit_sha, commit_title))| api::AiChatTurn {
+                pipeline: commit_sha.as_ref().and_then(|s| by_sha.remove(s)),
+                reply_html: Some(html).filter(|h| !h.is_empty()),
+                task,
+                fix_attempt,
+                commit_sha,
+                commit_title,
+            },
+        )
+        .collect();
+    Ok(api::AiChatDetail {
+        chat,
+        turns,
+        truncated,
+    })
+}
+
+async fn show(
+    a: Authorized,
+    Path((id, chat)): Path<(String, i64)>,
+) -> Result<Json<api::AiChatDetail>> {
+    let p = project(&a, &id).await?;
+    detail(&a, &p, chat).await.map(Json)
+}
+
+async fn message(
+    a: Authorized,
+    id: String,
+    chat: Option<i64>,
+    input: api::SendAiChatMessage,
+) -> Result<Response> {
+    let p = project(&a, &id).await?;
+    let task = chat::send(
+        &a.pool,
+        a.viewer,
+        p.id,
+        chat,
+        Message {
+            text: &input.message,
+            backend: input.backend.as_deref(),
+            retried_from: None,
+        },
+    )
+    .await?;
+    let chat = db::task(&a.pool, p.id, task)
+        .await
+        .map_err(internal)?
+        .and_then(|t| t.chat_id)
+        .ok_or(ERROR)?;
+    Ok((Status::CREATED, Json(detail(&a, &p, chat).await?)).into_response())
+}
+
+async fn create(
+    a: Authorized,
+    Path(id): Path<String>,
+    Json(input): Json<api::SendAiChatMessage>,
+) -> Result<Response> {
+    message(a, id, None, input).await
+}
+
+async fn send(
+    a: Authorized,
+    Path((id, chat)): Path<(String, i64)>,
+    Json(input): Json<api::SendAiChatMessage>,
+) -> Result<Response> {
+    message(a, id, Some(chat), input).await
+}

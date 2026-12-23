@@ -158,6 +158,7 @@ pub(crate) async fn build(pool: &PgPool, task: &db::Task, kind: Kind) -> Result<
     let iid_text = iid.map(|i| i.to_string()).unwrap_or_default();
     let mut target_text = String::new();
     let mut from_text = "";
+    let mut message = String::new();
     if let Some(r) = task.prompt_text.as_deref() {
         ctx["request"] = json!(redacted(r));
     }
@@ -367,9 +368,15 @@ pub(crate) async fn build(pool: &PgPool, task: &db::Task, kind: Kind) -> Result<
                 "package": f.package_name, "installed_version": f.installed_version,
                 "fixed_version": f.fixed_version});
         }
+        Kind::Chat => {
+            let c = chat::context(pool, task, &p, &mut fence, &mut ctx).await?;
+            target_text = c.branch;
+            message = super::prompt::member_text(&c.message, fence.nonce());
+        }
     }
-    // The requester's own instructions (a mention answer has them as its question).
-    if kind != Kind::MentionAnswer
+    // The requester's own instructions (a mention answer has them as its question, a chat
+    // as its message).
+    if !matches!(kind, Kind::MentionAnswer | Kind::Chat)
         && let Some(r) = task.prompt_text.as_deref()
     {
         fence.section("request", r, COMMENT);
@@ -380,6 +387,7 @@ pub(crate) async fn build(pool: &PgPool, task: &db::Task, kind: Kind) -> Result<
         ("iid", iid_text.as_str()),
         ("target", target_text.as_str()),
         ("from", from_text),
+        ("message", message.as_str()),
     ];
     let prompt = prompt(kind, &vars, fence);
     Ok(Built {

@@ -24,6 +24,7 @@ export const AI_KINDS = [
   "triage",
   "ci_convert",
   "cve_fix",
+  "chat",
 ] as const;
 export type AiKind = (typeof AI_KINDS)[number];
 
@@ -37,6 +38,7 @@ export const KIND_LABELS: Record<AiKind, string> = {
   triage: "Issue triage",
   ci_convert: "CI configuration conversion",
   cve_fix: "Vulnerability fix",
+  chat: "AI chat (commits to the default branch)",
 };
 export const kindLabel = (kind: string) =>
   (KIND_LABELS as Record<string, string>)[kind] ?? kind.replaceAll("_", " ");
@@ -141,11 +143,12 @@ export const canConfigureAi = (project: ProjectAccess) =>
 
 const ID = /^[1-9]\d{0,17}$/;
 
-/** AI pages under `/-/`: `ai/tasks[/<id>]` and `settings/ai`. */
+/** AI pages under `/-/`: `ai/chat[/<id>]`, `ai/tasks[/<id>]` and `settings/ai`. */
 export function aiRoute(route: string[]) {
   const [view, argument, id] = route;
   if (view === "settings") return route.length === 2 && argument === "ai";
-  if (view !== "ai" || argument !== "tasks") return false;
+  if (view !== "ai" || (argument !== "tasks" && argument !== "chat"))
+    return false;
   return route.length === 2 || (route.length === 3 && ID.test(id));
 }
 
@@ -313,6 +316,11 @@ export const RESULTS = {
     title: text,
     commit_message: text.optional(),
     branch: z.string().optional(),
+    sha: z.string().optional(),
+  }),
+  chat: z.object({
+    reply: text,
+    commit_title: text.optional(),
     sha: z.string().optional(),
   }),
   mr_description: z.object({

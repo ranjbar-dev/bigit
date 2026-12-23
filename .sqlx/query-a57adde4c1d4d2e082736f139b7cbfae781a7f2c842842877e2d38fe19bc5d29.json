@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_chats SET created_by=$2 WHERE created_by=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a57adde4c1d4d2e082736f139b7cbfae781a7f2c842842877e2d38fe19bc5d29"
+}

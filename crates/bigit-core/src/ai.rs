@@ -24,6 +24,10 @@ pub const MAX_COMMENTS: usize = 50;
 pub const MAX_NOTES: usize = 50_000;
 /// Largest converted CI configuration.
 pub const MAX_YAML: usize = 128 * 1024;
+/// Largest message a person sends to an AI chat.
+pub const MAX_CHAT_MESSAGE: usize = 16_000;
+/// How many times in a row an AI chat tries to repair a failed pipeline on its own.
+pub const MAX_CHAT_FIXES: i16 = 3;
 /// The exit code an agent job reports when the runner found one of its own provider
 /// credentials in what the agent left behind (work tree, output): the task fails with a
 /// fixed reason and nothing is pushed or sent. The runner never passes the agent's own
@@ -45,10 +49,13 @@ pub enum Kind {
     Triage,
     CiConvert,
     CveFix,
+    /// One turn of a project's AI chat (AI_AGENTS.md §6): the agent's change goes to the
+    /// default branch as the person who sent the message.
+    Chat,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::MrReview,
         Kind::MentionAnswer,
         Kind::ImplementIssue,
@@ -58,6 +65,7 @@ impl Kind {
         Kind::Triage,
         Kind::CiConvert,
         Kind::CveFix,
+        Kind::Chat,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -71,6 +79,7 @@ impl Kind {
             Kind::Triage => "triage",
             Kind::CiConvert => "ci_convert",
             Kind::CveFix => "cve_fix",
+            Kind::Chat => "chat",
         }
     }
 
@@ -79,12 +88,21 @@ impl Kind {
     }
 
     /// Kinds whose agent may edit the checkout; the runner pushes the result to the task's
-    /// `ai/` branch and the server opens a draft merge request.
+    /// `ai/` branch. The server then opens a draft merge request, or (chat) commits the
+    /// change to the default branch as the requester.
     pub fn writes(self) -> bool {
         matches!(
             self,
-            Kind::ImplementIssue | Kind::FixPipeline | Kind::CveFix
+            Kind::ImplementIssue | Kind::FixPipeline | Kind::CveFix | Kind::Chat
         )
+    }
+
+    /// Chat works for someone who may push to the default branch, so its agent sees the
+    /// repository's own instruction files ([`instruction_file`]) and may download packages
+    /// to build and test. Every other kind can be started by people with fewer rights, or
+    /// on text strangers wrote, and gets neither.
+    pub fn trusted_checkout(self) -> bool {
+        self == Kind::Chat
     }
 }
 
@@ -250,6 +268,15 @@ pub struct Change {
     pub commit_message: String,
 }
 
+/// A chat turn: the reply, and the message of the commit when files were changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatReply {
+    pub reply: String,
+    #[serde(default)]
+    pub commit_message: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Description {
@@ -296,6 +323,7 @@ pub enum Output {
     ReleaseNotes(ReleaseNotes),
     Triage(Triage),
     CiConversion(CiConversion),
+    Chat(ChatReply),
 }
 
 /// Why an output was rejected. The message is fixed text (never model output), so it can
@@ -458,6 +486,17 @@ pub fn validate_value(kind: Kind, value: serde_json::Value) -> Result<Output, Ou
             text(&c.notes, 8000, true)?;
             Output::CiConversion(c)
         }
+        Kind::Chat => {
+            let c: ChatReply = serde_json::from_value(value).map_err(schema)?;
+            if c.reply.trim().is_empty() {
+                return Err(OutputError::Value);
+            }
+            text(&c.reply, MAX_TEXT, true)?;
+            if let Some(m) = &c.commit_message {
+                text(m, 4000, true)?;
+            }
+            Output::Chat(c)
+        }
     })
 }
 
@@ -504,6 +543,10 @@ pub fn json_schema(kind: Kind) -> serde_json::Value {
         Kind::CiConvert => object(
             json!({"yaml": s(MAX_YAML), "notes": s(8000)}),
             &["yaml", "notes"],
+        ),
+        Kind::Chat => object(
+            json!({"reply": s(MAX_TEXT), "commit_message": s(4000)}),
+            &["reply"],
         ),
     }
 }
@@ -576,9 +619,24 @@ pub fn agent_config_path(path: &str) -> bool {
         .any(|seg| matches!(seg, ".claude" | ".codex" | ".agents"))
 }
 
-/// Paths left out of the sandbox checkout.
-pub fn withheld_path(path: &str) -> bool {
-    sensitive_path(path) || agent_config_path(path)
+/// The repository's written guidance for agents (`CLAUDE.md`, `AGENTS.md`), outside the
+/// CLIs' own settings directories. Unlike settings, hooks and MCP servers, nothing in it
+/// runs by itself.
+pub fn instruction_file(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    matches!(
+        path.rsplit('/').next().unwrap_or(&path),
+        "claude.md" | "agents.md"
+    ) && !path
+        .split('/')
+        .any(|seg| matches!(seg, ".claude" | ".codex" | ".agents"))
+}
+
+/// Paths left out of the sandbox checkout. `trusted` ([`Kind::trusted_checkout`]) keeps
+/// the repository's instruction files; sensitive files, settings, hooks and MCP servers
+/// are always withheld.
+pub fn withheld_path(path: &str, trusted: bool) -> bool {
+    sensitive_path(path) || (agent_config_path(path) && !(trusted && instruction_file(path)))
 }
 
 /// Text replacing redacted secret material.
@@ -1091,9 +1149,13 @@ mod tests {
             ".claude/settings.json",
             "x/.codex/config.toml",
             ".agents/skills/a/SKILL.md",
+            ".claude/CLAUDE.md",
             "certs/server.key",
         ] {
-            assert!(withheld_path(p), "{p}");
+            assert!(withheld_path(p, false), "{p}");
+            // Only written guidance is shown to a trusted checkout.
+            let guidance = matches!(p, "CLAUDE.md" | "web/Claude.md" | "AGENTS.md");
+            assert_eq!(withheld_path(p, true), !guidance, "{p}");
         }
         for p in [
             "docs/AI_AGENTS.md",
@@ -1101,7 +1163,7 @@ mod tests {
             "mcp.json",
             "claude/x.md",
         ] {
-            assert!(!withheld_path(p), "{p}");
+            assert!(!withheld_path(p, false) && !withheld_path(p, true), "{p}");
         }
     }
 

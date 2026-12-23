@@ -165,6 +165,11 @@ pub struct NewTask<'a> {
     pub prompt_text: Option<&'a str>,
     pub branch: Option<&'a str>,
     pub retried_from_id: Option<i64>,
+    /// Chat turns: the chat, the turn whose pipeline this one repairs, and which repair in
+    /// a row it is.
+    pub chat_id: Option<i64>,
+    pub fix_of_id: Option<i64>,
+    pub fix_attempt: i16,
 }
 
 /// Limits checked when a task is created (`None`: unlimited).
@@ -184,6 +189,8 @@ pub enum Refused {
     Busy,
     /// Another queued or running task uses the same `ai/` branch.
     BranchBusy,
+    /// The chat still works on its last message, or the repair was already started.
+    ChatBusy,
 }
 
 /// Inserts a task when the quotas allow it. Creation is serialized instance-wide with a
@@ -224,10 +231,23 @@ pub async fn admit(
     {
         return Ok(Err(Refused::BranchBusy));
     }
+    if let Some(chat) = t.chat_id {
+        let busy = sqlx::query_scalar!(
+            r#"SELECT EXISTS(SELECT 1 FROM ai_tasks WHERE chat_id=$1 AND
+ (status IN ('queued','running') OR ($2::bigint IS NOT NULL AND id>$2))) AS "b!""#,
+            chat,
+            t.fix_of_id
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if busy {
+            return Ok(Err(Refused::ChatBusy));
+        }
+    }
     let id = sqlx::query_scalar!(
         "INSERT INTO ai_tasks(project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,
- discussion_id,input,prompt_text,branch,retried_from_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
+ discussion_id,input,prompt_text,branch,retried_from_id,chat_id,fix_of_id,fix_attempt)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id",
         t.project_id,
         t.kind,
         t.backend,
@@ -240,7 +260,10 @@ pub async fn admit(
         t.input,
         t.prompt_text,
         t.branch,
-        t.retried_from_id
+        t.retried_from_id,
+        t.chat_id,
+        t.fix_of_id,
+        t.fix_attempt
     )
     .fetch_one(&mut *conn)
     .await?;
@@ -286,6 +309,9 @@ pub struct Task {
     pub tokens_out: Option<i64>,
     pub duration_ms: Option<i64>,
     pub retried_from_id: Option<i64>,
+    pub chat_id: Option<i64>,
+    pub pushed_sha: Option<String>,
+    pub fix_attempt: i16,
     pub created_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
@@ -298,6 +324,7 @@ macro_rules! task_query {
             r#"SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,
  input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,
  cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,
+ chat_id,pushed_sha,fix_attempt,
  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "created_at!",
  to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS started_at,
  to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS finished_at
@@ -333,6 +360,25 @@ pub async fn task_for_pipeline(pool: &PgPool, pipeline: i64) -> Result<Option<Ta
     task_query!("WHERE pipeline_id=$1", pipeline)
         .fetch_optional(pool)
         .await
+}
+
+/// The newest `limit` turns of a chat with an id below `before`, oldest first.
+pub async fn chat_turns(
+    pool: &PgPool,
+    chat: i64,
+    before: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Task>> {
+    let mut turns = task_query!(
+        "WHERE chat_id=$1 AND ($2::bigint IS NULL OR id<$2) ORDER BY id DESC LIMIT $3",
+        chat,
+        before,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    turns.reverse();
+    Ok(turns)
 }
 
 /// Filters of the task list; `target` narrows to one target.

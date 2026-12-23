@@ -92,6 +92,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - [x] CI: `agent` executor in `bigit-runner` (sandbox image, CLI config mounts, egress allowlist, structured output validation)
 - [x] BE: `bigit-bot` user, `ai_tasks`, quotas, AI job token restrictions, mention parsing, triggers, and the results applier (discussions, `ai/*` branch, draft MR)
 - [x] BE: prompt templates for each kind with untrusted-content fencing, and output JSON schemas
+- [x] BE, CI, FE: AI chat (AI-7): conversations whose changes are committed to the default branch as the requester, live steps, manual jobs in the chat, automatic repair of failed pipelines
 - [x] FE: AI buttons (MR review, implement, fix job, generate description and release notes, CI convert, CVE fix), the AI tasks page, project and admin AI settings
 - **Gate:** with a stub "fake-agent" backend in tests, every kind produces the right output. A manual smoke test runs with the real `claude` and `codex` on the agent runner. A prompt-injection test confirms that issue text cannot make the bot push to `main` or read variables.
 

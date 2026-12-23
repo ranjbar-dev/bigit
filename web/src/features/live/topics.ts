@@ -127,6 +127,8 @@ const PROJECT: Record<string, Pattern[]> = {
     ["ci", ID, "schedules"],
     ["ci", ID, "sha"],
     ["ci", ID, "merge_request"],
+    // The pipelines of an AI chat's commits.
+    ["ai", ID, "chats"],
   ],
   releases: [["releases", ID]],
   wiki: [["wiki", ID]],
@@ -136,7 +138,10 @@ const PROJECT: Record<string, Pattern[]> = {
   webhooks: [["hooks", "project", ID]],
   mirrors: [["mirrors", ID]],
   import: [["import", ID]],
-  ai_tasks: [["ai", ID, "tasks"]],
+  ai_tasks: [
+    ["ai", ID, "tasks"],
+    ["ai", ID, "chats"],
+  ],
   runners: [["ci", "runners", "project", ID]],
   settings: [
     ["ci", "variables", "project", ID],

@@ -111,7 +111,48 @@ journalctl -u bigit-runner -f
 
 The user's Docker daemon must be running before the runner starts. Lingering (§1) starts it at boot, and `Restart=on-failure` restarts the runner if it stops because the daemon was not ready.
 
-## 5. Updating and removing
+## 5. Agent runner (AI assist and AI chat)
 
-- **Update:** repeat §2, then run `systemctl restart bigit-runner`. Restart when no job is running, because a restart interrupts running jobs. If the server also has a shell runner (`bigit-runner-shell`), it uses the same binary: restart it too.
+AI tasks need a runner with the `agent` executor. It runs as its own service with its own configuration, so that restarting it never interrupts CI jobs. It uses the same user, binary, helper image and rootless daemon as §1 and §2.
+
+1. Build the sandbox image from the deployed checkout and copy it into the rootless daemon (about 3 GB; the build runs both CLIs once, so an image that builds also works):
+
+   ```bash
+   cd /opt/bigit && SHA=$(git rev-parse HEAD) && R=$(id -u bigit-runner)
+   docker build -f deploy/docker/agent.Dockerfile -t bigit-agent:$SHA deploy/docker
+   docker save bigit-agent:$SHA |
+     sudo -u bigit-runner env DOCKER_HOST=unix:///run/user/$R/docker.sock docker load
+   sudo -u bigit-runner env DOCKER_HOST=unix:///run/user/$R/docker.sock \
+     docker tag bigit-agent:$SHA bigit-agent:latest
+   ```
+
+2. Store the provider credential in a file ([AI_AGENTS.md §3.1](../AI_AGENTS.md#31-provider-credentials-step-by-step)). For a Claude subscription, run `claude setup-token` on a computer with a browser, then on the server, as root:
+
+   ```bash
+   install -d -m 0700 -o bigit-runner -g bigit-runner /etc/bigit-agent-runner
+   (umask 077; read -rsp 'Token: ' T && printf '%s\n' "$T" >/etc/bigit-agent-runner/claude-oauth-token)
+   chown bigit-runner:bigit-runner /etc/bigit-agent-runner/claude-oauth-token
+   ```
+
+3. Register it, with a registration token in a file as in §3:
+
+   ```bash
+   sudo -u bigit-runner env BIGIT_RUNNER_CONFIG=/etc/bigit-agent-runner/config.toml \
+     /usr/local/bin/bigit-runner register --url https://bgit.nshub.net \
+     --registration-token-file /etc/bigit-agent-runner/registration-token \
+     --executor agent --tags ai --description ai-01 \
+     --claude-oauth-token-file /etc/bigit-agent-runner/claude-oauth-token \
+     --docker-host unix:///run/user/$R/docker.sock --concurrent 2
+   shred -u /etc/bigit-agent-runner/registration-token
+   ```
+
+4. Copy the unit of §4 to `/etc/systemd/system/bigit-runner-agent.service`. Change the description, add `Environment=BIGIT_RUNNER_CONFIG=/etc/bigit-agent-runner/config.toml` and set `ReadWritePaths=/etc/bigit-agent-runner`. Then `systemctl daemon-reload && systemctl enable --now bigit-runner-agent`.
+
+5. In BGit: **Admin → AI**, enable AI assist, set the agent runner tag to `ai`, and check that the runner is listed as online. A Maintainer then enables AI in each project under **Settings → AI**. Raise **Tasks per person per day** (default 20) if people chat a lot: each message and each automatic fix counts as one task.
+
+Chat tasks may download from the public package registries (`chat_egress_allow` in `[runners.agent]`; AI_AGENTS.md §6.2). Everything else the sandbox may reach is listed in `egress_allow`.
+
+## 6. Updating and removing
+
+- **Update:** repeat §2, then run `systemctl restart bigit-runner`. Restart when no job is running, because a restart interrupts running jobs. If the server also has a shell runner (`bigit-runner-shell`) or an agent runner (`bigit-runner-agent`), it uses the same binary: restart it too. An agent runner also needs a new sandbox image when `deploy/docker/agent*` changed (§5, step 1).
 - **Remove:** `sudo -u bigit-runner bigit-runner unregister --name build-01`, then `systemctl disable --now bigit-runner`. To delete everything, run `loginctl disable-linger bigit-runner` and `userdel -r bigit-runner`.

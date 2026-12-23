@@ -312,6 +312,8 @@ GET  /projects/:id/ai/settings ; PUT /projects/:id/ai/settings
 POST /projects/:id/ai/tasks ; GET /projects/:id/ai/tasks[/:task_id]
 GET  /projects/:id/ai/tasks/:task_id/log
 POST /projects/:id/ai/tasks/:task_id/cancel|retry
+GET|POST /projects/:id/ai/chats ; GET /projects/:id/ai/chats/:chat_id
+POST /projects/:id/ai/chats/:chat_id/messages
 GET|PUT /admin/ai/settings ; GET /admin/ai/usage?days=
 PUT  /runner/jobs/:id/ai_result   (JOB-TOKEN: the AI job token)
 ```
@@ -686,7 +688,7 @@ tasks are 404. Contract: `crates/bigit-server/src/ai_api.rs` (utoipa).
 
 | Endpoint | Minimum role | Notes |
 |---|---|---|
-| `GET /projects/:id/ai/settings` | Reporter | `ProjectAiSettings`: `enabled`, `available`, `backend`, `effective_backend`, `backends`, `auto_review`, `kinds`, `daily_limit`, `user_daily_limit` |
+| `GET /projects/:id/ai/settings` | Reporter | `ProjectAiSettings`: `enabled`, `available`, `backend`, `effective_backend`, `backends`, `auto_review`, `kinds`, `daily_limit`, `user_daily_limit`, `can_chat` (the viewer may write in the AI chat) |
 | `PUT /projects/:id/ai/settings` | Maintainer | `UpdateProjectAiSettings` (omitted fields unchanged; `backend: ""` and limit `0` clear); 409 when archived; audited `project.ai_settings` |
 | `POST /projects/:id/ai/tasks` | Developer | `CreateAiTask` (`kind`, `target_type`, `target_id`, `backend?`, `instructions?`, `apply?`, `source_branch?`, `target_branch?`, `from_ref?`, `to_ref?`, `content?`, `from?`, `vulnerability_id?`) → 201 `AiTask`. 403 when AI is off, paused or the kind not allowed; 409 archived project or the task's `ai/` branch busy; 422 target not eligible (closed or confidential issue, job not failed); 429 quota, concurrency or rate limit |
 | `GET /projects/:id/ai/tasks` | Reporter | `?status=&target_type=&target_id=&cursor=&per_page=` (≤ 100, keyset on id), newest first; tasks on issues the viewer cannot see are left out |
@@ -694,6 +696,10 @@ tasks are 404. Contract: `crates/bigit-server/src/ai_api.rs` (utoipa).
 | `GET /projects/:id/ai/tasks/:task_id/log` | Reporter | `text/plain`, the last 4 MiB of the agent job log, `Cache-Control: no-store` |
 | `POST /projects/:id/ai/tasks/:task_id/cancel` | Developer, or the requester | 409 when finished; revokes the job token; audited |
 | `POST /projects/:id/ai/tasks/:task_id/retry` | Developer | 201 new task (`retried_from_id`); 409 while the task is active |
+| `GET /projects/:id/ai/chats` | Reporter | `[AiChat]`, newest first; `?cursor=&per_page=` (≤ 100, keyset on id), `X-Next-Cursor` |
+| `POST /projects/:id/ai/chats` | may push to the default branch (at least Developer) | `SendAiChatMessage` (`message` ≤ 16000 bytes, `backend?`) → 201 `AiChatDetail`. 403 also when AI or the `chat` kind is off; 409 archived; 422 empty repository; 429 as for tasks |
+| `GET /projects/:id/ai/chats/:chat_id` | Reporter | `AiChatDetail`: `chat`, the newest 100 `turns` oldest first (`task`, `fix_attempt`, `reply_html`, `commit_sha`, `commit_title`, `pipeline` with its manual and failed `jobs`), `truncated`. Stop, log and retry: the task endpoints; manual jobs: `POST /projects/:id/jobs/:job_id/play` |
+| `POST /projects/:id/ai/chats/:chat_id/messages` | as for a new chat | as above; 409 also while the chat works on its last message |
 | `GET /admin/ai/settings` | Admin (sudo) | `AiSettings` |
 | `PUT /admin/ai/settings` | Admin (sudo) | `AiSettings` (all fields); 400 invalid; audited `ai.settings` |
 | `GET /admin/ai/usage` | Admin (sudo) | `?days=1..90` → `AiUsage {rows, runners}` |

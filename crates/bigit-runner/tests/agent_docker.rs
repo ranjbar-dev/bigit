@@ -514,5 +514,39 @@ async fn fake_agent_job_end_to_end() {
         Some(i64::from(bigit_core::ai::CREDENTIAL_LEAK_EXIT)),
     );
 
+    // A chat question: its steps reach the log, the package registries are allowed, and
+    // nothing is pushed.
+    let mut job = agent_job(&mock, 306, &sha, "What does this do?");
+    let task = job.agent.as_mut().unwrap();
+    task.kind = bigit_core::ai::Kind::Chat;
+    task.write = true;
+    task.branch = Some("ai/chat-1".into());
+    task.context = serde_json::json!({"request": "What does this do?"});
+    let outcome = run_job(
+        exec.clone(),
+        settings(&rc),
+        job,
+        0,
+        CancellationToken::new(),
+    )
+    .await;
+    let trace = String::from_utf8_lossy(&mock.trace(306)).into_owned();
+    assert_eq!(outcome, Outcome::Success, "{trace}");
+    assert!(
+        trace.contains("│ Fake agent at work\n» Read README.md\n"),
+        "{trace}"
+    );
+    assert!(trace.contains("registry.npmjs.org:443"), "{trace}");
+    let all = mock.with(|s| s.ai_results.clone());
+    assert_eq!(all.len(), 4, "{trace}");
+    assert!(
+        all[3].1["output"]["reply"]
+            .as_str()
+            .unwrap()
+            .starts_with("Fake reply")
+    );
+    assert!(all[3].1["pushed"].is_null());
+
+    // The cache volume is gone with everything else.
     assert_eq!(leftovers(&docker, &name).await, (0, 0, 0));
 }

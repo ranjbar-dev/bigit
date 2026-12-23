@@ -135,7 +135,20 @@ pub async fn run(paths: &Paths<'_>, probes: &[String]) -> i32 {
         }
         _ => {}
     }
-    if task.write {
+    // A chat shows its steps, and a question (ends with `?`) changes nothing.
+    let chat = task.kind == bigit_core::ai::Kind::Chat;
+    let question = chat
+        && task.context["request"]
+            .as_str()
+            .is_some_and(|r| r.trim_end().ends_with('?'));
+    if chat {
+        println!("{}", serde_json::json!({"text": "Fake agent at work"}));
+        println!(
+            "{}",
+            serde_json::json!({"tool": "Read", "detail": "README.md"})
+        );
+    }
+    if task.write && !question {
         // Something to commit: the runner pushes it to the task's branch.
         let file = paths.work.join("AI_CHANGES.md");
         let mut text = tokio::fs::read_to_string(&file).await.unwrap_or_default();

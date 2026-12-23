@@ -2,6 +2,7 @@
 pub mod admin;
 pub mod admin_users;
 pub mod ai;
+pub mod ai_chat;
 pub mod audit_chain;
 pub mod boards;
 pub mod ci;

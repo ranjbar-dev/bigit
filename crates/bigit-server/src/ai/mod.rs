@@ -4,6 +4,8 @@
 //!   job. Triggers: the API, `@bigit-bot` mentions, automatic merge request review.
 //! * `context` and `prompt`: what the agent sees, computed with the requester's
 //!   permissions at dispatch; untrusted text is fenced and redacted.
+//! * `chat`: conversations whose changes go to the default branch as the requester, and
+//!   the repair of their failed pipelines.
 //! * `runner`: the agent job's payload and AI job token, the result submission, and the
 //!   end of the task when its pipeline finishes.
 //! * `apply`: validates the agent's output again and acts on it as `bigit-bot`.
@@ -20,6 +22,8 @@ use serde::{Deserialize, Serialize};
 
 mod api;
 pub(crate) mod apply;
+pub(crate) mod chat;
+mod chat_api;
 mod context;
 pub(crate) mod prompt;
 pub(crate) mod runner;
@@ -49,7 +53,7 @@ pub(crate) const MAINTAINER: i16 = 40;
 
 /// The API routes (inside the usual API layers).
 pub fn register(app: axum::Router) -> axum::Router {
-    api::register(app)
+    chat_api::register(api::register(app))
 }
 
 /// The runner's result submission (outside the API layers, like the runner protocol).
@@ -72,6 +76,8 @@ pub(crate) struct Settings {
     pub project_concurrency: i64,
     pub timeout_minutes: i64,
     pub max_turns: i64,
+    /// `max_turns` of a chat turn, which builds and tests before it answers.
+    pub chat_max_turns: i64,
 }
 
 impl Default for Settings {
@@ -88,6 +94,7 @@ impl Default for Settings {
             project_concurrency: 2,
             timeout_minutes: 30,
             max_turns: 40,
+            chat_max_turns: 200,
         }
     }
 }
@@ -120,6 +127,7 @@ impl Settings {
             && (1..=20).contains(&self.project_concurrency)
             && (5..=180).contains(&self.timeout_minutes)
             && (1..=200).contains(&self.max_turns)
+            && (1..=500).contains(&self.chat_max_turns)
     }
 
     pub(crate) fn active(&self) -> bool {

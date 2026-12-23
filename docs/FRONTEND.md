@@ -84,7 +84,7 @@ The sidebar is defined in `web/src/features/shell/nav.ts` (`buildNav`: pure, uni
 
 | Context | Pinned | Sections → pages (each only for roles that can open it) |
 |---|---|---|
-| Project | Project overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones, Wiki · **Code**: Merge requests, Repository, Branches, Commits, Tags, Compare revisions, Snippets · **Build**: Pipelines, Pipeline editor, Pipeline schedules, AI tasks · **Deploy**: Releases, Container registry, Package registry · **Settings**: General, Webhooks, Access tokens, Repository, Merge requests, CI/CD, Packages and registries, Mirroring repositories, AI · then **Your work** and, for administrators, **Admin area**. Wiki and Snippets are left out while the project turns them off. |
+| Project | Project overview, AI chat (when AI assist is on; Reporter+) | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones, Wiki · **Code**: Merge requests, Repository, Branches, Commits, Tags, Compare revisions, Snippets · **Build**: Pipelines, Pipeline editor, Pipeline schedules, AI tasks · **Deploy**: Releases, Container registry, Package registry · **Settings**: General, Webhooks, Access tokens, Repository, Merge requests, CI/CD, Packages and registries, Mirroring repositories, AI · then **Your work** and, for administrators, **Admin area**. Wiki and Snippets are left out while the project turns them off. |
 | Group | Group overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones · **Code**: Merge requests · **Settings**: General (Owner), Webhooks, CI/CD, Packages and registries · Your work · Admin area |
 | Admin area (`/-/admin`) | – | **Overview**: Users · **CI/CD**: Runners, CI/CD variables · **Monitoring**: Audit events · **Settings**: General, Network, Registry, AI · Your work |
 | User settings (`/-/profile`) | – | **Profile**: Profile, Account, Preferences, Notifications · **Access**: Password, Access tokens, SSH keys, GPG keys, Security, Active sessions · Your work · Admin area. Below `md` the page also shows its own "User settings" strip. |
@@ -188,6 +188,7 @@ BGit must feel immediately familiar to anyone who has used self-hosted GitLab, w
   /<proj>/-/ci/editor[?branch_name=]   /-/ci/lint
   /<proj>/-/container_registry[/<repo>]       /-/packages[/<id>]
   /<proj>/-/ai/tasks[?status=][/<id>]   (Reporter+; list with status tabs; <id>: live log, result, Cancel/Retry)
+  /<proj>/-/ai/chat[/<id>]              (Reporter+ reads; writing needs `can_chat`; live steps, commit, pipeline, manual jobs)
   /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
     merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
     with an explanation below Maintainer)

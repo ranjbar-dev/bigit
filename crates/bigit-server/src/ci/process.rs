@@ -501,6 +501,10 @@ pub(crate) async fn finished(pool: &PgPool, pipeline: i64) {
     if let Err(e) = todos {
         tracing::warn!(error = %e, "pipeline to-dos not updated");
     }
+    // A commit from an AI chat: a failure starts the chat's next repair.
+    if row.mr_id.is_none() {
+        crate::ai::chat::pipeline_finished(pool, row.project_id, &row.sha).await;
+    }
     // Merge requests waiting for this commit's pipeline.
     let waiting = match db::auto_merge_waiting(pool, row.project_id, &row.sha).await {
         Ok(w) => w,

@@ -14,6 +14,7 @@ import {
   KeyRound,
   ListTodo,
   LogIn,
+  MessageSquareCode,
   Milestone,
   Package,
   Rocket,
@@ -624,6 +625,15 @@ export function buildNav(input: NavInput): NavModel {
                 href: "/" + project.full_path,
                 icon: FolderGit2,
               },
+              ...(project.access_level >= 20 && input.aiEnabled
+                ? [
+                    {
+                      label: "AI chat",
+                      href: link(project, "ai", "chat"),
+                      icon: MessageSquareCode,
+                    },
+                  ]
+                : []),
             ]
           : [],
         sections: [
@@ -672,7 +682,7 @@ export function navLinks(model: NavModel): NavLink[] {
 }
 
 const LIST_PAGES =
-  /\/-\/(issues|milestones|labels|merge_requests|pipelines|pipeline_schedules|container_registry|packages|settings\/webhooks)$/;
+  /\/-\/(ai\/chat|issues|milestones|labels|merge_requests|pipelines|pipeline_schedules|container_registry|packages|settings\/webhooks)$/;
 
 /** The entry for this page (or the list page above it) is highlighted. */
 export function isActive(href: string, pathname: string) {

@@ -73,7 +73,7 @@ function Requester({ task }: { task: AiTask }) {
 }
 
 /** Off or paused: say so, and where to change it. */
-function Availability({ project }: { project: Project }) {
+export function Availability({ project }: { project: Project }) {
   const settings = useAiSettings(project);
   if (!settings.data || settings.data.available) return null;
   return (
@@ -304,6 +304,8 @@ function ResultBody({ task }: { task: AiTask }) {
         </>
       );
     }
+    case "chat":
+      return text(parseResult(kind, task.result)?.reply, "Reply");
     case "release_notes":
       return text(parseResult(kind, task.result)?.notes, "Release notes");
     case "triage": {

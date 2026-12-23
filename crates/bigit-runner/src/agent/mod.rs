@@ -3,7 +3,8 @@
 //! Per job, every object labelled like the Docker executor's and removed by label:
 //!
 //! * volumes `git` (the clone's Git directory), `work` (its work tree), `context`
-//!   (prompt and `task.json`) and `output` (what the CLI writes);
+//!   (prompt and `task.json`) and `output` (what the CLI writes), and for a chat task
+//!   `cache` (package downloads and build caches);
 //! * network `egress` (a normal bridge: the helper and the proxy) and network `sandbox`
 //!   (`internal`: no route out of the host);
 //! * the egress proxy (`bigit-runner egress-proxy`), on both networks, which tunnels
@@ -27,6 +28,7 @@ pub mod gateway;
 pub mod helper;
 pub mod leak;
 pub mod output;
+pub mod progress;
 pub mod proxy;
 
 use crate::config::{AgentConfig, DockerConfig, RunnerConfig, parse_cpus};
@@ -65,6 +67,19 @@ pub const PROXY_PORT: u16 = 3128;
 /// Where an interactive CLI login is mounted (read-only) in the sandbox, only with
 /// `allow_credential_in_sandbox` (unsafe).
 pub const CONFIG_MOUNT: &str = "/run/bigit-agent/config";
+/// The chat sandbox's scratch volume (owned by the sandbox user in the agent image), and
+/// what is pointed at it.
+pub const CACHE_MOUNT: &str = "/cache";
+const CACHE_ENV: [(&str, &str); 8] = [
+    ("TMPDIR", "tmp"),
+    ("XDG_CACHE_HOME", "xdg"),
+    ("npm_config_cache", "npm"),
+    ("PIP_CACHE_DIR", "pip"),
+    ("GOPATH", "go"),
+    ("GOCACHE", "go-build"),
+    ("CARGO_HOME", "cargo"),
+    ("COMPOSER_HOME", "composer"),
+];
 /// Largest work tree archive scanned for credentials before a push.
 const MAX_WORK_SCAN: u64 = 4 * 1024 * 1024 * 1024;
 /// The sandbox image's entry point (deploy/docker/agent.Dockerfile).
@@ -82,6 +97,7 @@ pub struct Names {
     pub work: String,
     pub context: String,
     pub output: String,
+    pub cache: String,
     pub proxy: String,
     pub sandbox: String,
 }
@@ -96,6 +112,7 @@ impl Names {
             work: format!("{prefix}-work"),
             context: format!("{prefix}-context"),
             output: format!("{prefix}-output"),
+            cache: format!("{prefix}-cache"),
             proxy: format!("{prefix}-proxy"),
             sandbox: format!("{prefix}-agent"),
             prefix,
@@ -139,6 +156,9 @@ pub fn sandbox_spec(
             ..Default::default()
         });
     }
+    if task.kind.trusted_checkout() {
+        mounts.push(volume(&names.cache, CACHE_MOUNT, false));
+    }
     let proxy = format!("http://{PROXY_ALIAS}:{PROXY_PORT}");
     let mut env = vec![
         format!("BIGIT_AGENT_BACKEND={backend}"),
@@ -154,6 +174,10 @@ pub fn sandbox_spec(
         "HOME=/tmp/home".to_owned(),
         "LANG=C.UTF-8".to_owned(),
     ];
+    if task.kind.trusted_checkout() {
+        // Package managers and compilers need more room than the tmpfs has.
+        env.extend(CACHE_ENV.map(|(k, dir)| format!("{k}={CACHE_MOUNT}/{dir}")));
+    }
     // The gateway URL, the placeholder and NO_PROXY (never a real credential).
     env.extend(plan.env.iter().cloned());
     let (image, entrypoint) = if cfg.fake_agent {
@@ -635,12 +659,16 @@ impl AgentEnv {
             self.task.backend.as_str(),
             if agent.fake_agent { ", fake agent" } else { "" }
         ));
+        let trusted = self.task.kind.trusted_checkout();
         for v in [
             &self.names.git,
             &self.names.work,
             &self.names.context,
             &self.names.output,
-        ] {
+        ]
+        .into_iter()
+        .chain(trusted.then_some(&self.names.cache))
+        {
             self.docker()
                 .create_volume(VolumeCreateRequest {
                     name: Some(v.clone()),
@@ -660,7 +688,7 @@ impl AgentEnv {
             self.ensure_image(ctx, &agent.image, agent.pull_policy)
                 .await?;
         }
-        let allow = agent.egress_for(self.task.backend.as_str(), self.plan.in_sandbox());
+        let allow = agent.egress_for(self.task.backend.as_str(), self.plan.in_sandbox(), trusted);
         let gateway_cfg = match &self.plan.delivery {
             Delivery::Gateway(g) => Some(g),
             Delivery::InSandbox(_) => None,
@@ -720,6 +748,7 @@ impl AgentEnv {
             } else {
                 String::new()
             },
+            trusted_checkout: self.task.kind.trusted_checkout(),
             branch: self.task.branch.clone(),
             commit_message: String::new(),
             dirs: None,
@@ -798,16 +827,57 @@ impl AgentEnv {
                 "cannot create the sandbox: {e}"
             )));
         }
+        // A chat shows what its agent is doing; other kinds print nothing.
+        let mut steps = None;
+        if self.task.kind.trusted_checkout() {
+            match docker
+                .attach_container(
+                    &name,
+                    Some(AttachContainerOptions {
+                        stdin: false,
+                        stdout: true,
+                        stderr: false,
+                        stream: true,
+                        logs: false,
+                        detach_keys: None,
+                    }),
+                )
+                .await
+            {
+                Ok(attached) => steps = Some(attached.output),
+                Err(e) => {
+                    return Sandboxed::failed(StepResult::System(format!(
+                        "cannot attach to the sandbox: {e}"
+                    )));
+                }
+            }
+        }
         if let Err(e) = docker.start_container(&name, None).await {
             return Sandboxed::failed(StepResult::System(format!("cannot start the sandbox: {e}")));
         }
+        let mut feed = progress::Feed::new(&self.scanner);
+        let mut show = |chunk: LogOutput| {
+            if let LogOutput::StdOut { message } = chunk {
+                ctx.trace.write(feed.push(&message).as_bytes());
+            }
+        };
+        let deadline = tokio::time::sleep(limit);
+        tokio::pin!(deadline);
         let mut wait = docker.wait_container(
             &name,
             Some(WaitContainerOptions {
                 condition: "not-running".to_owned(),
             }),
         );
-        let result = tokio::select! {
+        let result = loop {
+            break tokio::select! {
+            chunk = next_chunk(&mut steps), if steps.is_some() => {
+                match chunk {
+                    Some(chunk) => show(chunk),
+                    None => steps = None,
+                }
+                continue;
+            }
             r = wait.next() => match r {
                 Some(Ok(resp)) => StepResult::Exit(i32::try_from(resp.status_code).unwrap_or(1)),
                 Some(Err(bollard::errors::Error::DockerContainerWaitError { code, .. })) => {
@@ -816,10 +886,18 @@ impl AgentEnv {
                 Some(Err(e)) => StepResult::System(format!("waiting for the sandbox failed: {e}")),
                 None => StepResult::System("the sandbox wait ended without status".into()),
             },
-            _ = tokio::time::sleep(limit) => StepResult::TimedOut,
+            _ = &mut deadline => StepResult::TimedOut,
             _ = ctx.abort.aborted() => StepResult::Aborted,
+            };
         };
         drop(wait);
+        // The last steps can arrive after the exit status.
+        let _ = tokio::time::timeout(Duration::from_secs(2), async {
+            while let Some(chunk) = next_chunk(&mut steps).await {
+                show(chunk);
+            }
+        })
+        .await;
         if matches!(result, StepResult::TimedOut | StepResult::Aborted) {
             let _ = docker
                 .kill_container(
@@ -970,6 +1048,15 @@ Nothing was pushed or sent (failure code: credential_leak).",
             Err(e) => StepResult::System(format!("cannot send the result: {e}")),
         }
     }
+}
+
+type Steps = std::pin::Pin<
+    Box<dyn futures_util::Stream<Item = Result<LogOutput, bollard::errors::Error>> + Send>,
+>;
+
+/// The next chunk of an attached container's output; `None` once it ended or failed.
+async fn next_chunk(steps: &mut Option<Steps>) -> Option<LogOutput> {
+    steps.as_mut()?.next().await?.ok()
 }
 
 /// What a sandbox run left behind.
@@ -1307,6 +1394,30 @@ mod tests {
         // Nothing in the command line either.
         let cmd = format!("{:?}{:?}", body.cmd, body.entrypoint);
         assert!(!cmd.contains(KEY) && !cmd.contains(g.placeholder.expose()));
+    }
+
+    #[test]
+    fn only_chat_gets_a_cache_volume() {
+        let dir = tempfile::tempdir().unwrap();
+        let (cfg, plan) = gateway_plan(dir.path());
+        let names = Names::new("r1", 5, "abc");
+        let mut chat = task(true);
+        chat.kind = Kind::Chat;
+        let body = sandbox_spec(&cfg, "helper:x", &names, &chat, &plan, HashMap::new());
+        let mounts = body.host_config.clone().unwrap().mounts.unwrap();
+        assert_eq!(mounts.len(), 4);
+        assert!(
+            mounts
+                .iter()
+                .any(|m| m.source.as_ref() == Some(&names.cache)
+                    && m.target.as_deref() == Some("/cache"))
+        );
+        assert!(body.env.unwrap().contains(&"GOPATH=/cache/go".to_owned()));
+        // Everything else is as locked down as for the other kinds.
+        let other = sandbox_spec(&cfg, "helper:x", &names, &task(true), &plan, HashMap::new());
+        let (mut a, mut b) = (body.host_config.unwrap(), other.host_config.unwrap());
+        (a.mounts, b.mounts) = (None, None);
+        assert_eq!(a, b);
     }
 
     #[test]

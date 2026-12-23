@@ -41,7 +41,7 @@ pub(super) fn register(app: Router) -> Router {
 
 /// The project and the viewer's level; 404 when the viewer is below Reporter (AI tasks
 /// and settings are not shown to guests or non-members).
-async fn project(a: &Authorized, id: &str) -> Result<db::Project> {
+pub(super) async fn project(a: &Authorized, id: &str) -> Result<db::Project> {
     let (key, path) = match lookup(id)? {
         Lookup::Id(id) => (Some(id), None),
         Lookup::Path(p) => (None, Some(p)),
@@ -61,13 +61,19 @@ async fn project(a: &Authorized, id: &str) -> Result<db::Project> {
     Ok(p)
 }
 
-fn project_view(settings: &Settings, p: &db::Project) -> api::ProjectAiSettings {
+async fn project_view(
+    pool: &PgPool,
+    settings: &Settings,
+    p: &db::Project,
+) -> Result<api::ProjectAiSettings> {
+    let can_chat = service::permitted(settings, p, Kind::Chat).is_ok()
+        && super::chat::may_push(pool, p, &p.default_branch).await?;
     let effective = p
         .ai_backend
         .clone()
         .filter(|b| settings.backends.contains(b))
         .unwrap_or_else(|| settings.default_backend.clone());
-    api::ProjectAiSettings {
+    Ok(api::ProjectAiSettings {
         enabled: p.ai_enabled,
         available: settings.active() && p.ai_enabled,
         backend: p.ai_backend.clone(),
@@ -77,7 +83,8 @@ fn project_view(settings: &Settings, p: &db::Project) -> api::ProjectAiSettings 
         kinds: p.ai_kinds.clone(),
         daily_limit: p.ai_daily_limit,
         user_daily_limit: p.ai_user_daily_limit,
-    }
+        can_chat,
+    })
 }
 
 async fn project_settings(
@@ -86,7 +93,7 @@ async fn project_settings(
 ) -> Result<Json<api::ProjectAiSettings>> {
     let p = project(&a, &id).await?;
     let settings = Settings::load(&a.pool).await?;
-    Ok(Json(project_view(&settings, &p)))
+    project_view(&a.pool, &settings, &p).await.map(Json)
 }
 
 async fn update_project_settings(
@@ -154,7 +161,7 @@ async fn update_project_settings(
         .await
         .map_err(internal)?
         .ok_or(HIDDEN)?;
-    Ok(Json(project_view(&settings, &p)))
+    project_view(&a.pool, &settings, &p).await.map(Json)
 }
 
 fn links(task: &db::Task) -> Vec<api::AiTaskLink> {
@@ -228,7 +235,7 @@ fn view(task: db::Task, users: &HashMap<i64, api::AiUser>) -> api::AiTask {
     }
 }
 
-async fn views(pool: &PgPool, tasks: Vec<db::Task>) -> Result<Vec<api::AiTask>> {
+pub(super) async fn views(pool: &PgPool, tasks: Vec<db::Task>) -> Result<Vec<api::AiTask>> {
     let mut ids: Vec<i64> = tasks.iter().map(|t| t.requested_by).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -327,20 +334,8 @@ async fn list(
             s,
             "queued" | "running" | "succeeded" | "failed" | "canceled"
         )
-    }) || q.kind.as_deref().is_some_and(|k| {
-        !matches!(
-            k,
-            "mr_review"
-                | "mention_answer"
-                | "implement_issue"
-                | "fix_pipeline"
-                | "mr_description"
-                | "release_notes"
-                | "triage"
-                | "ci_convert"
-                | "cve_fix"
-        )
-    }) || q.per_page.is_some_and(|n| !(1..=100).contains(&n))
+    }) || q.kind.as_deref().is_some_and(|k| Kind::parse(k).is_none())
+        || q.per_page.is_some_and(|n| !(1..=100).contains(&n))
         || q.cursor.is_some_and(|c| c <= 0)
     {
         return Err(BAD);
@@ -532,6 +527,7 @@ fn admin_view(s: Settings) -> api::AiSettings {
         project_concurrency: s.project_concurrency,
         timeout_minutes: s.timeout_minutes,
         max_turns: s.max_turns,
+        chat_max_turns: s.chat_max_turns,
     }
 }
 
@@ -563,6 +559,7 @@ async fn update_admin_settings(
         project_concurrency: input.project_concurrency,
         timeout_minutes: input.timeout_minutes,
         max_turns: input.max_turns,
+        chat_max_turns: input.chat_max_turns,
     };
     if !settings.valid() {
         return Err(BAD);

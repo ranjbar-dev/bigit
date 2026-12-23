@@ -6141,6 +6141,221 @@
         }
       }
     },
+    "/api/v1/projects/{id}/ai/chats": {
+      "get": {
+        "tags": [],
+        "operationId": "ai_chats",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Chats with a smaller id (keyset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first; `X-Next-Cursor` when there are more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiChat"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not found or no access (Reporter+)"
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_ai_chat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendAiChatMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new chat with its first turn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "The viewer may not push to the default branch, or AI or the chat kind is off"
+          },
+          "404": {
+            "description": "Not found or no access"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "422": {
+            "description": "The repository is empty"
+          },
+          "429": {
+            "description": "Quota reached or too many tasks running"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/chats/{chat_id}": {
+      "get": {
+        "tags": [],
+        "operationId": "ai_chat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or no access (Reporter+)"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/chats/{chat_id}/messages": {
+      "post": {
+        "tags": [],
+        "operationId": "send_ai_chat_message",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendAiChatMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "The viewer may not push to the default branch, or AI or the chat kind is off"
+          },
+          "404": {
+            "description": "Not found or no access"
+          },
+          "409": {
+            "description": "The chat still works on its last message, or the project is archived"
+          },
+          "422": {
+            "description": "The repository is empty"
+          },
+          "429": {
+            "description": "Quota reached or too many tasks running"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/ai/settings": {
       "get": {
         "tags": [],
@@ -6244,7 +6459,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert or cve_fix",
+            "description": "mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert, cve_fix or chat",
             "required": false,
             "schema": {
               "type": "string"
@@ -24689,6 +24904,184 @@
         },
         "additionalProperties": false
       },
+      "AiChat": {
+        "type": "object",
+        "description": "A conversation of a project's AI chat.",
+        "required": [
+          "id",
+          "project_id",
+          "title",
+          "created_by",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/AiUser"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "description": "The newest turn's task status: `queued`, `running`, `succeeded`, `failed` or\n`canceled`."
+          },
+          "title": {
+            "type": "string",
+            "description": "The start of the first message."
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiChatDetail": {
+        "type": "object",
+        "description": "A conversation with its newest turns, oldest first.",
+        "required": [
+          "chat",
+          "turns",
+          "truncated"
+        ],
+        "properties": {
+          "chat": {
+            "$ref": "#/components/schemas/AiChat"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Older turns exist that are not listed."
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiChatTurn"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiChatJob": {
+        "type": "object",
+        "description": "A manual or failed job of the pipeline a chat's commit started.",
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "status",
+          "manual",
+          "allow_failure"
+        ],
+        "properties": {
+          "allow_failure": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Runs only when a person starts it (`POST /projects/{id}/jobs/{job_id}/play`)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiChatPipeline": {
+        "type": "object",
+        "description": "The pipeline of a chat's commit.",
+        "required": [
+          "id",
+          "status",
+          "jobs"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiChatJob"
+            },
+            "description": "The manual jobs, and the jobs that failed, in pipeline order."
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiChatTurn": {
+        "type": "object",
+        "description": "One message and its answer.",
+        "required": [
+          "task",
+          "fix_attempt"
+        ],
+        "properties": {
+          "commit_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit on the default branch, when files were changed."
+          },
+          "commit_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fix_attempt": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 for a message somebody wrote; 1 to 3 for an automatic repair of a failed pipeline."
+          },
+          "pipeline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AiChatPipeline",
+                "description": "Null until the commit's pipeline exists (or when the project has none)."
+              }
+            ]
+          },
+          "reply_html": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reply, rendered and sanitized."
+          },
+          "task": {
+            "$ref": "#/components/schemas/AiTask",
+            "description": "The task that answers the message (`instructions`). Its log, cancel and retry\nendpoints work as for every task."
+          }
+        },
+        "additionalProperties": false
+      },
       "AiResult": {
         "type": "object",
         "description": "Body of `PUT /api/v1/runner/jobs/{id}/ai_result` (`JOB-TOKEN`: the AI job token).",
@@ -24836,7 +25229,8 @@
           "backends",
           "project_concurrency",
           "timeout_minutes",
-          "max_turns"
+          "max_turns",
+          "chat_max_turns"
         ],
         "properties": {
           "backends": {
@@ -24845,6 +25239,11 @@
               "type": "string"
             },
             "description": "Backends the agent runners offer (`claude`, `codex`)."
+          },
+          "chat_max_turns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Turns the CLI may take for one chat message (1 to 500)."
           },
           "default_backend": {
             "type": "string",
@@ -32017,7 +32416,8 @@
           "effective_backend",
           "backends",
           "auto_review",
-          "kinds"
+          "kinds",
+          "can_chat"
         ],
         "properties": {
           "auto_review": {
@@ -32041,6 +32441,10 @@
               "type": "string"
             },
             "description": "Backends a request may choose."
+          },
+          "can_chat": {
+            "type": "boolean",
+            "description": "The viewer can write in the AI chat: AI is available, the `chat` kind is allowed and\nthe viewer may push to the default branch."
           },
           "daily_limit": {
             "type": [
@@ -33721,6 +34125,27 @@
           },
           "web_url": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SendAiChatMessage": {
+        "type": "object",
+        "description": "A message to the AI chat.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "backend": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` or `codex` (default: the project's backend)."
+          },
+          "message": {
+            "type": "string",
+            "description": "At most 16000 bytes."
           }
         },
         "additionalProperties": false

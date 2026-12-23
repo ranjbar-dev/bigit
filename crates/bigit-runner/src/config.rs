@@ -199,6 +199,11 @@ pub struct AgentConfig {
     /// link-local (cloud metadata) and unspecified addresses are never reachable.
     #[serde(default)]
     pub egress_allow_private: Vec<String>,
+    /// `host:port` destinations a chat task may reach besides `egress_allow`, to install
+    /// packages and run the project's tests (default: the public package registries; an
+    /// empty list turns this off). Other kinds never get them.
+    #[serde(default = "default_chat_egress")]
+    pub chat_egress_allow: Vec<String>,
     /// Sandbox memory limit (default 4g).
     #[serde(default = "default_agent_memory")]
     pub memory: ByteSize,
@@ -233,6 +238,25 @@ fn default_agent_pids() -> i64 {
     512
 }
 
+/// npm, PyPI, crates.io, Go and Packagist (whose archives GitHub serves).
+fn default_chat_egress() -> Vec<String> {
+    [
+        "registry.npmjs.org:443",
+        "registry.yarnpkg.com:443",
+        "pypi.org:443",
+        "files.pythonhosted.org:443",
+        "index.crates.io:443",
+        "static.crates.io:443",
+        "proxy.golang.org:443",
+        "sum.golang.org:443",
+        "repo.packagist.org:443",
+        "api.github.com:443",
+        "codeload.github.com:443",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
 impl Default for AgentConfig {
     fn default() -> Self {
         AgentConfig {
@@ -247,6 +271,7 @@ impl Default for AgentConfig {
             allow_credential_in_sandbox: false,
             egress_allow: Vec::new(),
             egress_allow_private: Vec::new(),
+            chat_egress_allow: default_chat_egress(),
             memory: default_agent_memory(),
             cpus: default_agent_cpus(),
             pids_limit: default_agent_pids(),
@@ -347,6 +372,7 @@ impl AgentConfig {
             .egress_allow
             .iter()
             .chain(&self.egress_allow_private)
+            .chain(&self.chat_egress_allow)
             .find(|e| !valid_egress(e))
         {
             return Err(format!(
@@ -364,9 +390,10 @@ impl AgentConfig {
     }
 
     /// The destinations a task on `backend` may reach through the egress proxy: the
-    /// operator's `egress_allow`, plus the provider's own hosts only when the CLI's login
-    /// runs inside the sandbox (`login_in_sandbox`, unsafe mode).
-    pub fn egress_for(&self, backend: &str, login_in_sandbox: bool) -> Vec<String> {
+    /// operator's `egress_allow`, `chat_egress_allow` for a kind with a trusted checkout
+    /// (`trusted`), and the provider's own hosts only when the CLI's login runs inside the
+    /// sandbox (`login_in_sandbox`, unsafe mode).
+    pub fn egress_for(&self, backend: &str, login_in_sandbox: bool, trusted: bool) -> Vec<String> {
         let mut out: Vec<String> = if login_in_sandbox && !self.fake_agent {
             sandbox_login_hosts(backend)
                 .iter()
@@ -375,7 +402,8 @@ impl AgentConfig {
         } else {
             Vec::new()
         };
-        for e in &self.egress_allow {
+        let chat = self.chat_egress_allow.iter().filter(|_| trusted);
+        for e in self.egress_allow.iter().chain(chat) {
             if !out.contains(e) {
                 out.push(e.clone());
             }
@@ -1191,12 +1219,21 @@ volumes = []                    # never /var/run/docker.sock
         assert!(!agent.allow_credential_in_sandbox);
         // With the gateway the sandbox never reaches a provider host directly.
         assert_eq!(
-            agent.egress_for("claude", false),
+            agent.egress_for("claude", false, false),
             vec!["registry.npmjs.org:443".to_owned()]
         );
+        // Chat tasks also reach the package registries, unless the operator says no.
+        let chat = agent.egress_for("claude", false, true);
+        assert!(chat.contains(&"pypi.org:443".to_owned()), "{chat:?}");
+        assert!(!chat.iter().any(|h| h.contains("anthropic")), "{chat:?}");
+        let closed = AgentConfig {
+            chat_egress_allow: Vec::new(),
+            ..agent.clone()
+        };
+        assert_eq!(closed.egress_for("claude", false, true).len(), 1);
         // Only the unsafe in-sandbox login gets them.
         assert_eq!(
-            agent.egress_for("claude", true),
+            agent.egress_for("claude", true, false),
             vec![
                 "api.anthropic.com:443".to_owned(),
                 "platform.claude.com:443".to_owned(),
@@ -1221,9 +1258,11 @@ volumes = []                    # never /var/run/docker.sock
             "::1:443",
             "host-.example:443",
         ] {
-            let text = base.clone()
-                + &format!("[runners.agent]\nfake_agent = true\negress_allow = [\"{bad}\"]\n");
-            assert!(Config::parse(&text).unwrap().validate().is_err(), "{bad}");
+            for key in ["egress_allow", "chat_egress_allow"] {
+                let text = base.clone()
+                    + &format!("[runners.agent]\nfake_agent = true\n{key} = [\"{bad}\"]\n");
+                assert!(Config::parse(&text).unwrap().validate().is_err(), "{bad}");
+            }
         }
         let text = base + "[runners.agent]\nbackends = [\"gpt\"]\nfake_agent = true\n";
         assert!(Config::parse(&text).unwrap().validate().is_err());

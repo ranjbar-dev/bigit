@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # bigit-agent-run: runs one AI task's CLI inside the agent sandbox (docs/AI_AGENTS.md §4).
 #
 # The runner starts this as uid 10001 with a read-only root, no capabilities, a tmpfs
@@ -14,7 +14,8 @@
 # (BIGIT_AGENT_CREDENTIAL=login); it is copied to the tmpfs because the CLI refreshes it.
 #
 # The CLI's final message goes to /output; the runner validates it. Nothing the CLI
-# prints is kept in the job log.
+# prints is kept in the job log, except in a chat (BIGIT_AGENT_KIND=chat): there
+# bigit-agent-stream prints one line per step, which the runner checks and shows.
 set -eu
 umask 077
 
@@ -24,9 +25,15 @@ turns="${BIGIT_AGENT_MAX_TURNS:-40}"
 prompt=/context/prompt.md
 out=/output
 credential="${BIGIT_AGENT_CREDENTIAL:-gateway}"
+kind="${BIGIT_AGENT_KIND:-}"
 login="/run/bigit-agent/config/$backend"
 
 mkdir -p "$HOME"
+if [ "$kind" = chat ]; then
+    # Without it a failed CLI behind the pipe would look like a success.
+    set -o pipefail
+    mkdir -p "${TMPDIR:-/tmp}"
+fi
 cd /work
 
 case "$backend" in
@@ -49,7 +56,21 @@ claude)
         mode=default
     fi
     # The checkout holds no instruction or settings files (the helper withholds them);
-    # these flags also keep the CLI from loading any from the work tree.
+    # these flags also keep the CLI from loading any from the work tree. (A chat's
+    # checkout has CLAUDE.md and AGENTS.md; the prompt says to read them.)
+    if [ "$kind" = chat ]; then
+        claude -p \
+            --setting-sources user \
+            --strict-mcp-config \
+            --output-format stream-json \
+            --verbose \
+            --max-turns "$turns" \
+            --permission-mode "$mode" \
+            --allowedTools "$tools" \
+            --disallowedTools "WebFetch,WebSearch" \
+            <"$prompt" 2>"$out/cli.err" | bigit-agent-stream claude "$out"
+        exit
+    fi
     exec claude -p \
         --setting-sources user \
         --strict-mcp-config \
@@ -88,6 +109,19 @@ EOF
         sandbox=workspace-write
     else
         sandbox=read-only
+    fi
+    if [ "$kind" = chat ]; then
+        # The container is the sandbox: Codex's own one would cut off the package
+        # registries that the runner allows.
+        codex exec \
+            -c project_doc_max_bytes=0 \
+            --json \
+            --skip-git-repo-check \
+            --sandbox danger-full-access \
+            --cd /work \
+            --output-last-message "$out/last-message.txt" \
+            - <"$prompt" 2>"$out/cli.err" | bigit-agent-stream codex "$out"
+        exit
     fi
     # As for Claude: no AGENTS.md from the work tree.
     exec codex exec \

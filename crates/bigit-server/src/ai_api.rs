@@ -40,6 +40,8 @@ pub struct AiSettings {
     pub timeout_minutes: i64,
     /// Conversation turns the CLI may take (1 to 200).
     pub max_turns: i64,
+    /// Turns the CLI may take for one chat message (1 to 500).
+    pub chat_max_turns: i64,
 }
 
 /// A project's AI settings (Settings → AI).
@@ -65,6 +67,9 @@ pub struct ProjectAiSettings {
     pub daily_limit: Option<i32>,
     /// Tasks per user per day in this project (null: the instance limit).
     pub user_daily_limit: Option<i32>,
+    /// The viewer can write in the AI chat: AI is available, the `chat` kind is allowed and
+    /// the viewer may push to the default branch.
+    pub can_chat: bool,
 }
 
 /// Change a project's AI settings (Maintainer). Omitted fields keep their value.
@@ -191,6 +196,83 @@ pub struct AiTask {
     pub created_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+}
+
+/// A conversation of a project's AI chat.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChat {
+    pub id: i64,
+    pub project_id: i64,
+    /// The start of the first message.
+    pub title: String,
+    pub created_by: AiUser,
+    /// The newest turn's task status: `queued`, `running`, `succeeded`, `failed` or
+    /// `canceled`.
+    pub status: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// A manual or failed job of the pipeline a chat's commit started.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatJob {
+    pub id: i64,
+    pub name: String,
+    pub stage: String,
+    pub status: String,
+    /// Runs only when a person starts it (`POST /projects/{id}/jobs/{job_id}/play`).
+    pub manual: bool,
+    pub allow_failure: bool,
+}
+
+/// The pipeline of a chat's commit.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatPipeline {
+    pub id: i64,
+    pub status: String,
+    /// The manual jobs, and the jobs that failed, in pipeline order.
+    pub jobs: Vec<AiChatJob>,
+}
+
+/// One message and its answer.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatTurn {
+    /// The task that answers the message (`instructions`). Its log, cancel and retry
+    /// endpoints work as for every task.
+    pub task: AiTask,
+    /// 0 for a message somebody wrote; 1 to 3 for an automatic repair of a failed pipeline.
+    pub fix_attempt: i16,
+    /// The reply, rendered and sanitized.
+    pub reply_html: Option<String>,
+    /// The commit on the default branch, when files were changed.
+    pub commit_sha: Option<String>,
+    pub commit_title: Option<String>,
+    /// Null until the commit's pipeline exists (or when the project has none).
+    pub pipeline: Option<AiChatPipeline>,
+}
+
+/// A conversation with its newest turns, oldest first.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatDetail {
+    pub chat: AiChat,
+    pub turns: Vec<AiChatTurn>,
+    /// Older turns exist that are not listed.
+    pub truncated: bool,
+}
+
+/// A message to the AI chat.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SendAiChatMessage {
+    /// At most 16000 bytes.
+    pub message: String,
+    /// `claude` or `codex` (default: the project's backend).
+    pub backend: Option<String>,
 }
 
 /// Tasks per day, project, user and kind.
@@ -346,7 +428,7 @@ endpoint!(
         (
             "kind" = Option<String>,
             Query,
-            description = "mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert or cve_fix"
+            description = "mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert, cve_fix or chat"
         ),
         ("target_type" = Option<String>, Query),
         ("target_id" = Option<i64>, Query),
@@ -413,6 +495,91 @@ endpoint!(
         ),
         (status = 404, description = "Not found or no access"),
         (status = 409, description = "The task has not finished"),
+        (
+            status = 429,
+            description = "Quota reached or too many tasks running"
+        )
+    )
+);
+endpoint!(
+    ai_chats,
+    get,
+    "/api/v1/projects/{id}/ai/chats",
+    params(
+        ("id" = String, Path),
+        ("cursor" = Option<i64>, Query, description = "Chats with a smaller id (keyset)"),
+        ("per_page" = Option<i64>, Query)
+    ),
+    responses(
+        (
+            status = 200,
+            body = [AiChat],
+            description = "Newest first; `X-Next-Cursor` when there are more"
+        ),
+        (status = 400, description = "Invalid input"),
+        (status = 404, description = "Not found or no access (Reporter+)")
+    )
+);
+endpoint!(
+    create_ai_chat,
+    post,
+    "/api/v1/projects/{id}/ai/chats",
+    params(("id" = String, Path)),
+    request_body = SendAiChatMessage,
+    responses(
+        (
+            status = 201,
+            body = AiChatDetail,
+            description = "The new chat with its first turn"
+        ),
+        (status = 400, description = "Invalid input"),
+        (
+            status = 403,
+            description =
+                "The viewer may not push to the default branch, or AI or the chat kind is off"
+        ),
+        (status = 404, description = "Not found or no access"),
+        (status = 409, description = "Archived project"),
+        (status = 422, description = "The repository is empty"),
+        (
+            status = 429,
+            description = "Quota reached or too many tasks running"
+        )
+    )
+);
+endpoint!(
+    ai_chat,
+    get,
+    "/api/v1/projects/{id}/ai/chats/{chat_id}",
+    params(("id" = String, Path), ("chat_id" = i64, Path)),
+    responses(
+        (status = 200, body = AiChatDetail),
+        (
+            status = 404,
+            description = "Not found or no access (Reporter+)"
+        )
+    )
+);
+endpoint!(
+    send_ai_chat_message,
+    post,
+    "/api/v1/projects/{id}/ai/chats/{chat_id}/messages",
+    params(("id" = String, Path), ("chat_id" = i64, Path)),
+    request_body = SendAiChatMessage,
+    responses(
+        (status = 201, body = AiChatDetail),
+        (status = 400, description = "Invalid input"),
+        (
+            status = 403,
+            description =
+                "The viewer may not push to the default branch, or AI or the chat kind is off"
+        ),
+        (status = 404, description = "Not found or no access"),
+        (
+            status = 409,
+            description = "The chat still works on its last message, or the project is archived"
+        ),
+        (status = 422, description = "The repository is empty"),
         (
             status = 429,
             description = "Quota reached or too many tasks running"
@@ -502,6 +669,10 @@ endpoint!(
         ai_task_log,
         cancel_ai_task,
         retry_ai_task,
+        ai_chats,
+        create_ai_chat,
+        ai_chat,
+        send_ai_chat_message,
         admin_ai_settings,
         update_admin_ai_settings,
         admin_ai_usage,
@@ -515,6 +686,12 @@ endpoint!(
         AiTaskLink,
         AiUser,
         AiTask,
+        AiChat,
+        AiChatJob,
+        AiChatPipeline,
+        AiChatTurn,
+        AiChatDetail,
+        SendAiChatMessage,
         AiUsageRow,
         AiRunner,
         AiUsage,

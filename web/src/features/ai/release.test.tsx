@@ -26,6 +26,7 @@ const settings = (
   auto_review: false,
   backends: ["claude"],
   effective_backend: "claude",
+  can_chat: false,
   kinds: [...AI_KINDS],
   ...extra,
 });

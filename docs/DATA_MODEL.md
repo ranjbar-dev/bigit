@@ -354,31 +354,36 @@ indexes: users_admin_username/_name/_email (lower(..) text_pattern_ops, every st
 The search index entry of the user is re-queued (`search_enqueue('user', id)`) and dropped by the indexer.
 
 ## AI assist
-Migration `20261214080000_ai.sql`.
+Migrations `20261214080000_ai.sql`, `20261223120000_ai_chat.sql`.
 ```
 users: one system row `bigit-bot` (is_bot, no password, e-mail bigit-bot@bots.invalid) with a
        user namespace; trigger ai_bot_guard keeps it from being renamed, deleted, made admin
        or given a password, and reserves the name; members_ai_bot_guard keeps it out of
        members. ai_bot_id() returns its id.
-projects + ai_enabled bool default false, ai_kinds text[] (default: all nine kinds),
+projects + ai_enabled bool default false, ai_kinds text[] (default: all ten kinds),
            ai_daily_limit int null (1..10000), ai_user_daily_limit int null (1..10000)
            (ai_backend and ai_auto_review exist since M1)
 instance_settings key 'ai': {enabled, paused, default_backend, backends, runner_tag,
            project_daily_limit, user_daily_limit, instance_daily_limit,
-           project_concurrency, timeout_minutes, max_turns}
+           project_concurrency, timeout_minutes, max_turns, chat_max_turns}
 ai_tasks(id, project_id → projects cascade,
          kind ('mr_review'|'mention_answer'|'implement_issue'|'fix_pipeline'|
-               'mr_description'|'release_notes'|'triage'|'ci_convert'|'cve_fix'),
+               'mr_description'|'release_notes'|'triage'|'ci_convert'|'cve_fix'|'chat'),
          backend ('claude'|'codex'), requested_by → users, trigger ('api'|'mention'|'auto'),
          target_type ('merge_request'|'issue'|'ci_job'|'project'|'image_scan'), target_id,
          note_id null, discussion_id null (the triggering comment),
-         input jsonb (request parameters, ≤ 256 KiB), prompt_text null (≤ 4 KiB),
+         input jsonb (request parameters, ≤ 256 KiB), prompt_text null (≤ 4 KiB; chat ≤ 16 KiB),
          status ('queued'|'running'|'succeeded'|'failed'|'canceled'), error null (fixed text),
          pipeline_id null, ci_job_id null unique, branch null ('ai/…'),
          result jsonb null (≤ 1 MiB), links jsonb, merge_request_id null,
          cost_usd numeric(12,6) null, tokens_in bigint null, tokens_out bigint null,
          duration_ms bigint null, retried_from_id null,
+         chat_id → ai_chats null (set iff kind 'chat'), pushed_sha null (the commit on the
+         default branch), fix_of_id → ai_tasks null (the turn this repair follows),
+         fix_attempt smallint 0..3 (0: a person's message),
          created_at, updated_at, started_at null, finished_at null  -- set iff finished)
+ai_chats(id, project_id → projects cascade, created_by → users, title, created_at,
+         updated_at)  -- a conversation; its turns are the ai_tasks with its chat_id
 repository_tokens.kind + 'ai_job': owned by bigit-bot, job_id required, scopes only
          read_repository / write_repository. Accepted only by repository_tokens::resolve
          (while its agent job runs) and the runner trace/state/ai_result endpoints.
@@ -388,7 +393,9 @@ ci_pipelines.source 'ai' / ci_jobs.executor_kind 'agent': AI pipelines write no 
 Indexes: `ai_tasks(project_id, id desc)` (lists), `(project_id, created_at)`,
 `(requested_by, created_at)`, `(created_at)` (daily quotas), partial
 `(project_id) where status in ('queued','running')` (concurrency), unique `(ci_job_id)`,
-`(target_type, target_id, id desc)`. Quotas are counted from `ai_tasks`, not stored.
+`(target_type, target_id, id desc)`, partial `(chat_id, id desc)`, `(project_id, pushed_sha)`,
+unique `(chat_id) where status in ('queued','running')` (one turn at a time) and unique
+`(fix_of_id)` (one repair per turn); `ai_chats(project_id, id desc)`, `(created_by)`. Quotas are counted from `ai_tasks`, not stored.
 
 ## Indexes (non-exhaustive)
 Query rules (see `ARCHITECTURE.md` §12): every hot query has a supporting index verified with `EXPLAIN`, lists use keyset pagination on an indexed `(sort_key, id)` pair, and per-project counters are stored, not counted on read.

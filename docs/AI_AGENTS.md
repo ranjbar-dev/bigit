@@ -16,6 +16,7 @@ BGit has no LLM of its own. It drives the **Claude Code CLI** (`claude`) and the
 | `triage` | `@bigit-bot triage` or a button | Suggested labels and possible duplicates, shown as a suggestion the user accepts |
 | `ci_convert` | The CI editor's "Convert from GitLab/GitHub Actions" | A `.bigit-ci.yml` proposal, validated with `/ci/lint` before it is shown |
 | `cve_fix` | "Fix with AI" on a registry scan finding | A draft MR that bumps the base image or dependency |
+| `chat` | A message in the project's AI chat (§6), or a failed pipeline of a chat's commit | A reply and, when files changed, a commit on the default branch **as the person who asked** |
 
 Backend selection: the request override, then `projects.ai_backend`, then the instance default. Both backends must offer the same capabilities, and each feature has its own prompt template in `crates/bigit-server/src/ai/prompts/*.md`.
 
@@ -62,6 +63,7 @@ control or bidi-override characters, limits per field.
 | `release_notes` | `{notes}` |
 | `triage` | `{labels: [string], duplicates: [{iid, reason}], summary}` |
 | `ci_convert` | `{yaml, notes}` |
+| `chat` | `{reply, commit_message?}` (the change itself is the pushed commit) |
 
 ### 2.2 Applying results (server)
 - The submission must come with the job's own live AI token; a finished, canceled or
@@ -119,6 +121,7 @@ anthropic_api_key_file = "/etc/bigit-runner/anthropic-api-key"    # claude: API 
 openai_api_key_file = "/etc/bigit-runner/openai-api-key"          # codex: API key
 egress_allow = []                 # extra public host:port, e.g. "registry.npmjs.org:443"
 egress_allow_private = []         # host:port that may resolve to a private address
+# chat_egress_allow = [...]       # chat only (§6); default: npm, PyPI, crates.io, Go, Packagist
 memory = "4g"
 cpus = "2"
 pids_limit = 512
@@ -248,7 +251,7 @@ All repository content, issue and MR text, comments, job logs and files are untr
    pause switch. Admin settings changes are audited (`ai.settings`).
 8. **Audit:** `ai.task_create`, `ai.task_succeeded`, `ai.task_failed`, `ai.task_cancel`,
    `ai.settings`, `project.ai_settings`, plus cost, tokens and duration on `ai_tasks`.
-9. **Human in the loop:** AI merge requests are always drafts by `bigit-bot`; normal
+9. **Human in the loop** (every kind but `chat`, §6)**:** AI merge requests are always drafts by `bigit-bot`; normal
    protected-branch rules apply; the bot can never approve, merge, close, change settings,
    add members or edit others' content.
 10. **Errors:** a task's `error` is fixed text written by BGit, never agent output.
@@ -328,3 +331,68 @@ bot writes nothing.
 - Project settings → AI: enable, backend, auto-review on/off, allowed kinds, and per-project quotas.
 - Admin → AI: global enable and pause, default backend, agent runner status, usage table (tasks per day, per user, per project, cost if reported).
 - AI tasks list per project: status, kind, trigger, links to the log and output.
+
+## 6. AI chat
+`/<project>/-/ai/chat`: a conversation like the Claude Code or Codex CLI. The member asks for
+a change; the agent makes it; BGit commits it to the default branch and the project's own
+pipeline builds and deploys it. **Nobody reviews the change in between.** That is the point of
+the feature, and why it differs from every other kind.
+
+```
+message ─▶ may the member push to the default branch? ─▶ ai_tasks row (kind chat, chat_id)
+        ─▶ agent job in the sandbox (as §2) ─▶ pushed to ai/chat-<chat id> by bigit-bot
+        ─▶ server: may the member still push? squash onto the current default branch,
+           author and committer = the member, trailers AI-Chat and Co-authored-by
+        ─▶ the normal push: events, webhooks, pipeline as the member
+        ─▶ pipeline or manual job failed ─▶ repair turn (at most 3 in a row)
+```
+
+### 6.1 What stays the same
+The agent has no more power than in §4. Its token pushes only to the chat's `ai/` branch, it
+gets no CI variables and no credentials, its output is validated twice, the leak check runs,
+and quotas, pause, audit and the kill switch apply. The commit to the default branch is made
+by the **server**, through the check that applies to the member's own web edits
+(`Policy::ServerCommit`): push access level, required approvals (any: refused), archived
+project. The right is checked when the message is sent, when the job is dispatched and again
+when the commit is made; the last check decides.
+
+### 6.2 What differs, only for `chat` (`Kind::trusted_checkout`)
+- **The message is an instruction**, not data. It sits in `<member_message id="<nonce>">`;
+  repository content and logs stay fenced, and neither can forge that tag (`prompts/chat.md`,
+  `prompts/system_chat.md`).
+- **`CLAUDE.md` and `AGENTS.md` stay in the checkout** and the prompt says to follow them.
+  Settings, hooks, MCP servers and skills (`.claude/`, `.codex/`, `.agents/`, `.mcp.json`) and
+  sensitive files are still withheld.
+- **Package registries are reachable** (`[runners.agent] chat_egress_allow`, default npm, PyPI,
+  crates.io, Go and Packagist with GitHub's archives), so the agent can install, build and
+  test. `chat_egress_allow = []` turns it off. A volume at `/cache` holds downloads; it is
+  removed with the job.
+- **Live steps.** The sandbox prints one line per step (`agent-stream.mjs`); the runner
+  validates, redacts, bounds and leak-checks each before it reaches the job log
+  (`agent/progress.rs`).
+- `chat_max_turns` (Admin → AI, default 200) replaces `max_turns`.
+
+### 6.3 Deployment
+BGit does not deploy by itself: pushing starts the project's pipeline, and automatic jobs run
+as usual. The chat lists the pipeline's **manual** jobs with a Run button. Only a person starts
+them, through the CI job endpoint and its checks; the agent and the server never do.
+
+### 6.4 Repairs
+When the pipeline of a chat's commit fails, or a manual job of it does, a turn starts on its
+own with the failed jobs and the end of their logs (redacted, fenced). It runs as the member
+who wrote the last message, with their current rights. No repair starts when:
+- three in a row were tried,
+- somebody has written in the chat since,
+- the failure is not one that code can fix (lost runner, unpicked job, canceled),
+- only a job whose name contains `rollback` failed: a new commit would undo what the person
+  is trying to do, or
+- a quota is reached or AI was turned off.
+
+### 6.5 Remaining risk
+Someone who may push to the default branch can already run code in the project's pipelines
+with its CI variables. The chat adds that text the agent reads (code, dependencies, job logs)
+could steer what gets committed in that member's name, unreviewed, and that a steered agent
+could send the project's source to a package registry. The prompt lowers this risk; it does
+not remove it. To limit it: protect the default branch so that few people may push, require
+approvals on it (this turns chat commits off), keep deployment jobs manual, set
+`chat_egress_allow = []`, or leave `chat` out of the project's allowed tasks.

@@ -86,7 +86,20 @@ pub(crate) async fn apply(pool: &PgPool, task: &db::Task, input: api::AiResult) 
     if locked.status != "running" {
         return Err(CONFLICT);
     }
-    let applied = match write(&mut tx, pool, &locked, kind, bot, output, pushed).await {
+    // Set when a chat turn put a commit on the default branch.
+    let mut committed = None;
+    let written = write(
+        &mut tx,
+        pool,
+        &locked,
+        kind,
+        bot,
+        output,
+        pushed,
+        &mut committed,
+    )
+    .await;
+    let applied = match written {
         Ok(a) => a,
         Err(Rejected(msg)) => {
             drop(tx);
@@ -111,6 +124,11 @@ pub(crate) async fn apply(pool: &PgPool, task: &db::Task, input: api::AiResult) 
     )
     .await
     .map_err(internal)?;
+    if let Some(sha) = &committed {
+        bigit_db::ai_chat::set_pushed(&mut tx, locked.id, sha)
+            .await
+            .map_err(internal)?;
+    }
     if let Some(job) = locked.ci_job_id {
         db::revoke_git(&mut tx, job).await.map_err(internal)?;
     }
@@ -121,7 +139,8 @@ pub(crate) async fn apply(pool: &PgPool, task: &db::Task, input: api::AiResult) 
         "ai.task_succeeded",
         "project",
         Some(locked.project_id),
-        json!({"task_id": locked.id, "kind": locked.kind, "merge_request_id": applied.merge_request}),
+        json!({"task_id": locked.id, "kind": locked.kind, "merge_request_id": applied.merge_request,
+            "commit_sha": committed}),
     )
     .await
     .map_err(internal)?;
@@ -131,6 +150,9 @@ pub(crate) async fn apply(pool: &PgPool, task: &db::Task, input: api::AiResult) 
         kind = kind.as_str(),
         "ai result applied"
     );
+    if let Some(sha) = &committed {
+        chat::published(pool, &locked, sha).await;
+    }
     Ok("succeeded".into())
 }
 
@@ -153,6 +175,7 @@ fn link(kind: &str, id: i64, iid: Option<i64>, discussion: Option<i64>) -> Value
     json!({"type": kind, "id": id, "iid": iid, "discussion_id": discussion, "name": null})
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn write(
     tx: &mut PgConnection,
     pool: &PgPool,
@@ -161,6 +184,7 @@ async fn write(
     bot: i64,
     output: Output,
     pushed: Option<String>,
+    committed: &mut Option<String>,
 ) -> std::result::Result<Applied, Rejected> {
     let p = db::project(pool, task.requested_by, task.project_id)
         .await
@@ -187,6 +211,17 @@ async fn write(
                 return Err(Rejected("The agent made no changes."));
             };
             draft_mr(tx, pool, task, &p, bot, kind, change, sha).await
+        }
+        Output::Chat(reply) => {
+            let done = chat::publish(pool, task, &p, reply, pushed)
+                .await
+                .map_err(Rejected)?;
+            *committed = done.sha;
+            Ok(Applied {
+                links: Vec::new(),
+                merge_request: None,
+                result: done.result,
+            })
         }
         Output::Description(d) => description(tx, pool, task, &p, bot, d).await,
         Output::ReleaseNotes(n) => Ok(Applied {

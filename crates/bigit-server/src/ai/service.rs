@@ -46,17 +46,17 @@ pub(crate) struct Origin {
 }
 
 /// A resolved target: where the agent's checkout comes from and what it is about.
-struct Target {
-    target_type: &'static str,
-    target_id: i64,
-    ref_name: String,
-    tag: bool,
-    sha: String,
-    branch: Option<String>,
-    input: Value,
+pub(super) struct Target {
+    pub target_type: &'static str,
+    pub target_id: i64,
+    pub ref_name: String,
+    pub tag: bool,
+    pub sha: String,
+    pub branch: Option<String>,
+    pub input: Value,
 }
 
-fn text_ok(s: &str, max: usize) -> bool {
+pub(super) fn text_ok(s: &str, max: usize) -> bool {
     s.len() <= max
         && !s
             .chars()
@@ -90,7 +90,7 @@ async fn any_ref(project: i64, name: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
-async fn default_head(p: &db::Project) -> Result<(String, String)> {
+pub(super) async fn default_head(p: &db::Project) -> Result<(String, String)> {
     let sha = branch_head(p.id, &p.default_branch)
         .await?
         .ok_or(UNPROCESSABLE)?;
@@ -429,13 +429,13 @@ async fn pipeline(
 
 fn refused(r: db::Refused) -> Status {
     match r {
-        db::Refused::BranchBusy => CONFLICT,
+        db::Refused::BranchBusy | db::Refused::ChatBusy => CONFLICT,
         _ => Status::TOO_MANY_REQUESTS,
     }
 }
 
 /// Whether AI may run in the project for `user` and `kind` (no quota check).
-fn permitted(settings: &Settings, p: &db::Project, kind: Kind) -> Result<()> {
+pub(super) fn permitted(settings: &Settings, p: &db::Project, kind: Kind) -> Result<()> {
     // AI tasks are not shown below Reporter: hidden there, refused for Reporters.
     if p.level < REPORTER {
         return Err(HIDDEN);
@@ -452,7 +452,7 @@ fn permitted(settings: &Settings, p: &db::Project, kind: Kind) -> Result<()> {
     Ok(())
 }
 
-async fn throttle(pool: &PgPool, user: i64) -> Result<()> {
+pub(super) async fn throttle(pool: &PgPool, user: i64) -> Result<()> {
     let key = bigit_crypto::digest(&format!("ai-task|user|{user}"));
     let window = bigit_db::identity::throttle(
         pool,
@@ -488,7 +488,7 @@ fn quota(settings: &Settings, p: &db::Project) -> db::Quota {
 
 /// Creates the task, its pipeline and agent job inside `conn`'s transaction.
 #[allow(clippy::too_many_arguments)]
-async fn insert(
+pub(super) async fn insert(
     conn: &mut PgConnection,
     settings: &Settings,
     p: &db::Project,
@@ -498,6 +498,7 @@ async fn insert(
     r: &Request,
     origin: Origin,
     t: &Target,
+    turn: Option<chat::Turn>,
 ) -> Result<(i64, crate::ci::process::Processed)> {
     let id = db::admit(
         conn,
@@ -515,6 +516,9 @@ async fn insert(
             prompt_text: r.instructions.as_deref().filter(|s| !s.trim().is_empty()),
             branch: t.branch.as_deref(),
             retried_from_id: origin.retried_from,
+            chat_id: turn.map(|t| t.chat),
+            fix_of_id: turn.and_then(|t| t.fix_of),
+            fix_attempt: turn.map_or(0, |t| t.fix_attempt),
         },
         &quota(settings, p),
     )
@@ -560,18 +564,28 @@ pub(crate) async fn create(
     throttle(pool, user).await?;
     let mut tx = pool.begin().await.map_err(internal)?;
     let (id, done) = insert(
-        &mut tx, &settings, &p, user, kind, backend, r, origin, &target,
+        &mut tx, &settings, &p, user, kind, backend, r, origin, &target, None,
     )
     .await?;
     tx.commit().await.map_err(internal)?;
+    queued(pool, id, done).await?;
+    tracing::info!(task_id = id, kind = kind.as_str(), "ai task created");
+    Ok(id)
+}
+
+/// After a new task was committed: its job is waiting for a runner.
+pub(super) async fn queued(
+    pool: &PgPool,
+    id: i64,
+    done: crate::ci::process::Processed,
+) -> Result<()> {
     let pipeline = db::task_by_id(pool, id)
         .await
         .map_err(internal)?
         .and_then(|t| t.pipeline_id)
         .ok_or(ERROR)?;
     crate::ci::process::after(pool, pipeline, done).await;
-    tracing::info!(task_id = id, kind = kind.as_str(), "ai task created");
-    Ok(id)
+    Ok(())
 }
 
 /// What a comment mentioning `@bigit-bot` asks for: the first word after the mention
@@ -755,16 +769,11 @@ pub(crate) async fn auto_review(pool: &PgPool, project: i64, iid: i64, actor: i6
             &r,
             origin,
             &target,
+            None,
         )
         .await?;
         tx.commit().await.map_err(internal)?;
-        if let Some(pipeline) = db::task_by_id(pool, id)
-            .await
-            .map_err(internal)?
-            .and_then(|t| t.pipeline_id)
-        {
-            crate::ci::process::after(pool, pipeline, done).await;
-        }
+        queued(pool, id, done).await?;
         Ok::<_, Status>(Some(id))
     };
     match run.await {
@@ -780,6 +789,9 @@ pub(crate) async fn auto_review(pool: &PgPool, project: i64, iid: i64, actor: i6
 
 /// A new task like `task` (same kind, target and request), started by `user`.
 pub(crate) async fn retry(pool: &PgPool, user: i64, task: &db::Task) -> Result<i64> {
+    if task.chat_id.is_some() {
+        return chat::retry(pool, user, task).await;
+    }
     let input = &task.input;
     let s = |k: &str| input.get(k).and_then(Value::as_str).map(str::to_owned);
     let target_id = match task.target_type.as_str() {

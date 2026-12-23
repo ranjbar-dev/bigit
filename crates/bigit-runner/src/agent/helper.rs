@@ -14,7 +14,8 @@
 //!
 //! Files that look sensitive and files the agent CLIs load as instructions or settings
 //! (`bigit_core::ai::withheld_path`) are not in the sandbox's work tree. The index marks
-//! them `skip-worktree`, so the push keeps them as they are in the commit.
+//! them `skip-worktree`, so the push keeps them as they are in the commit. A chat task
+//! keeps the repository's `CLAUDE.md` and `AGENTS.md`.
 
 use crate::helper::{Log, StdoutLog, git, git_env, valid_ref_arg, valid_refspec, valid_sha};
 use crate::secret::Secret;
@@ -61,6 +62,10 @@ pub struct AgentHelperRequest {
     pub prompt: String,
     #[serde(default)]
     pub task_json: String,
+    /// `prepare`: leave the repository's instruction files in the checkout
+    /// (`bigit_core::ai::Kind::trusted_checkout`).
+    #[serde(default)]
+    pub trusted_checkout: bool,
     /// `push`: the task's branch and the commit message.
     #[serde(default)]
     pub branch: Option<String>,
@@ -248,7 +253,7 @@ async fn prepare(req: &AgentHelperRequest, d: &Dirs, log: &dyn Log) -> Result<()
         log,
     )
     .await?;
-    let withheld = withhold(d, &env).await?;
+    let withheld = withhold(d, &env, req.trusted_checkout).await?;
     if withheld > 0 {
         log.info(&format!(
             "Withheld {withheld} files from the agent (sensitive names, agent instructions and settings)"
@@ -276,7 +281,7 @@ async fn prepare(req: &AgentHelperRequest, d: &Dirs, log: &dyn Log) -> Result<()
 /// Removes the withheld files from the fresh checkout, before the sandbox sees it, and
 /// marks them `skip-worktree`: `git add --all` then neither commits their deletion nor a
 /// file the agent writes in their place.
-async fn withhold(d: &Dirs, env: &[(String, String)]) -> Result<usize, String> {
+async fn withhold(d: &Dirs, env: &[(String, String)], trusted: bool) -> Result<usize, String> {
     use tokio::io::AsyncWriteExt as _;
     let command = |args: &[&str]| {
         let mut cmd = tokio::process::Command::new("git");
@@ -301,7 +306,9 @@ async fn withhold(d: &Dirs, env: &[(String, String)]) -> Result<usize, String> {
     let paths: Vec<&[u8]> = listed
         .stdout
         .split(|b| *b == 0)
-        .filter(|p| !p.is_empty() && bigit_core::ai::withheld_path(&String::from_utf8_lossy(p)))
+        .filter(|p| {
+            !p.is_empty() && bigit_core::ai::withheld_path(&String::from_utf8_lossy(p), trusted)
+        })
         .collect();
     if paths.is_empty() {
         return Ok(0);
@@ -621,7 +628,26 @@ mod tests {
         run(&["init", "--quiet"]);
         run(&["add", "--all", "--force", "."]);
         run(&["commit", "--quiet", "-m", "base"]);
-        assert_eq!(withhold(&d, &env).await.unwrap(), 6);
+        // A chat's checkout keeps the instruction files, and nothing else.
+        let copy = tempfile::tempdir().unwrap();
+        let chat = Dirs {
+            git: d.git.clone(),
+            work: copy.path().to_path_buf(),
+            ..d.clone()
+        };
+        let index = std::fs::read(d.git.join("index")).unwrap();
+        for (p, text) in files {
+            let p = chat.work.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        assert_eq!(withhold(&chat, &env, true).await.unwrap(), 4);
+        for (p, _) in files {
+            let kept = matches!(p, "src/main.rs" | "CLAUDE.md" | "web/AGENTS.md");
+            assert_eq!(chat.work.join(p).exists(), kept, "{p}");
+        }
+        std::fs::write(d.git.join("index"), index).unwrap();
+        assert_eq!(withhold(&d, &env, false).await.unwrap(), 6);
         for (p, _) in files {
             assert_eq!(d.work.join(p).exists(), p == "src/main.rs", "{p}");
         }

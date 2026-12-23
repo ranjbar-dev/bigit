@@ -31,6 +31,7 @@ export const aiKeys = {
     ["ai", project, "tasks", "one", id] as const,
   log: (project: number, id: number) =>
     ["ai", project, "tasks", "log", id] as const,
+  chats: (project: number) => ["ai", project, "chats"] as const,
   admin: ["admin", "ai"] as const,
 };
 
@@ -78,6 +79,8 @@ export function aiFailure(error: unknown) {
 }
 
 function invalidateTasks(client: QueryClient, project: number) {
+  // A chat's turns are tasks: stopping or repeating one changes the chat.
+  void client.invalidateQueries({ queryKey: aiKeys.chats(project) });
   return client.invalidateQueries({ queryKey: aiKeys.tasks(project) });
 }
 

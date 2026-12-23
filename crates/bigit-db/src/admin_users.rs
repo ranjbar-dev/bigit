@@ -795,6 +795,13 @@ pub async fn delete(
     )
     .execute(&mut *tx)
     .await?;
+    sqlx::query!(
+        "UPDATE ai_chats SET created_by=$2 WHERE created_by=$1",
+        id,
+        ghost
+    )
+    .execute(&mut *tx)
+    .await?;
     // Things that would act as the user stop.
     sqlx::query!("DELETE FROM ci_pipeline_requests WHERE user_id=$1", id)
         .execute(&mut *tx)

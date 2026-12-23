@@ -25,6 +25,8 @@ use std::{
 };
 use tower::ServiceExt;
 
+mod chat;
+
 // ---------------------------------------------------------------------------------------
 // HTTP helpers.
 
@@ -270,7 +272,7 @@ const APP_CHANGED: &str =
 const CI: &str = "build:\n  script: [make]\n";
 
 /// Every kind (all enabled in the world's project).
-const KINDS: [&str; 9] = [
+const KINDS: [&str; 10] = [
     "mr_review",
     "mention_answer",
     "implement_issue",
@@ -280,6 +282,7 @@ const KINDS: [&str; 9] = [
     "triage",
     "ci_convert",
     "cve_fix",
+    "chat",
 ];
 
 struct World {
@@ -306,7 +309,8 @@ fn instance_settings() -> Value {
         "enabled": true, "paused": false, "default_backend": "claude",
         "backends": ["claude", "codex"], "runner_tag": null,
         "project_daily_limit": 50, "user_daily_limit": 20, "instance_daily_limit": 500,
-        "project_concurrency": 5, "timeout_minutes": 30, "max_turns": 40
+        "project_concurrency": 5, "timeout_minutes": 30, "max_turns": 40,
+        "chat_max_turns": 200
     })
 }
 

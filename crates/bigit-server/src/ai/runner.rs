@@ -132,7 +132,12 @@ async fn payload(
         context: built.context,
         branch: task.branch.clone(),
         write: kind.writes(),
-        max_turns: u32::try_from(settings.max_turns).unwrap_or(40),
+        max_turns: u32::try_from(if kind == Kind::Chat {
+            settings.chat_max_turns
+        } else {
+            settings.max_turns
+        })
+        .unwrap_or(40),
     };
     Ok(json!({
         "id": picked.id,

@@ -246,6 +246,7 @@ describe("every destination of the flat sidebar stays reachable", () => {
     });
     expect(model.pinned.map((item) => item.label)).toEqual([
       "Project overview",
+      "AI chat",
     ]);
     expect(model.sections.map((section) => section.label)).toEqual([
       "Manage",

@@ -410,6 +410,100 @@ test("@bigit-bot implement opens a bot draft merge request from its ai/ branch",
   await shoot("bot-draft-mr");
 });
 
+test("AI chat commits to the default branch and lists the manual jobs", async () => {
+  test.setTimeout(120000);
+  await page.goto(base);
+  await page
+    .getByRole("link", { name: "AI chat", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "What should change in Helper?" }),
+  ).toBeVisible();
+  await shoot("ai-chat-new");
+  const box = page.getByRole("textbox", { name: "Message to the AI" });
+  await box.fill("Add a pipeline with a manual deployment");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/-\/ai\/chat\/\d+$/);
+  await expect(page.getByText("Waiting for an agent runner…")).toBeVisible();
+  const job = await runner.take();
+  expect(job.agent.kind).toBe("chat");
+  const branch = job.agent.branch ?? "";
+  expect(branch).toMatch(/^ai\/chat-\d+$/);
+  // Steps appear while the agent works, without a reload.
+  await runner.trace(
+    job,
+    "Cloning\n│ Writing the pipeline\n» Write .bigit-ci.yml\n",
+  );
+  const steps = page.getByRole("list", { name: "Steps" });
+  await expect(steps).toContainText("Writing the pipeline");
+  await expect(steps).toContainText(".bigit-ci.yml");
+  await expect(steps).not.toContainText("Cloning");
+  await shoot("ai-chat-working");
+  const sha = await confidential("AI push", async () => {
+    mkdirSync(join(root, "chat"));
+    const bot = gitClient(join(root, "chat"), "gitlab-ci-token", job.token);
+    bot("", [
+      "clone",
+      "https://localhost:8443/" + project.full_path + ".git",
+      "https",
+    ]);
+    bot("https", ["checkout", "-b", branch]);
+    writeFileSync(
+      join(root, "chat", "https", ".bigit-ci.yml"),
+      "deploy:\n  script: [echo deployed]\n  when: manual\n",
+    );
+    bot("https", ["add", "-A"]);
+    bot("https", [
+      "-c",
+      "user.name=bigit-bot",
+      "-c",
+      "user.email=bigit-bot@example.test",
+      "commit",
+      "-m",
+      "Work",
+    ]);
+    bot("https", ["push", "origin", "HEAD:refs/heads/" + branch]);
+    return bot("https", ["rev-parse", "HEAD"]);
+  });
+  await runner.result(
+    job,
+    {
+      reply: "Added a pipeline with a **manual** `deploy` job.",
+      commit_message: "Add a deployment job",
+    },
+    { branch, sha },
+  );
+  await runner.finish(job, "success");
+  await expect(page.getByText("Added a pipeline with a manual")).toBeVisible({
+    timeout: 20000,
+  });
+  await expect(page.getByText("Committed to main")).toBeVisible();
+  const run = page.getByRole("button", { name: "Run deploy" });
+  await expect(run).toBeVisible({ timeout: 20000 });
+  await shoot("ai-chat-done");
+  const head = await get<Schema["Commit"][]>(
+    page,
+    api + "/repository/commits?ref=main&per_page=1",
+  );
+  expect(head[0].title).toBe("Add a deployment job");
+  expect(head[0].message).toContain("Co-authored-by: bigit-bot");
+  expect(head[0].author_name).not.toBe("bigit-bot");
+  await run.click();
+  await expect(page.getByText("Job deploy started")).toBeVisible();
+  await expect(run).toHaveCount(0);
+
+  // A Reporter reads the chat and cannot write in it.
+  await readerPage.goto(page.url());
+  await expect(
+    readerPage.getByText("Added a pipeline with a manual"),
+  ).toBeVisible();
+  await expect(readerPage.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    readerPage.getByText(/Only people who can push to main can write/),
+  ).toBeVisible();
+});
+
 test("Cancel and retry from the task page", async () => {
   test.setTimeout(120000);
   const issue = await mutate<Schema["Issue"]>(page, api + "/issues", {
@@ -449,12 +543,12 @@ test("Cancel and retry from the task page", async () => {
 
   await page.goto(base + "/-/ai/tasks");
   const list = page.getByRole("list", { name: "AI tasks" });
-  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list.getByRole("listitem")).toHaveCount(6);
   const tabs = page.getByRole("navigation", { name: "Filter by status" });
   await tabs.getByRole("link", { name: "Canceled" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await tabs.getByRole("link", { name: "All" }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list.getByRole("listitem")).toHaveCount(6);
   await shoot("ai-tasks");
 });
 

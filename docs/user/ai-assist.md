@@ -2,7 +2,7 @@
 
 AI assist lets the `@bigit-bot` assistant review merge requests, answer questions, draft fixes and write descriptions. BGit has no AI model of its own: each request runs as a job on an agent runner that your administrator set up with the Claude Code CLI or the Codex CLI.
 
-Everything the assistant produces is a suggestion. It posts comments, opens **draft** merge requests or fills in a form for you to review. It can never approve, merge, close or mark a merge request as ready, and it never changes settings.
+Apart from the [AI chat](#ai-chat), everything the assistant produces is a suggestion. It posts comments, opens **draft** merge requests or fills in a form for you to review. It can never approve, merge, close or mark a merge request as ready, and it never changes settings.
 
 ## When AI assist is available
 
@@ -30,6 +30,22 @@ Anything written by the assistant carries an **AI** badge next to the author.
 | Convert CI configuration | **Convert CI config** in the pipeline editor | A proposed `.bigit-ci.yml` in a dialog |
 
 Release notes and fixes for container scanning findings are also task kinds. They appear where those features have a button for them.
+
+## AI chat
+
+**AI chat** in the project sidebar works like the Claude Code or Codex command line. Describe a change, and the AI edits the code, tests it where it can and commits it to the project's default branch in your name. Your pipeline then builds and deploys it.
+
+**Nobody reviews the change before it is committed.** If you want a review first, use **Implement with AI** on an issue instead: it opens a draft merge request.
+
+You can write in the chat if you may push to the default branch yourself. Reporters and above can read a project's chats, including every message, so do not paste passwords or keys.
+
+- **Ask or change.** A question about the code gets an answer and changes nothing.
+- **Follow along.** While the AI works you see each step: files it reads and edits, and commands it runs. **Stop** ends the work; nothing is committed.
+- **After the commit** the chat links to it and shows the pipeline. **Manual jobs** of the pipeline, such as deployments, are listed with a **Run** button. The AI never starts them.
+- **If the pipeline or a deployment fails**, the AI reads the log and commits a fix, up to three times in a row. It stops as soon as you write something, and it leaves failed rollback jobs to you.
+- **If somebody changed the same lines** in the meantime, nothing is committed. Select **Try again**.
+
+The AI follows the project's `CLAUDE.md` and `AGENTS.md`. It can download packages from public registries to build and test, and it does not see `.env` files, keys or CI/CD variables.
 
 ## Reviews
 

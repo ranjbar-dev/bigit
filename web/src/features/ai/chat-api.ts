@@ -1,0 +1,131 @@
+"use client";
+import { useCallback, useEffect } from "react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { toast } from "sonner";
+import { api, ApiFailure, read } from "@/lib/api/client";
+import { useLiveFallback, useLiveUpdates } from "@/features/shared/events";
+import { aiFailure, aiKeys } from "./api";
+import { chatTopics, chatWorking } from "./chat-model";
+
+type ProjectRef = { id: number };
+const path = (project: ProjectRef) => ({ id: String(project.id) });
+
+const PAGE = 20;
+
+/** The project's chats, newest first (kept live by the page's `ai_tasks` area). */
+export function useChats(project: ProjectRef) {
+  const list = useInfiniteQuery({
+    queryKey: [...aiKeys.chats(project.id), "list"],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const data = await read(
+        api.GET("/api/v1/projects/{id}/ai/chats", {
+          params: {
+            path: path(project),
+            query: { cursor: pageParam || undefined, per_page: PAGE },
+          },
+        }),
+      );
+      return {
+        data,
+        next: data.length === PAGE ? data[data.length - 1].id : undefined,
+      };
+    },
+    getNextPageParam: (page) => page.next,
+  });
+  return {
+    ...list,
+    items: list.data?.pages.flatMap((page) => page.data) ?? [],
+  };
+}
+
+/**
+ * One chat, refreshed while its agent works and while the pipelines of its
+ * commits run; polled only while the event stream does not carry them.
+ */
+export function useChat(project: ProjectRef, id: number | undefined) {
+  const client = useQueryClient();
+  const chat = useQuery({
+    queryKey: [...aiKeys.chats(project.id), "one", id ?? 0],
+    enabled: id !== undefined,
+    queryFn: () =>
+      read(
+        api.GET("/api/v1/projects/{id}/ai/chats/{chat_id}", {
+          params: { path: { ...path(project), chat_id: id ?? 0 } },
+        }),
+      ),
+  });
+  const refresh = useCallback(
+    () => client.invalidateQueries({ queryKey: aiKeys.chats(project.id) }),
+    [client, project.id],
+  );
+  const topics = chat.data ? chatTopics(project.id, chat.data) : [];
+  useLiveUpdates(
+    topics,
+    ({ change }) => {
+      // The running log is followed by the step list itself.
+      if (change !== "trace") void refresh();
+    },
+    { catchUp: true },
+  );
+  const poll = useLiveFallback(
+    topics,
+    !!chat.data && chatWorking(chat.data),
+    4000,
+  );
+  useEffect(() => {
+    if (!poll) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, poll);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [poll, refresh]);
+  return { ...chat, refresh };
+}
+
+/** Sends a message: to `chat`, or as the start of a new one. */
+export function useSendMessage(project: ProjectRef, chat: number | undefined) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { message: string; backend?: string }) =>
+      chat === undefined
+        ? read(
+            api.POST("/api/v1/projects/{id}/ai/chats", {
+              params: { path: path(project) },
+              body,
+            }),
+          )
+        : read(
+            api.POST("/api/v1/projects/{id}/ai/chats/{chat_id}/messages", {
+              params: { path: { ...path(project), chat_id: chat } },
+              body,
+            }),
+          ),
+    onSuccess: (detail) => {
+      client.setQueryData(
+        [...aiKeys.chats(project.id), "one", detail.chat.id],
+        detail,
+      );
+      void client.invalidateQueries({ queryKey: aiKeys.chats(project.id) });
+    },
+    onError: (error) => {
+      const status = error instanceof ApiFailure ? error.status : 0;
+      toast.error(
+        status === 409
+          ? "The AI is still working on the last message. Wait for it or stop it."
+          : status === 422
+            ? "This repository has no commits yet. Push a first commit, then start a chat."
+            : status === 403
+              ? "You can’t write in this chat: AI chat is off, or you can’t push to the default branch."
+              : aiFailure(error),
+      );
+    },
+  });
+}

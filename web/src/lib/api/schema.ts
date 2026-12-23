@@ -1295,6 +1295,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/ai/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ai_chats"];
+        put?: never;
+        post: operations["create_ai_chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/chats/{chat_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ai_chat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/chats/{chat_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["send_ai_chat_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/ai/settings": {
         parameters: {
             query?: never;
@@ -5380,6 +5428,68 @@ export interface components {
             totp_enabled: boolean;
             username: string;
         };
+        /** @description A conversation of a project's AI chat. */
+        AiChat: {
+            created_at: string;
+            created_by: components["schemas"]["AiUser"];
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            project_id: number;
+            /**
+             * @description The newest turn's task status: `queued`, `running`, `succeeded`, `failed` or
+             *     `canceled`.
+             */
+            status: string;
+            /** @description The start of the first message. */
+            title: string;
+            updated_at: string;
+        };
+        /** @description A conversation with its newest turns, oldest first. */
+        AiChatDetail: {
+            chat: components["schemas"]["AiChat"];
+            /** @description Older turns exist that are not listed. */
+            truncated: boolean;
+            turns: components["schemas"]["AiChatTurn"][];
+        };
+        /** @description A manual or failed job of the pipeline a chat's commit started. */
+        AiChatJob: {
+            allow_failure: boolean;
+            /** Format: int64 */
+            id: number;
+            /** @description Runs only when a person starts it (`POST /projects/{id}/jobs/{job_id}/play`). */
+            manual: boolean;
+            name: string;
+            stage: string;
+            status: string;
+        };
+        /** @description The pipeline of a chat's commit. */
+        AiChatPipeline: {
+            /** Format: int64 */
+            id: number;
+            /** @description The manual jobs, and the jobs that failed, in pipeline order. */
+            jobs: components["schemas"]["AiChatJob"][];
+            status: string;
+        };
+        /** @description One message and its answer. */
+        AiChatTurn: {
+            /** @description The commit on the default branch, when files were changed. */
+            commit_sha?: string | null;
+            commit_title?: string | null;
+            /**
+             * Format: int32
+             * @description 0 for a message somebody wrote; 1 to 3 for an automatic repair of a failed pipeline.
+             */
+            fix_attempt: number;
+            pipeline?: null | components["schemas"]["AiChatPipeline"];
+            /** @description The reply, rendered and sanitized. */
+            reply_html?: string | null;
+            /**
+             * @description The task that answers the message (`instructions`). Its log, cancel and retry
+             *     endpoints work as for every task.
+             */
+            task: components["schemas"]["AiTask"];
+        };
         /** @description Body of `PUT /api/v1/runner/jobs/{id}/ai_result` (`JOB-TOKEN`: the AI job token). */
         AiResult: {
             /** @description The agent's `result.json`, validated against the task kind's schema. */
@@ -5424,6 +5534,11 @@ export interface components {
         AiSettings: {
             /** @description Backends the agent runners offer (`claude`, `codex`). */
             backends: string[];
+            /**
+             * Format: int64
+             * @description Turns the CLI may take for one chat message (1 to 500).
+             */
+            chat_max_turns: number;
             /** @description `claude` or `codex`: the backend of projects that do not choose one. */
             default_backend: string;
             /** @description AI assist is available on this instance (projects must also enable it). */
@@ -7684,6 +7799,11 @@ export interface components {
             /** @description Backends a request may choose. */
             backends: string[];
             /**
+             * @description The viewer can write in the AI chat: AI is available, the `chat` kind is allowed and
+             *     the viewer may push to the default branch.
+             */
+            can_chat: boolean;
+            /**
              * Format: int32
              * @description Tasks per day for this project (null: the instance limit).
              */
@@ -8172,6 +8292,13 @@ export interface components {
             name: string;
             username: string;
             web_url: string;
+        };
+        /** @description A message to the AI chat. */
+        SendAiChatMessage: {
+            /** @description `claude` or `codex` (default: the project's backend). */
+            backend?: string | null;
+            /** @description At most 16000 bytes. */
+            message: string;
         };
         Session: {
             current: boolean;
@@ -14884,6 +15011,211 @@ export interface operations {
             };
         };
     };
+    ai_chats: {
+        parameters: {
+            query?: {
+                /** @description Chats with a smaller id (keyset) */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first; `X-Next-Cursor` when there are more */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChat"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access (Reporter+) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_ai_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAiChatMessage"];
+            };
+        };
+        responses: {
+            /** @description The new chat with its first turn */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatDetail"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The viewer may not push to the default branch, or AI or the chat kind is off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The repository is empty */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quota reached or too many tasks running */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatDetail"];
+                };
+            };
+            /** @description Not found or no access (Reporter+) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_ai_chat_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAiChatMessage"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatDetail"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The viewer may not push to the default branch, or AI or the chat kind is off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The chat still works on its last message, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The repository is empty */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quota reached or too many tasks running */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     project_ai_settings: {
         parameters: {
             query?: never;
@@ -14969,7 +15301,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
-                /** @description mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert or cve_fix */
+                /** @description mr_review, mention_answer, implement_issue, fix_pipeline, mr_description, release_notes, triage, ci_convert, cve_fix or chat */
                 kind?: string;
                 target_type?: string;
                 target_id?: number;

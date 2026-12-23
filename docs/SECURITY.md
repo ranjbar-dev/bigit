@@ -8,6 +8,7 @@ Security is the reason BGit exists. Any feature that cannot meet these controls 
 | Source code | Unauthorized read and write, ref tampering | Permission checks on every path (404 on deny), protected refs in pre-receive, signed commits |
 | Credentials (passwords, tokens, keys) | Theft, brute force, replay | Argon2id, hashed tokens, mandatory expiry, rate limits, 2FA and passkeys, session revocation |
 | CI secrets | Exfiltration from jobs or logs, use from forks or MRs | Encrypted at rest, masked in logs, `protected` secrets reach protected refs only, never given to fork MRs or AI tasks |
+| Default branch | An AI chat is steered by text it reads and commits unreviewed | Only who may push can chat; the server commits as them through their own push rules, the agent never can; limits in `AI_AGENTS.md` §6.5 |
 | Runner hosts | Container escape, cross-job contamination | Fresh container per job, non-root, no privileged mode by default, per-job network, cleanup |
 | Container images | Supply chain (malicious or vulnerable images) | Trivy scanning, cosign verification, optional pull block for unsigned images |
 | Instance | XSS, CSRF, SSRF, SQLi, path traversal, DoS | CSP, sanitized Markdown, CSRF tokens, SSRF guard, SQLx, path canonicalization, body and time limits |

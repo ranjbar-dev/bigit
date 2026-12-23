@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM ai_tasks WHERE chat_id=$1 AND\n (status IN ('queued','running') OR ($2::bigint IS NOT NULL AND id>$2))) AS \"b!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "b!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "856b7ff9239768b6d3d790e77726061a03e4e55f09a453535999b5ac8a697c46"
+}

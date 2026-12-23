@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,\n input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,\n cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,\n to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at,\n to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at\n FROM ai_tasks WHERE id=$1 FOR UPDATE",
+  "query": "SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,\n input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,\n cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,\n chat_id,pushed_sha,fix_attempt,\n to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at,\n to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at\n FROM ai_tasks WHERE id=$1",
   "describe": {
     "columns": [
       {
@@ -275,18 +275,51 @@
       },
       {
         "ordinal": 25,
+        "name": "chat_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "chat_id"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "pushed_sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "pushed_sha"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "fix_attempt",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "fix_attempt"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
         "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 26,
+        "ordinal": 29,
         "name": "started_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 27,
+        "ordinal": 30,
         "name": "finished_at",
         "type_info": "Text",
         "origin": "Expression"
@@ -323,10 +356,13 @@
       true,
       true,
       true,
+      true,
+      true,
+      false,
       null,
       null,
       null
     ]
   },
-  "hash": "d2a531a84c9ba70845e290793165c0c7a4349393120622289463e66d801e6977"
+  "hash": "4667f5d1de9bf28725863b1a1fbb8128e63a88b9c232543d73a68c428fa8603d"
 }

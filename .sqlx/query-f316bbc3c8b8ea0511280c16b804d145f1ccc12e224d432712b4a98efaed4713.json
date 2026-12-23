@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id FROM ai_tasks t WHERE t.project_id=$1 AND t.pushed_sha=$2\n AND NOT EXISTS(SELECT 1 FROM ai_tasks n WHERE n.chat_id=t.chat_id AND n.id>t.id)\n ORDER BY t.id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f316bbc3c8b8ea0511280c16b804d145f1ccc12e224d432712b4a98efaed4713"
+}

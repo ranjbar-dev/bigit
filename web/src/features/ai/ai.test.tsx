@@ -57,6 +57,7 @@ const settings = (
   backends: ["claude"],
   effective_backend: "claude",
   kinds: [...AI_KINDS],
+  can_chat: true,
   ...extra,
 });
 

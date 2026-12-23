@@ -48,4 +48,4 @@ Do not redeploy an older commit with `release.sh` to go back. The older migrator
 ## Housekeeping
 
 - `release.sh` never removes images. Remove images older than the previous release with `docker image rm bigit-server:<sha> bigit-web:<sha> bigit-mail:<sha>`. It keeps the newest 10 pre-deploy dumps in `/var/backups/bigit` (`BIGIT_RELEASE_DUMPS_KEEP=N` changes the number) plus the ones named in `.release` and `.release.previous`, and deletes older ones after a successful deploy or rollback. Full backups (`bigit-backup-*` directories) are never touched by it; prune them with `backup.sh --keep N`.
-- After an upgrade that changes `crates/bigit-runner`, update the runner (docs/admin/RUNNER.md §5).
+- After an upgrade that changes `crates/bigit-runner`, update the runner (docs/admin/RUNNER.md §6).
