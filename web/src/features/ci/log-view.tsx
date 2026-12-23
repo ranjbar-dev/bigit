@@ -58,7 +58,7 @@ function highlight(text: string, term: string, key: string): ReactNode {
 }
 
 /** Segments as text nodes in styled spans (never HTML). */
-function Segments({
+export function LogSegments({
   segments,
   term,
   limit,
@@ -159,7 +159,7 @@ function Row({
           section && "cursor-default font-semibold",
         )}
       >
-        <Segments
+        <LogSegments
           segments={line.segments}
           term={term}
           limit={long ? LONG_LINE : undefined}

@@ -403,8 +403,19 @@ test("a pushed pipeline shows live in the list, graph and job log", async () => 
       decodeURIComponent(new URL(response.url()).search),
     ),
   );
-  await graph.getByRole("link", { name: /^build/ }).click();
+  // Pointing at the running job follows its log without leaving the graph.
+  await runner.trace(build, "Preparing the workshop\n");
+  await graph.getByRole("link", { name: /^build/ }).hover();
+  const preview = page.getByRole("log", { name: "End of the log of build" });
+  await expect(preview).toContainText("Preparing the workshop");
   await subscribed;
+  await runner.trace(build, "Sharpening the tools\n");
+  await expect(preview).toContainText("Sharpening the tools");
+  if (shots) await page.screenshot({ path: join(shots, "job-preview.png") });
+  await graph.getByRole("link", { name: /^build/ }).hover();
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await graph.getByRole("link", { name: /^build/ }).click();
   await expect(
     page.getByRole("heading", { name: "build", level: 1 }),
   ).toBeVisible();
@@ -466,6 +477,21 @@ test("a pushed pipeline shows live in the list, graph and job log", async () => 
     "token is [MASKED]",
   );
   await noHorizontalOverflow(page);
+  // On the repository page the commit's pipeline icon lists the jobs.
+  await page.goto(base);
+  await page
+    .getByRole("link", { name: /^Pipeline: / })
+    .first()
+    .hover();
+  const jobs = page.getByRole("group", {
+    name: "Jobs of pipeline #" + String(main.id),
+  });
+  await expect(jobs.getByRole("link", { name: /^build/ })).toContainText(
+    "Passed",
+  );
+  await expect(jobs.getByRole("link", { name: /^unit/ })).toBeVisible();
+  if (shots)
+    await page.screenshot({ path: join(shots, "pipeline-preview.png") });
 });
 
 test("artifacts can be browsed", async () => {

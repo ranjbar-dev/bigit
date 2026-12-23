@@ -4,6 +4,7 @@ import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import type { Project } from "@/features/issues/model";
 import { cn } from "@/lib/utils";
+import { HoverCard } from "@/components/ui/hover-card";
 import { JobActionButton } from "./components";
 import {
   linkPath,
@@ -20,12 +21,14 @@ import {
   type Job,
   type Pipeline,
 } from "./model";
+import { JobPreview } from "./previews";
 import { StatusIcon } from "./status";
 
 /**
  * GitLab's pipeline graph: one column per stage with a card per job, and an
  * optional SVG overlay of `needs` links ("Job dependencies"). Hovering or
- * focusing a job highlights its links. Arrow keys move between cards.
+ * focusing a job highlights its links and shows the end of its log, live. Arrow
+ * keys move between cards.
  */
 export function PipelineGraph({
   project,
@@ -213,53 +216,65 @@ export function PipelineGraph({
                         showNeeds && active === job.id && "border-indigo-500",
                       )}
                     >
-                      <Link
-                        href={jobLink(project, job.id)}
-                        ref={(element) => {
-                          if (element)
-                            anchors.current.set(String(job.id), element);
-                          else anchors.current.delete(String(job.id));
-                        }}
-                        tabIndex={focusable ? 0 : -1}
-                        onFocus={() => {
-                          setFocus({ column: columnIndex, row: rowIndex });
-                          setActive(job.id);
-                        }}
-                        onBlur={() => {
-                          setActive(undefined);
-                        }}
-                        onKeyDown={(event) => {
-                          const next = neighbour(columns, focus, event.key);
-                          if (next !== focus) {
-                            event.preventDefault();
-                            moveFocus(next);
-                          }
-                        }}
-                        className="flex min-w-0 flex-1 items-center gap-2 rounded-full"
-                        title={job.name + " - " + STATUSES[kind].label}
-                        aria-label={
-                          job.name +
-                          " (" +
-                          STATUSES[kind].label +
-                          (job.allow_failure && job.status === "failed"
-                            ? ", allowed to fail"
-                            : "") +
-                          ")"
-                        }
-                      >
-                        <StatusIcon kind={kind} label={STATUSES[kind].label} />
-                        <span className="truncate text-sm font-medium">
-                          {job.name}
-                        </span>
-                        {job.allow_failure && job.status === "failed" && (
-                          <TriangleAlert
-                            size={14}
-                            className="shrink-0 text-amber-700 dark:text-amber-400"
-                            aria-label="Allowed to fail"
-                            role="img"
-                          />
+                      <HoverCard
+                        label={"Preview of " + job.name}
+                        content={() => (
+                          <JobPreview project={project} job={job} />
                         )}
-                      </Link>
+                        width={640}
+                        height={360}
+                        className="flex min-w-0 flex-1"
+                      >
+                        <Link
+                          href={jobLink(project, job.id)}
+                          ref={(element) => {
+                            if (element)
+                              anchors.current.set(String(job.id), element);
+                            else anchors.current.delete(String(job.id));
+                          }}
+                          tabIndex={focusable ? 0 : -1}
+                          onFocus={() => {
+                            setFocus({ column: columnIndex, row: rowIndex });
+                            setActive(job.id);
+                          }}
+                          onBlur={() => {
+                            setActive(undefined);
+                          }}
+                          onKeyDown={(event) => {
+                            const next = neighbour(columns, focus, event.key);
+                            if (next !== focus) {
+                              event.preventDefault();
+                              moveFocus(next);
+                            }
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded-full"
+                          aria-label={
+                            job.name +
+                            " (" +
+                            STATUSES[kind].label +
+                            (job.allow_failure && job.status === "failed"
+                              ? ", allowed to fail"
+                              : "") +
+                            ")"
+                          }
+                        >
+                          <StatusIcon
+                            kind={kind}
+                            label={STATUSES[kind].label}
+                          />
+                          <span className="truncate text-sm font-medium">
+                            {job.name}
+                          </span>
+                          {job.allow_failure && job.status === "failed" && (
+                            <TriangleAlert
+                              size={14}
+                              className="shrink-0 text-amber-700 dark:text-amber-400"
+                              aria-label="Allowed to fail"
+                              role="img"
+                            />
+                          )}
+                        </Link>
+                      </HoverCard>
                       <JobActionButton project={project} job={job} />
                     </li>
                   );

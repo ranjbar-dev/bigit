@@ -292,7 +292,7 @@ A project without pipelines shows **Get started with CI/CD**.
 
 Select a pipeline to open it. The page has tabs:
 
-- **Pipeline**: the graph. Stages are columns and jobs are cards with status icons. Turn on **Show dependencies** to draw the `needs` links. Each job card offers retry, cancel or run actions.
+- **Pipeline**: the graph. Stages are columns and jobs are cards with status icons. Turn on **Show dependencies** to draw the `needs` links. Each job card offers retry, cancel or run actions. Point at a job to see the end of its log; while the job runs, new lines appear by themselves. On the project page and in commit lists, point at a commit's pipeline icon to see its jobs and their status.
 - **Jobs**: every job with stage, status, duration and coverage.
 - **Failed jobs**: only the jobs that failed.
 - **Tests**: the JUnit test report, shown when jobs uploaded one (see [Test reports](#test-reports)).
