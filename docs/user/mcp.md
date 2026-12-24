@@ -7,13 +7,21 @@ BGit has an MCP server, so AI clients such as Claude Code and Codex can work wit
 Each client uses a token that you create. A token acts as you, with two limits:
 
 - **Your own access.** A token never does more than you can. If you lose access to a project, so does the token.
-- **The permissions you choose.** Each area (projects, repository, issues, merge requests, CI/CD and wiki) has separate permissions for reading and for making changes. Approving and merging is a permission of its own.
+- **The permissions you choose.** Each area (projects, repository, issues, merge requests, CI/CD and wiki) has separate permissions for reading and for making changes. Approving and merging is a permission of its own, and so are CI/CD variables.
 
 A token works only from the IP addresses you list. It can't be used for Git, the REST API or the registry, and never for administration, passwords, keys, tokens or members.
 
 Changes a client makes appear under your name, and are recorded in the audit log.
 
 > The client sends what it reads to its AI provider. This includes private projects and confidential issues you can see, if you allow it to read them.
+
+### CI/CD variables
+
+With the permissions for CI/CD variables, a client can list, create, change and delete the variables of projects and groups where you are at least a Maintainer. It sees keys and settings, but never values: BGit doesn't show a stored value to anyone. A changed or deleted value can't be restored, so keep a copy of anything you may need again.
+
+A value you give the client is sent to its AI provider and stays in the conversation. For an important secret, let the client create the variable with a placeholder, then enter the value yourself under **Settings > CI/CD**.
+
+Instance variables, which only administrators manage, aren't available.
 
 ## Create a token
 
@@ -33,14 +41,20 @@ A token without an expiration date works until you revoke it, and no reminder is
 Run the command shown after you create the token:
 
 ```bash
-claude mcp add --transport http bgit https://bgit.nshub.net/api/v1/mcp --header "Authorization: Bearer <token>"
+claude mcp add --scope user --transport http bgit https://bgit.nshub.net/api/v1/mcp --header "Authorization: Bearer <token>"
 ```
 
-Then start Claude Code and use `/mcp` to check the connection.
+Run it once, in any folder. `--scope user` makes BGit available in all your projects on this computer. Then start Claude Code and use `/mcp` to check the connection.
+
+If you added BGit to a single project before, that entry is used there instead of the new one. Remove it by running this in the project's folder:
+
+```bash
+claude mcp remove --scope local bgit
+```
 
 ## Connect Codex
 
-Add this to `~/.codex/config.toml`, and set the environment variable `BGIT_MCP_TOKEN` to your token:
+Add this to `~/.codex/config.toml`, which applies to all your projects, and set the environment variable `BGIT_MCP_TOKEN` to your token:
 
 ```toml
 [mcp_servers.bgit]
@@ -52,7 +66,7 @@ Other clients work too if they support the Streamable HTTP transport and a beare
 
 ## Change or revoke a token
 
-Select **Edit** next to a token to change its name, permissions or addresses. Select **Revoke** to end it. Both apply to the next call.
+Select **Edit** next to a token to change its name, permissions or addresses. Select **Revoke** to end it. Both apply to the next call. After you add a permission, restart the client or reconnect it (`/mcp` in Claude Code), so that it loads the new tools.
 
 ## Problems
 

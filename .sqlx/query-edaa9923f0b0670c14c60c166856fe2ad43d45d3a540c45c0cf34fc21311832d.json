@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT value_enc FROM ci_variables WHERE key='DEPLOY_KEY'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value_enc",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ci_variables",
+            "name": "value_enc"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "edaa9923f0b0670c14c60c166856fe2ad43d45d3a540c45c0cf34fc21311832d"
+}

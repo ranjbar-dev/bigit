@@ -135,7 +135,7 @@ it("creates a read-only token for the current address and shows the setup once",
     },
   });
   expect(screen.getByLabelText("Claude Code").textContent).toContain(
-    "claude mcp add --transport http bgit https://git.example.test/api/v1/mcp",
+    "claude mcp add --scope user --transport http bgit https://git.example.test/api/v1/mcp",
   );
 });
 

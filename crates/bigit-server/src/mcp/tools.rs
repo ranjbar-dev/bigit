@@ -88,6 +88,18 @@ pub(super) const PERMISSIONS: &[Permission] = &[
         "Run, retry and cancel pipelines and jobs, including manual deployments",
         true,
     ),
+    permission(
+        "variables:read",
+        "CI/CD",
+        "List CI/CD variables of projects and groups (never their values)",
+        false,
+    ),
+    permission(
+        "variables:write",
+        "CI/CD",
+        "Create, change and delete CI/CD variables of projects and groups",
+        true,
+    ),
     permission("wiki:read", "Wiki", "Read wiki pages", false),
     permission("wiki:write", "Wiki", "Create and edit wiki pages", true),
 ];
@@ -140,6 +152,11 @@ const PROJECT: Arg = Arg {
     required: true,
     about: "Project ID or full path, such as `group/app`",
 };
+const GROUP: Arg = Arg {
+    name: "group",
+    about: "Group ID or full path, such as `group/subgroup`",
+    ..PROJECT
+};
 const fn path(kind: Kind, name: &'static str, about: &'static str) -> Arg {
     arg(At::Path, kind, name, true, about)
 }
@@ -159,6 +176,25 @@ const IID: Arg = path(
 );
 const PIPELINE: Arg = path(Kind::Integer, "pipeline_id", "Pipeline ID");
 const JOB: Arg = path(Kind::Integer, "job_id", "Job ID");
+const KEY: Arg = path(Kind::Text, "key", "Variable key");
+const AFTER: Arg = Arg {
+    api: "after",
+    ..query(
+        Kind::Integer,
+        "cursor",
+        "`next_cursor` of the previous page",
+    )
+};
+/// Which of the variables with one key is meant.
+const SCOPE: Arg = query(
+    Kind::Text,
+    "environment_scope",
+    "Its environment scope, exactly as listed (default: `*`)",
+);
+const NEW_SCOPE: Arg = Arg {
+    api: "environment_scope",
+    ..body(Kind::Text, "new_environment_scope", "New environment scope")
+};
 const REF: Arg = query(
     Kind::Text,
     "ref",
@@ -274,6 +310,16 @@ tools! {
     "play_job" "pipelines:write" POST "/projects/{id}/jobs/{job_id}/play" "Start a manual job, such as a deployment." => &[PROJECT, JOB];
     "cancel_job" "pipelines:write" POST "/projects/{id}/jobs/{job_id}/cancel" "Cancel a job." => &[PROJECT, JOB];
 
+    "list_project_variables" "variables:read" GET "/projects/{id}/variables" "List the CI/CD variables of a project: keys and settings. Values are never returned. Needs the Maintainer role." => &[PROJECT, AFTER];
+    "list_inherited_variables" "variables:read" GET "/projects/{id}/inherited_variables" "List the CI/CD variables a project gets from its groups: keys, settings and the group. A variable of the project with the same key wins." => &[PROJECT, AFTER];
+    "list_group_variables" "variables:read" GET "/groups/{id}/variables" "List the CI/CD variables of a group: keys and settings. Values are never returned. Group variables apply to every project of the group and its subgroups. Needs the Maintainer role." => &[GROUP, AFTER];
+    "create_project_variable" "variables:write" POST "/projects/{id}/variables" "Create a CI/CD variable for the jobs of the project. Set `masked` for secrets, and `protected` if only protected branches need it." => &[PROJECT, need(At::Body, Kind::Text, "key", "Letters, digits and `_`"), need(At::Body, Kind::Text, "value", "Value, at most 10000 bytes"), body(Kind::Text, "variable_type", "`env_var` (default for a new variable) or `file`: jobs get the path of a file with the value"), body(Kind::Flag, "protected", "Only for jobs on protected branches and tags"), body(Kind::Flag, "masked", "Hide the value in job logs. It needs at least 8 characters and no spaces or line breaks; characters other than letters, digits and `_+=/@:.~-` also need `raw`"), body(Kind::Flag, "raw", "Do not expand `$` references in the value"), body(Kind::Text, "environment_scope", "Environments that get it, such as `production` or `review/*` (default: `*`, all)"), body(Kind::Text, "description", "What it is for")];
+    "update_project_variable" "variables:write" PUT "/projects/{id}/variables/{key}" "Change the value or settings of a CI/CD variable of a project. Only the given fields change. The old value cannot be read or restored." => &[PROJECT, KEY, SCOPE, body(Kind::Text, "value", "New value, at most 10000 bytes"), body(Kind::Text, "variable_type", "`env_var` (default for a new variable) or `file`: jobs get the path of a file with the value"), body(Kind::Flag, "protected", "Only for jobs on protected branches and tags"), body(Kind::Flag, "masked", "Hide the value in job logs. It needs at least 8 characters and no spaces or line breaks; characters other than letters, digits and `_+=/@:.~-` also need `raw`"), body(Kind::Flag, "raw", "Do not expand `$` references in the value"), NEW_SCOPE, body(Kind::Text, "description", "What it is for")];
+    "delete_project_variable" "variables:write" DELETE "/projects/{id}/variables/{key}" "Delete a CI/CD variable of a project. Its value cannot be restored." => &[PROJECT, KEY, SCOPE];
+    "create_group_variable" "variables:write" POST "/groups/{id}/variables" "Create a CI/CD variable for every project of the group and its subgroups. Set `masked` for secrets, and `protected` if only protected branches need it." => &[GROUP, need(At::Body, Kind::Text, "key", "Letters, digits and `_`"), need(At::Body, Kind::Text, "value", "Value, at most 10000 bytes"), body(Kind::Text, "variable_type", "`env_var` (default for a new variable) or `file`: jobs get the path of a file with the value"), body(Kind::Flag, "protected", "Only for jobs on protected branches and tags"), body(Kind::Flag, "masked", "Hide the value in job logs. It needs at least 8 characters and no spaces or line breaks; characters other than letters, digits and `_+=/@:.~-` also need `raw`"), body(Kind::Flag, "raw", "Do not expand `$` references in the value"), body(Kind::Text, "environment_scope", "Environments that get it, such as `production` or `review/*` (default: `*`, all)"), body(Kind::Text, "description", "What it is for")];
+    "update_group_variable" "variables:write" PUT "/groups/{id}/variables/{key}" "Change the value or settings of a CI/CD variable of a group. Only the given fields change. The old value cannot be read or restored." => &[GROUP, KEY, SCOPE, body(Kind::Text, "value", "New value, at most 10000 bytes"), body(Kind::Text, "variable_type", "`env_var` (default for a new variable) or `file`: jobs get the path of a file with the value"), body(Kind::Flag, "protected", "Only for jobs on protected branches and tags"), body(Kind::Flag, "masked", "Hide the value in job logs. It needs at least 8 characters and no spaces or line breaks; characters other than letters, digits and `_+=/@:.~-` also need `raw`"), body(Kind::Flag, "raw", "Do not expand `$` references in the value"), NEW_SCOPE, body(Kind::Text, "description", "What it is for")];
+    "delete_group_variable" "variables:write" DELETE "/groups/{id}/variables/{key}" "Delete a CI/CD variable of a group. Its value cannot be restored." => &[GROUP, KEY, SCOPE];
+
     "list_wiki_pages" "wiki:read" GET "/projects/{id}/wikis" "List the wiki pages of a project." => &[PROJECT];
     "get_wiki_page" "wiki:read" GET "/projects/{id}/wikis/{slug}" "Read a wiki page." => &[PROJECT, path(Kind::Text, "slug", "Page slug")];
     "create_wiki_page" "wiki:write" POST "/projects/{id}/wikis" "Create a wiki page." => &[PROJECT, need(At::Body, Kind::Text, "title", "Title, with `/` for directories"), need(At::Body, Kind::Text, "content", "Markdown"), body(Kind::Text, "message", "Commit message")];
@@ -384,7 +430,9 @@ impl Tool {
             "inputSchema": {"type": "object", "properties": properties, "required": required,
                 "additionalProperties": false},
             "annotations": {"readOnlyHint": !self.writes(),
-                "destructiveHint": matches!(self.name, "delete_branch" | "merge_merge_request" | "commit_files"),
+                "destructiveHint": matches!(self.name, "delete_branch" | "merge_merge_request" | "commit_files"
+                    | "update_project_variable" | "delete_project_variable"
+                    | "update_group_variable" | "delete_group_variable"),
                 "openWorldHint": false},
         })
     }
@@ -413,8 +461,9 @@ impl Tool {
                 }
                 continue;
             };
-            // Numeric IDs are common for `project`.
-            let number = (a.name == "project" && value.is_i64()).then(|| json!(value.to_string()));
+            // Numeric IDs are common for `project` and `group`.
+            let number = (matches!(a.name, "project" | "group") && value.is_i64())
+                .then(|| json!(value.to_string()));
             let value = number.as_ref().unwrap_or(value);
             if !a.kind.accepts(value) {
                 return Err(format!("argument `{}` has the wrong type", a.name));
@@ -551,6 +600,31 @@ mod tests {
         assert_eq!(
             code.call(&input(json!({"search":"x"}))).unwrap().uri,
             "/api/v1/search?scope=blobs&search=x"
+        );
+    }
+
+    /// The scope that selects a variable and the one it gets are separate arguments.
+    #[test]
+    fn variable_scopes_are_not_confused() {
+        let call = find("update_group_variable")
+            .unwrap()
+            .call(&input(
+                json!({"group":7,"key":"URL","environment_scope":"review/*",
+                "new_environment_scope":"production"}),
+            ))
+            .unwrap();
+        assert_eq!(
+            call.uri,
+            "/api/v1/groups/7/variables/URL?environment_scope=review%2F%2A"
+        );
+        assert_eq!(call.body, Some(json!({"environment_scope":"production"})));
+        assert_eq!(
+            find("list_project_variables")
+                .unwrap()
+                .call(&input(json!({"project":"a/b","cursor":9})))
+                .unwrap()
+                .uri,
+            "/api/v1/projects/a%2Fb/variables?after=9"
         );
     }
 

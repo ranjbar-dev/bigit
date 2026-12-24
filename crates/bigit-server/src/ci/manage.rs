@@ -410,11 +410,22 @@ async fn list_variables(
     scope: &str,
     id: i64,
     after: Option<i64>,
-) -> Result<Json<Vec<api::CiVariable>>> {
-    let rows = vdb::variables(pool, scope, id, after.unwrap_or(0), 100)
+) -> Result<Response> {
+    let rows = vdb::variables(pool, scope, id, after.unwrap_or(0), PAGE)
         .await
         .map_err(internal)?;
-    Ok(Json(rows.into_iter().map(variable_view).collect()))
+    let next = next_page(rows.last().map(|v| v.id), rows.len());
+    let body: Vec<_> = rows.into_iter().map(variable_view).collect();
+    Ok((next, Json(body)).into_response())
+}
+
+/// Variables per page.
+const PAGE: i64 = 100;
+
+/// `X-Next-Cursor` after a full page.
+fn next_page(last: Option<i64>, len: usize) -> Option<[(&'static str, String); 1]> {
+    last.filter(|_| len as i64 == PAGE)
+        .map(|id| [("x-next-cursor", id.to_string())])
 }
 
 async fn create_variable(
@@ -576,7 +587,7 @@ async fn project_variables(
     a: Authorized,
     Path(id): Path<String>,
     Query(q): Query<After>,
-) -> Result<Json<Vec<api::CiVariable>>> {
+) -> Result<Response> {
     let ctx = project(&a, &id, MAINTAINER).await?;
     list_variables(&a.pool, "project", ctx.project.id, q.after).await
 }
@@ -588,10 +599,10 @@ async fn inherited_variables(
     Query(q): Query<After>,
 ) -> Result<Response> {
     let ctx = project(&a, &id, MAINTAINER).await?;
-    let rows = vdb::inherited(&a.pool, ctx.project.id, q.after.unwrap_or(0), 100)
+    let rows = vdb::inherited(&a.pool, ctx.project.id, q.after.unwrap_or(0), PAGE)
         .await
         .map_err(internal)?;
-    let next = (rows.len() == 100).then(|| rows[99].id);
+    let next = next_page(rows.last().map(|v| v.id), rows.len());
     let body: Vec<_> = rows
         .into_iter()
         .map(|v| api::InheritedCiVariable {
@@ -605,13 +616,7 @@ async fn inherited_variables(
             group_path: v.group_path,
         })
         .collect();
-    let mut response = Json(body).into_response();
-    if let Some(next) = next {
-        response
-            .headers_mut()
-            .insert("x-next-cursor", axum::http::HeaderValue::from(next));
-    }
-    Ok(response)
+    Ok((next, Json(body)).into_response())
 }
 async fn create_project_variable(
     a: Authorized,
@@ -659,7 +664,7 @@ async fn group_variables(
     a: Authorized,
     Path(id): Path<String>,
     Query(q): Query<After>,
-) -> Result<Json<Vec<api::CiVariable>>> {
+) -> Result<Response> {
     let g = group(&a, &id, MAINTAINER).await?;
     list_variables(&a.pool, "group", g.id, q.after).await
 }
@@ -705,10 +710,7 @@ async fn delete_group_variable(
     )
     .await
 }
-async fn instance_variables(
-    a: Identity<AdminSudo>,
-    Query(q): Query<After>,
-) -> Result<Json<Vec<api::CiVariable>>> {
+async fn instance_variables(a: Identity<AdminSudo>, Query(q): Query<After>) -> Result<Response> {
     a.principal()?;
     list_variables(&a.pool, "instance", 0, q.after).await
 }

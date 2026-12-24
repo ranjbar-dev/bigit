@@ -940,3 +940,12 @@ The admin runner list counts all running assignments, including jobs finishing c
   - Each message still starts a new Claude Code session with the conversation in its prompt. The context meter therefore shows what the last answer used; it does not grow without end like a terminal session.
   - `claude` is the only backend by default and in the settings pages; stored settings were changed by the migration. The Codex code stays in place, unused.
 - **Consequences:** everyone who can write in a chat sees the usage of the operator's Claude plan. The first real run showed that the runner missed the push marker of its own helper, so a change was pushed to its `ai/` branch and never committed. The marker is now found anywhere in a line, and a push step that reports nothing fails the task instead of counting as "no change".
+
+## 2026-12-24 - MCP: CI/CD variables; Claude Code set up in user scope
+- **Context:** the product owner wants AI clients to see and change CI/CD variables, and one setup that works in every project. The first version of the MCP server left variables out ("MCP server for AI clients").
+- **Decision:**
+  - Tools list, create, change and delete the variables of projects and groups. They have permissions of their own (`variables:read`, `variables:write`), not those for pipelines, so existing tokens gain nothing until their owner adds them.
+  - Values stay write-only. A client sees keys and settings, as the web page does. Returning values would let text that somebody else wrote make a client leak every secret of a project.
+  - Instance variables are not offered: they need administrator sudo mode, which an MCP token never has.
+  - The settings page and the guide show `claude mcp add --scope user`, because Claude Code's default scope covers only the folder in which the command runs.
+- **Consequences:** a client with `variables:write` can break a deployment, or replace a value that nobody can restore. A value given to a client reaches its AI provider; the guide suggests a placeholder for important secrets.

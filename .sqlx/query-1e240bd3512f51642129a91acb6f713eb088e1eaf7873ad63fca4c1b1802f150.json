@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_variables(scope_type,scope_id,key,value_enc,var_type,environment_scope)\n         SELECT 'project',$1,'V'||n,'','env_var','*' FROM generate_series(1,101) n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1e240bd3512f51642129a91acb6f713eb088e1eaf7873ad63fca4c1b1802f150"
+}

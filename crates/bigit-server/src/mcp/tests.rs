@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     authorization_tests::request,
-    identity::tests::{TestSession, signed_in},
+    identity::tests::{TestSession, master_key, signed_in},
     refs::storage,
 };
 use bigit_db::namespaces as ns;
@@ -398,6 +398,185 @@ async fn tools_act_with_the_owners_access_and_the_tokens_permissions(pool: PgPoo
     .await
     .unwrap();
     assert_eq!(calls, 1);
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn ci_variables_are_managed_without_showing_values(pool: PgPool) {
+    master_key();
+    let boss = signed_in(&pool, false, true).await;
+    let maintainer = signed_in(&pool, false, true).await;
+    let developer = signed_in(&pool, false, true).await;
+    let admin = signed_in(&pool, true, true).await;
+    let team = ns::create_group(&pool, boss.user_id, None, "Team".into(), "team")
+        .await
+        .unwrap();
+    let id = ns::create_project(
+        &pool,
+        boss.user_id,
+        team,
+        "App".into(),
+        "app",
+        "private".into(),
+    )
+    .await
+    .unwrap()
+    .id;
+    for (user, level) in [(&maintainer, 40), (&developer, 30)] {
+        ns::add_member(&pool, boss.user_id, "project", id, user.user_id, level)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    let variables = ["variables:read", "variables:write"];
+    let (_, owner) = token(&pool, &boss, &variables).await;
+    let (_, own) = token(&pool, &maintainer, &variables).await;
+    let (_, dev) = token(&pool, &developer, &variables).await;
+    let (_, hidden) = token(&pool, &admin, &variables).await;
+    // Changing variables needs its own permission, not the one for pipelines.
+    let (_, reader) = token(&pool, &boss, &["variables:read", "pipelines:write"]).await;
+    let (_, pipelines) = token(&pool, &boss, &["pipelines:read", "pipelines:write"]).await;
+
+    let secret = "hunter2-hunter2";
+    let mut answers = String::new();
+    let create = json!({"project":"team/app","key":"DEPLOY_KEY","value":secret,"masked":true,
+        "environment_scope":"production"});
+    let named = json!({"project":"team/app","key":"DEPLOY_KEY","environment_scope":"production"});
+    for (who, status) in [(&dev, "403"), (&hidden, "404"), (&reader, "This token")] {
+        for (name, input) in [
+            ("create_project_variable", &create),
+            ("update_project_variable", &named),
+            ("delete_project_variable", &named),
+        ] {
+            let (text, failed) = tool(&pool, who, name, input.clone()).await;
+            assert!(failed && text.starts_with(status), "{name}: {text}");
+        }
+    }
+    let list = json!({"project":"team/app"});
+    for (who, status) in [(&dev, "403"), (&hidden, "404"), (&pipelines, "This token")] {
+        for name in ["list_project_variables", "list_inherited_variables"] {
+            let (text, failed) = tool(&pool, who, name, list.clone()).await;
+            assert!(failed && text.starts_with(status), "{name}: {text}");
+        }
+    }
+
+    let (text, failed) = tool(&pool, &own, "create_project_variable", create.clone()).await;
+    assert!(!failed, "{text}");
+    answers.push_str(&text);
+    let (text, failed) = tool(&pool, &own, "create_project_variable", create).await;
+    assert!(failed && text.starts_with("409"), "{text}");
+    // Without its scope another variable is meant.
+    let (text, failed) = tool(
+        &pool,
+        &own,
+        "update_project_variable",
+        json!({"project":"team/app","key":"DEPLOY_KEY","value":"changed-changed"}),
+    )
+    .await;
+    assert!(failed && text.starts_with("404"), "{text}");
+    let stored = || async {
+        sqlx::query_scalar!("SELECT value_enc FROM ci_variables WHERE key='DEPLOY_KEY'")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let before = stored().await;
+    let mut change = named.clone();
+    change["protected"] = json!(true);
+    change["new_environment_scope"] = json!("staging");
+    let (text, failed) = tool(&pool, &own, "update_project_variable", change).await;
+    assert!(!failed, "{text}");
+    answers.push_str(&text);
+    assert_eq!(stored().await, before, "settings leave the value alone");
+    let moved = json!({"project":id,"key":"DEPLOY_KEY","environment_scope":"staging"});
+    let mut change = moved.clone();
+    change["value"] = json!("hunter2-changed");
+    let (text, failed) = tool(&pool, &own, "update_project_variable", change).await;
+    assert!(!failed, "{text}");
+    answers.push_str(&text);
+    assert_ne!(stored().await, before);
+
+    // Group variables need the role in the group.
+    let shared = json!({"group":"team","key":"SHARED","value":secret});
+    let (text, failed) = tool(&pool, &own, "create_group_variable", shared.clone()).await;
+    assert!(failed && text.starts_with("40"), "{text}");
+    let (text, failed) = tool(&pool, &owner, "create_group_variable", shared).await;
+    assert!(!failed, "{text}");
+    answers.push_str(&text);
+    let (text, failed) = tool(
+        &pool,
+        &owner,
+        "update_group_variable",
+        json!({"group":"team","key":"SHARED","description":"For all"}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    answers.push_str(&text);
+    let (text, _) = tool(&pool, &own, "list_project_variables", list.clone()).await;
+    let listed: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["key"], "DEPLOY_KEY");
+    assert_eq!(listed[0]["environment_scope"], "staging");
+    assert_eq!(listed[0]["masked"], true);
+    assert_eq!(listed[0]["protected"], true);
+    answers.push_str(&text);
+    let (text, _) = tool(&pool, &own, "list_inherited_variables", list.clone()).await;
+    assert!(
+        text.contains("SHARED") && text.contains("For all"),
+        "{text}"
+    );
+    answers.push_str(&text);
+    let (text, _) = tool(
+        &pool,
+        &owner,
+        "list_group_variables",
+        json!({"group":"team"}),
+    )
+    .await;
+    assert!(text.contains("SHARED"), "{text}");
+    answers.push_str(&text);
+    assert!(!answers.contains("hunter2") && !answers.contains("\"value"));
+    let audited =
+        sqlx::query_scalar!(r#"SELECT string_agg(details::text,' ') AS "all!" FROM audit_events"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(audited.contains("DEPLOY_KEY") && audited.contains("update_project_variable"));
+    assert!(!audited.contains("hunter2"));
+
+    let (text, failed) = tool(&pool, &own, "delete_project_variable", moved).await;
+    assert!(!failed, "{text}");
+    let (text, failed) = tool(
+        &pool,
+        &owner,
+        "delete_group_variable",
+        json!({"group":"team","key":"SHARED"}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    // A long list continues with the cursor.
+    sqlx::query!(
+        "INSERT INTO ci_variables(scope_type,scope_id,key,value_enc,var_type,environment_scope)
+         SELECT 'project',$1,'V'||n,'','env_var','*' FROM generate_series(1,101) n",
+        id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (text, _) = tool(&pool, &own, "list_project_variables", list).await;
+    let first: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(first["items"].as_array().unwrap().len(), 100);
+    let cursor: i64 = first["next_cursor"].as_str().unwrap().parse().unwrap();
+    let (text, failed) = tool(
+        &pool,
+        &own,
+        "list_project_variables",
+        json!({"project":"team/app","cursor":cursor}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let rest: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(rest.as_array().unwrap().len(), 1);
+    assert_eq!(rest[0]["key"], "V101");
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]

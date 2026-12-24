@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
@@ -163,7 +163,16 @@ export function McpTokens() {
   );
 }
 
-function CopyBlock({ label, text }: { label: string; text: string }) {
+function CopyBlock({
+  label,
+  text,
+  children,
+}: {
+  label: string;
+  text: string;
+  /** A note below the text. */
+  children?: ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="grid min-w-0 gap-1.5">
@@ -193,6 +202,7 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
           {copied ? <Check /> : <Copy />}
         </Button>
       </div>
+      {children && <p className="text-muted">{children}</p>}
     </div>
   );
 }
@@ -219,13 +229,20 @@ function Issued({
       <CopyBlock
         label="Claude Code"
         text={
-          "claude mcp add --transport http bgit " +
+          "claude mcp add --scope user --transport http bgit " +
           url +
           ' --header "Authorization: Bearer ' +
           token +
           '"'
         }
-      />
+      >
+        Run it once, in any folder. BGit is then available in all your projects
+        on this computer. If you added it to a single project before, first run{" "}
+        <code className="font-mono text-xs">
+          claude mcp remove --scope local bgit
+        </code>{" "}
+        in that project.
+      </CopyBlock>
       <CopyBlock
         label="Codex: add to ~/.codex/config.toml, and set BGIT_MCP_TOKEN to the token"
         text={
@@ -235,7 +252,9 @@ function Issued({
           '"\n' +
           'bearer_token_env_var = "BGIT_MCP_TOKEN"'
         }
-      />
+      >
+        This file applies to all your projects.
+      </CopyBlock>
       <Button className="justify-self-start" onClick={onDone}>
         Done
       </Button>
