@@ -33,19 +33,24 @@ Release notes and fixes for container scanning findings are also task kinds. The
 
 ## AI chat
 
-**AI chat** in the project sidebar works like the Claude Code or Codex command line. Describe a change, and the AI edits the code, tests it where it can and commits it to the project's default branch in your name. Your pipeline then builds and deploys it.
+**AI chat** in the project sidebar works like the Claude Code or Codex command line. Describe a change, and the AI edits the code, tests it where it can and commits it to the project's default branch in your name. Your pipeline then builds it and, if you choose so, deploys it.
 
 **Nobody reviews the change before it is committed.** If you want a review first, use **Implement with AI** on an issue instead: it opens a draft merge request.
 
 You can write in the chat if you may push to the default branch yourself. Reporters and above can read a project's chats, including every message, so do not paste passwords or keys.
 
-- **Files and images.** Select the paper clip, paste a screenshot or drop files on the page: up to 10 files of 10 MiB per message. Long pasted text becomes a file by itself. The AI can still see the files later in the same chat.
+- **Files and images.** Select the paper clip, press Ctrl+V anywhere on the page to paste a screenshot or file, or drop files: up to 10 files of 10 MiB per message. Long pasted text becomes a file by itself. The AI can still see the files later in the same chat.
+- **Point at your site.** **Site preview** opens the project's site next to the chat. Use it like any browser. Then choose **Select element** and click something, or **Select area** and draw a box, and write what should change there. You can add up to 10 notes, also on different pages, before you send. A Maintainer sets the address in **Settings → AI**.
+- **It is your real site.** Forms you send in the preview are real, and what you type there passes through BGit. Signing in with Google or similar, captchas and live connections may not work in the preview.
+- **Commit only or commit and deploy.** With **Commit only** the change is committed and built, and the deployment waits until you start it. With **Commit and deploy** BGit starts the deployment when the build has passed, and the preview then shows the new version. The choice stays for the chat.
 - **Model and effort.** Choose them below the message. **Opus** suits most work, **Fable** the hardest tasks, **Sonnet** and **Haiku** are faster and use less of the plan. More effort means more thinking and more use. **Default** leaves the choice to Claude Code. Your last choice is remembered.
 - **Usage.** Three meters show how much of the model's context the last answer used, and how much of the 5-hour and weekly limits of the instance's Claude plan is used and left. The limits are as of the last answer.
 - **Ask or change.** A question about the code gets an answer and changes nothing.
+- **Write ahead.** While the AI works you can send one more message. It waits and goes out when the AI has finished, as long as the page stays open.
 - **Follow along.** While the AI works you see each step: files it reads and edits, and commands it runs. **Stop** ends the work; nothing is committed.
-- **After the commit** the chat links to it and shows the pipeline. **Manual jobs** of the pipeline, such as deployments, are listed with a **Run** button. The AI never starts them.
+- **After the commit** the chat links to it and shows the pipeline. Deployments and other **manual jobs** are listed with a **Run** button.
 - **If the pipeline or a deployment fails**, the AI reads the log and commits a fix, up to three times in a row. It stops as soon as you write something, and it leaves failed rollback jobs to you.
+- **Find, rename and delete chats** in the list of chats. You can change your own chats; Maintainers can change all. Deleting removes the messages for everyone. Commits stay.
 - **If somebody changed the same lines** in the meantime, nothing is committed. Select **Try again**.
 
 The AI follows the project's `CLAUDE.md` and `AGENTS.md`. It can download packages from public registries to build and test, and it does not see `.env` files, keys or CI/CD variables.

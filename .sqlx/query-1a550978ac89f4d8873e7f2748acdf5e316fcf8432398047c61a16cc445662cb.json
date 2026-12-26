@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT j.id,j.pipeline_id,j.name,s.name AS stage,j.status,(j.when_='manual') AS \"manual!\",\n j.allow_failure,j.failure_reason\n FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id\n WHERE j.pipeline_id=ANY($1) AND NOT j.retried AND (j.when_='manual' OR j.status='failed')\n ORDER BY j.pipeline_id,j.stage_position,j.id",
+  "query": "SELECT j.id,j.pipeline_id,j.name,s.name AS stage,j.status,(j.when_='manual') AS \"manual!\",\n j.allow_failure,j.failure_reason,j.spec->>'environment' AS environment,\n EXISTS(SELECT 1 FROM unnest($2::text[]) n WHERE j.name=n OR starts_with(j.name,n||' ')\n   OR starts_with(j.name,n||':')) AS \"named!\"\n FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id\n WHERE j.pipeline_id=ANY($1) AND NOT j.retried AND (j.when_='manual' OR j.status='failed'\n   OR j.spec->>'environment' IS NOT NULL\n   OR EXISTS(SELECT 1 FROM unnest($2::text[]) n WHERE j.name=n OR starts_with(j.name,n||' ')\n     OR starts_with(j.name,n||':')))\n ORDER BY j.pipeline_id,j.stage_position,j.id",
   "describe": {
     "columns": [
       {
@@ -85,11 +85,24 @@
             "name": "failure_reason"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "environment",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "named!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Int8Array"
+        "Int8Array",
+        "TextArray"
       ]
     },
     "nullable": [
@@ -100,8 +113,10 @@
       false,
       null,
       false,
-      true
+      true,
+      null,
+      null
     ]
   },
-  "hash": "9b340aba76008127708d89b5e6c565d2d0a7a4273d84d62cc1d3fe4ec2e2684f"
+  "hash": "1a550978ac89f4d8873e7f2748acdf5e316fcf8432398047c61a16cc445662cb"
 }

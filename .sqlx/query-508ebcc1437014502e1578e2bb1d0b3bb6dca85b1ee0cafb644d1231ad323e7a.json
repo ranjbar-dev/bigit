@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id,p.namespace_id,p.name,p.full_path::text AS \"full_path!\",p.default_branch,p.visibility,\n (p.archived_at IS NOT NULL) AS \"archived!\",p.issues_enabled,p.mrs_enabled,p.ci_enabled,p.ai_enabled,\n p.ai_backend,p.ai_auto_review,p.ai_kinds,p.ai_daily_limit,p.ai_user_daily_limit,\n coalesce((SELECT effective_level(u.id,p.namespace_id,p.id) FROM users u\n   WHERE u.id=$1 AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)),0)::smallint AS \"level!\"\n FROM projects p WHERE p.id=$2 AND p.deleted_at IS NULL",
+  "query": "SELECT p.id,p.namespace_id,p.name,p.full_path::text AS \"full_path!\",p.default_branch,p.visibility,\n (p.archived_at IS NOT NULL) AS \"archived!\",p.issues_enabled,p.mrs_enabled,p.ci_enabled,p.ai_enabled,\n p.ai_backend,p.ai_auto_review,p.ai_kinds,p.ai_daily_limit,p.ai_user_daily_limit,\n p.ai_site_url,p.ai_deploy_jobs,p.ai_deploy_default,\n coalesce((SELECT effective_level(u.id,p.namespace_id,p.id) FROM users u\n   WHERE u.id=$1 AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)),0)::smallint AS \"level!\"\n FROM projects p WHERE p.id=$2 AND p.deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -171,6 +171,39 @@
       },
       {
         "ordinal": 16,
+        "name": "ai_site_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_site_url"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "ai_deploy_jobs",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_deploy_jobs"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "ai_deploy_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_deploy_default"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
         "name": "level!",
         "type_info": "Int2",
         "origin": "Expression"
@@ -199,8 +232,11 @@
       false,
       true,
       true,
+      true,
+      false,
+      false,
       null
     ]
   },
-  "hash": "023064af9566771111ec6baf6c4397f16b8723f71027a776eba03553b2127ab2"
+  "hash": "508ebcc1437014502e1578e2bb1d0b3bb6dca85b1ee0cafb644d1231ad323e7a"
 }

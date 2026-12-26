@@ -80,6 +80,8 @@ async fn persist_with(
 #[derive(Default)]
 pub(crate) struct Processed {
     queued: bool,
+    /// A job started to wait for a person.
+    manual: bool,
     old: String,
     new: String,
 }
@@ -109,6 +111,7 @@ pub(crate) async fn process_locked(conn: &mut PgConnection, pipeline: i64) -> Re
         .map_err(internal)?;
     Ok(Processed {
         queued: result.transitions.iter().any(|t| t.to == CiStatus::Pending),
+        manual: result.transitions.iter().any(|t| t.to == CiStatus::Manual),
         old,
         new,
     })
@@ -118,6 +121,10 @@ pub(crate) async fn process_locked(conn: &mut PgConnection, pipeline: i64) -> Re
 pub(crate) async fn after(pool: &PgPool, pipeline: i64, done: Processed) {
     if done.queued {
         super::runner::wake();
+    }
+    if done.manual {
+        // Maybe a commit of an AI chat that is to be deployed.
+        tokio::spawn(crate::ai::chat::deploy_task(pool.clone(), pipeline));
     }
     let completed = CiStatus::parse(&done.new).is_some_and(CiStatus::is_completed);
     if completed && done.old != done.new {
@@ -226,6 +233,7 @@ pub(crate) async fn act(
             let again = process_locked(&mut tx, pipeline).await?;
             done = Processed {
                 queued: true,
+                manual: done.manual || again.manual,
                 old: done.old,
                 new: again.new,
             };

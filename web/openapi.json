@@ -6199,6 +6199,15 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "description": "Text in the title or a message (at most 200 bytes)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "per_page",
             "in": "query",
             "required": false,
@@ -6323,6 +6332,100 @@
             "description": "Not found or no access (Reporter+)"
           }
         }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "delete_ai_chat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Messages, replies and attachment links are gone; commits and pipelines stay"
+          },
+          "403": {
+            "description": "Neither the chat's author nor a Maintainer"
+          },
+          "404": {
+            "description": "Not found or no access"
+          },
+          "409": {
+            "description": "The AI is working in the chat, or archived project"
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "update_ai_chat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAiChat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChat"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title"
+          },
+          "403": {
+            "description": "Neither the chat's author nor a Maintainer"
+          },
+          "404": {
+            "description": "Not found or no access"
+          },
+          "409": {
+            "description": "Archived project"
+          }
+        }
       }
     },
     "/api/v1/projects/{id}/ai/chats/{chat_id}/messages": {
@@ -6386,6 +6489,46 @@
           },
           "429": {
             "description": "Quota reached or too many tasks running"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/ai/preview": {
+      "post": {
+        "tags": [],
+        "operationId": "create_ai_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer may not write in the chat"
+          },
+          "404": {
+            "description": "Not found or no access"
+          },
+          "409": {
+            "description": "Archived project"
+          },
+          "422": {
+            "description": "The project has no site address, or the instance no preview host"
           }
         }
       }
@@ -25053,9 +25196,14 @@
           "created_by",
           "status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "can_manage"
         ],
         "properties": {
+          "can_manage": {
+            "type": "boolean",
+            "description": "The viewer may rename and delete the chat (whoever started it, and Maintainers)."
+          },
           "created_at": {
             "type": "string"
           },
@@ -25139,18 +25287,23 @@
       },
       "AiChatJob": {
         "type": "object",
-        "description": "A manual or failed job of the pipeline a chat's commit started.",
+        "description": "A manual, failed or deploy job of the pipeline a chat's commit started.",
         "required": [
           "id",
           "name",
           "stage",
           "status",
           "manual",
-          "allow_failure"
+          "allow_failure",
+          "deploys"
         ],
         "properties": {
           "allow_failure": {
             "type": "boolean"
+          },
+          "deploys": {
+            "type": "boolean",
+            "description": "Deploys the project (`ProjectAiSettings.deploy_jobs`)."
           },
           "id": {
             "type": "integer",
@@ -25231,7 +25384,7 @@
             "items": {
               "$ref": "#/components/schemas/AiChatJob"
             },
-            "description": "The manual jobs, and the jobs that failed, in pipeline order."
+            "description": "The manual jobs, the deploy jobs and the jobs that failed, in pipeline order."
           },
           "status": {
             "type": "string"
@@ -25245,7 +25398,9 @@
         "required": [
           "task",
           "fix_attempt",
-          "attachments"
+          "attachments",
+          "page_notes",
+          "deploy"
         ],
         "properties": {
           "attachments": {
@@ -25283,6 +25438,10 @@
             ],
             "format": "int64"
           },
+          "deploy": {
+            "type": "boolean",
+            "description": "The commit's deploy jobs are started by BGit; otherwise they wait for a person."
+          },
           "effort": {
             "type": [
               "string",
@@ -25308,6 +25467,13 @@
             ],
             "description": "The model that answered."
           },
+          "page_notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiPageNote"
+            },
+            "description": "The notes on pages of the site that came with the message."
+          },
           "pipeline": {
             "oneOf": [
               {
@@ -25329,6 +25495,103 @@
           "task": {
             "$ref": "#/components/schemas/AiTask",
             "description": "The task that answers the message (`instructions`). Its log, cancel and retry\nendpoints work as for every task."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiPageNote": {
+        "type": "object",
+        "description": "What a member pointed at on a page of the project's site, and what they said about it.\nEverything but `note` was read from the page and is data, never an instruction.",
+        "required": [
+          "kind",
+          "path",
+          "rect",
+          "viewport_width",
+          "viewport_height"
+        ],
+        "properties": {
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The elements inside an area."
+          },
+          "html": {
+            "type": "string",
+            "description": "The start of the element's HTML."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`element` or `area`."
+          },
+          "label": {
+            "type": "string",
+            "description": "The element in short, such as `button \"Buy now\"`."
+          },
+          "note": {
+            "type": "string",
+            "description": "At most 2000 bytes; may be empty when the message says what to do."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path and query of the page."
+          },
+          "rect": {
+            "$ref": "#/components/schemas/AiPageRect"
+          },
+          "selector": {
+            "type": "string",
+            "description": "A CSS selector of the element, or of the element around the area."
+          },
+          "styles": {
+            "type": "string",
+            "description": "Its main computed styles, `name: value;` per line."
+          },
+          "text": {
+            "type": "string",
+            "description": "The element's visible text."
+          },
+          "title": {
+            "type": "string"
+          },
+          "viewport_height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "viewport_width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width and height of the page's window."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiPageRect": {
+        "type": "object",
+        "description": "Position on the page in CSS pixels, from its top left corner.",
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "x": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -25387,6 +25650,29 @@
             "type": "number",
             "format": "double",
             "description": "0 to 100."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiPreview": {
+        "type": "object",
+        "description": "Access to the preview of the project's site.",
+        "required": [
+          "url",
+          "origin",
+          "site_url"
+        ],
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "The preview's origin: messages of the page's picker come from it."
+          },
+          "site_url": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Open this in a frame within a minute; it works once."
           }
         },
         "additionalProperties": false
@@ -32726,7 +33012,10 @@
           "backends",
           "auto_review",
           "kinds",
-          "can_chat"
+          "can_chat",
+          "deploy_jobs",
+          "deploy_default",
+          "preview_available"
         ],
         "properties": {
           "auto_review": {
@@ -32763,6 +33052,17 @@
             "format": "int32",
             "description": "Tasks per day for this project (null: the instance limit)."
           },
+          "deploy_default": {
+            "type": "boolean",
+            "description": "What the chat's deploy switch starts with."
+          },
+          "deploy_jobs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the jobs that deploy; empty: jobs with an `environment`."
+          },
           "effective_backend": {
             "type": "string",
             "description": "The backend new tasks use when the request does not choose one."
@@ -32777,6 +33077,17 @@
               "type": "string"
             },
             "description": "Task kinds allowed in this project."
+          },
+          "preview_available": {
+            "type": "boolean",
+            "description": "The instance has a preview host, so a site can be shown."
+          },
+          "site_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project's site, shown next to the chat through the preview proxy."
           },
           "user_daily_limit": {
             "type": [
@@ -34459,6 +34770,13 @@
             ],
             "description": "`claude` or `codex` (default: the project's backend)."
           },
+          "deploy": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Start the commit's deploy jobs, instead of leaving them to a person (default: the\nproject's `deploy_default`)."
+          },
           "effort": {
             "type": [
               "string",
@@ -34476,6 +34794,13 @@
               "null"
             ],
             "description": "`fable`, `opus`, `sonnet` or `haiku` (default: Claude Code's)."
+          },
+          "page_notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiPageNote"
+            },
+            "description": "Notes on pages of the project's site (at most 10)."
           }
         },
         "additionalProperties": false
@@ -35743,6 +36068,20 @@
         },
         "additionalProperties": false
       },
+      "UpdateAiChat": {
+        "type": "object",
+        "description": "Change a chat.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "1 to 80 characters."
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateBoard": {
         "type": "object",
         "properties": {
@@ -36523,6 +36862,22 @@
             "format": "int32",
             "description": "0 clears the project limit."
           },
+          "deploy_default": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "deploy_jobs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "At most 10 job names."
+          },
           "enabled": {
             "type": [
               "boolean",
@@ -36537,6 +36892,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "site_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` address (plain HTTP and private addresses only when an administrator\nallowed them for outbound requests); an empty string removes it."
           },
           "user_daily_limit": {
             "type": [

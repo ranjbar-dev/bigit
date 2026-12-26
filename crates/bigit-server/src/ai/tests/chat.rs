@@ -5,7 +5,7 @@ use super::*;
 const PIPELINE: &str = "build:\n  script: [make]\ndeploy:\n  stage: deploy\n  script: [ship]\n  when: manual\nrollback:\n  stage: deploy\n  script: [undo]\n  when: manual\n";
 
 /// The world with a pipeline that builds and has manual jobs, and a runner for its jobs.
-async fn chat_world(pool: &PgPool, id: i64) -> (World, String) {
+pub(super) async fn chat_world(pool: &PgPool, id: i64) -> (World, String) {
     let w = world(pool, id).await;
     let base = head(&w.root, "main").unwrap();
     let sha = add_file(&w.root, &base, ".bigit-ci.yml", PIPELINE, "Pipeline");
@@ -15,18 +15,18 @@ async fn chat_world(pool: &PgPool, id: i64) -> (World, String) {
 }
 
 impl World {
-    async fn chat(&self, pool: &PgPool, s: &TestSession, message: &str) -> Value {
+    pub(super) async fn chat(&self, pool: &PgPool, s: &TestSession, message: &str) -> Value {
         let path = format!("{}/ai/chats", self.base);
         ok(pool, "POST", &path, s, json!({"message": message})).await
     }
 
-    async fn detail(&self, pool: &PgPool, chat: &Value) -> Value {
+    pub(super) async fn detail(&self, pool: &PgPool, chat: &Value) -> Value {
         self.get(pool, &format!("/ai/chats/{}", chat["chat"]["id"]))
             .await
     }
 
     /// The chat once `ready` holds for it.
-    async fn chat_when(
+    pub(super) async fn chat_when(
         &self,
         pool: &PgPool,
         chat: &Value,
@@ -71,7 +71,7 @@ impl World {
 }
 
 /// Runs the next ordinary CI job to `state`, with `log`. Returns its name.
-async fn build(pool: &PgPool, runner: &str, state: &str, log: &str) -> String {
+pub(super) async fn build(pool: &PgPool, runner: &str, state: &str, log: &str) -> String {
     let mut job = Value::Null;
     for _ in 0..100 {
         let r = call(
@@ -116,7 +116,7 @@ async fn build(pool: &PgPool, runner: &str, state: &str, log: &str) -> String {
         .unwrap()
 }
 
-fn has_pipeline(turns: &[Value]) -> bool {
+pub(super) fn has_pipeline(turns: &[Value]) -> bool {
     turns.last().is_some_and(|t| !t["pipeline"].is_null())
 }
 

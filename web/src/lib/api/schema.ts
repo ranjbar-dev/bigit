@@ -1337,10 +1337,10 @@ export interface paths {
         get: operations["ai_chat"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["delete_ai_chat"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["update_ai_chat"];
         trace?: never;
     };
     "/api/v1/projects/{id}/ai/chats/{chat_id}/messages": {
@@ -1353,6 +1353,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["send_ai_chat_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_ai_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5478,6 +5494,8 @@ export interface components {
         };
         /** @description A conversation of a project's AI chat. */
         AiChat: {
+            /** @description The viewer may rename and delete the chat (whoever started it, and Maintainers). */
+            can_manage: boolean;
             created_at: string;
             created_by: components["schemas"]["AiUser"];
             /** Format: int64 */
@@ -5510,9 +5528,11 @@ export interface components {
             truncated: boolean;
             turns: components["schemas"]["AiChatTurn"][];
         };
-        /** @description A manual or failed job of the pipeline a chat's commit started. */
+        /** @description A manual, failed or deploy job of the pipeline a chat's commit started. */
         AiChatJob: {
             allow_failure: boolean;
+            /** @description Deploys the project (`ProjectAiSettings.deploy_jobs`). */
+            deploys: boolean;
             /** Format: int64 */
             id: number;
             /** @description Runs only when a person starts it (`POST /projects/{id}/jobs/{job_id}/play`). */
@@ -5535,7 +5555,7 @@ export interface components {
         AiChatPipeline: {
             /** Format: int64 */
             id: number;
-            /** @description The manual jobs, and the jobs that failed, in pipeline order. */
+            /** @description The manual jobs, the deploy jobs and the jobs that failed, in pipeline order. */
             jobs: components["schemas"]["AiChatJob"][];
             status: string;
         };
@@ -5553,6 +5573,8 @@ export interface components {
             context_tokens?: number | null;
             /** Format: int64 */
             context_window?: number | null;
+            /** @description The commit's deploy jobs are started by BGit; otherwise they wait for a person. */
+            deploy: boolean;
             effort?: string | null;
             /**
              * Format: int32
@@ -5563,6 +5585,8 @@ export interface components {
             model?: string | null;
             /** @description The model that answered. */
             model_used?: string | null;
+            /** @description The notes on pages of the site that came with the message. */
+            page_notes: components["schemas"]["AiPageNote"][];
             pipeline?: null | components["schemas"]["AiChatPipeline"];
             /** @description The reply, rendered and sanitized. */
             reply_html?: string | null;
@@ -5571,6 +5595,50 @@ export interface components {
              *     endpoints work as for every task.
              */
             task: components["schemas"]["AiTask"];
+        };
+        /**
+         * @description What a member pointed at on a page of the project's site, and what they said about it.
+         *     Everything but `note` was read from the page and is data, never an instruction.
+         */
+        AiPageNote: {
+            /** @description The elements inside an area. */
+            elements?: string[];
+            /** @description The start of the element's HTML. */
+            html?: string;
+            /** @description `element` or `area`. */
+            kind: string;
+            /** @description The element in short, such as `button "Buy now"`. */
+            label?: string;
+            /** @description At most 2000 bytes; may be empty when the message says what to do. */
+            note?: string;
+            /** @description Path and query of the page. */
+            path: string;
+            rect: components["schemas"]["AiPageRect"];
+            /** @description A CSS selector of the element, or of the element around the area. */
+            selector?: string;
+            /** @description Its main computed styles, `name: value;` per line. */
+            styles?: string;
+            /** @description The element's visible text. */
+            text?: string;
+            title?: string;
+            /** Format: int32 */
+            viewport_height: number;
+            /**
+             * Format: int32
+             * @description Width and height of the page's window.
+             */
+            viewport_width: number;
+        };
+        /** @description Position on the page in CSS pixels, from its top left corner. */
+        AiPageRect: {
+            /** Format: int32 */
+            height: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
         };
         /** @description The usage limits of the runner's Claude plan, as of the last run. */
         AiPlanLimits: {
@@ -5587,6 +5655,14 @@ export interface components {
              * @description 0 to 100.
              */
             used_percent: number;
+        };
+        /** @description Access to the preview of the project's site. */
+        AiPreview: {
+            /** @description The preview's origin: messages of the page's picker come from it. */
+            origin: string;
+            site_url: string;
+            /** @description Open this in a frame within a minute; it works once. */
+            url: string;
         };
         /** @description Body of `PUT /api/v1/runner/jobs/{id}/ai_result` (`JOB-TOKEN`: the AI job token). */
         AiResult: {
@@ -7906,12 +7982,20 @@ export interface components {
              * @description Tasks per day for this project (null: the instance limit).
              */
             daily_limit?: number | null;
+            /** @description What the chat's deploy switch starts with. */
+            deploy_default: boolean;
+            /** @description Names of the jobs that deploy; empty: jobs with an `environment`. */
+            deploy_jobs: string[];
             /** @description The backend new tasks use when the request does not choose one. */
             effective_backend: string;
             /** @description The project enabled AI assist. */
             enabled: boolean;
             /** @description Task kinds allowed in this project. */
             kinds: string[];
+            /** @description The instance has a preview host, so a site can be shown. */
+            preview_available: boolean;
+            /** @description The project's site, shown next to the chat through the preview proxy. */
+            site_url?: string | null;
             /**
              * Format: int32
              * @description Tasks per user per day in this project (null: the instance limit).
@@ -8400,12 +8484,19 @@ export interface components {
             attachments?: string[];
             /** @description `claude` or `codex` (default: the project's backend). */
             backend?: string | null;
+            /**
+             * @description Start the commit's deploy jobs, instead of leaving them to a person (default: the
+             *     project's `deploy_default`).
+             */
+            deploy?: boolean | null;
             /** @description `low`, `medium`, `high`, `xhigh` or `max` (default: the model's). */
             effort?: string | null;
             /** @description At most 16000 bytes. May be empty when files are attached. */
             message: string;
             /** @description `fable`, `opus`, `sonnet` or `haiku` (default: Claude Code's). */
             model?: string | null;
+            /** @description Notes on pages of the project's site (at most 10). */
+            page_notes?: components["schemas"]["AiPageNote"][];
         };
         Session: {
             current: boolean;
@@ -8813,6 +8904,11 @@ export interface components {
             token?: string | null;
             token_prefix: string;
         };
+        /** @description Change a chat. */
+        UpdateAiChat: {
+            /** @description 1 to 80 characters. */
+            title: string;
+        };
         UpdateBoard: {
             hide_backlog_list?: boolean | null;
             hide_closed_list?: boolean | null;
@@ -9021,8 +9117,16 @@ export interface components {
              * @description 0 clears the project limit.
              */
             daily_limit?: number | null;
+            deploy_default?: boolean | null;
+            /** @description At most 10 job names. */
+            deploy_jobs?: string[] | null;
             enabled?: boolean | null;
             kinds?: string[] | null;
+            /**
+             * @description An `https://` address (plain HTTP and private addresses only when an administrator
+             *     allowed them for outbound requests); an empty string removes it.
+             */
+            site_url?: string | null;
             /**
              * Format: int32
              * @description 0 clears the project limit.
@@ -15158,6 +15262,8 @@ export interface operations {
             query?: {
                 /** @description Chats with a smaller id (keyset) */
                 cursor?: number;
+                /** @description Text in the title or a message (at most 200 bytes) */
+                search?: string;
                 per_page?: number;
             };
             header?: never;
@@ -15290,6 +15396,102 @@ export interface operations {
             };
         };
     };
+    delete_ai_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages, replies and attachment links are gone; commits and pipelines stay */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Neither the chat's author nor a Maintainer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The AI is working in the chat, or archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_ai_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                chat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAiChat"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChat"];
+                };
+            };
+            /** @description Invalid title */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Neither the chat's author nor a Maintainer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     send_ai_chat_message: {
         parameters: {
             query?: never;
@@ -15351,6 +15553,55 @@ export interface operations {
             };
             /** @description Quota reached or too many tasks running */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_ai_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPreview"];
+                };
+            };
+            /** @description The viewer may not write in the chat */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or no access */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The project has no site address, or the instance no preview host */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

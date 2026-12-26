@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { api, read } from "@/lib/api/client";
+import { api, ApiFailure, read } from "@/lib/api/client";
 import { describeFailure, Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
@@ -75,6 +75,10 @@ type Form = {
   kinds: string[];
   daily_limit: string;
   user_daily_limit: string;
+  site_url: string;
+  /** One name per line. */
+  deploy_jobs: string;
+  deploy_default: boolean;
 };
 
 const toForm = (s: ProjectAiSettings): Form => ({
@@ -85,7 +89,16 @@ const toForm = (s: ProjectAiSettings): Form => ({
   daily_limit: s.daily_limit == null ? "" : String(s.daily_limit),
   user_daily_limit:
     s.user_daily_limit == null ? "" : String(s.user_daily_limit),
+  site_url: s.site_url ?? "",
+  deploy_jobs: s.deploy_jobs.join("\n"),
+  deploy_default: s.deploy_default,
 });
+
+const jobNames = (text: string) =>
+  text
+    .split("\n")
+    .map((name) => name.trim())
+    .filter(Boolean);
 
 /** `/<project>/-/settings/ai` (Settings → AI). */
 export function ProjectAiSettingsPage({ project }: { project: Project }) {
@@ -131,6 +144,7 @@ function SettingsForm({
 }) {
   const client = useQueryClient();
   const hydrated = useHydrated();
+  const ids = useId();
   const [value, setValue] = useState(() => toForm(settings));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -149,7 +163,21 @@ function SettingsForm({
   async function save() {
     setError("");
     const parsed = z
-      .object({ daily_limit: limit, user_daily_limit: limit })
+      .object({
+        daily_limit: limit,
+        user_daily_limit: limit,
+        site_url: z
+          .string()
+          .trim()
+          .refine(
+            (v) => v === "" || (/^https?:\/\//i.test(v) && URL.canParse(v)),
+            "The site address must start with https://.",
+          ),
+        deploy_jobs: z
+          .string()
+          .transform(jobNames)
+          .refine((v) => v.length <= 10, "Name at most 10 deploy jobs."),
+      })
       .safeParse(value);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Check your entries.");
@@ -167,13 +195,24 @@ function SettingsForm({
             kinds: AI_KINDS.filter((kind) => value.kinds.includes(kind)),
             daily_limit: parsed.data.daily_limit,
             user_daily_limit: parsed.data.user_daily_limit,
+            site_url: parsed.data.site_url,
+            deploy_jobs: parsed.data.deploy_jobs,
+            deploy_default: value.deploy_default,
           },
         }),
       );
       client.setQueryData(aiKeys.settings(project.id), updated);
       toast.success("AI settings saved.");
     } catch (failure) {
-      toast.error(describeFailure(failure));
+      if (
+        failure instanceof ApiFailure &&
+        failure.status === 400 &&
+        parsed.data.site_url !== saved.site_url
+      )
+        setError(
+          "BGit can’t show this site address. Use a public https:// address that isn’t BGit’s own; an administrator can allow others in Admin → Settings → Outbound requests.",
+        );
+      else toast.error(describeFailure(failure));
     } finally {
       setSaving(false);
     }
@@ -287,6 +326,61 @@ function SettingsForm({
                 set("user_daily_limit", next);
               }}
             />
+          </div>
+        </Panel>
+        <Panel className="grid gap-4">
+          <h2 className="font-semibold">Site and deployment</h2>
+          <div className="grid gap-1.5">
+            <label htmlFor={ids + "-site"} className="font-medium">
+              Site address
+            </label>
+            <Input
+              id={ids + "-site"}
+              type="url"
+              inputMode="url"
+              value={value.site_url}
+              placeholder="https://www.example.com"
+              aria-describedby={ids + "-site-hint"}
+              onChange={(event) => {
+                set("site_url", event.target.value);
+              }}
+            />
+            <p id={ids + "-site-hint"} className="text-sm text-muted">
+              The AI chat opens this site next to the conversation, so people
+              can use it and point at what should change. It is the real site:
+              forms sent there are real, and what people type there passes
+              through BGit.
+              {!settings.preview_available &&
+                " This instance has no preview host yet; an administrator has to set one up."}
+            </p>
+          </div>
+          <Check
+            label="Deploy by default"
+            hint="New chats start with “Commit and deploy”. Everyone can change it for each message."
+            checked={value.deploy_default}
+            onChange={(next) => {
+              set("deploy_default", next);
+            }}
+          />
+          <div className="grid gap-1.5">
+            <label htmlFor={ids + "-jobs"} className="font-medium">
+              Deploy jobs
+            </label>
+            <textarea
+              id={ids + "-jobs"}
+              rows={2}
+              value={value.deploy_jobs}
+              placeholder="deploy"
+              aria-describedby={ids + "-jobs-hint"}
+              className="field-sizing-content min-h-16 w-full rounded-lg border border-line bg-panel px-3 py-2 font-mono text-sm sm:w-72"
+              onChange={(event) => {
+                set("deploy_jobs", event.target.value);
+              }}
+            />
+            <p id={ids + "-jobs-hint"} className="text-sm text-muted">
+              Names of the pipeline jobs that deploy, one per line. Leave it
+              empty to use every job with an <code>environment</code>.
+            </p>
           </div>
         </Panel>
         {error && (

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,\n input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,\n cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,\n chat_id,pushed_sha,fix_attempt,model,effort,model_used,context_tokens,context_window,\n to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at,\n to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at\n FROM ai_tasks WHERE id=$1",
+  "query": "SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,\n input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,\n cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,\n chat_id,pushed_sha,fix_attempt,model,effort,deploy,model_used,context_tokens,context_window,\n to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at,\n to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at\n FROM ai_tasks WHERE ci_job_id=$1",
   "describe": {
     "columns": [
       {
@@ -330,6 +330,17 @@
       },
       {
         "ordinal": 30,
+        "name": "deploy",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ai_tasks",
+            "name": "deploy"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
         "name": "model_used",
         "type_info": "Text",
         "origin": {
@@ -340,7 +351,7 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 32,
         "name": "context_tokens",
         "type_info": "Int8",
         "origin": {
@@ -351,7 +362,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 33,
         "name": "context_window",
         "type_info": "Int8",
         "origin": {
@@ -362,19 +373,19 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 34,
         "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 34,
+        "ordinal": 35,
         "name": "started_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 35,
+        "ordinal": 36,
         "name": "finished_at",
         "type_info": "Text",
         "origin": "Expression"
@@ -416,6 +427,7 @@
       false,
       true,
       true,
+      false,
       true,
       true,
       true,
@@ -424,5 +436,5 @@
       null
     ]
   },
-  "hash": "1d33efe233de7b2f58ab21da95ff87bc5dc8716d1be6d6be31a4af69158f5c87"
+  "hash": "fb1c330aefaa82d87adf645178aa1c2caaef94abd995c0174a4ea57effb5a06f"
 }

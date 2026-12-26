@@ -3,7 +3,8 @@
 //! | Endpoint | Minimum |
 //! |---|---|
 //! | list and read chats | Reporter |
-//! | options and plan limits, start a chat, send a message | may push to the default branch (at least Developer) |
+//! | options and plan limits, start a chat, send a message, open the preview | may push to the default branch (at least Developer) |
+//! | rename and delete a chat | the chat's author (still Developer), Maintainer |
 //!
 //! Stopping a turn, its log and running it again are the AI task endpoints; starting a
 //! manual job is the CI job endpoint, with its own checks.
@@ -29,10 +30,23 @@ pub(super) fn register(app: Router) -> Router {
     let app = api::ai_chat_options(app, options);
     let app = api::create_ai_chat(app, create);
     let app = api::ai_chat(app, show);
+    let app = api::update_ai_chat(app, rename);
+    let app = api::delete_ai_chat(app, delete);
+    let app = api::create_ai_preview(app, preview);
     api::send_ai_chat_message(app, send)
 }
 
-async fn chat_views(pool: &PgPool, rows: Vec<chats::Chat>) -> Result<Vec<api::AiChat>> {
+/// Whoever started a chat, while they may still write in the project, and Maintainers.
+fn may_manage(a: &Authorized, p: &db::Project, author: i64) -> bool {
+    p.level >= MAINTAINER || (p.level >= DEVELOPER && author == a.viewer)
+}
+
+async fn chat_views(
+    a: &Authorized,
+    p: &db::Project,
+    rows: Vec<chats::Chat>,
+) -> Result<Vec<api::AiChat>> {
+    let pool = &a.pool;
     let mut ids: Vec<i64> = rows.iter().map(|c| c.created_by).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -46,6 +60,7 @@ async fn chat_views(pool: &PgPool, rows: Vec<chats::Chat>) -> Result<Vec<api::Ai
         .map(|c| {
             let u = users.get(&c.created_by).ok_or(ERROR)?;
             Ok(api::AiChat {
+                can_manage: !p.archived && may_manage(a, p, c.created_by),
                 id: c.id,
                 project_id: c.project_id,
                 title: c.title,
@@ -68,6 +83,7 @@ async fn chat_views(pool: &PgPool, rows: Vec<chats::Chat>) -> Result<Vec<api::Ai
 struct Page {
     cursor: Option<i64>,
     per_page: Option<i64>,
+    search: Option<String>,
 }
 
 async fn list(a: Authorized, Path(id): Path<String>, Query(q): Query<Page>) -> Result<Response> {
@@ -76,7 +92,11 @@ async fn list(a: Authorized, Path(id): Path<String>, Query(q): Query<Page>) -> R
     if !(1..=100).contains(&size) || q.cursor.is_some_and(|c| c <= 0) {
         return Err(BAD);
     }
-    let mut rows = chats::chats(&a.pool, p.id, None, q.cursor, size + 1)
+    let search = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if search.is_some_and(|s| !service::text_ok(s, 200)) {
+        return Err(BAD);
+    }
+    let mut rows = chats::chats(&a.pool, p.id, None, q.cursor, search, size + 1)
         .await
         .map_err(internal)?;
     let mut headers = axum::http::HeaderMap::new();
@@ -86,12 +106,14 @@ async fn list(a: Authorized, Path(id): Path<String>, Query(q): Query<Page>) -> R
             headers.insert("x-next-cursor", last.id.into());
         }
     }
-    Ok((headers, Json(chat_views(&a.pool, rows).await?)).into_response())
+    Ok((headers, Json(chat_views(&a, &p, rows).await?)).into_response())
 }
 
 /// What a chat turn shows besides its task.
 struct Facts {
     attachments: Vec<api::AiChatAttachment>,
+    page_notes: Vec<api::AiPageNote>,
+    deploy: bool,
     fix_attempt: i16,
     commit_sha: Option<String>,
     commit_title: Option<String>,
@@ -158,10 +180,10 @@ async fn options(a: Authorized, Path(id): Path<String>) -> Result<Json<api::AiCh
 /// the pipelines of their commits, in a constant number of queries.
 async fn detail(a: &Authorized, p: &db::Project, id: i64) -> Result<api::AiChatDetail> {
     let pool = &a.pool;
-    let row = chats::chats(pool, p.id, Some(id), None, 1)
+    let row = chats::chats(pool, p.id, Some(id), None, None, 1)
         .await
         .map_err(internal)?;
-    let chat = chat_views(pool, row).await?.pop().ok_or(HIDDEN)?;
+    let chat = chat_views(a, p, row).await?.pop().ok_or(HIDDEN)?;
     let mut rows = db::chat_turns(pool, id, None, TURNS + 1)
         .await
         .map_err(internal)?;
@@ -175,7 +197,11 @@ async fn detail(a: &Authorized, p: &db::Project, id: i64) -> Result<api::AiChatD
         .map_err(internal)?;
     let ids: Vec<i64> = pipelines.iter().map(|p| p.id).collect();
     let mut jobs: HashMap<i64, Vec<api::AiChatJob>> = HashMap::new();
-    for j in chats::jobs(pool, &ids).await.map_err(internal)? {
+    let listed = chats::jobs(pool, &ids, &p.ai_deploy_jobs)
+        .await
+        .map_err(internal)?;
+    for j in listed {
+        let deploys = chat::deploys(&j, p);
         jobs.entry(j.pipeline_id).or_default().push(api::AiChatJob {
             id: j.id,
             name: j.name,
@@ -183,6 +209,7 @@ async fn detail(a: &Authorized, p: &db::Project, id: i64) -> Result<api::AiChatD
             status: j.status,
             manual: j.manual,
             allow_failure: j.allow_failure,
+            deploys,
         });
     }
     let mut by_sha: HashMap<String, api::AiChatPipeline> = pipelines
@@ -236,6 +263,8 @@ async fn detail(a: &Authorized, p: &db::Project, id: i64) -> Result<api::AiChatD
         .iter()
         .map(|t| Facts {
             attachments: files.remove(&t.id).unwrap_or_default(),
+            page_notes: chat::notes(t),
+            deploy: t.deploy,
             fix_attempt: t.fix_attempt,
             commit_sha: t.pushed_sha.clone(),
             commit_title: field(t, "commit_title"),
@@ -259,6 +288,8 @@ async fn detail(a: &Authorized, p: &db::Project, id: i64) -> Result<api::AiChatD
             commit_sha: f.commit_sha,
             commit_title: f.commit_title,
             attachments: f.attachments,
+            page_notes: f.page_notes,
+            deploy: f.deploy,
             model: f.model,
             effort: f.effort,
             model_used: f.model_used,
@@ -299,6 +330,8 @@ async fn message(
             model: input.model.as_deref(),
             effort: input.effort.as_deref(),
             files: &input.attachments,
+            notes: input.page_notes,
+            deploy: input.deploy,
             retried_from: None,
         },
     )
@@ -325,4 +358,79 @@ async fn send(
     Json(input): Json<api::SendAiChatMessage>,
 ) -> Result<Response> {
     message(a, id, Some(chat), input).await
+}
+
+/// The chat, when the viewer may change it.
+async fn managed(a: &Authorized, p: &db::Project, id: i64) -> Result<chats::Chat> {
+    let chat = chats::chats(&a.pool, p.id, Some(id), None, None, 1)
+        .await
+        .map_err(internal)?
+        .pop()
+        .ok_or(HIDDEN)?;
+    if !may_manage(a, p, chat.created_by) {
+        return Err(DENIED);
+    }
+    if p.archived {
+        return Err(CONFLICT);
+    }
+    Ok(chat)
+}
+
+async fn rename(
+    a: Authorized,
+    Path((id, chat)): Path<(String, i64)>,
+    Json(input): Json<api::UpdateAiChat>,
+) -> Result<Json<api::AiChat>> {
+    let p = project(&a, &id).await?;
+    let mut row = managed(&a, &p, chat).await?;
+    if input.title.chars().count() > 200 {
+        return Err(BAD);
+    }
+    let title = chat::title(&input.title);
+    if title.is_empty() || title.chars().any(char::is_control) {
+        return Err(BAD);
+    }
+    if !chats::rename(&a.pool, p.id, chat, &title)
+        .await
+        .map_err(internal)?
+    {
+        return Err(HIDDEN);
+    }
+    row.title = title;
+    let view = chat_views(&a, &p, vec![row]).await?.pop().ok_or(ERROR)?;
+    Ok(Json(view))
+}
+
+async fn delete(a: Authorized, Path((id, chat)): Path<(String, i64)>) -> Result<Status> {
+    let p = project(&a, &id).await?;
+    managed(&a, &p, chat).await?;
+    let mut tx = a.pool.begin().await.map_err(internal)?;
+    if !chats::delete(&mut tx, p.id, chat).await.map_err(internal)? {
+        return Err(CONFLICT);
+    }
+    db::audit(
+        &mut tx,
+        a.viewer,
+        None,
+        "ai.chat_deleted",
+        "project",
+        Some(p.id),
+        serde_json::json!({"chat_id": chat}),
+    )
+    .await
+    .map_err(internal)?;
+    tx.commit().await.map_err(internal)?;
+    Ok(Status::NO_CONTENT)
+}
+
+/// A single-use link that opens the project's site in the preview.
+async fn preview(a: Authorized, Path(id): Path<String>) -> Result<Response> {
+    let p = project(&a, &id).await?;
+    let settings = Settings::load(&a.pool).await?;
+    service::permitted(&settings, &p, Kind::Chat)?;
+    if !chat::may_push(&a.pool, &p, &p.default_branch).await? {
+        return Err(DENIED);
+    }
+    let view = crate::preview::open(&a.pool, a.viewer, &p).await?;
+    Ok((Status::CREATED, Json(view)).into_response())
 }

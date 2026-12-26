@@ -197,6 +197,97 @@ fn tls_config(extra_roots: &[u8]) -> Result<ClientConfig, Error> {
     Ok(config)
 }
 
+/// A response whose body is read while it arrives.
+pub struct Streamed {
+    pub status: u16,
+    pub headers: HeaderMap,
+    pub body: StreamedBody,
+    /// The address that answered.
+    pub remote: SocketAddr,
+}
+
+/// Ends the task that drives a connection when its response is dropped.
+struct Driver(tokio::task::JoinHandle<()>);
+impl Drop for Driver {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+pub struct StreamedBody {
+    incoming: hyper::body::Incoming,
+    _driver: Driver,
+    deadline: Pin<Box<tokio::time::Sleep>>,
+}
+
+impl hyper::body::Body for StreamedBody {
+    type Data = Bytes;
+    type Error = Error;
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<hyper::body::Frame<Bytes>, Error>>> {
+        use std::task::Poll;
+        if self.deadline.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Some(Err(Error::Timeout)));
+        }
+        Pin::new(&mut self.incoming)
+            .poll_frame(cx)
+            .map(|frame| frame.map(|f| f.map_err(|_| Error::Protocol)))
+    }
+    fn is_end_stream(&self) -> bool {
+        self.incoming.is_end_stream()
+    }
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        self.incoming.size_hint()
+    }
+}
+
+/// The HTTP/1.1 request on the wire: the URL's authority as `Host`, `agent`, and the
+/// request's other headers.
+fn outgoing(request: &Request, agent: &HeaderValue) -> Result<hyper::Request<Full<Bytes>>, Error> {
+    let url = &request.url;
+    let host = url.host_str().ok_or(Error::Url(UrlError::Invalid))?;
+    let authority = match url.port() {
+        Some(p) => format!("{host}:{p}"),
+        None => host.to_owned(),
+    };
+    let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
+    let mut builder = hyper::Request::builder()
+        .method(request.method.clone())
+        .uri(path)
+        .header(header::HOST, authority)
+        .header(header::USER_AGENT, agent.clone());
+    for (name, value) in &request.headers {
+        if name != header::HOST && name != header::USER_AGENT {
+            builder = builder.header(name, value);
+        }
+    }
+    builder
+        .body(Full::new(request.body.clone()))
+        .map_err(|_| Error::Protocol)
+}
+
+async fn begin<S>(
+    io: S,
+    request: hyper::Request<Full<Bytes>>,
+) -> Result<(hyper::Response<hyper::body::Incoming>, Driver), Error>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let (mut sender, connection) = http1::handshake(TokioIo::new(io))
+        .await
+        .map_err(|_| Error::Protocol)?;
+    let driver = Driver(tokio::spawn(async move {
+        let _ = connection.await;
+    }));
+    let response = sender
+        .send_request(request)
+        .await
+        .map_err(|_| Error::Protocol)?;
+    Ok((response, driver))
+}
+
 impl SafeClient {
     /// A client with the public Mozilla roots plus `extra_roots` (PEM, may be empty).
     pub fn new(allow: Allowlist, limits: Limits, extra_roots: &[u8]) -> Result<Self, Error> {
@@ -330,34 +421,77 @@ impl SafeClient {
         Ok(addresses)
     }
 
-    async fn once(&self, request: &Request) -> Result<(Response, Option<String>), Error> {
-        let url = &request.url;
+    /// Sends one request and returns its response as soon as the headers are there, with
+    /// the body still to be read. No redirect is followed and no response header is cut or
+    /// dropped. The checks of the destination are those of [`Self::send`]; the client's
+    /// timeout covers the time to the headers, `body_time` the reading of the body. A
+    /// `User-Agent` of the request wins over the client's.
+    pub async fn open(&self, request: Request, body_time: Duration) -> Result<Streamed, Error> {
+        let answer = async {
+            let url = &request.url;
+            let (stream, remote) = self.connect(url).await?;
+            let agent = request
+                .headers
+                .get(header::USER_AGENT)
+                .unwrap_or(&self.user_agent);
+            let outgoing = outgoing(&request, agent)?;
+            let (response, driver) = if url.scheme() == "https" {
+                begin(self.secure(url, stream).await?, outgoing).await?
+            } else {
+                begin(stream, outgoing).await?
+            };
+            let (parts, incoming) = response.into_parts();
+            Ok(Streamed {
+                status: parts.status.as_u16(),
+                headers: parts.headers,
+                body: StreamedBody {
+                    incoming,
+                    _driver: driver,
+                    deadline: Box::pin(tokio::time::sleep(body_time)),
+                },
+                remote,
+            })
+        };
+        match tokio::time::timeout(self.limits.timeout, answer).await {
+            Ok(result) => result,
+            Err(_) => Err(Error::Timeout),
+        }
+    }
+
+    /// Vets the URL and its addresses and connects to one of them.
+    async fn connect(&self, url: &Url) -> Result<(TcpStream, SocketAddr), Error> {
         target::precheck(url, &self.allow).map_err(Error::Url)?;
         let port = url
             .port_or_known_default()
             .ok_or(Error::Url(UrlError::Invalid))?;
-        let addresses = self.destinations(url, port).await?;
-        let mut connected = None;
-        for ip in addresses {
+        for ip in self.destinations(url, port).await? {
             let remote = SocketAddr::new(ip, port);
             let attempt = TcpStream::connect(remote);
             if let Ok(Ok(stream)) = tokio::time::timeout(self.limits.connect_timeout, attempt).await
             {
-                connected = Some((stream, remote));
-                break;
+                let _ = stream.set_nodelay(true);
+                return Ok((stream, remote));
             }
         }
-        let (stream, remote) = connected.ok_or(Error::Connect)?;
-        let _ = stream.set_nodelay(true);
+        Err(Error::Connect)
+    }
+
+    async fn secure(
+        &self,
+        url: &Url,
+        stream: TcpStream,
+    ) -> Result<tokio_rustls::client::TlsStream<TcpStream>, Error> {
+        let host = url.host_str().ok_or(Error::Url(UrlError::Invalid))?;
+        let bare = host.trim_start_matches('[').trim_end_matches(']');
+        let name = ServerName::try_from(bare.to_owned()).map_err(|_| Error::Tls)?;
+        self.tls.connect(name, stream).await.map_err(|_| Error::Tls)
+    }
+
+    async fn once(&self, request: &Request) -> Result<(Response, Option<String>), Error> {
+        let url = &request.url;
+        let (stream, remote) = self.connect(url).await?;
         let (status, headers, body, truncated, location) = if url.scheme() == "https" {
-            let host = url.host_str().ok_or(Error::Url(UrlError::Invalid))?;
-            let bare = host.trim_start_matches('[').trim_end_matches(']');
-            let name = ServerName::try_from(bare.to_owned()).map_err(|_| Error::Tls)?;
-            let tls = self
-                .tls
-                .connect(name, stream)
-                .await
-                .map_err(|_| Error::Tls)?;
+            let tls = self.secure(url, stream).await?;
             self.exchange(tls, request).await?
         } else {
             self.exchange(stream, request).await?
@@ -384,7 +518,6 @@ impl SafeClient {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let url = &request.url;
         let (mut sender, connection) = http1::handshake(TokioIo::new(io))
             .await
             .map_err(|_| Error::Protocol)?;
@@ -392,27 +525,8 @@ impl SafeClient {
             let _ = connection.await;
         });
         let result = async {
-            let host = url.host_str().ok_or(Error::Url(UrlError::Invalid))?;
-            let authority = match url.port() {
-                Some(p) => format!("{host}:{p}"),
-                None => host.to_owned(),
-            };
-            let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
-            let mut builder = hyper::Request::builder()
-                .method(request.method.clone())
-                .uri(path)
-                .header(header::HOST, authority)
-                .header(header::USER_AGENT, self.user_agent.clone());
-            for (name, value) in &request.headers {
-                if name != header::HOST && name != header::USER_AGENT {
-                    builder = builder.header(name, value);
-                }
-            }
-            let outgoing = builder
-                .body(Full::new(request.body.clone()))
-                .map_err(|_| Error::Protocol)?;
             let response = sender
-                .send_request(outgoing)
+                .send_request(outgoing(request, &self.user_agent)?)
                 .await
                 .map_err(|_| Error::Protocol)?;
             let (parts, mut body) = response.into_parts();
@@ -806,5 +920,42 @@ mod tests {
                 .unwrap_err();
             assert_eq!(err.class(), "blocked", "{url}: {err:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn open_streams_and_keeps_the_checks() {
+        let (port, mut seen) = server(|_| {
+            Some(
+                b"HTTP/1.1 302 Found\r\nlocation: /next\r\nset-cookie: a=1\r\nset-cookie: b=2\r\ncontent-length: 5\r\nconnection: close\r\n\r\nhello"
+                    .to_vec(),
+            )
+        })
+        .await;
+        let url = format!("http://127.0.0.1:{port}/a?b=c");
+        let request = || {
+            let mut r = Request::post(target::parse(&url).unwrap(), "x=1")
+                .header("user-agent", "Browser/1")
+                .unwrap();
+            r.method = Method::PUT;
+            r
+        };
+        let minute = Duration::from_secs(60);
+        // The destination is vetted as for every request.
+        assert!(client(&[]).open(request(), minute).await.is_err());
+        let r = client(&["127.0.0.1"])
+            .open(request(), minute)
+            .await
+            .unwrap();
+        assert_eq!(r.status, 302, "redirects are the caller's");
+        assert_eq!(r.headers.get_all("set-cookie").iter().count(), 2);
+        assert_eq!(&r.body.collect().await.unwrap().to_bytes()[..], b"hello");
+        let head = seen.recv().await.unwrap();
+        assert!(head.starts_with("PUT /a?b=c HTTP/1.1\r\n"), "{head}");
+        assert!(head.contains("Browser/1") && !head.contains("BiGit/"));
+        // A body that takes too long ends with an error.
+        let late = client(&["127.0.0.1"]).open(request(), Duration::ZERO).await;
+        let late = late.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(matches!(late.body.collect().await, Err(Error::Timeout)));
     }
 }

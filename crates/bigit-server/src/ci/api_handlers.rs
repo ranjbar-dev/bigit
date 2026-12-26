@@ -215,6 +215,7 @@ pub(crate) async fn run_pipeline(
             schedule,
             variables,
             skip: false,
+            hold_deploy: false,
         },
     )
     .await?;

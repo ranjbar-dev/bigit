@@ -36,3 +36,15 @@ it("does not send invitations in referrer headers", () => {
   expect(response.status).toBe(200);
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
 });
+it("frames the preview host only when the instance has one", () => {
+  const policy = () =>
+    middleware(new NextRequest("https://example.org/-/ssh-help")).headers.get(
+      "content-security-policy",
+    );
+  expect(policy()).not.toContain("frame-src");
+  vi.stubEnv("BIGIT__EXTERNAL_URL", "https://example.org");
+  vi.stubEnv("BIGIT__PREVIEW__HOST", "preview.example.org");
+  expect(policy()).toContain(
+    "connect-src 'self'; frame-src 'self' https://*.preview.example.org; frame-ancestors 'none'",
+  );
+});

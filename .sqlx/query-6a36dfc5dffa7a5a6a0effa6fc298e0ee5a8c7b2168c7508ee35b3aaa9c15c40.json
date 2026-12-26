@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ai_task_attachments WHERE task_id IN (SELECT id FROM ai_tasks WHERE chat_id=$1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a36dfc5dffa7a5a6a0effa6fc298e0ee5a8c7b2168c7508ee35b3aaa9c15c40"
+}

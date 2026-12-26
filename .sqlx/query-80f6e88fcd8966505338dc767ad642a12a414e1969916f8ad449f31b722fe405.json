@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id,c.project_id,c.created_by,c.title,\n coalesce((SELECT t.status FROM ai_tasks t WHERE t.chat_id=c.id ORDER BY t.id DESC LIMIT 1),'queued') AS \"status!\",\n to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(c.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"updated_at!\"\n FROM ai_chats c WHERE c.project_id=$1 AND ($2::bigint IS NULL OR c.id=$2)\n AND ($3::bigint IS NULL OR c.id<$3) ORDER BY c.id DESC LIMIT $4",
+  "query": "SELECT c.id,c.project_id,c.created_by,c.title,\n coalesce((SELECT t.status FROM ai_tasks t WHERE t.chat_id=c.id ORDER BY t.id DESC LIMIT 1),'queued') AS \"status!\",\n to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n to_char(c.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"updated_at!\"\n FROM ai_chats c WHERE c.project_id=$1 AND c.deleted_at IS NULL AND ($2::bigint IS NULL OR c.id=$2)\n AND ($3::bigint IS NULL OR c.id<$3)\n AND ($5::text IS NULL OR c.title ILIKE $5\n   OR EXISTS(SELECT 1 FROM ai_tasks t WHERE t.chat_id=c.id AND t.prompt_text ILIKE $5))\n ORDER BY c.id DESC LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -71,7 +71,8 @@
         "Int8",
         "Int8",
         "Int8",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -84,5 +85,5 @@
       null
     ]
   },
-  "hash": "c23ffc7a9538dff0c426d840aafe32ba357adc65fb24af82623b119b183ca4b6"
+  "hash": "80f6e88fcd8966505338dc767ad642a12a414e1969916f8ad449f31b722fe405"
 }

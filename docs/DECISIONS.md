@@ -949,3 +949,14 @@ The admin runner list counts all running assignments, including jobs finishing c
   - Instance variables are not offered: they need administrator sudo mode, which an MCP token never has.
   - The settings page and the guide show `claude mcp add --scope user`, because Claude Code's default scope covers only the folder in which the command runs.
 - **Consequences:** a client with `variables:write` can break a deployment, or replace a value that nobody can restore. A value given to a client reaches its AI provider; the guide suggests a placeholder for important secrets.
+
+## 2026-12-26 - AI chat: site preview through a proxy, page notes, deploy switch
+- **Context:** the product owner wants to open a project's production site inside the AI chat, use it, point at elements and areas for the AI to change, and choose whether a change is only committed or also deployed. Production sites forbid framing, and a browser never lets one origin see into another.
+- **Decision:**
+  - A preview proxy in the server, on one host per project below a separate wildcard name, chosen over a script that every site would have to include and over screenshots only. Sites need no change. The proxy is a listener of its own, so the API's origin never serves a site's content.
+  - The notes are written in BGit's page, not in the site's, and page content reaches the agent only as fenced data. The agent does not visit the site.
+  - "Commit only" also holds deploy jobs that would start by themselves; otherwise it would deploy in projects with automatic deployment. "Commit and deploy" lets the server start deploy jobs as the member. This changes the decision of 2026-12-23 that only a person starts them: the person now decides when they send the message. BGit still does not guess: jobs count as deployments by their environment or by name.
+  - The default is "Commit only". Chats now hold environment jobs that used to run after every chat commit.
+  - A waiting message is kept by the open page, not by the server: a message that starts by itself hours later, on a changed branch, would surprise people.
+  - Deleting a chat empties its tasks instead of removing them, so nobody can reset a quota by deleting chats.
+- **Consequences:** the operator needs a wildcard DNS record, and the host-specific `Caddyfile.private` has to get the new block. What people type into a preview passes through the server. A preview host is same-site with BGit, so `SameSite` cookies do not protect BGit against a hostile site shown there; the CSRF token, the `Origin` check and `frame-ancestors` do. The site sees the server's address instead of the visitor's.

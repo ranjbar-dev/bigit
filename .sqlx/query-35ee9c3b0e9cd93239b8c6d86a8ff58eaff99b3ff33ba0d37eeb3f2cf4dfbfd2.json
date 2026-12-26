@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM ai_tasks WHERE chat_id=$1 AND\n (prompt_text IS NOT NULL OR result IS NOT NULL OR input<>'{}')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "35ee9c3b0e9cd93239b8c6d86a8ff58eaff99b3ff33ba0d37eeb3f2cf4dfbfd2"
+}

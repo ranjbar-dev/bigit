@@ -56,6 +56,7 @@ services:
       BIGIT__REGISTRY__JWT_KEY_FILE: /keys/jwt_signing_key.pem
       # docker login localhost:5443 (Caddyfile.dev; DEPLOYMENT.md "Local registry").
       BIGIT__REGISTRY_HOST: ${BIGIT_DEV_REGISTRY_HOST:-localhost:5443}
+      BIGIT__PREVIEW__HOST: preview.localhost:3000
     depends_on:
       host-key: {condition: service_completed_successfully}
     # 5000: the registry listener over plain HTTP on loopback (oci-conformance.sh, crane).
@@ -80,6 +81,7 @@ services:
     extends: {file: docker-compose.yml, service: web}
     environment:
       BIGIT__EXTERNAL_URL: http://localhost:3000
+      BIGIT__PREVIEW__HOST: preview.localhost:3000
   proxy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     volumes:

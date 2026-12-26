@@ -174,6 +174,7 @@ ci_pipelines(id, project_id, iid, ref, tag, sha, before_sha, source ('push'|'mer
        unique(project_id,iid))
 ci_pipeline_requests(id, project_id, ref, tag, sha, before_sha, source ('push'|'merge_request_event'), mr_id default 0, user_id,
        state ('queued'|'done'), attempts, locked_until, pipeline_id, skip bool (push option ci.skip),
+       hold_deploy bool (deploy jobs become manual),
        variables_enc bytea null (sealed ci.variable push options, AD ci_pipeline_requests:variables_enc:<id>; cleared when done),
        unique(project_id,sha,ref,source,mr_id))  -- creation outbox
 ci_stages(id, pipeline_id, name, position, status, warnings bool (an allow_failure job failed), unique(pipeline_id,position))
@@ -355,7 +356,7 @@ The search index entry of the user is re-queued (`search_enqueue('user', id)`) a
 
 ## AI assist
 Migrations `20261214080000_ai.sql`, `20261223120000_ai_chat.sql`,
-`20261223150000_ai_chat_options.sql`.
+`20261223150000_ai_chat_options.sql`, `20261226100000_ai_chat_preview.sql`.
 ```
 users: one system row `bigit-bot` (is_bot, no password, e-mail bigit-bot@bots.invalid) with a
        user namespace; trigger ai_bot_guard keeps it from being renamed, deleted, made admin
@@ -363,7 +364,9 @@ users: one system row `bigit-bot` (is_bot, no password, e-mail bigit-bot@bots.in
        members. ai_bot_id() returns its id.
 projects + ai_enabled bool default false, ai_kinds text[] (default: all ten kinds),
            ai_daily_limit int null (1..10000), ai_user_daily_limit int null (1..10000)
-           (ai_backend and ai_auto_review exist since M1)
+           (ai_backend and ai_auto_review exist since M1),
+           ai_site_url text null (≤ 2048), ai_deploy_jobs text[] (≤ 10; empty: jobs with an
+           environment), ai_deploy_default bool default false
 instance_settings key 'ai': {enabled, paused, default_backend, backends, runner_tag,
            project_daily_limit, user_daily_limit, instance_daily_limit,
            project_concurrency, timeout_minutes, max_turns, chat_max_turns}
@@ -383,10 +386,16 @@ ai_tasks(id, project_id → projects cascade,
          default branch), fix_of_id → ai_tasks null (the turn this repair follows),
          fix_attempt smallint 0..3 (0: a person's message),
          model null, effort null (what the member chose), model_used null,
+         deploy bool default false (start the commit's deploy jobs),
          context_tokens null, context_window null,
          created_at, updated_at, started_at null, finished_at null  -- set iff finished)
 ai_chats(id, project_id → projects cascade, created_by → users, title, created_at,
-         updated_at)  -- a conversation; its turns are the ai_tasks with its chat_id
+         updated_at, deleted_at null)  -- a conversation; its turns are the ai_tasks with
+         its chat_id. Deleting one empties its tasks (prompt_text, result, input) and drops
+         their attachments; the rows stay for quotas and usage
+ai_preview_sessions(id, project_id → projects cascade, user_id → users cascade,
+         ticket_hash unique null | token_hash unique null (exactly one), expires_at,
+         created_at)  -- access to a preview host: a ticket (1 min), then a session (12 h)
 ai_task_attachments(task_id → ai_tasks, upload_id → uploads, position; both cascade;
          PK task_id, upload_id)
 ai_runner_limits(runner_id → ci_runners PK, status, five_hour_used, five_hour_resets_at,

@@ -68,6 +68,8 @@ services:
       # Prometheus metrics on the internal network only: no published port, never routed
       # by Caddy (docs/admin/MONITORING.md).
       BIGIT__METRICS__LISTEN: 0.0.0.0:9464
+      # The AI chat's site previews, behind Caddy's preview hosts (docs/DEPLOYMENT.md §4.2).
+      BIGIT__PREVIEW__LISTEN: 0.0.0.0:8090
   worker:
     <<: *app
     entrypoint: ["/usr/local/bin/bigit-worker"]

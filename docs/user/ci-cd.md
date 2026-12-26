@@ -406,6 +406,12 @@ git push -o ci.skip
 
 BGit then records a pipeline with status `skipped` and no jobs. A skipped pipeline blocks merging when "Pipelines must succeed" is on, unless the project also considers skipped pipelines successful.
 
+To build a push without deploying it, make its deploy jobs wait for you (jobs with an `environment`, or those named in **Settings → AI**):
+
+```bash
+git push -o ci.hold_deploy
+```
+
 To pass variables to the pipelines of a push:
 
 ```bash

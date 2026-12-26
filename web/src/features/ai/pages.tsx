@@ -24,7 +24,6 @@ export function AiPages({
       <ProjectAiSettingsPage project={project} />
     ) : section === "chat" ? (
       <AiChatPage
-        key={route.length > 2 ? id : "new"}
         project={project}
         id={route.length > 2 ? Number(id) : undefined}
       />

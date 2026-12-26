@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_chats SET updated_at=now() WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "84ca2e508446526d1cd0c1d4ab755774c7520807e9d38ea3b016283210756ff5"
+}

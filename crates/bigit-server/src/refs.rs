@@ -413,6 +413,18 @@ pub(crate) async fn apply(
     apply_as(pool, user, project_id, update, policy, None).await
 }
 
+/// [`apply`] whose pipeline keeps its deploy jobs waiting for a person.
+pub(crate) async fn apply_held(
+    pool: &PgPool,
+    user: i64,
+    project_id: i64,
+    update: bigit_git::merge::RefUpdate,
+    policy: Policy,
+) -> Result<()> {
+    let hold = vec![crate::ci::create::HOLD_DEPLOY.to_owned()];
+    apply_with(pool, user, project_id, update, policy, None, hold).await
+}
+
 /// [`apply`] with the caller's AI job identity (see `hooks::check_as`).
 pub(crate) async fn apply_as(
     pool: &PgPool,
@@ -422,6 +434,18 @@ pub(crate) async fn apply_as(
     policy: Policy,
     ai_job: Option<i64>,
 ) -> Result<()> {
+    apply_with(pool, user, project_id, update, policy, ai_job, Vec::new()).await
+}
+
+async fn apply_with(
+    pool: &PgPool,
+    user: i64,
+    project_id: i64,
+    update: bigit_git::merge::RefUpdate,
+    policy: Policy,
+    ai_job: Option<i64>,
+    push_options: Vec<String>,
+) -> Result<()> {
     let input = HookInput {
         project_id,
         user_id: user,
@@ -430,7 +454,7 @@ pub(crate) async fn apply_as(
             old_sha: update.old_sha.clone(),
             new_sha: update.new_sha.clone(),
         }],
-        push_options: Vec::new(),
+        push_options,
     };
     hooks::check_as(pool, &input, None, &policy, ai_job).await?;
     storage::run(move || {

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_tasks SET prompt_text=NULL,result=NULL,input='{}',updated_at=now() WHERE chat_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "74232872c5603403541570b200ccbae3fe91cbca0f1960749183aef26ea202dc"
+}

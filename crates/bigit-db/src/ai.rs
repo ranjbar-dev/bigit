@@ -83,6 +83,9 @@ pub struct Project {
     pub ai_kinds: Vec<String>,
     pub ai_daily_limit: Option<i32>,
     pub ai_user_daily_limit: Option<i32>,
+    pub ai_site_url: Option<String>,
+    pub ai_deploy_jobs: Vec<String>,
+    pub ai_deploy_default: bool,
     pub level: i16,
 }
 
@@ -94,6 +97,7 @@ pub async fn project(pool: &PgPool, viewer: i64, id: i64) -> Result<Option<Proje
         r#"SELECT p.id,p.namespace_id,p.name,p.full_path::text AS "full_path!",p.default_branch,p.visibility,
  (p.archived_at IS NOT NULL) AS "archived!",p.issues_enabled,p.mrs_enabled,p.ci_enabled,p.ai_enabled,
  p.ai_backend,p.ai_auto_review,p.ai_kinds,p.ai_daily_limit,p.ai_user_daily_limit,
+ p.ai_site_url,p.ai_deploy_jobs,p.ai_deploy_default,
  coalesce((SELECT effective_level(u.id,p.namespace_id,p.id) FROM users u
    WHERE u.id=$1 AND u.state='active' AND NOT u.is_bot AND NOT enrollment_due(u.id)),0)::smallint AS "level!"
  FROM projects p WHERE p.id=$2 AND p.deleted_at IS NULL"#,
@@ -111,6 +115,9 @@ pub struct ProjectSettings<'a> {
     pub kinds: &'a [String],
     pub daily_limit: Option<i32>,
     pub user_daily_limit: Option<i32>,
+    pub site_url: Option<&'a str>,
+    pub deploy_jobs: &'a [String],
+    pub deploy_default: bool,
 }
 
 /// Saves a project's AI settings and audits the change (`project.ai_settings`).
@@ -125,14 +132,17 @@ pub async fn save_project(
     let mut tx = pool.begin().await?;
     sqlx::query!(
         "UPDATE projects SET ai_enabled=$2,ai_backend=$3,ai_auto_review=$4,ai_kinds=$5,ai_daily_limit=$6,
- ai_user_daily_limit=$7,updated_at=now() WHERE id=$1",
+ ai_user_daily_limit=$7,ai_site_url=$8,ai_deploy_jobs=$9,ai_deploy_default=$10,updated_at=now() WHERE id=$1",
         project,
         s.enabled,
         s.backend,
         s.auto_review,
         s.kinds,
         s.daily_limit,
-        s.user_daily_limit
+        s.user_daily_limit,
+        s.site_url,
+        s.deploy_jobs,
+        s.deploy_default
     )
     .execute(&mut *tx)
     .await?;
@@ -172,6 +182,8 @@ pub struct NewTask<'a> {
     pub fix_attempt: i16,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
+    /// Chat turns: start the commit's deploy jobs.
+    pub deploy: bool,
 }
 
 /// Limits checked when a task is created (`None`: unlimited).
@@ -249,8 +261,8 @@ pub async fn admit(
     let id = sqlx::query_scalar!(
         "INSERT INTO ai_tasks(project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,
  discussion_id,input,prompt_text,branch,retried_from_id,chat_id,fix_of_id,fix_attempt,
- model,effort)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id",
+ model,effort,deploy)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id",
         t.project_id,
         t.kind,
         t.backend,
@@ -268,7 +280,8 @@ pub async fn admit(
         t.fix_of_id,
         t.fix_attempt,
         t.model,
-        t.effort
+        t.effort,
+        t.deploy
     )
     .fetch_one(&mut *conn)
     .await?;
@@ -319,6 +332,7 @@ pub struct Task {
     pub fix_attempt: i16,
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub deploy: bool,
     pub model_used: Option<String>,
     pub context_tokens: Option<i64>,
     pub context_window: Option<i64>,
@@ -334,7 +348,7 @@ macro_rules! task_query {
             r#"SELECT id,project_id,kind,backend,requested_by,trigger,target_type,target_id,note_id,discussion_id,
  input,prompt_text,status,error,pipeline_id,ci_job_id,branch,result,links,merge_request_id,
  cost_usd::float8 AS cost_usd,tokens_in,tokens_out,duration_ms,retried_from_id,
- chat_id,pushed_sha,fix_attempt,model,effort,model_used,context_tokens,context_window,
+ chat_id,pushed_sha,fix_attempt,model,effort,deploy,model_used,context_tokens,context_window,
  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "created_at!",
  to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS started_at,
  to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS finished_at

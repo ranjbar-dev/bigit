@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ai_preview_sessions WHERE expires_at<now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "2c63ff1912bd7004c160091eda67c5673c6b3d382f4457d0780b4989069fb3eb"
+}

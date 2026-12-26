@@ -71,7 +71,8 @@ A privileged Docker-in-Docker container can take over the machine it runs on if 
 - DNS A/AAAA records:
   - `bgit.nshub.net` → VPS IP
   - `bigit-docker.nshub.net` → VPS IP
-  - If you use Cloudflare, set both to **DNS only (grey cloud)**. Caddy needs to obtain its own certificates, and both Git SSH and large pushes need direct access.
+  - `*.bgit-preview.nshub.net` → VPS IP (the AI chat's site previews, §4.2)
+  - If you use Cloudflare, set all of them to **DNS only (grey cloud)**. Caddy needs to obtain its own certificates, and both Git SSH and large pushes need direct access.
 - Firewall: allow 80 and 443 (Caddy) and 22 (Git SSH, BGit) inbound, and TCP 25 outbound (mail, §5.1). Move host admin SSH to **2200** first (`/etc/ssh/sshd_config: Port 2200`) and allow it.
 - CI runners and the AI agent runner run on the BGit server under a dedicated `bigit-runner` user with a separate rootless Docker daemon (DECISIONS.md, completion assignment).
 
@@ -105,7 +106,7 @@ To convert a file-copy install, stop nothing: move `/opt/bigit` aside, clone the
 
 Production is reachable only from the operator's address (DECISIONS.md, "Operator decisions"). Two layers enforce that. Both are host files that git ignores (§2).
 
-1. **Caddy** (both host names). `private-access` holds the allowlist as a Caddyfile snippet. `Caddyfile.private` is a copy of `Caddyfile` that imports the snippet as the first line of **each** site block (`bgit.nshub.net` and `bigit-docker.nshub.net`). Connections from other addresses are closed without a response.
+1. **Caddy** (every host name). `private-access` holds the allowlist as a Caddyfile snippet. `Caddyfile.private` is a copy of `Caddyfile` that imports the snippet as the first line of **each** site block (`bgit.nshub.net`, `bigit-docker.nshub.net` and `*.bgit-preview.nshub.net`). After a release that changes `Caddyfile`, bring `Caddyfile.private` up to date. Connections from other addresses are closed without a response.
 
    ```caddyfile
    # deploy/private-access: the operator's address, plus the address the CI runner on this
@@ -178,6 +179,16 @@ Production is reachable only from the operator's address (DECISIONS.md, "Operato
    Rules in `DOCKER-USER` see the container port after NAT (2222 for Git SSH), so they match the original destination port with `--ctorigdstport`. `--ctdir ORIGINAL` leaves replies to the containers' own outbound connections alone. The rules apply only to traffic that arrives on the external interface; the runner on the server itself is not affected by them. These rules were written for this guide and have not been run against the production host. Make the rules persistent (`iptables-persistent` or a systemd unit that runs after `docker.service`). Test from an address that is not allowed before relying on them.
 
 Without these files the instance is public. Everything else (authentication, rate limits, the policy layer) applies either way.
+
+### 4.2 Site previews (AI chat)
+
+The AI chat shows a project's site through a proxy in the server (AI_AGENTS.md §6.6). Every project gets a host of its own below `BIGIT__PREVIEW__HOST` (default `bgit-preview.nshub.net`): `p42.bgit-preview.nshub.net` for project 42.
+
+- DNS: one wildcard record, `*.bgit-preview.nshub.net`, straight to this server. A CDN's free certificate usually does not cover names two levels deep.
+- Caddy requests a certificate per host when it is first used (`on_demand_tls`). It asks the server (`http://server:8090/ask`) first, which knows only projects with AI and a site address.
+- `BIGIT__PREVIEW__LISTEN` (default `127.0.0.1:8090`, in Compose `0.0.0.0:8090`) is the server's preview listener. It is not published; only Caddy's preview block routes to it, and that block never routes to the API.
+- `BIGIT__PREVIEW__HOST` is given to `server` and to `web`, which allows the frame in its Content-Security-Policy. The host must share the domain of `BIGIT__EXTERNAL_URL`, so that the preview's cookies are first-party in the frame. Empty: no previews.
+- The server fetches the site from its own address. A site behind an IP allowlist or strict bot protection has to let that address in. Private addresses and plain HTTP need an entry in Admin → Settings → Outbound requests.
 
 ## 5. First-time secret generation and SMTP
 

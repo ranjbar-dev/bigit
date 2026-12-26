@@ -4,18 +4,23 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   ArrowDown,
   ChevronRight,
+  Copy,
   FilePenLine,
   FileText,
   GitCommitHorizontal,
   MessagesSquare,
-  MessageSquarePlus,
+  PanelRight,
+  Pencil,
   Play,
   RotateCw,
   Search,
@@ -24,40 +29,44 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Loading, Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/features/shared/avatar";
 import { Panel, Retry } from "@/features/shared/form";
-import { Breadcrumbs, NotFound, TimeAgo } from "@/features/issues/components";
+import { Breadcrumbs, NotFound } from "@/features/issues/components";
 import { isNotFound, type Project } from "@/features/issues/model";
 import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { link } from "@/features/repository/model";
 import { useJobAction } from "@/features/ci/api";
 import {
   ciPermissions,
+  isActive,
   jobLink,
   pipelineLink,
   statusKind,
   STATUSES,
 } from "@/features/ci/model";
 import { StatusIcon } from "@/features/ci/status";
+import { useHydrated } from "@/features/shared/hydrated";
 import { cn } from "@/lib/utils";
 import { useAiSettings, useTaskAction, useTaskLog } from "./api";
-import { useChat, useChatOptions, useChats } from "./chat-api";
+import { useChat, useChatOptions } from "./chat-api";
 import { Composer, FileChip, type ComposerHandle } from "./chat-composer";
+import { ChatList } from "./chat-list";
 import {
   activeTurn,
   agentSteps,
   chatContext,
-  chatGroups,
+  chatFromPath,
   chatLink,
+  deployedJobs,
   effortLabel,
   liveContext,
   MAX_FIXES,
   modelName,
   pipelineSummary,
   toolLabel,
-  type Chat,
   type ChatJob,
   type ChatPipeline,
   type ChatTurn,
@@ -72,21 +81,325 @@ import {
   taskDuration,
   taskLink,
 } from "./model";
+import { Pin, Preview, type PreviewHandle } from "./preview";
+import type { PageNote } from "./preview-model";
 import { Availability } from "./tasks";
 
 /** The page fills the window below the header; the conversation scrolls inside it. */
 const FRAME =
-  "-my-4 flex h-[calc(100dvh-var(--shell-top))] min-h-[30rem] min-w-0 flex-col sm:-my-8 lg:-my-10";
+  "flex h-[calc(100dvh-var(--shell-top))] min-h-[26rem] min-w-0 flex-col";
 const COLUMN = "mx-auto w-full max-w-3xl min-w-0";
 
-/** `/-/ai/chat[/<id>]`: talk to the AI, which commits to the default branch. */
+const LAYOUT = "bgit.ai-chat.layout";
+type Layout = {
+  /** The preview is open. */
+  preview: boolean;
+  /** Share of the width the chat has next to the preview, in percent. */
+  chat: number;
+};
+const MIN_CHAT = 25;
+const MAX_CHAT = 70;
+function storedLayout(): Layout {
+  const layout = { preview: false, chat: 38 };
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(LAYOUT) ?? "{}");
+    if (value && typeof value === "object") {
+      if ("preview" in value) layout.preview = value.preview === true;
+      if ("chat" in value && typeof value.chat === "number")
+        layout.chat = Math.min(MAX_CHAT, Math.max(MIN_CHAT, value.chat));
+    }
+  } catch {
+    // Private browsing or a broken value: the defaults.
+  }
+  return layout;
+}
+
+/**
+ * `/-/ai/chat[/<id>]`: talk to the AI, which commits to the default branch, next
+ * to the project's site. Changing between chats changes the address without
+ * leaving the page, so the site stays where it is.
+ */
 export function AiChatPage({ project, id }: { project: Project; id?: number }) {
+  const pathname = usePathname();
+  const [first] = useState(pathname);
+  // `id` belongs to the address the page was loaded with.
+  const current = pathname === first ? id : chatFromPath(pathname);
+  const settings = useAiSettings(project);
+  const canChat = settings.data?.can_chat ?? false;
+  const hydrated = useHydrated();
+  const composer = useRef<ComposerHandle>(null);
+  const preview = useRef<PreviewHandle>(null);
+  const split = useRef<HTMLDivElement>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [changed, setChanged] = useState<Partial<Layout>>({});
+  const [expanded, setExpanded] = useState(false);
+  /** What small screens show. */
+  const [tab, setTab] = useState<"chat" | "preview">("chat");
+  const [notes, setNotes] = useState<PageNote[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const layout: Layout = {
+    ...(hydrated ? storedLayout() : { preview: false, chat: 38 }),
+    ...changed,
+  };
+  const showPreview = canChat && layout.preview;
+  function change(next: Partial<Layout>) {
+    setChanged((now) => ({ ...now, ...next }));
+    try {
+      localStorage.setItem(LAYOUT, JSON.stringify({ ...layout, ...next }));
+    } catch {
+      // It holds for this page only.
+    }
+  }
+  function openChat(chat: number | undefined) {
+    setListOpen(false);
+    setTab("chat");
+    if (chat === current) return;
+    window.history.pushState(null, "", chatLink(project, chat));
+  }
+  const resize = (x: number) => {
+    const box = split.current?.getBoundingClientRect();
+    if (box)
+      change({
+        chat: Math.min(
+          MAX_CHAT,
+          Math.max(
+            MIN_CHAT,
+            Math.round(((x - box.left) / box.width) * 1000) / 10,
+          ),
+        ),
+      });
+  };
+  return (
+    // Drafts live in this page's own state: refreshed data never disturbs them.
+    <div className={FRAME} data-live-ignore="">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 sm:px-4">
+        <div className="min-w-0 flex-1 max-sm:hidden">
+          <ChatCrumbs project={project} id={current} />
+        </div>
+        {showPreview && (
+          <div
+            role="group"
+            aria-label="Show"
+            className="mr-auto flex rounded-lg border border-line p-0.5 lg:hidden"
+          >
+            {(["chat", "preview"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={tab === value}
+                className={cn(
+                  "h-8 cursor-pointer rounded-md px-3 text-sm font-medium",
+                  tab === value && "bg-indigo-600 text-white",
+                )}
+                onClick={() => {
+                  setTab(value);
+                }}
+              >
+                {value === "chat"
+                  ? "Chat" +
+                    (notes.length > 0 ? " (" + String(notes.length) + ")" : "")
+                  : "Site"}
+              </button>
+            ))}
+          </div>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          className={cn(
+            "h-9 shrink-0 px-3 max-sm:ml-auto",
+            !showPreview && "lg:hidden",
+          )}
+          aria-expanded={listOpen}
+          onClick={() => {
+            setListOpen((open) => !open);
+          }}
+        >
+          <MessagesSquare />
+          Chats
+        </Button>
+        {canChat && (
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(
+              "h-9 shrink-0 px-3",
+              showPreview &&
+                "border-accent bg-indigo-50 text-accent hover:bg-indigo-100 dark:bg-indigo-400/15 dark:hover:bg-indigo-400/25",
+            )}
+            aria-pressed={showPreview}
+            onClick={() => {
+              setExpanded(false);
+              setTab(showPreview ? "chat" : "preview");
+              change({ preview: !showPreview });
+            }}
+          >
+            <PanelRight />
+            <span className="max-sm:sr-only">Site preview</span>
+          </Button>
+        )}
+      </div>
+      <div className="relative flex min-h-0 flex-1">
+        <ChatList
+          project={project}
+          current={current}
+          canChat={canChat}
+          onOpen={openChat}
+          className={cn(
+            "w-72 max-w-[85vw] shrink-0 border-r border-line bg-panel max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-20 max-lg:shadow-xl lg:w-64 lg:bg-transparent",
+            !listOpen && (showPreview ? "hidden" : "max-lg:hidden"),
+          )}
+        />
+        {listOpen && (
+          <button
+            type="button"
+            aria-label="Close the list of chats"
+            className="absolute inset-0 z-10 bg-black/30 lg:hidden"
+            onClick={() => {
+              setListOpen(false);
+            }}
+          />
+        )}
+        <div ref={split} className="flex min-h-0 min-w-0 flex-1">
+          <ChatPane
+            key={current ?? "new"}
+            project={project}
+            id={current}
+            composer={composer}
+            preview={preview}
+            notes={notes}
+            onNotes={setNotes}
+            onSent={openChat}
+            className={cn(
+              showPreview && "lg:w-(--chat) lg:flex-none",
+              showPreview && tab === "preview" && "max-lg:hidden",
+              showPreview && expanded && "lg:hidden",
+            )}
+            style={{ "--chat": String(layout.chat) + "%" } as CSSProperties}
+          />
+          {showPreview && settings.data && (
+            <>
+              <div
+                role="separator"
+                aria-label="Width of the chat"
+                aria-orientation="vertical"
+                aria-valuemin={MIN_CHAT}
+                aria-valuemax={MAX_CHAT}
+                aria-valuenow={Math.round(layout.chat)}
+                tabIndex={0}
+                className={cn(
+                  "w-1.5 shrink-0 cursor-col-resize touch-none border-l border-line outline-none hover:bg-accent/40 focus-visible:bg-accent max-lg:hidden",
+                  dragging && "bg-accent",
+                  expanded && "lg:hidden",
+                )}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setDragging(true);
+                }}
+                onPointerMove={(event) => {
+                  if (dragging) resize(event.clientX);
+                }}
+                onPointerUp={() => {
+                  setDragging(false);
+                }}
+                onPointerCancel={() => {
+                  setDragging(false);
+                }}
+                onKeyDown={(event) => {
+                  const step =
+                    event.key === "ArrowLeft"
+                      ? -2
+                      : event.key === "ArrowRight"
+                        ? 2
+                        : 0;
+                  if (!step) return;
+                  event.preventDefault();
+                  change({
+                    chat: Math.min(
+                      MAX_CHAT,
+                      Math.max(MIN_CHAT, layout.chat + step),
+                    ),
+                  });
+                }}
+              />
+              <Preview
+                project={project}
+                settings={settings.data}
+                notes={notes}
+                onNote={(note) => {
+                  setNotes((now) => [...now, note]);
+                  // On large screens it appears next to the site.
+                  if (window.innerWidth < 1024)
+                    toast.success("Note added to your message.");
+                }}
+                onFiles={(files) => composer.current?.add(files)}
+                onClose={() => {
+                  setExpanded(false);
+                  setTab("chat");
+                  change({ preview: false });
+                }}
+                expanded={expanded}
+                onExpand={setExpanded}
+                handle={preview}
+                className={cn(
+                  "flex-1",
+                  tab === "chat" && "max-lg:hidden",
+                  // The frame would swallow the pointer while the split moves.
+                  dragging && "pointer-events-none",
+                )}
+              />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChatCrumbs({ project, id }: { project: Project; id?: number }) {
+  const chat = useChat(project, id);
+  const title = id === undefined ? undefined : chat.data?.chat.title;
+  return (
+    <Breadcrumbs
+      path={project.full_path}
+      trail={[
+        id === undefined
+          ? { label: "AI chat" }
+          : { label: "AI chat", href: chatLink(project) },
+        ...(id === undefined ? [] : [{ label: title ?? "#" + String(id) }]),
+      ]}
+      title={title ? [title, "AI chat"] : ["AI chat"]}
+    />
+  );
+}
+
+/** One conversation and its composer. */
+function ChatPane({
+  project,
+  id,
+  composer,
+  preview,
+  notes,
+  onNotes,
+  onSent,
+  className,
+  style,
+}: {
+  project: Project;
+  id?: number;
+  composer: RefObject<ComposerHandle | null>;
+  preview: RefObject<PreviewHandle | null>;
+  notes: PageNote[];
+  onNotes: (notes: PageNote[]) => void;
+  onSent: (chat: number) => void;
+  className?: string;
+  style?: CSSProperties;
+}) {
   const chat = useChat(project, id);
   const settings = useAiSettings(project);
   const canChat = settings.data?.can_chat ?? false;
   const options = useChatOptions(project, canChat);
-  const composer = useRef<ComposerHandle>(null);
-  const [listOpen, setListOpen] = useState(false);
   const [live, setLive] = useState<{ task: number; tokens: number }>();
   const title = chat.data?.chat.title;
   const turns = chat.data?.turns ?? [];
@@ -99,126 +412,104 @@ export function AiChatPage({ project, id }: { project: Project; id?: number }) {
   const onContext = useCallback((task: number, tokens: number) => {
     setLive({ task, tokens });
   }, []);
+  // A deployment that finishes while the page is open changed the site.
+  const deployed = chat.data ? deployedJobs(turns).join() : undefined;
+  const seen = useRef<string>(undefined);
+  useEffect(() => {
+    if (deployed === undefined) return;
+    const before = seen.current;
+    seen.current = deployed;
+    if (before === undefined || deployed.length <= before.length) return;
+    if (preview.current) {
+      preview.current.reload();
+      toast.success("Deployed. The preview shows the new version.");
+    } else toast.success("Deployed.");
+  }, [deployed, preview]);
   return (
-    <div className={FRAME}>
-      <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-line py-2">
-        <div className="min-w-0 flex-1">
-          <Breadcrumbs
-            path={project.full_path}
-            trail={[
-              id === undefined
-                ? { label: "AI chat" }
-                : { label: "AI chat", href: chatLink(project) },
-              ...(id === undefined
-                ? []
-                : [{ label: title ?? "#" + String(id) }]),
-            ]}
-            title={title ? [title, "AI chat"] : ["AI chat"]}
-          />
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-9 shrink-0 px-3 lg:hidden"
-          aria-expanded={listOpen}
-          onClick={() => {
-            setListOpen((open) => !open);
-          }}
-        >
-          <MessagesSquare />
-          Chats
-        </Button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <ChatList
-          project={project}
-          current={id}
-          canChat={canChat}
-          className={cn(
-            "max-h-[45dvh] shrink-0 border-b border-line lg:block lg:max-h-none lg:w-64 lg:border-r lg:border-b-0",
-            !listOpen && "hidden",
-          )}
-        />
-        <DropZone
-          label={title ?? "New chat"}
-          enabled={canChat}
-          onFiles={(files) => composer.current?.add(files)}
-        >
-          {id !== undefined && chat.isPending ? (
-            <Scroller>
-              <Loading />
-            </Scroller>
-          ) : id !== undefined && chat.isError ? (
-            <Scroller>
-              {isNotFound(chat.error) ? (
-                <NotFound
-                  what="chat"
-                  back={{ href: chatLink(project), label: "Start a new chat" }}
-                />
-              ) : (
-                <Retry error={chat.error} refetch={chat.refetch} />
-              )}
-            </Scroller>
-          ) : turns.length > 0 ? (
-            <Conversation
-              project={project}
-              turns={turns}
-              truncated={chat.data?.truncated ?? false}
-              canChat={canChat}
-              refresh={() => void chat.refresh()}
-              onContext={onContext}
+    <DropZone
+      label={title ?? "New chat"}
+      enabled={canChat}
+      onFiles={(files) => composer.current?.add(files)}
+      className={className}
+      style={style}
+    >
+      {id !== undefined && chat.isPending ? (
+        <Scroller>
+          <Loading />
+        </Scroller>
+      ) : id !== undefined && chat.isError ? (
+        <Scroller>
+          {isNotFound(chat.error) ? (
+            <NotFound
+              what="chat"
+              back={{ href: chatLink(project), label: "Start a new chat" }}
             />
           ) : (
-            <Scroller>
-              <Welcome project={project} />
-            </Scroller>
+            <Retry error={chat.error} refetch={chat.refetch} />
           )}
-          <div className={cn(COLUMN, "grid shrink-0 gap-3 px-1 pt-2 pb-4")}>
-            <Availability project={project} />
-            {settings.data?.available && !canChat && (
-              <Note>
-                {settings.data.kinds.includes("chat")
-                  ? "You can read this project’s chats. Only people who can push to " +
-                    project.default_branch +
-                    " can write in them."
-                  : "AI chat is turned off for this project. A Maintainer can allow it in Settings → AI."}
-                {!settings.data.kinds.includes("chat") &&
-                  canConfigureAi(project) && (
-                    <>
-                      {" "}
-                      <Link
-                        href={aiSettingsLink(project)}
-                        className="font-medium text-accent hover:underline"
-                      >
-                        Open the AI settings
-                      </Link>
-                    </>
-                  )}
-              </Note>
-            )}
-            {options.data?.runner_online === false && (
-              <Note warn>
-                No agent runner is taking this project’s messages right now, so
-                they wait. An administrator can check the runner and its tag in
-                Admin → AI.
-              </Note>
-            )}
-            {canChat && (id === undefined || chat.isSuccess) && (
-              <Composer
-                key={id ?? 0}
-                handle={composer}
-                project={project}
-                chat={id}
-                task={active?.task}
-                last={turns.at(-1)}
-                options={options.data}
-                context={context}
-              />
-            )}
-          </div>
-        </DropZone>
+        </Scroller>
+      ) : turns.length > 0 ? (
+        <Conversation
+          project={project}
+          turns={turns}
+          truncated={chat.data?.truncated ?? false}
+          canChat={canChat}
+          refresh={() => void chat.refresh()}
+          onContext={onContext}
+          onEdit={(text) => composer.current?.fill(text)}
+        />
+      ) : (
+        <Scroller>
+          <Welcome project={project} />
+        </Scroller>
+      )}
+      <div className={cn(COLUMN, "grid shrink-0 gap-3 px-3 pt-2 pb-3 sm:px-4")}>
+        <Availability project={project} />
+        {settings.data?.available && !canChat && (
+          <Note>
+            {settings.data.kinds.includes("chat")
+              ? "You can read this project’s chats. Only people who can push to " +
+                project.default_branch +
+                " can write in them."
+              : "AI chat is turned off for this project. A Maintainer can allow it in Settings → AI."}
+            {!settings.data.kinds.includes("chat") &&
+              canConfigureAi(project) && (
+                <>
+                  {" "}
+                  <Link
+                    href={aiSettingsLink(project)}
+                    className="font-medium text-accent hover:underline"
+                  >
+                    Open the AI settings
+                  </Link>
+                </>
+              )}
+          </Note>
+        )}
+        {options.data?.runner_online === false && (
+          <Note warn>
+            No agent runner is taking this project’s messages right now, so they
+            wait. An administrator can check the runner and its tag in Admin →
+            AI.
+          </Note>
+        )}
+        {canChat && (id === undefined || chat.isSuccess) && (
+          <Composer
+            handle={composer}
+            project={project}
+            chat={id}
+            task={active?.task}
+            last={turns.at(-1)}
+            options={options.data}
+            context={context}
+            deployDefault={settings.data?.deploy_default ?? false}
+            notes={notes}
+            onNotes={onNotes}
+            onSent={onSent}
+          />
+        )}
       </div>
-    </div>
+    </DropZone>
   );
 }
 
@@ -244,11 +535,15 @@ function DropZone({
   enabled,
   onFiles,
   children,
+  className,
+  style,
 }: {
   label: string;
   enabled: boolean;
   onFiles: (files: File[]) => void;
   children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
 }) {
   const [over, setOver] = useState(false);
   const carries = (event: DragEvent) =>
@@ -256,7 +551,8 @@ function DropZone({
   return (
     <section
       aria-label={label}
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col lg:pl-6"
+      style={style}
+      className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", className)}
       onDragOver={(event) => {
         if (!carries(event)) return;
         event.preventDefault();
@@ -327,7 +623,10 @@ function Scroller({ children }: { children: ReactNode }) {
           setAway(!end);
         }}
       >
-        <div ref={content} className={cn(COLUMN, "grid min-h-full px-1 py-6")}>
+        <div
+          ref={content}
+          className={cn(COLUMN, "grid min-h-full px-3 py-6 sm:px-4")}
+        >
           {children}
         </div>
       </div>
@@ -349,130 +648,6 @@ function Scroller({ children }: { children: ReactNode }) {
   );
 }
 
-function ChatList({
-  project,
-  current,
-  canChat,
-  className,
-}: {
-  project: Project;
-  current?: number;
-  canChat: boolean;
-  className?: string;
-}) {
-  const chats = useChats(project);
-  return (
-    <nav
-      aria-label="Chats"
-      className={cn("min-w-0 overflow-y-auto py-4 lg:pr-4", className)}
-    >
-      {canChat && (
-        <Button
-          asChild
-          variant="outline"
-          className="mb-4 w-full justify-start px-3"
-        >
-          <Link
-            href={chatLink(project)}
-            aria-current={current === undefined ? "page" : undefined}
-          >
-            <MessageSquarePlus />
-            New chat
-          </Link>
-        </Button>
-      )}
-      {chats.isPending ? (
-        <Loading />
-      ) : chats.isError ? (
-        <Retry error={chats.error} refetch={chats.refetch} />
-      ) : chats.items.length === 0 ? (
-        <p className="px-2 text-sm text-muted">No chats yet.</p>
-      ) : (
-        <div className="grid gap-4">
-          {chatGroups(chats.items).map((group) => (
-            <section key={group.label} aria-label={group.label}>
-              <h2 className="px-2 pb-1 text-xs font-medium text-muted">
-                {group.label}
-              </h2>
-              <ul className="grid gap-0.5">
-                {group.chats.map((chat) => (
-                  <ChatRow
-                    key={chat.id}
-                    project={project}
-                    chat={chat}
-                    current={chat.id === current}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      )}
-      {chats.hasNextPage && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="mt-2 w-full"
-          pending={chats.isFetchingNextPage}
-          onClick={() => void chats.fetchNextPage()}
-        >
-          Show older chats
-        </Button>
-      )}
-    </nav>
-  );
-}
-
-function ChatRow({
-  project,
-  chat,
-  current,
-}: {
-  project: Project;
-  chat: Chat;
-  current: boolean;
-}) {
-  return (
-    <li>
-      <Link
-        href={chatLink(project, chat.id)}
-        aria-current={current ? "page" : undefined}
-        className={cn(
-          "grid min-w-0 gap-0.5 rounded-lg px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800",
-          current && "bg-indigo-50 dark:bg-indigo-400/15",
-        )}
-      >
-        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <span className="truncate" title={chat.title}>
-            {chat.title}
-          </span>
-          {isActiveTask(chat) ? (
-            <StatusIcon
-              kind="running"
-              size={14}
-              label="working"
-              className="ml-auto"
-            />
-          ) : (
-            chat.status === "failed" && (
-              <StatusIcon
-                kind="failed"
-                size={14}
-                label="failed"
-                className="ml-auto"
-              />
-            )
-          )}
-        </span>
-        <span className="truncate text-xs text-muted">
-          {chat.created_by.name || "@" + chat.created_by.username} ·{" "}
-          <TimeAgo value={chat.updated_at} />
-        </span>
-      </Link>
-    </li>
-  );
-}
-
 function Welcome({ project }: { project: Project }) {
   return (
     <div className="grid content-center justify-items-center gap-3 py-6 text-center">
@@ -482,9 +657,10 @@ function Welcome({ project }: { project: Project }) {
       </h1>
       <p className="max-w-xl text-muted">
         Claude Code edits the code, tests it where it can, and commits to{" "}
-        <code>{project.default_branch}</code> as you. Your pipeline then builds
-        and deploys it. Nobody reviews the change first. You can also ask
-        questions about the code, which changes nothing.
+        <code>{project.default_branch}</code> as you. Below you choose whether
+        your pipeline also deploys it. Nobody reviews the change first. Open the
+        site preview to point at what should change, or ask questions about the
+        code, which changes nothing.
       </p>
     </div>
   );
@@ -497,6 +673,7 @@ function Conversation({
   canChat,
   refresh,
   onContext,
+  onEdit,
 }: {
   project: Project;
   turns: ChatTurn[];
@@ -504,6 +681,7 @@ function Conversation({
   canChat: boolean;
   refresh: () => void;
   onContext: (task: number, tokens: number) => void;
+  onEdit: (text: string) => void;
 }) {
   const newest = turns.at(-1);
   return (
@@ -525,6 +703,7 @@ function Conversation({
               canChat={canChat}
               refresh={refresh}
               onContext={onContext}
+              onEdit={onEdit}
             />
           ))}
         </ol>
@@ -540,6 +719,7 @@ function Turn({
   canChat,
   refresh,
   onContext,
+  onEdit,
 }: {
   project: Project;
   turn: ChatTurn;
@@ -547,21 +727,37 @@ function Turn({
   canChat: boolean;
   refresh: () => void;
   onContext: (task: number, tokens: number) => void;
+  onEdit: (text: string) => void;
 }) {
   const { task } = turn;
   const action = useTaskAction(project);
   return (
-    <li className="grid min-w-0 gap-4">
+    <li className="group/turn grid min-w-0 gap-4">
       {task.instructions ? (
-        <div className="flex min-w-0 max-w-[85%] gap-3 justify-self-end">
+        <div className="flex min-w-0 max-w-[92%] gap-3 justify-self-end">
           <div className="grid min-w-0 justify-items-end gap-2">
             {turn.attachments.length > 0 && <Attached turn={turn} />}
+            {turn.page_notes.length > 0 && (
+              <SentNotes notes={turn.page_notes} />
+            )}
             <div className="min-w-0 rounded-2xl rounded-tr-sm bg-indigo-50 px-4 py-2.5 whitespace-pre-wrap wrap-anywhere dark:bg-indigo-400/15">
               <span className="sr-only">
                 {task.requested_by.name || task.requested_by.username}{" "}
                 wrote:{" "}
               </span>
               {task.instructions}
+            </div>
+            <div className="-mt-1 flex gap-1 pointer-fine:opacity-0 pointer-fine:group-hover/turn:opacity-100 pointer-fine:focus-within:opacity-100">
+              <CopyText text={task.instructions} what="message" />
+              {canChat && (
+                <SmallAction
+                  label="Edit and send again"
+                  icon={Pencil}
+                  onClick={() => {
+                    onEdit(task.instructions ?? "");
+                  }}
+                />
+              )}
             </div>
           </div>
           <UserAvatar
@@ -577,7 +773,7 @@ function Turn({
       )}
       <div className="grid min-w-0 gap-4" aria-live="polite">
         <Activity project={project} turn={turn} onContext={onContext} />
-        {turn.reply_html && <RenderedMarkdown html={turn.reply_html} />}
+        {turn.reply_html && <Reply html={turn.reply_html} />}
         {(task.status === "failed" || task.status === "canceled") && (
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
             <AiStatusBadge status={task.status} />
@@ -617,6 +813,7 @@ function Turn({
             sha={turn.commit_sha}
             title={turn.commit_title ?? ""}
             pipeline={turn.pipeline ?? undefined}
+            deploy={turn.deploy}
             exhausted={newest && turn.fix_attempt >= MAX_FIXES}
             refresh={refresh}
           />
@@ -624,6 +821,90 @@ function Turn({
         <Facts turn={turn} />
       </div>
     </li>
+  );
+}
+
+function SmallAction({
+  label,
+  icon: Icon,
+  onClick,
+}: {
+  label: string;
+  icon: LucideIcon;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-zinc-100 hover:text-accent dark:hover:bg-zinc-800"
+      onClick={onClick}
+    >
+      <Icon size={15} aria-hidden />
+    </button>
+  );
+}
+
+function CopyText({
+  text,
+  what,
+}: {
+  text: string | (() => string);
+  what: string;
+}) {
+  return (
+    <SmallAction
+      label={"Copy " + what}
+      icon={Copy}
+      onClick={() => {
+        navigator.clipboard
+          .writeText(typeof text === "string" ? text : text())
+          .then(
+            () => toast.success("Copied."),
+            () => toast.error("Select the text and copy it manually."),
+          );
+      }}
+    />
+  );
+}
+
+function Reply({ html }: { html: string }) {
+  const body = useRef<HTMLDivElement>(null);
+  return (
+    <div className="grid min-w-0 gap-1">
+      <div ref={body} className="min-w-0">
+        <RenderedMarkdown html={html} />
+      </div>
+      <div className="flex pointer-fine:opacity-0 pointer-fine:group-hover/turn:opacity-100 pointer-fine:focus-within:opacity-100">
+        <CopyText text={() => body.current?.innerText ?? ""} what="answer" />
+      </div>
+    </div>
+  );
+}
+
+/** The notes on the site a message carried. */
+function SentNotes({ notes }: { notes: PageNote[] }) {
+  return (
+    <ul
+      aria-label="Notes on the site"
+      className="grid max-w-full min-w-0 gap-1 text-sm"
+    >
+      {notes.map((note, i) => (
+        <li
+          key={i}
+          className="flex min-w-0 items-start gap-2 rounded-lg border border-line bg-panel px-2.5 py-1.5"
+        >
+          <Pin number={i + 1} />
+          <span className="grid min-w-0">
+            <span className="wrap-anywhere">{note.note}</span>
+            <code className="truncate text-xs text-muted" title={note.selector}>
+              {note.path} · {note.label}
+            </code>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -840,6 +1121,7 @@ function Shipped({
   sha,
   title,
   pipeline,
+  deploy,
   exhausted,
   refresh,
 }: {
@@ -847,10 +1129,20 @@ function Shipped({
   sha: string;
   title: string;
   pipeline?: ChatPipeline;
+  /** The member chose to deploy. */
+  deploy: boolean;
   exhausted: boolean;
   refresh: () => void;
 }) {
-  const manual = pipeline?.jobs.filter((job) => job.manual) ?? [];
+  const listed =
+    pipeline?.jobs.filter((job) => job.manual || job.deploys) ?? [];
+  const deployments = pipeline?.jobs.filter((job) => job.deploys) ?? [];
+  // A rollback keeps waiting after a deployment has started.
+  const waits =
+    deployments.some((job) => job.status === "manual") &&
+    deployments.every((job) =>
+      ["manual", "created", "skipped"].includes(job.status),
+    );
   const failed = pipeline?.jobs.some((job) => job.status === "failed") ?? false;
   return (
     <Panel className="grid min-w-0 gap-3 p-4 text-sm sm:p-4">
@@ -883,17 +1175,45 @@ function Shipped({
       ) : (
         <p className="text-muted">No pipeline has started for this commit.</p>
       )}
+      {deploy && pipeline && deployments.length === 0 && (
+        <p className="text-muted">
+          This pipeline has no deploy job BGit knows, so nothing was deployed. A
+          Maintainer can name the job in{" "}
+          <Link
+            href={aiSettingsLink(project)}
+            className="text-accent hover:underline"
+          >
+            Settings → AI
+          </Link>
+          .
+        </p>
+      )}
+      {waits && !isActive(pipeline?.status ?? "") && (
+        <p>
+          {deploy
+            ? "Not deployed by BGit: something newer is on " +
+              project.default_branch +
+              ", or it isn’t clear which job deploys to production."
+            : "Committed only. Start the deployment when you are ready."}
+        </p>
+      )}
       {exhausted && failed && (
         <p role="status" className="text-red-700 dark:text-red-300">
           {MAX_FIXES} automatic fixes didn’t repair the pipeline. Look at the
           failed job, then tell the AI what to try.
         </p>
       )}
-      {manual.length > 0 && (
+      {listed.length > 0 && (
         <div className="grid min-w-0 gap-1">
-          <h3 className="font-semibold">Manual jobs</h3>
+          <h3 className="font-semibold">
+            {deployments.length > 0
+              ? listed.length > deployments.length
+                ? "Deployment and manual jobs"
+                : "Deployment"
+              : "Manual jobs"}
+          </h3>
           <ul className="grid min-w-0 divide-y divide-line">
-            {manual.map((job) => (
+            {listed.map((job) => (
               <ManualJob
                 key={job.id}
                 project={project}

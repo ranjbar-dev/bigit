@@ -29,6 +29,8 @@ pub struct ProjectCi {
     pub archived: bool,
     pub only_merge_if_pipeline_succeeds: bool,
     pub allow_merge_on_skipped_pipeline: bool,
+    /// The names of the project's deploy jobs (empty: jobs with an environment).
+    pub ai_deploy_jobs: Vec<String>,
 }
 
 pub async fn project(pool: &PgPool, id: i64) -> Result<Option<ProjectCi>> {
@@ -37,7 +39,7 @@ pub async fn project(pool: &PgPool, id: i64) -> Result<Option<ProjectCi>> {
         r#"SELECT id,namespace_id,name,path::text AS "path!",full_path::text AS "full_path!",
  default_branch,visibility,ci_enabled,ci_config_path,ci_default_timeout_s AS timeout_s,
  ci_auto_cancel_pending AS auto_cancel,(archived_at IS NOT NULL) AS "archived!",
- only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline
+ only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,ai_deploy_jobs
  FROM projects WHERE id=$1 AND deleted_at IS NULL"#,
         id
     )
@@ -1068,6 +1070,8 @@ pub struct Request {
     pub user_id: i64,
     /// `git push -o ci.skip`.
     pub skip: bool,
+    /// The pipeline's deploy jobs wait for a person (an AI chat commit).
+    pub hold_deploy: bool,
     /// Sealed `ci.variable` push options.
     pub variables_enc: Option<Vec<u8>>,
 }
@@ -1082,6 +1086,8 @@ pub struct NewRequest<'a> {
     pub mr_id: i64,
     pub user_id: i64,
     pub skip: bool,
+    /// The pipeline's deploy jobs wait for a person (an AI chat commit).
+    pub hold_deploy: bool,
 }
 
 /// Queues creation requests; duplicates of (project, sha, ref, source, mr) are ignored.
@@ -1091,8 +1097,8 @@ pub async fn enqueue(conn: &mut PgConnection, reqs: &[NewRequest<'_>]) -> Result
     let mut queued = Vec::new();
     for r in reqs {
         if let Some(id) = sqlx::query_scalar!(
-            "INSERT INTO ci_pipeline_requests(project_id,ref,tag,sha,before_sha,source,mr_id,user_id,skip)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING id",
+            "INSERT INTO ci_pipeline_requests(project_id,ref,tag,sha,before_sha,source,mr_id,user_id,skip,hold_deploy)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING RETURNING id",
             r.project_id,
             r.ref_name,
             r.tag,
@@ -1101,7 +1107,8 @@ pub async fn enqueue(conn: &mut PgConnection, reqs: &[NewRequest<'_>]) -> Result
             r.source,
             r.mr_id,
             r.user_id,
-            r.skip
+            r.skip,
+            r.hold_deploy
         )
         .fetch_optional(&mut *conn)
         .await?
@@ -1131,7 +1138,7 @@ pub async fn claim_requests(pool: &PgPool, limit: i64) -> Result<Vec<Request>> {
         r#"UPDATE ci_pipeline_requests r SET locked_until=now()+interval '5 minutes',attempts=attempts+1,updated_at=now()
  WHERE r.id IN (SELECT id FROM ci_pipeline_requests WHERE state='queued' AND (locked_until IS NULL OR locked_until<now())
  ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
- RETURNING r.id,r.project_id,r.ref AS ref_name,r.tag,r.sha,r.before_sha,r.source,r.mr_id,r.user_id,r.skip,r.variables_enc"#,
+ RETURNING r.id,r.project_id,r.ref AS ref_name,r.tag,r.sha,r.before_sha,r.source,r.mr_id,r.user_id,r.skip,r.hold_deploy,r.variables_enc"#,
         limit
     )
     .fetch_all(pool)

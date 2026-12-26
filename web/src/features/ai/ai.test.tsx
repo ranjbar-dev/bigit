@@ -58,6 +58,9 @@ const settings = (
   effective_backend: "claude",
   kinds: [...AI_KINDS],
   can_chat: true,
+  deploy_jobs: [],
+  deploy_default: false,
+  preview_available: true,
   ...extra,
 });
 

@@ -26,6 +26,7 @@ use std::{
 use tower::ServiceExt;
 
 mod chat;
+mod preview;
 
 // ---------------------------------------------------------------------------------------
 // HTTP helpers.

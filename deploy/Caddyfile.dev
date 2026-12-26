@@ -40,6 +40,13 @@ https://localhost:8443 {
 	}
 }
 
+# The previews of the projects' sites (AI chat): browsers resolve *.localhost themselves.
+http://*.preview.localhost:3000 {
+	reverse_proxy server:8090 {
+		flush_interval -1
+	}
+}
+
 :3000 {
 	import git_transport
 	handle /api/* {

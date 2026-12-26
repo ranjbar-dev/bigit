@@ -399,9 +399,20 @@ When a run fails while the plan's limit is reached, the task's error says which 
 when it resets.
 
 ### 6.3 Deployment
-BGit does not deploy by itself: pushing starts the project's pipeline, and automatic jobs run
-as usual. The chat lists the pipeline's **manual** jobs with a Run button. Only a person starts
-them, through the CI job endpoint and its checks; the agent and the server never do.
+Pushing starts the project's pipeline. **Deploy jobs** are the jobs named in Settings → AI or,
+without names, the jobs with an `environment`. Each message says what happens to them:
+- **Commit only** (the default; `ai_deploy_default` changes it): the commit is pushed with
+  `ci.hold_deploy`, so its deploy jobs wait for a person, also those that would start by
+  themselves. Everything else in the pipeline runs as usual.
+- **Commit and deploy**: when a deploy job of the commit waits for a person, the server starts
+  it as the member, with their rights at that moment. It does not when the default branch has
+  a newer commit, for jobs named like a rollback, stop or teardown, or when unnamed deploy jobs
+  reach several environments and none is called production.
+
+A job that deploys but is neither named nor has an environment is unknown to BGit and runs as
+the project configured it. The chat lists the pipeline's manual and deploy jobs; a person can
+start them through the CI job endpoint and its checks. The agent never starts a job.
+Repairs keep the choice of the message they follow.
 
 ### 6.4 Repairs
 When the pipeline of a chat's commit fails, or a manual job of it does, a turn starts on its
@@ -420,5 +431,27 @@ with its CI variables. The chat adds that text the agent reads (code, dependenci
 could steer what gets committed in that member's name, unreviewed, and that a steered agent
 could send the project's source to a package registry. The prompt lowers this risk; it does
 not remove it. To limit it: protect the default branch so that few people may push, require
-approvals on it (this turns chat commits off), keep deployment jobs manual, set
+approvals on it (this turns chat commits off), leave the deploy switch on "Commit only", set
 `chat_egress_allow = []`, or leave `chat` out of the project's allowed tasks.
+
+### 6.6 Site preview and page notes
+A project's site (`ai_site_url`) opens next to the chat through the server's preview proxy
+(`crates/bigit-server/src/preview.rs`; controls in SECURITY.md §4). Browsers refuse to frame
+most sites and hide a foreign page's elements, so the proxy serves the site on a host of its
+own per project, without the headers that forbid this and with one script, the picker:
+- The site's origin is replaced by the preview's in pages, styles, scripts and API answers,
+  and changed back in what the page sends. Calls to sibling hosts (`api.` of `www.`) go
+  through the proxy too. Cookies stay on the preview host.
+- **It is the real site.** Forms, orders and analytics are real.
+- Not supported: WebSockets to the site itself, service workers, sign-in with other providers,
+  captchas and bot protection bound to the site's name, texts over 16 MiB.
+
+In element and area mode the picker reports what the member selects; they write the note in
+BGit's own form. The note's text joins the member's message (an instruction). Everything read
+from the page (selector, label, text, HTML without typed values, styles) is data in a fenced
+section `page_note_<n>`. The agent cannot open the site itself.
+
+### 6.7 Deleting chats
+The author of a chat and Maintainers can rename and delete it. Deleting removes messages,
+answers, notes and attachment links. The emptied tasks stay, because quotas and usage are
+counted from them; commits, pipelines and the uploaded files stay too.

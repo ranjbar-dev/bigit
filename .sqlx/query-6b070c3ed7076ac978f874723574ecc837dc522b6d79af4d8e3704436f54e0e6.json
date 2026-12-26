@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE ci_pipeline_requests r SET locked_until=now()+interval '5 minutes',attempts=attempts+1,updated_at=now()\n WHERE r.id IN (SELECT id FROM ci_pipeline_requests WHERE state='queued' AND (locked_until IS NULL OR locked_until<now())\n ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)\n RETURNING r.id,r.project_id,r.ref AS ref_name,r.tag,r.sha,r.before_sha,r.source,r.mr_id,r.user_id,r.skip,r.variables_enc",
+  "query": "UPDATE ci_pipeline_requests r SET locked_until=now()+interval '5 minutes',attempts=attempts+1,updated_at=now()\n WHERE r.id IN (SELECT id FROM ci_pipeline_requests WHERE state='queued' AND (locked_until IS NULL OR locked_until<now())\n ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)\n RETURNING r.id,r.project_id,r.ref AS ref_name,r.tag,r.sha,r.before_sha,r.source,r.mr_id,r.user_id,r.skip,r.hold_deploy,r.variables_enc",
   "describe": {
     "columns": [
       {
@@ -115,6 +115,17 @@
       },
       {
         "ordinal": 10,
+        "name": "hold_deploy",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_pipeline_requests",
+            "name": "hold_deploy"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "variables_enc",
         "type_info": "Bytea",
         "origin": {
@@ -141,8 +152,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "adf13e488606eecd082d3b634e5ca2ae85b165b252a827f752d01de66afeb405"
+  "hash": "6b070c3ed7076ac978f874723574ecc837dc522b6d79af4d8e3704436f54e0e6"
 }

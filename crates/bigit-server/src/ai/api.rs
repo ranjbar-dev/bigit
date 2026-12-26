@@ -84,6 +84,10 @@ async fn project_view(
         daily_limit: p.ai_daily_limit,
         user_daily_limit: p.ai_user_daily_limit,
         can_chat,
+        site_url: p.ai_site_url.clone(),
+        deploy_jobs: p.ai_deploy_jobs.clone(),
+        deploy_default: p.ai_deploy_default,
+        preview_available: crate::preview::config().is_some(),
     })
 }
 
@@ -138,7 +142,33 @@ async fn update_project_settings(
     let user_daily_limit = limit(input.user_daily_limit, p.ai_user_daily_limit)?;
     let enabled = input.enabled.unwrap_or(p.ai_enabled);
     let auto_review = input.auto_review.unwrap_or(p.ai_auto_review);
-    let details = json!({"enabled": enabled, "backend": backend, "auto_review": auto_review,
+    let site_url = match input.site_url.as_deref().map(str::trim) {
+        None => p.ai_site_url.clone(),
+        Some("") => None,
+        Some(url) => Some(crate::preview::checked_site(&a.pool, url).await?),
+    };
+    let deploy_jobs = match input.deploy_jobs {
+        None => p.ai_deploy_jobs.clone(),
+        Some(list) => {
+            let mut out: Vec<String> = Vec::new();
+            for name in list {
+                let name = name.trim().to_owned();
+                if name.is_empty() || !service::text_ok(&name, 255) || name.contains('\n') {
+                    return Err(BAD);
+                }
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+            if out.len() > bigit_core::ai::MAX_DEPLOY_JOBS {
+                return Err(BAD);
+            }
+            out
+        }
+    };
+    let deploy_default = input.deploy_default.unwrap_or(p.ai_deploy_default);
+    let details = json!({"site_url": site_url, "deploy_jobs": deploy_jobs,
+        "deploy_default": deploy_default, "enabled": enabled, "backend": backend, "auto_review": auto_review,
         "kinds": kinds, "daily_limit": daily_limit, "user_daily_limit": user_daily_limit});
     db::save_project(
         &a.pool,
@@ -152,6 +182,9 @@ async fn update_project_settings(
             kinds: &kinds,
             daily_limit,
             user_daily_limit,
+            site_url: site_url.as_deref(),
+            deploy_jobs: &deploy_jobs,
+            deploy_default,
         },
         details,
     )

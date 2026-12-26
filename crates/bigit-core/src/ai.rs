@@ -32,6 +32,10 @@ pub const MAX_CHAT_FIXES: i16 = 3;
 /// earlier messages).
 pub const MAX_CHAT_FILES: usize = 10;
 pub const MAX_CHAT_CONTEXT_FILES: usize = 20;
+/// Notes on the project's site one chat message may carry, and the names of deploy jobs a
+/// project may set.
+pub const MAX_PAGE_NOTES: usize = 10;
+pub const MAX_DEPLOY_JOBS: usize = 10;
 /// Claude Code's aliases for the newest model of each family.
 pub const CHAT_MODELS: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
 /// Effort levels of the CLI, lowest first.
@@ -43,6 +47,47 @@ pub const CHAT_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 pub const CREDENTIAL_LEAK_EXIT: i32 = 86;
 /// The failure code recorded for [`CREDENTIAL_LEAK_EXIT`] (task error and audit event).
 pub const CREDENTIAL_LEAK_CODE: &str = "credential_leak";
+
+/// Whether a job deploys the project: it is one of the project's deploy jobs (`names`; a
+/// matrix job `ship 1/2` or `ship: [eu]` counts as `ship`), or, when the project names
+/// none, it has an environment.
+pub fn deploys(job: &str, environment: Option<&str>, names: &[String]) -> bool {
+    if names.is_empty() {
+        return environment.is_some();
+    }
+    names.iter().any(|n| {
+        job.strip_prefix(n.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ':']))
+    })
+}
+
+/// Which of the ready deploy jobs (name, environment) BGit may start by itself. Jobs that
+/// undo or stop a deployment are left to people. When the project does not name its deploy
+/// jobs and they reach several environments, only production's are started; without one
+/// called production, none.
+pub fn jobs_to_start(jobs: &[(&str, Option<&str>)], named: bool) -> Vec<bool> {
+    let undoes = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        ["rollback", "roll-back", "stop", "destroy", "teardown"]
+            .iter()
+            .any(|w| name.contains(w))
+    };
+    let mut environments: Vec<&str> = jobs
+        .iter()
+        .filter(|(name, _)| !undoes(name))
+        .filter_map(|(_, e)| *e)
+        .collect();
+    environments.sort_unstable();
+    environments.dedup();
+    let several = !named && environments.len() > 1;
+    jobs.iter()
+        .map(|(name, environment)| {
+            !undoes(name)
+                && (!several
+                    || environment.is_some_and(|e| e.to_ascii_lowercase().starts_with("prod")))
+        })
+        .collect()
+}
 
 /// What an AI task does (AI_AGENTS.md §1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1285,6 +1330,27 @@ mod tests {
         ] {
             assert!(!withheld_path(p, false) && !withheld_path(p, true), "{p}");
         }
+    }
+
+    #[test]
+    fn deploy_jobs() {
+        let none: Vec<String> = Vec::new();
+        assert!(deploys("deploy", Some("production"), &none));
+        assert!(!deploys("deploy", None, &none));
+        let names = vec!["ship".to_owned()];
+        for yes in ["ship", "ship 1/2", "ship: [eu]"] {
+            assert!(deploys(yes, None, &names), "{yes}");
+        }
+        assert!(!deploys("shipping", None, &names));
+        assert!(!deploys("deploy", Some("production"), &names));
+
+        let one = [("deploy", Some("dev")), ("rollback-api", Some("dev"))];
+        assert_eq!(jobs_to_start(&one, false), [true, false]);
+        let two = [("a", Some("staging")), ("b", Some("Production"))];
+        assert_eq!(jobs_to_start(&two, false), [false, true]);
+        assert_eq!(jobs_to_start(&two, true), [true, true]);
+        let unclear = [("a", Some("eu")), ("b", Some("us"))];
+        assert_eq!(jobs_to_start(&unclear, false), [false, false]);
     }
 
     #[test]

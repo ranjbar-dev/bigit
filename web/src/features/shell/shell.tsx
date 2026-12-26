@@ -94,6 +94,8 @@ function Streamed({ children }: { children: ReactNode }) {
 function Workspace({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isEntry = isPublicEntry(pathname);
+  // The AI chat with its site preview uses the whole window.
+  const isWide = /\/-\/ai\/chat(\/\d+)?$/.test(pathname);
   const account = useAccount(!isEntry);
   const user = isEntry ? undefined : account.data;
   const [open, setOpen] = useState(false);
@@ -558,14 +560,15 @@ function Workspace({ children }: { children: ReactNode }) {
           // inside the content.
           tabIndex={-1}
           className={cn(
-            "min-w-0 flex-1 p-4 sm:p-8 lg:p-10",
+            "min-w-0 flex-1",
+            !isWide && "p-4 sm:p-8 lg:p-10",
             isEntry && "canvas flex items-center justify-center",
           )}
         >
           {isEntry ? (
             <Streamed>{children}</Streamed>
           ) : (
-            <div className="mx-auto max-w-7xl">
+            <div className={cn(!isWide && "mx-auto max-w-7xl")}>
               {/* In the flow, above the page: its notice never covers a control. */}
               <LiveUpdates
                 user={

@@ -8,6 +8,7 @@ import { confidential, reauthenticate, type Account } from "./account";
 import { FakeAgentRunner, type AgentJob } from "./fake-agent-runner";
 import { eventually } from "./fake-runner";
 import { gitClient, mutate, origin } from "./git-client";
+import { lock } from "./lock";
 import { pool, signedIn } from "./pool";
 import { sidebarLink } from "./sidebar";
 
@@ -40,6 +41,7 @@ let git: ReturnType<typeof gitClient>;
 let mr: Schema["MergeRequest"];
 let original: Schema["AiSettings"] | undefined;
 const runner = new FakeAgentRunner();
+let release: (() => void) | undefined;
 const errors: string[] = [];
 const shots = process.env.AI_SHOTS;
 
@@ -112,8 +114,10 @@ async function task(id: number) {
 }
 
 test.beforeAll(async ({ browser, baseURL }) => {
-  test.setTimeout(180000);
+  test.setTimeout(420000);
   if (baseURL !== origin) throw new Error("AI UI tests need local Compose");
+  // ai-preview.spec.ts changes the instance AI settings too.
+  release = await lock("ai-settings");
   [owner, reader] = pool();
   page = await signedIn(browser, baseURL, owner, "light", true);
   page.on("pageerror", (error) =>
@@ -190,6 +194,7 @@ test.afterAll(async () => {
       original,
     );
   }
+  release?.();
   await runner.unregister().catch(() => undefined);
   if (root) rmSync(root, { recursive: true, force: true });
   await page?.context().close();

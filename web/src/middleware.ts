@@ -19,10 +19,20 @@ export function middleware(request: NextRequest) {
   const nonce = btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))),
   );
+  // The projects' sites, each on its own host below the preview host (AI chat).
+  const preview = process.env.BIGIT__PREVIEW__HOST;
+  const scheme = process.env.BIGIT__EXTERNAL_URL?.startsWith("http://")
+    ? "http://"
+    : "https://";
+  const frames = preview
+    ? " frame-src 'self' " + scheme + "*." + preview + ";"
+    : "";
   const policy =
     "default-src 'self'; script-src 'self' 'nonce-" +
     nonce +
-    "' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+    "' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self';" +
+    frames +
+    " frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", policy);

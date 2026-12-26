@@ -37,6 +37,8 @@ pub(crate) struct Request {
     /// Chat: the model alias and effort level.
     pub model: Option<String>,
     pub effort: Option<String>,
+    /// Chat: start the commit's deploy jobs.
+    pub deploy: bool,
 }
 
 /// The trigger and its origin.
@@ -438,7 +440,7 @@ fn refused(r: db::Refused) -> Status {
 }
 
 /// Whether AI may run in the project for `user` and `kind` (no quota check).
-pub(super) fn permitted(settings: &Settings, p: &db::Project, kind: Kind) -> Result<()> {
+pub(crate) fn permitted(settings: &Settings, p: &db::Project, kind: Kind) -> Result<()> {
     // AI tasks are not shown below Reporter: hidden there, refused for Reporters.
     if p.level < REPORTER {
         return Err(HIDDEN);
@@ -524,6 +526,7 @@ pub(super) async fn insert(
             fix_attempt: turn.map_or(0, |t| t.fix_attempt),
             model: r.model.as_deref(),
             effort: r.effort.as_deref(),
+            deploy: r.deploy,
         },
         &quota(settings, p),
     )

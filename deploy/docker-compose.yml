@@ -97,6 +97,7 @@ services:
       BIGIT__SECRET_KEY_FILE: /run/secrets/bigit_secret_key
       BIGIT__REGISTRY__JWT_KEY_FILE: /run/secrets/jwt_signing_key
       BIGIT__REGISTRY_HOST: ${BIGIT__REGISTRY_HOST:-bigit-docker.nshub.net}
+      BIGIT__PREVIEW__HOST: ${BIGIT__PREVIEW__HOST:-bgit-preview.nshub.net}
     secrets:
       - {source: ssh_host_key, target: /ssh/ssh_host_ed25519_key}
       - jwt_signing_key
@@ -168,6 +169,8 @@ services:
     environment:
       INTERNAL_API_URL: http://server:8080/api/v1
       BIGIT__EXTERNAL_URL: ${BIGIT__EXTERNAL_URL:-https://bgit.nshub.net}
+      # Framed by the AI chat (Content-Security-Policy).
+      BIGIT__PREVIEW__HOST: ${BIGIT__PREVIEW__HOST:-bgit-preview.nshub.net}
   trivy:
     image: aquasec/trivy:latest@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     command: ["server", "--listen", "0.0.0.0:4954", "--cache-dir", "/cache"]

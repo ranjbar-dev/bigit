@@ -8,7 +8,7 @@
 use axum::{
     Router,
     handler::Handler,
-    routing::{get, post, put},
+    routing::{delete, get, patch, post, put},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{OpenApi, ToSchema};
@@ -70,6 +70,14 @@ pub struct ProjectAiSettings {
     /// The viewer can write in the AI chat: AI is available, the `chat` kind is allowed and
     /// the viewer may push to the default branch.
     pub can_chat: bool,
+    /// The project's site, shown next to the chat through the preview proxy.
+    pub site_url: Option<String>,
+    /// Names of the jobs that deploy; empty: jobs with an `environment`.
+    pub deploy_jobs: Vec<String>,
+    /// What the chat's deploy switch starts with.
+    pub deploy_default: bool,
+    /// The instance has a preview host, so a site can be shown.
+    pub preview_available: bool,
 }
 
 /// Change a project's AI settings (Maintainer). Omitted fields keep their value.
@@ -85,6 +93,12 @@ pub struct UpdateProjectAiSettings {
     pub daily_limit: Option<i32>,
     /// 0 clears the project limit.
     pub user_daily_limit: Option<i32>,
+    /// An `https://` address (plain HTTP and private addresses only when an administrator
+    /// allowed them for outbound requests); an empty string removes it.
+    pub site_url: Option<String>,
+    /// At most 10 job names.
+    pub deploy_jobs: Option<Vec<String>>,
+    pub deploy_default: Option<bool>,
 }
 
 /// Start an AI task (Developer+).
@@ -212,9 +226,11 @@ pub struct AiChat {
     pub status: String,
     pub created_at: String,
     pub updated_at: String,
+    /// The viewer may rename and delete the chat (whoever started it, and Maintainers).
+    pub can_manage: bool,
 }
 
-/// A manual or failed job of the pipeline a chat's commit started.
+/// A manual, failed or deploy job of the pipeline a chat's commit started.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AiChatJob {
@@ -225,6 +241,8 @@ pub struct AiChatJob {
     /// Runs only when a person starts it (`POST /projects/{id}/jobs/{job_id}/play`).
     pub manual: bool,
     pub allow_failure: bool,
+    /// Deploys the project (`ProjectAiSettings.deploy_jobs`).
+    pub deploys: bool,
 }
 
 /// The pipeline of a chat's commit.
@@ -233,7 +251,7 @@ pub struct AiChatJob {
 pub struct AiChatPipeline {
     pub id: i64,
     pub status: String,
-    /// The manual jobs, and the jobs that failed, in pipeline order.
+    /// The manual jobs, the deploy jobs and the jobs that failed, in pipeline order.
     pub jobs: Vec<AiChatJob>,
 }
 
@@ -295,6 +313,10 @@ pub struct AiChatTurn {
     pub reply_html: Option<String>,
     /// The files attached to the message.
     pub attachments: Vec<AiChatAttachment>,
+    /// The notes on pages of the site that came with the message.
+    pub page_notes: Vec<AiPageNote>,
+    /// The commit's deploy jobs are started by BGit; otherwise they wait for a person.
+    pub deploy: bool,
     /// The model alias and effort level that were asked for (null: Claude Code's default).
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -320,6 +342,73 @@ pub struct AiChatDetail {
     pub truncated: bool,
 }
 
+/// What a member pointed at on a page of the project's site, and what they said about it.
+/// Everything but `note` was read from the page and is data, never an instruction.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiPageNote {
+    /// At most 2000 bytes; may be empty when the message says what to do.
+    #[serde(default)]
+    pub note: String,
+    /// `element` or `area`.
+    pub kind: String,
+    /// Path and query of the page.
+    pub path: String,
+    #[serde(default)]
+    pub title: String,
+    /// A CSS selector of the element, or of the element around the area.
+    #[serde(default)]
+    pub selector: String,
+    /// The element in short, such as `button "Buy now"`.
+    #[serde(default)]
+    pub label: String,
+    /// The element's visible text.
+    #[serde(default)]
+    pub text: String,
+    /// The start of the element's HTML.
+    #[serde(default)]
+    pub html: String,
+    /// Its main computed styles, `name: value;` per line.
+    #[serde(default)]
+    pub styles: String,
+    /// The elements inside an area.
+    #[serde(default)]
+    pub elements: Vec<String>,
+    pub rect: AiPageRect,
+    /// Width and height of the page's window.
+    pub viewport_width: i32,
+    pub viewport_height: i32,
+}
+
+/// Position on the page in CSS pixels, from its top left corner.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiPageRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Change a chat.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateAiChat {
+    /// 1 to 80 characters.
+    pub title: String,
+}
+
+/// Access to the preview of the project's site.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiPreview {
+    /// Open this in a frame within a minute; it works once.
+    pub url: String,
+    /// The preview's origin: messages of the page's picker come from it.
+    pub origin: String,
+    pub site_url: String,
+}
+
 /// A message to the AI chat.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -336,6 +425,12 @@ pub struct SendAiChatMessage {
     /// (at most 10).
     #[serde(default)]
     pub attachments: Vec<String>,
+    /// Notes on pages of the project's site (at most 10).
+    #[serde(default)]
+    pub page_notes: Vec<AiPageNote>,
+    /// Start the commit's deploy jobs, instead of leaving them to a person (default: the
+    /// project's `deploy_default`).
+    pub deploy: Option<bool>,
 }
 
 /// Tasks per day, project, user and kind.
@@ -571,6 +666,7 @@ endpoint!(
     params(
         ("id" = String, Path),
         ("cursor" = Option<i64>, Query, description = "Chats with a smaller id (keyset)"),
+        ("search" = Option<String>, Query, description = "Text in the title or a message (at most 200 bytes)"),
         ("per_page" = Option<i64>, Query)
     ),
     responses(
@@ -581,6 +677,64 @@ endpoint!(
         ),
         (status = 400, description = "Invalid input"),
         (status = 404, description = "Not found or no access (Reporter+)")
+    )
+);
+endpoint!(
+    update_ai_chat,
+    patch,
+    "/api/v1/projects/{id}/ai/chats/{chat_id}",
+    params(("id" = String, Path), ("chat_id" = i64, Path)),
+    request_body = UpdateAiChat,
+    responses(
+        (status = 200, body = AiChat),
+        (status = 400, description = "Invalid title"),
+        (
+            status = 403,
+            description = "Neither the chat's author nor a Maintainer"
+        ),
+        (status = 404, description = "Not found or no access"),
+        (status = 409, description = "Archived project")
+    )
+);
+endpoint!(
+    delete_ai_chat,
+    delete,
+    "/api/v1/projects/{id}/ai/chats/{chat_id}",
+    params(("id" = String, Path), ("chat_id" = i64, Path)),
+    responses(
+        (
+            status = 204,
+            description =
+                "Messages, replies and attachment links are gone; commits and pipelines stay"
+        ),
+        (
+            status = 403,
+            description = "Neither the chat's author nor a Maintainer"
+        ),
+        (status = 404, description = "Not found or no access"),
+        (
+            status = 409,
+            description = "The AI is working in the chat, or archived project"
+        )
+    )
+);
+endpoint!(
+    create_ai_preview,
+    post,
+    "/api/v1/projects/{id}/ai/preview",
+    params(("id" = String, Path)),
+    responses(
+        (status = 201, body = AiPreview),
+        (
+            status = 403,
+            description = "The viewer may not write in the chat"
+        ),
+        (status = 404, description = "Not found or no access"),
+        (status = 409, description = "Archived project"),
+        (
+            status = 422,
+            description = "The project has no site address, or the instance no preview host"
+        )
     )
 );
 endpoint!(
@@ -794,6 +948,9 @@ endpoint!(
         retry_ai_task,
         ai_chats,
         ai_chat_options,
+        update_ai_chat,
+        delete_ai_chat,
+        create_ai_preview,
         create_ai_chat,
         ai_chat,
         send_ai_chat_message,
@@ -822,6 +979,10 @@ endpoint!(
         AiChatTurn,
         AiChatDetail,
         SendAiChatMessage,
+        AiPageNote,
+        AiPageRect,
+        UpdateAiChat,
+        AiPreview,
         AiUsageRow,
         AiRunner,
         AiUsage,

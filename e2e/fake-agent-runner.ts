@@ -16,6 +16,7 @@ export type AgentJob = {
   projectPath: string;
   agent: {
     task_id: number;
+    prompt: string;
     kind: string;
     backend: string;
     branch: string | null;

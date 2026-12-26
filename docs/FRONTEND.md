@@ -188,7 +188,7 @@ BGit must feel immediately familiar to anyone who has used self-hosted GitLab, w
   /<proj>/-/ci/editor[?branch_name=]   /-/ci/lint
   /<proj>/-/container_registry[/<repo>]       /-/packages[/<id>]
   /<proj>/-/ai/tasks[?status=][/<id>]   (Reporter+; list with status tabs; <id>: live log, result, Cancel/Retry)
-  /<proj>/-/ai/chat[/<id>]              (Reporter+ reads; writing needs `can_chat`; fills the window: chats by day, scrolling conversation with live steps, commit, pipeline and manual jobs, composer with files by picker, paste or drop, model and effort menus, meters for context, 5-hour and weekly limit)
+  /<proj>/-/ai/chat[/<id>]              (Reporter+ reads; writing needs `can_chat`; fills the window: full width; chats by day with search, rename and delete; scrolling conversation with live steps, commit, pipeline, deployment and manual jobs; composer with files by picker, paste anywhere or drop, notes on the site, model and effort menus, commit only or commit and deploy, one waiting message, drafts per tab, meters for context, 5-hour and weekly limit; next to it the site preview with browse, element and area mode, address, screen sizes and screenshot, in a resizable split or a tab below `lg`. Changing chats uses `history.pushState`, so the preview stays)
   /<proj>/-/settings/{general,members,repository,merge_requests,ci_cd,registry,webhooks,access_tokens,mirroring,ai}
     merge_requests: merge method, squash option, merge checks and approval settings (Maintainer+; read-only
     with an explanation below Maintainer)

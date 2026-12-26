@@ -12,6 +12,10 @@
 			idle 5m
 		}
 	}
+	# Certificates of the preview hosts: only for names the server confirms.
+	on_demand_tls {
+		ask http://server:8090/ask
+	}
 }
 
 bgit.nshub.net {
@@ -92,6 +96,38 @@ bigit-docker.nshub.net {
 		Alt-Svc clear
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		?X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+# The previews of the projects' sites in the AI chat (docs/DEPLOYMENT.md §4.2): one host per
+# project, p<id>.bgit-preview.nshub.net, each with its own certificate, which is requested
+# when it is first needed and the server knows the project. Never the API: this is a
+# listener of its own.
+*.bgit-preview.nshub.net {
+	tls {
+		on_demand
+	}
+	encode zstd gzip {
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type image/svg+xml*
+		}
+	}
+	request_body {
+		max_size 32MB
+	}
+	reverse_proxy server:8090 {
+		flush_interval -1
+	}
+	header {
+		# Forget an earlier HTTP/3 offer.
+		Alt-Svc clear
+		Strict-Transport-Security "max-age=63072000"
 		-Server
 	}
 }

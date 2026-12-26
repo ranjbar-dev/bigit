@@ -1,16 +1,17 @@
 "use client";
 import { useCallback, useEffect } from "react";
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api, ApiFailure, read } from "@/lib/api/client";
+import { api, ApiFailure, complete, read } from "@/lib/api/client";
 import { useLiveFallback, useLiveUpdates } from "@/features/shared/events";
 import { aiFailure, aiKeys } from "./api";
-import { chatTopics, chatWorking } from "./chat-model";
+import { chatTopics, chatWorking, type OutgoingMessage } from "./chat-model";
 
 type ProjectRef = { id: number };
 const path = (project: ProjectRef) => ({ id: String(project.id) });
@@ -18,16 +19,21 @@ const path = (project: ProjectRef) => ({ id: String(project.id) });
 const PAGE = 20;
 
 /** The project's chats, newest first (kept live by the page's `ai_tasks` area). */
-export function useChats(project: ProjectRef) {
+export function useChats(project: ProjectRef, search = "") {
   const list = useInfiniteQuery({
-    queryKey: [...aiKeys.chats(project.id), "list"],
+    queryKey: [...aiKeys.chats(project.id), "list", search],
+    placeholderData: keepPreviousData,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const data = await read(
         api.GET("/api/v1/projects/{id}/ai/chats", {
           params: {
             path: path(project),
-            query: { cursor: pageParam || undefined, per_page: PAGE },
+            query: {
+              cursor: pageParam || undefined,
+              per_page: PAGE,
+              search: search || undefined,
+            },
           },
         }),
       );
@@ -110,12 +116,7 @@ export function useChatOptions(project: ProjectRef, enabled: boolean) {
 export function useSendMessage(project: ProjectRef, chat: number | undefined) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
-      message: string;
-      model?: string;
-      effort?: string;
-      attachments: string[];
-    }) =>
+    mutationFn: (body: OutgoingMessage) =>
       chat === undefined
         ? read(
             api.POST("/api/v1/projects/{id}/ai/chats", {
@@ -149,4 +150,34 @@ export function useSendMessage(project: ProjectRef, chat: number | undefined) {
       );
     },
   });
+}
+
+/** Renames or deletes a chat; the caller shows what went wrong. */
+export function useChangeChat(project: ProjectRef) {
+  const client = useQueryClient();
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: aiKeys.chats(project.id) });
+  const at = (chat: number) => ({
+    params: { path: { ...path(project), chat_id: chat } },
+  });
+  return {
+    rename: async (chat: number, title: string) => {
+      await read(
+        api.PATCH("/api/v1/projects/{id}/ai/chats/{chat_id}", {
+          ...at(chat),
+          body: { title },
+        }),
+      );
+      await refresh();
+    },
+    remove: async (chat: number) => {
+      await complete(
+        api.DELETE("/api/v1/projects/{id}/ai/chats/{chat_id}", at(chat)),
+      );
+      client.removeQueries({
+        queryKey: [...aiKeys.chats(project.id), "one", chat],
+      });
+      await refresh();
+    },
+  };
 }

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -16,6 +17,7 @@ import {
   activeTurn,
   agentSteps,
   chatContext,
+  chatFromPath,
   chatGroups,
   chatTopics,
   chatWorking,
@@ -29,13 +31,13 @@ import {
   type ChatPipeline,
   type ChatTurn,
 } from "./chat-model";
+import { fitFrame, frameMessage, sitePath } from "./preview-model";
 import { AI_KINDS, aiRoute, type ProjectAiSettings } from "./model";
 
-const push = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => "/eng/web/-/ai/chat",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push }),
+  useRouter: () => ({}),
 }));
 
 beforeEach(() => {
@@ -54,7 +56,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  push.mockReset();
+  sessionStorage.clear();
 });
 
 const project = {
@@ -76,6 +78,9 @@ const settings = (
   effective_backend: "claude",
   kinds: [...AI_KINDS],
   can_chat: true,
+  deploy_jobs: [],
+  deploy_default: false,
+  preview_available: true,
   ...extra,
 });
 
@@ -102,6 +107,8 @@ const turn = (
   },
   fix_attempt: 0,
   attachments: [],
+  page_notes: [],
+  deploy: false,
   ...extra,
 });
 
@@ -116,6 +123,7 @@ const pipeline = (extra: Partial<ChatPipeline> = {}): ChatPipeline => ({
       status: "manual",
       manual: true,
       allow_failure: true,
+      deploys: false,
     },
   ],
   ...extra,
@@ -130,6 +138,7 @@ const detail = (turns: ChatTurn[]): ChatDetail => ({
     status: turns.at(-1)?.task.status ?? "queued",
     created_at: "2026-12-23T10:00:00Z",
     updated_at: "2026-12-23T10:00:00Z",
+    can_manage: true,
   },
   turns,
   truncated: false,
@@ -180,6 +189,7 @@ function mount(
       <AiChatPage project={project} id={data ? 3 : undefined} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const posts = (reply: unknown) =>
@@ -304,6 +314,7 @@ describe("model", () => {
 describe("AiChatPage", () => {
   it("starts a chat with Enter and opens it", async () => {
     const post = posts(detail([turn(1, "queued")]));
+    const address = vi.spyOn(window.history, "pushState");
     mount();
     expect(screen.getByText(/Nobody reviews the change first/)).toBeTruthy();
     const box = screen.getByRole("textbox", { name: "Message to the AI" });
@@ -311,12 +322,20 @@ describe("AiChatPage", () => {
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
     expect(post).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: "Enter" });
+    // In the same page, so an open site preview stays where it is.
     await waitFor(() => {
-      expect(push).toHaveBeenCalledWith("/eng/web/-/ai/chat/3");
+      expect(address).toHaveBeenCalledWith(null, "", "/eng/web/-/ai/chat/3");
     });
     expect(post.mock.calls[0]).toMatchObject([
       "/api/v1/projects/{id}/ai/chats",
-      { body: { message: "Make it blue", attachments: [] } },
+      {
+        body: {
+          message: "Make it blue",
+          attachments: [],
+          page_notes: [],
+          deploy: false,
+        },
+      },
     ]);
   });
 
@@ -514,5 +533,333 @@ describe("AiChatPage", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByText(/Only people who can push to main/)).toBeTruthy();
+  });
+
+  const box = () =>
+    screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message to the AI",
+    });
+
+  it("deploys only when the member chooses it, and keeps the chat’s choice", async () => {
+    const post = posts(detail([turn(1, "queued")]));
+    mount();
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "After the change: Commit only" }),
+      { key: "Enter" },
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: /^Commit and deploy/ }),
+    );
+    fireEvent.change(box(), { target: { value: "Go" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => {
+      expect(post.mock.calls[0]).toMatchObject([
+        "/api/v1/projects/{id}/ai/chats",
+        { body: { message: "Go", deploy: true } },
+      ]);
+    });
+    cleanup();
+    mount(detail([turn(1, "succeeded", { deploy: true })]));
+    expect(
+      screen.getByRole("button", {
+        name: "After the change: Commit and deploy",
+      }),
+    ).toBeTruthy();
+    cleanup();
+    mount(undefined, settings({ deploy_default: true }));
+    expect(
+      screen.getByRole("button", {
+        name: "After the change: Commit and deploy",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("takes a paste anywhere on the page, but not from other fields", async () => {
+    posts({
+      alt: "pasted-image-1.png",
+      url: "/uploads/" + "a".repeat(32) + "/pasted-image-1.png",
+    });
+    mount();
+    fireEvent.paste(document.body, {
+      clipboardData: { files: [], getData: () => "Look here" },
+    });
+    expect(box().value).toBe("Look here");
+    const search = screen.getByRole("searchbox", { name: "Search chats" });
+    fireEvent.paste(search, {
+      clipboardData: { files: [], getData: () => "not this" },
+    });
+    expect(box().value).toBe("Look here");
+    const shot = new File(["png"], "image.png", { type: "image/png" });
+    fireEvent.paste(document.body, {
+      clipboardData: { files: [shot], getData: () => "" },
+    });
+    expect(await screen.findByText("pasted-image-1.png")).toBeTruthy();
+  });
+
+  it("keeps what was typed for the tab, for each chat", () => {
+    mount();
+    fireEvent.change(box(), { target: { value: "Half a thought" } });
+    cleanup();
+    mount(detail([turn(1, "succeeded")]));
+    expect(box().value).toBe("");
+    cleanup();
+    mount();
+    expect(box().value).toBe("Half a thought");
+  });
+
+  it("holds one message until the AI has finished", async () => {
+    const post = posts(detail([turn(1, "succeeded"), turn(2, "queued")]));
+    const client = mount(detail([turn(1, "running")]));
+    fireEvent.change(box(), { target: { value: "Then this" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(post).not.toHaveBeenCalled();
+    expect(box().value).toBe("");
+    expect(screen.getByText(/Sent when the AI finishes/)).toBeTruthy();
+    // Changed before it goes out.
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(box().value).toBe("Then this");
+    fireEvent.change(box(), { target: { value: "Then that" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    act(() => {
+      client.setQueryData(
+        [...aiKeys.chats(7), "one", 3],
+        detail([turn(1, "succeeded")]),
+      );
+    });
+    await waitFor(() => {
+      expect(post.mock.calls[0]).toMatchObject([
+        "/api/v1/projects/{id}/ai/chats/{chat_id}/messages",
+        { body: { message: "Then that" } },
+      ]);
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts an earlier message back into the box", () => {
+    mount(detail([turn(1, "succeeded")]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit and send again" }),
+    );
+    expect(box().value).toBe("Make it blue");
+  });
+
+  it("renames and deletes chats of those who may", async () => {
+    const patch = vi.spyOn(api, "PATCH").mockResolvedValue({
+      response: new Response("{}"),
+      data: detail([turn(1, "succeeded")]).chat,
+    });
+    const remove = vi.spyOn(api, "DELETE").mockResolvedValue({
+      response: new Response(null, { status: 204 }),
+    });
+    mount(detail([turn(1, "succeeded")]));
+    const menu = async (item: string) => {
+      fireEvent.keyDown(
+        await screen.findByRole("button", { name: "Change chat Make it blue" }),
+        { key: "Enter" },
+      );
+      fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+    };
+    await menu("Rename");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), {
+      target: { value: "Colours" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() => {
+      expect(patch.mock.calls[0]).toMatchObject([
+        "/api/v1/projects/{id}/ai/chats/{chat_id}",
+        { params: { path: { chat_id: 3 } }, body: { title: "Colours" } },
+      ]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await menu("Delete");
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+    await waitFor(() => {
+      expect(remove).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("says that a commit waits, and when no job deploys", () => {
+    const deploy = { ...pipeline().jobs[0], deploys: true };
+    const done = (extra: Partial<ChatTurn>) =>
+      detail([turn(1, "succeeded", { commit_sha: "a".repeat(40), ...extra })]);
+    mount(done({ pipeline: pipeline({ jobs: [deploy] }) }));
+    expect(
+      screen.getByText(/Committed only\. Start the deployment/),
+    ).toBeTruthy();
+    cleanup();
+    const undo = { ...deploy, id: 72, name: "rollback" };
+    const shipped = { ...deploy, status: "success" };
+    mount(
+      done({ deploy: true, pipeline: pipeline({ jobs: [shipped, undo] }) }),
+    );
+    expect(screen.queryByText(/Not deployed by BGit/)).toBeNull();
+    cleanup();
+    mount(done({ deploy: true, pipeline: pipeline({ jobs: [] }) }));
+    expect(screen.getByText(/has no deploy job BGit knows/)).toBeTruthy();
+  });
+});
+
+describe("site preview", () => {
+  const ORIGIN = "https://p7.preview.test";
+  const picked = {
+    bgit: "preview",
+    type: "picked",
+    kind: "element",
+    path: "/pricing",
+    title: "Pricing",
+    selector: "main > button",
+    label: 'button "Buy"',
+    text: "Buy",
+    html: "<button>Buy</button>",
+    styles: "color: red;",
+    elements: [],
+    rect: { x: 1, y: 2, width: 30, height: 20 },
+    view: { x: 1, y: 2, width: 30, height: 20 },
+    viewport_width: 1280,
+    viewport_height: 720,
+  };
+
+  async function open() {
+    const post = vi.spyOn(api, "POST").mockImplementation((path: string) =>
+      Promise.resolve({
+        response: new Response("{}", { status: 201 }),
+        data: path.endsWith("/preview")
+          ? {
+              url: ORIGIN + "/-bgit-preview/open?ticket=t",
+              origin: ORIGIN,
+              site_url: "https://shop.test/",
+            }
+          : detail([turn(1, "queued")]),
+      }),
+    );
+    mount(undefined, settings({ site_url: "https://shop.test/" }));
+    fireEvent.click(screen.getByRole("button", { name: "Site preview" }));
+    const frame = await screen.findByTitle<HTMLIFrameElement>(
+      "Preview of https://shop.test/",
+    );
+    const say = (data: unknown, origin = ORIGIN) => {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data,
+            origin,
+            source: frame.contentWindow,
+          }),
+        );
+      });
+    };
+    return { post, frame, say };
+  }
+
+  it("turns a selection into a note on the message", async () => {
+    const { post, frame, say } = await open();
+    expect(frame.src).toBe(ORIGIN + "/-bgit-preview/open?ticket=t");
+    expect(frame.getAttribute("sandbox")).not.toContain("top-navigation");
+    const select = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Select element",
+    });
+    expect(select.disabled).toBe(true);
+    say({ bgit: "preview", type: "ready", path: "/pricing", title: "Pricing" });
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Page of the site",
+      }).value,
+    ).toBe("/pricing");
+    const told = vi.spyOn(frame.contentWindow as Window, "postMessage");
+    fireEvent.click(select);
+    expect(told).toHaveBeenCalledWith(
+      { bgit: "chat", type: "mode", mode: "element" },
+      ORIGIN,
+    );
+    // Only the preview's own origin is listened to, and only what it may say.
+    say(picked, "https://evil.test");
+    say({ ...picked, path: "https://evil.test/" });
+    expect(screen.queryByRole("form", { name: "Note 1" })).toBeNull();
+    say(picked);
+    const form = screen.getByRole("form", { name: "Note 1" });
+    const text = within(form).getByRole("textbox", {
+      name: "What should change?",
+    });
+    fireEvent.change(text, { target: { value: " Make it green " } });
+    fireEvent.keyDown(text, { key: "Enter" });
+    const notes = screen.getByRole("list", { name: "Notes on the site" });
+    expect(within(notes).getByText("Make it green")).toBeTruthy();
+    // The note alone is a message.
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => {
+      const calls: unknown[][] = post.mock.calls;
+      expect(calls[calls.length - 1]).toMatchObject([
+        "/api/v1/projects/{id}/ai/chats",
+        {
+          body: {
+            message: "",
+            page_notes: [
+              {
+                note: "Make it green",
+                kind: "element",
+                path: "/pricing",
+                selector: "main > button",
+              },
+            ],
+          },
+        },
+      ]);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("list", { name: "Notes on the site" }),
+      ).toBeNull();
+    });
+  });
+
+  it("stays open on the next visit and asks for a missing address", async () => {
+    await open();
+    cleanup();
+    mount();
+    expect(
+      screen.getByRole("heading", { name: /Which site belongs/ }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Set the site address" })
+        .getAttribute("href"),
+    ).toBe("/eng/web/-/settings/ai");
+    fireEvent.click(screen.getByRole("button", { name: "Site preview" }));
+    expect(screen.queryByRole("region", { name: "Site preview" })).toBeNull();
+  });
+
+  it("reads addresses, sizes and messages carefully", () => {
+    const site = "https://shop.test/start";
+    expect(sitePath("pricing?a=1", site)).toBe("/pricing?a=1");
+    expect(sitePath("https://shop.test/a", site)).toBe("/a");
+    expect(sitePath("", site)).toBe("/");
+    for (const other of [
+      "https://evil.test/",
+      "javascript:alert(1)",
+      "//evil.test",
+    ])
+      expect(sitePath(other, site)).toBeUndefined();
+    const pane = { width: 640, height: 500 };
+    expect(fitFrame(pane, 1280)).toEqual({
+      width: 1280,
+      height: 1000,
+      scale: 0.5,
+    });
+    expect(fitFrame(pane, 390)).toEqual({ width: 390, height: 500, scale: 1 });
+    expect(fitFrame(pane, undefined)).toEqual({ ...pane, scale: 1 });
+    for (const bad of [
+      null,
+      "x",
+      {},
+      { ...picked, bgit: "x" },
+      { ...picked, html: "x".repeat(5000) },
+    ])
+      expect(frameMessage(bad)).toBeUndefined();
+    expect(frameMessage(picked)?.type).toBe("picked");
+    expect(chatFromPath("/a/b/-/ai/chat/12")).toBe(12);
+    expect(chatFromPath("/a/b/-/ai/chat")).toBeUndefined();
   });
 });

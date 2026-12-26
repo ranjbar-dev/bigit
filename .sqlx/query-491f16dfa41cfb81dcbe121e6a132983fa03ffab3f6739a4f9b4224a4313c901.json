@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_chats SET deleted_at=now(),title='Deleted chat' WHERE id=$2 AND project_id=$1\n AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM ai_tasks t WHERE t.chat_id=$2\n   AND t.status IN ('queued','running'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "491f16dfa41cfb81dcbe121e6a132983fa03ffab3f6739a4f9b4224a4313c901"
+}

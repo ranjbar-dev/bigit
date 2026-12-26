@@ -40,6 +40,8 @@ pub(crate) struct Trigger {
     pub(crate) variables: Vec<Variable>,
     /// `git push -o ci.skip`: create a skipped pipeline.
     pub(crate) skip: bool,
+    /// Deploy jobs wait for a person (an AI chat commit, `git push -o ci.hold_deploy`).
+    pub(crate) hold_deploy: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -131,6 +133,19 @@ pub(crate) fn skip_requested(message: &str) -> bool {
 
 /// `ci.variable` push options per push (GitLab has no documented limit).
 const MAX_PUSH_VARIABLES: usize = 50;
+
+/// `git push -o ci.hold_deploy` (BGit): the push's deploy jobs become manual.
+pub(crate) const HOLD_DEPLOY: &str = "ci.hold_deploy";
+
+/// Makes the plan's deploy jobs wait for a person.
+fn hold(plan: &mut bigit_ci::Plan, names: &[String]) {
+    for job in &mut plan.jobs {
+        if bigit_core::ai::deploys(&job.name, job.environment.as_deref(), names) {
+            job.when = bigit_ci::When::Manual;
+            job.start_in = None;
+        }
+    }
+}
 
 /// CI push options (GitLab): `ci.skip`, and `ci.variable="KEY=VALUE"` (Git hands the
 /// value over without the quotes). Values are untrusted: invalid keys, values over 10 000
@@ -526,7 +541,7 @@ pub(crate) async fn create(pool: &PgPool, t: Trigger) -> Result<Outcome> {
         protected: access.protected,
         name: None,
     };
-    let (plan, _) = match planned {
+    let (mut plan, _) = match planned {
         Planned::NoConfig => return Ok(Outcome::Skipped("no CI configuration")),
         Planned::Outcome(PlanOutcome::Skipped(reason), _) => {
             return Ok(Outcome::Skipped(reason.message()));
@@ -544,6 +559,9 @@ pub(crate) async fn create(pool: &PgPool, t: Trigger) -> Result<Outcome> {
     };
     if plan.jobs.is_empty() {
         return Ok(Outcome::Skipped("no jobs"));
+    }
+    if t.hold_deploy {
+        hold(&mut plan, &project.ai_deploy_jobs);
     }
     let id = persist(pool, &new, &mut info, &plan, &t.variables).await?;
     if project.auto_cancel
@@ -680,6 +698,7 @@ async fn persist(
 /// processes them off the push path. CI push options apply to every pipeline of the push.
 pub(crate) async fn pushed(pool: &PgPool, input: &bigit_server::repository::HookInput) {
     let (skip, variables) = push_ci_options(&input.push_options);
+    let hold_deploy = input.push_options.iter().any(|o| o == HOLD_DEPLOY);
     let mut requests = Vec::new();
     let mut mrs = Vec::new();
     for u in &input.updates {
@@ -705,6 +724,7 @@ pub(crate) async fn pushed(pool: &PgPool, input: &bigit_server::repository::Hook
             mr_id: 0,
             user_id: input.user_id,
             skip,
+            hold_deploy,
         });
     }
     for (name, u, id) in &mrs {
@@ -718,6 +738,7 @@ pub(crate) async fn pushed(pool: &PgPool, input: &bigit_server::repository::Hook
             mr_id: *id,
             user_id: input.user_id,
             skip,
+            hold_deploy,
         });
     }
     if requests.is_empty() {
@@ -808,6 +829,7 @@ pub(crate) async fn drain(pool: &PgPool) {
                 schedule: None,
                 variables,
                 skip: r.skip,
+                hold_deploy: r.hold_deploy,
             };
             let (pipeline, done) = match create(pool, trigger).await {
                 Ok(Outcome::Created(id)) => (Some(id), true),

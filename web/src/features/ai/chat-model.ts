@@ -11,6 +11,9 @@ export type ChatJob = Models["AiChatJob"];
 export type ChatPipeline = Models["AiChatPipeline"];
 export type ChatOptions = Models["AiChatOptions"];
 export type PlanWindow = Models["AiPlanWindow"];
+export type OutgoingMessage = Models["SendAiChatMessage"] & {
+  attachments: string[];
+};
 
 /** The server's limit for one message, in UTF-8 bytes. */
 export const MAX_MESSAGE = 16_000;
@@ -28,6 +31,20 @@ export const chatLink = (project: { full_path: string }, id?: number) =>
 
 export const messageTooLong = (text: string) =>
   new TextEncoder().encode(text.trim()).length > MAX_MESSAGE;
+
+/** The chat a path of the chat pages shows (`undefined`: a new one). */
+export function chatFromPath(pathname: string) {
+  const found = /\/-\/ai\/chat\/(\d+)$/.exec(pathname);
+  return found ? Number(found[1]) : undefined;
+}
+
+/** Deploy jobs that succeeded in the chat: a new one means the site changed. */
+export const deployedJobs = (turns: readonly ChatTurn[]) =>
+  turns.flatMap((turn) =>
+    (turn.pipeline?.jobs ?? [])
+      .filter((job) => job.deploys && job.status === "success")
+      .map((job) => job.id),
+  );
 
 /** The turn the agent works on now, if any (always the newest). */
 export function activeTurn(detail: Pick<ChatDetail, "turns">) {

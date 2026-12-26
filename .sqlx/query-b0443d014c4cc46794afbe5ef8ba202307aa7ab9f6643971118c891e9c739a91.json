@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO instance_settings(key,value) VALUES('outbound_requests','{\"allowlist\":[\"127.0.0.1\"]}')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "b0443d014c4cc46794afbe5ef8ba202307aa7ab9f6643971118c891e9c739a91"
+}

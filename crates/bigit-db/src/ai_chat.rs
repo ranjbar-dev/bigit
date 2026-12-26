@@ -27,7 +27,7 @@ pub async fn create(conn: &mut PgConnection, project: i64, user: i64, title: &st
 /// Marks a chat as used now; `false` when the project has no such chat.
 pub async fn touch(conn: &mut PgConnection, project: i64, chat: i64) -> Result<bool> {
     Ok(sqlx::query!(
-        "UPDATE ai_chats SET updated_at=now() WHERE id=$2 AND project_id=$1",
+        "UPDATE ai_chats SET updated_at=now() WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL",
         project,
         chat
     )
@@ -37,29 +37,97 @@ pub async fn touch(conn: &mut PgConnection, project: i64, chat: i64) -> Result<b
         == 1)
 }
 
-/// A project's chats, newest first (keyset on id); `only` narrows to one.
+/// A project's chats, newest first (keyset on id); `only` narrows to one, `search` to those
+/// whose title or messages contain it.
 pub async fn chats(
     pool: &PgPool,
     project: i64,
     only: Option<i64>,
     before: Option<i64>,
+    search: Option<&str>,
     limit: i64,
 ) -> Result<Vec<Chat>> {
+    let pattern = search.map(|s| {
+        let literal = s
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        format!("%{literal}%")
+    });
     sqlx::query_as!(
         Chat,
         r#"SELECT c.id,c.project_id,c.created_by,c.title,
  coalesce((SELECT t.status FROM ai_tasks t WHERE t.chat_id=c.id ORDER BY t.id DESC LIMIT 1),'queued') AS "status!",
  to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "created_at!",
  to_char(c.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "updated_at!"
- FROM ai_chats c WHERE c.project_id=$1 AND ($2::bigint IS NULL OR c.id=$2)
- AND ($3::bigint IS NULL OR c.id<$3) ORDER BY c.id DESC LIMIT $4"#,
+ FROM ai_chats c WHERE c.project_id=$1 AND c.deleted_at IS NULL AND ($2::bigint IS NULL OR c.id=$2)
+ AND ($3::bigint IS NULL OR c.id<$3)
+ AND ($5::text IS NULL OR c.title ILIKE $5
+   OR EXISTS(SELECT 1 FROM ai_tasks t WHERE t.chat_id=c.id AND t.prompt_text ILIKE $5))
+ ORDER BY c.id DESC LIMIT $4"#,
         project,
         only,
         before,
-        limit
+        limit,
+        pattern
     )
     .fetch_all(pool)
     .await
+}
+
+/// Renames a chat; `false` when the project has no such chat.
+pub async fn rename(pool: &PgPool, project: i64, chat: i64, title: &str) -> Result<bool> {
+    Ok(sqlx::query!(
+        "UPDATE ai_chats SET title=$3 WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL",
+        project,
+        chat,
+        title
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Deletes a chat: its messages, replies, page notes and attachment links go; the emptied
+/// tasks stay for quotas and usage. `false` while a turn is queued or running, or when it
+/// is already gone. The chat's row lock keeps a new turn from starting meanwhile.
+pub async fn delete(conn: &mut PgConnection, project: i64, chat: i64) -> Result<bool> {
+    // Its own statement: the check below must see a turn that was just added.
+    sqlx::query!(
+        "SELECT id FROM ai_chats WHERE id=$1 AND project_id=$2 FOR UPDATE",
+        chat,
+        project
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    let deleted = sqlx::query!(
+        "UPDATE ai_chats SET deleted_at=now(),title='Deleted chat' WHERE id=$2 AND project_id=$1
+ AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM ai_tasks t WHERE t.chat_id=$2
+   AND t.status IN ('queued','running'))",
+        project,
+        chat
+    )
+    .execute(&mut *conn)
+    .await?
+    .rows_affected()
+        == 1;
+    if !deleted {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "DELETE FROM ai_task_attachments WHERE task_id IN (SELECT id FROM ai_tasks WHERE chat_id=$1)",
+        chat
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE ai_tasks SET prompt_text=NULL,result=NULL,input='{}',updated_at=now() WHERE chat_id=$1",
+        chat
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(true)
 }
 
 /// Records the commit a turn put on the default branch.
@@ -78,9 +146,21 @@ pub async fn set_pushed(conn: &mut PgConnection, task: i64, sha: &str) -> Result
 /// after it and no repair started).
 pub async fn newest_turn_for_push(pool: &PgPool, project: i64, sha: &str) -> Result<Option<i64>> {
     sqlx::query_scalar!(
-        "SELECT t.id FROM ai_tasks t WHERE t.project_id=$1 AND t.pushed_sha=$2
+        "SELECT t.id FROM ai_tasks t JOIN ai_chats c ON c.id=t.chat_id AND c.deleted_at IS NULL
+ WHERE t.project_id=$1 AND t.pushed_sha=$2
  AND NOT EXISTS(SELECT 1 FROM ai_tasks n WHERE n.chat_id=t.chat_id AND n.id>t.id)
  ORDER BY t.id DESC LIMIT 1",
+        project,
+        sha
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// The turn whose commit `sha` is to be deployed.
+pub async fn turn_to_deploy(pool: &PgPool, project: i64, sha: &str) -> Result<Option<i64>> {
+    sqlx::query_scalar!(
+        "SELECT id FROM ai_tasks WHERE project_id=$1 AND pushed_sha=$2 AND deploy ORDER BY id DESC LIMIT 1",
         project,
         sha
     )
@@ -119,18 +199,29 @@ pub struct Job {
     pub manual: bool,
     pub allow_failure: bool,
     pub failure_reason: Option<String>,
+    /// `environment:name` of the job.
+    pub environment: Option<String>,
+    /// One of the job names the project calls deploy jobs.
+    pub named: bool,
 }
 
-/// The current manual jobs and failed jobs of `pipelines`, in pipeline order.
-pub async fn jobs(pool: &PgPool, pipelines: &[i64]) -> Result<Vec<Job>> {
+/// The current manual, failed and deploy jobs of `pipelines`, in pipeline order. `names`:
+/// the project's deploy job names (a matrix job `ship 1/2` or `ship: [eu]` counts as `ship`).
+pub async fn jobs(pool: &PgPool, pipelines: &[i64], names: &[String]) -> Result<Vec<Job>> {
     sqlx::query_as!(
         Job,
         r#"SELECT j.id,j.pipeline_id,j.name,s.name AS stage,j.status,(j.when_='manual') AS "manual!",
- j.allow_failure,j.failure_reason
+ j.allow_failure,j.failure_reason,j.spec->>'environment' AS environment,
+ EXISTS(SELECT 1 FROM unnest($2::text[]) n WHERE j.name=n OR starts_with(j.name,n||' ')
+   OR starts_with(j.name,n||':')) AS "named!"
  FROM ci_jobs j JOIN ci_stages s ON s.id=j.stage_id
- WHERE j.pipeline_id=ANY($1) AND NOT j.retried AND (j.when_='manual' OR j.status='failed')
+ WHERE j.pipeline_id=ANY($1) AND NOT j.retried AND (j.when_='manual' OR j.status='failed'
+   OR j.spec->>'environment' IS NOT NULL
+   OR EXISTS(SELECT 1 FROM unnest($2::text[]) n WHERE j.name=n OR starts_with(j.name,n||' ')
+     OR starts_with(j.name,n||':')))
  ORDER BY j.pipeline_id,j.stage_position,j.id"#,
-        pipelines
+        pipelines,
+        names
     )
     .fetch_all(pool)
     .await
@@ -262,6 +353,75 @@ pub async fn runner_online(pool: &PgPool, project: i64, tag: Option<&str>) -> Re
      WHERE p.id=$1)::bigint[]))))) AS "online!""#,
         project,
         tag
+    )
+    .fetch_one(pool)
+    .await
+}
+
+// ------------------------------------------------------------------------- preview --
+
+/// Creates a ticket for the project's preview host, valid for one minute.
+pub async fn preview_ticket(
+    pool: &PgPool,
+    project: i64,
+    user: i64,
+    ticket_hash: &[u8],
+) -> Result<()> {
+    sqlx::query!("DELETE FROM ai_preview_sessions WHERE expires_at<now()")
+        .execute(pool)
+        .await?;
+    sqlx::query!(
+        "INSERT INTO ai_preview_sessions(project_id,user_id,ticket_hash,expires_at)
+ VALUES($1,$2,$3,now()+interval '1 minute')",
+        project,
+        user,
+        ticket_hash
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Exchanges a ticket for a session of 12 hours; `false` when it is spent, too old or
+/// for another project.
+pub async fn preview_open(
+    pool: &PgPool,
+    project: i64,
+    ticket_hash: &[u8],
+    token_hash: &[u8],
+) -> Result<bool> {
+    Ok(sqlx::query!(
+        "UPDATE ai_preview_sessions SET ticket_hash=NULL,token_hash=$3,expires_at=now()+interval '12 hours'
+ WHERE project_id=$1 AND ticket_hash=$2 AND expires_at>now()",
+        project,
+        ticket_hash,
+        token_hash
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// The user of a preview session who is still signed in to BGit somewhere.
+pub async fn preview_user(pool: &PgPool, project: i64, token_hash: &[u8]) -> Result<Option<i64>> {
+    sqlx::query_scalar!(
+        "SELECT p.user_id FROM ai_preview_sessions p WHERE p.project_id=$1 AND p.token_hash=$2
+ AND p.expires_at>now() AND EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=p.user_id
+   AND s.revoked_at IS NULL AND s.expires_at>now())",
+        project,
+        token_hash
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// Whether the project has a site to show (asked before a certificate is requested).
+pub async fn has_site(pool: &PgPool, project: i64) -> Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM projects WHERE id=$1 AND ai_site_url IS NOT NULL
+ AND ai_enabled AND deleted_at IS NULL) AS "e!""#,
+        project
     )
     .fetch_one(pool)
     .await

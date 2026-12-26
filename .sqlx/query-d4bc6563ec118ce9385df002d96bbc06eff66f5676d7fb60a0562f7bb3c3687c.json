@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,namespace_id,name,path::text AS \"path!\",full_path::text AS \"full_path!\",\n default_branch,visibility,ci_enabled,ci_config_path,ci_default_timeout_s AS timeout_s,\n ci_auto_cancel_pending AS auto_cancel,(archived_at IS NOT NULL) AS \"archived!\",\n only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline\n FROM projects WHERE id=$1 AND deleted_at IS NULL",
+  "query": "SELECT id,namespace_id,name,path::text AS \"path!\",full_path::text AS \"full_path!\",\n default_branch,visibility,ci_enabled,ci_config_path,ci_default_timeout_s AS timeout_s,\n ci_auto_cancel_pending AS auto_cancel,(archived_at IS NOT NULL) AS \"archived!\",\n only_merge_if_pipeline_succeeds,allow_merge_on_skipped_pipeline,ai_deploy_jobs\n FROM projects WHERE id=$1 AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -141,6 +141,17 @@
             "name": "allow_merge_on_skipped_pipeline"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "ai_deploy_jobs",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "ai_deploy_jobs"
+          }
+        }
       }
     ],
     "parameters": {
@@ -162,8 +173,9 @@
       false,
       null,
       false,
+      false,
       false
     ]
   },
-  "hash": "1d53b96e27a3fc15a71fd0dca0b0a08f57e65ce23a6222f0453f3ce235503943"
+  "hash": "d4bc6563ec118ce9385df002d96bbc06eff66f5676d7fb60a0562f7bb3c3687c"
 }

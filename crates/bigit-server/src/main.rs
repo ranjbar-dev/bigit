@@ -22,6 +22,7 @@ mod notify;
 mod packages;
 #[cfg(test)]
 mod perf_tests;
+mod preview;
 mod refs;
 mod registry;
 mod releases;
@@ -131,6 +132,8 @@ async fn main() -> Result<()> {
         });
         registry::tasks::spawn(pool.clone(), state.clone());
     }
+    // The previews of the projects' sites: a listener of their own, like the registry.
+    preview::serve(pool.clone(), shutdown()).await?;
     let search_index = search::open(&pool).await?;
     search::spawn(pool.clone(), search_index.clone());
     tracing::info!("listening");
