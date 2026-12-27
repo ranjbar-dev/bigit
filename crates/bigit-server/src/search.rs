@@ -107,6 +107,11 @@ async fn search(
             .await
             .map_err(internal)?
             .ok_or(HIDDEN)?;
+        if a.project_ids()
+            .is_some_and(|ids| !ids.contains(&project.id))
+        {
+            return Err(HIDDEN);
+        }
         crate::namespaces::readable(&a.pool, a.viewer, "project", project.id).await?;
         filter.project_id = u64::try_from(project.id).ok();
     }
@@ -131,6 +136,7 @@ async fn search(
         .map_err(internal)?;
     let viewer = Viewer {
         user_id: u64::try_from(a.viewer).unwrap_or_default(),
+        allowed_projects: a.project_ids().map(u),
         guest_namespaces: u(&g.guest_namespaces),
         guest_projects: u(&g.guest_projects),
         reporter_namespaces: u(&g.reporter_namespaces),
@@ -230,6 +236,10 @@ async fn search(
                     .map_err(internal)?;
                 out.issues = ordered(&hits.items, rows, |r| r.id)
                     .into_iter()
+                    .filter(|r| {
+                        a.project_ids()
+                            .is_none_or(|ids| ids.contains(&r.project_id))
+                    })
                     .map(|r| api::SearchIssue {
                         web_url: format!("{web}/{}/-/issues/{}", r.project_path, r.iid),
                         id: r.id,
@@ -256,6 +266,10 @@ async fn search(
                     .map_err(internal)?;
                 out.merge_requests = ordered(&hits.items, rows, |r| r.id)
                     .into_iter()
+                    .filter(|r| {
+                        a.project_ids()
+                            .is_none_or(|ids| ids.contains(&r.project_id))
+                    })
                     .map(|r| api::SearchMergeRequest {
                         web_url: format!("{web}/{}/-/merge_requests/{}", r.project_path, r.iid),
                         id: r.id,

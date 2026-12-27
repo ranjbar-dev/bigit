@@ -599,9 +599,15 @@ async fn inherited_variables(
     Query(q): Query<After>,
 ) -> Result<Response> {
     let ctx = project(&a, &id, MAINTAINER).await?;
-    let rows = vdb::inherited(&a.pool, ctx.project.id, q.after.unwrap_or(0), PAGE)
-        .await
-        .map_err(internal)?;
+    let rows = vdb::inherited(
+        &a.pool,
+        ctx.project.id,
+        q.after.unwrap_or(0),
+        PAGE,
+        a.group_ids(),
+    )
+    .await
+    .map_err(internal)?;
     let next = next_page(rows.last().map(|v| v.id), rows.len());
     let body: Vec<_> = rows
         .into_iter()

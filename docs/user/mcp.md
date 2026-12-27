@@ -4,9 +4,10 @@ BGit has an MCP server, so AI clients such as Claude Code and Codex can work wit
 
 ## What a token can do
 
-Each client uses a token that you create. A token acts as you, with two limits:
+Each client uses a token that you create. Three limits apply.
 
 - **Your own access.** A token never does more than you can. If you lose access to a project, so does the token.
+- **Projects and groups.** By default, a token can use all the projects and groups you can access, including ones you gain access to later. You can limit each list independently. Selecting a group does not include its projects or subgroups.
 - **The permissions you choose.** Each area (projects, repository, issues, merge requests, CI/CD and wiki) has separate permissions for reading and for making changes. Approving and merging is a permission of its own, and so are CI/CD variables.
 
 A token works only from the IP addresses you list. It can't be used for Git, the REST API or the registry, and never for administration, passwords, keys, tokens or members.
@@ -21,16 +22,17 @@ With the permissions for CI/CD variables, a client can list, create, change and 
 
 A value you give the client is sent to its AI provider and stays in the conversation. For an important secret, let the client create the variable with a placeholder, then enter the value yourself under **Settings > CI/CD**.
 
-Instance variables, which only administrators manage, aren't available.
+The client can list inherited variables only from allowed groups. Changing a group variable can still affect every project that inherits it, including projects outside the token’s selection. Instance variables, which only administrators manage, aren't available.
 
 ## Create a token
 
 1. Open the avatar menu and select **MCP server**.
 2. Select **Add new token** and enter a name.
 3. Under **Allowed IP addresses**, enter the addresses the client connects from, one per line. The page fills in the address you are using now. You can also enter blocks, such as `10.1.2.0/24`.
-4. Choose the permissions. A new token starts with reading only.
-5. Choose an expiration date within a year, or leave **Expiration date (optional)** empty for a token that never expires. Confirm your password and select **Create token**.
-6. Copy the token. It is shown only once.
+4. Under **Resources**, leave **All projects** and **All groups** checked for full coverage. To choose individual projects or groups, clear the matching checkbox and select the paths you want. An empty list allows none. For example, to allow just one project, clear both boxes and select only that project.
+5. Choose the permissions. A new token starts with reading only.
+6. Choose an expiration date within a year, or leave **Expiration date (optional)** empty for a token that never expires. Confirm your password and select **Create token**.
+7. Copy the token. It is shown only once.
 
 You get a security email when a token is created, and another a week before it expires.
 
@@ -66,7 +68,7 @@ Other clients work too if they support the Streamable HTTP transport and a beare
 
 ## Change or revoke a token
 
-Select **Edit** next to a token to change its name, permissions or addresses. Select **Revoke** to end it. Both apply to the next call. After you add a permission, restart the client or reconnect it (`/mcp` in Claude Code), so that it loads the new tools.
+Select **Edit** next to a token to change its name, projects, groups, permissions or addresses. Select **Revoke** to end it. Both apply to the next call. After you add a permission, restart the client or reconnect it (`/mcp` in Claude Code), so that it loads the new tools.
 
 ## Problems
 

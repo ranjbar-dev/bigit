@@ -61,6 +61,7 @@ pub async fn inherited(
     project: i64,
     after: i64,
     limit: i64,
+    groups: Option<&[i64]>,
 ) -> Result<Vec<InheritedVariable>> {
     sqlx::query_as!(
         InheritedVariable,
@@ -68,11 +69,13 @@ pub async fn inherited(
   n.full_path::text AS "group_path!"
  FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id
  WHERE v.scope_type='group' AND v.id>$2
+  AND ($4::bigint[] IS NULL OR g.id=ANY($4))
   AND v.scope_id=ANY(ancestor_group_ids((SELECT p.namespace_id FROM projects p WHERE p.id=$1)))
  ORDER BY v.id LIMIT $3"#,
         project,
         after,
-        limit
+        limit,
+        groups
     )
     .fetch_all(pool)
     .await

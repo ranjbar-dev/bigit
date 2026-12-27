@@ -98,6 +98,7 @@ Workstreams (used for parallel agents): **BE** (backend core/API), **GIT**, **CI
 - **Gate:** with a stub "fake-agent" backend in tests, every kind produces the right output. A manual smoke test runs with the real `claude` and `codex` on the agent runner. A prompt-injection test confirms that issue text cannot make the bot push to `main` or read variables.
 
 ## M9 — Hardening & 1.0 release
+- [x] INT-1: choose projects and groups per MCP token on create and edit, defaulting to all accessible resources
 - [ ] OPS: OWASP ZAP baseline in CI, fuzzing run, Trivy on own images, cosign-signed release images, SBOM
 - [x] OPS: backup and restore commands plus a restore test in CI, `bigit admin rotate-key`, the monitoring profile (restore test passed locally; the hosted CI job has not run yet)
 - [ ] BE: performance pass (query plans, indexes, N+1 checks), load test with k6 (50 users, 10 concurrent jobs)

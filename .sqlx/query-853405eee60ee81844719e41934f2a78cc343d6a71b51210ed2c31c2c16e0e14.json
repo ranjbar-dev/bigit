@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,name,token_prefix,permissions,\n            ARRAY(SELECT a::text FROM unnest(allowed_ips) a) AS \"allowed_ips!\",\n            to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS expires_at,\n            to_char(last_used_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS last_used_at,\n            host(last_used_ip) AS last_used_ip\n        FROM mcp_tokens WHERE user_id=$1 AND revoked_at IS NULL ORDER BY id",
+  "query": "SELECT id,name,token_prefix,permissions,project_ids,group_ids,\n            ARRAY(SELECT a::text FROM unnest(allowed_ips) a) AS \"allowed_ips!\",\n            to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS expires_at,\n            to_char(last_used_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS last_used_at,\n            host(last_used_ip) AS last_used_ip\n        FROM mcp_tokens WHERE user_id=$1 AND revoked_at IS NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -49,24 +49,46 @@
       },
       {
         "ordinal": 4,
+        "name": "project_ids",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "mcp_tokens",
+            "name": "project_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "group_ids",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "mcp_tokens",
+            "name": "group_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "allowed_ips!",
         "type_info": "TextArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "expires_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "last_used_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "last_used_ip",
         "type_info": "Text",
         "origin": "Expression"
@@ -82,11 +104,13 @@
       false,
       false,
       false,
+      true,
+      true,
       null,
       null,
       null,
       null
     ]
   },
-  "hash": "f18198b7c4178098b61eef2a09fa92b9560b0fcfdc9b7f0e8f7f141d8f5dda69"
+  "hash": "853405eee60ee81844719e41934f2a78cc343d6a71b51210ed2c31c2c16e0e14"
 }

@@ -6374,6 +6374,7 @@ export interface components {
             name: string;
         };
         CreateMcpToken: {
+            access?: null | components["schemas"]["McpAccess"];
             /**
              * @description IP addresses or CIDR blocks; at least one. IPv4 blocks are `/8` or smaller, IPv6
              *     blocks `/32` or smaller.
@@ -7244,6 +7245,12 @@ export interface components {
         LoginPasskey: {
             credential: unknown;
         };
+        McpAccess: {
+            /** @description Group tools only. Selecting a group does not select its projects or subgroups. */
+            group_ids: number[] | null;
+            /** @description Null includes all current and future projects. An empty list allows none. */
+            project_ids: number[] | null;
+        };
         McpPermission: {
             /** @description Heading the permission is listed under. */
             group: string;
@@ -7262,6 +7269,7 @@ export interface components {
             url: string;
         };
         McpToken: {
+            access: components["schemas"]["McpAccess"];
             /** @description CIDR blocks the token works from. */
             allowed_ips: string[];
             /** @description Null: the token never expires. */
@@ -9014,6 +9022,7 @@ export interface components {
             lfs_enabled: boolean;
         };
         UpdateMcpToken: {
+            access?: null | components["schemas"]["McpAccess"];
             allowed_ips: string[];
             name: string;
             permissions: string[];
@@ -30915,7 +30924,7 @@ export interface operations {
                     "application/json": components["schemas"]["IssuedMcpToken"];
                 };
             };
-            /** @description Invalid name, permission, address or expiry */
+            /** @description Invalid name, permission, address, selection or expiry */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -30931,6 +30940,13 @@ export interface operations {
             };
             /** @description Sudo mode required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or group not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30974,7 +30990,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Invalid name, permission or address */
+            /** @description Invalid name, permission, selection or address */
             400: {
                 headers: {
                     [name: string]: unknown;

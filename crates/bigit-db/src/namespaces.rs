@@ -116,7 +116,13 @@ pub fn is_conflict(e: &sqlx::Error) -> bool {
 
 /// The groups the viewer has a role on, and (with `limited`) every other group on the way to
 /// a project or group they are a direct member of (`member_paths`).
-pub async fn groups(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Result<Vec<Group>> {
+pub async fn groups(
+    pool: &PgPool,
+    viewer: i64,
+    after: i64,
+    limit: i64,
+    ids: Option<&[i64]>,
+) -> Result<Vec<Group>> {
     sqlx::query_as!(Group,r#"WITH granted AS MATERIALIZED (SELECT group_id,level FROM group_grants($1)),
         above AS MATERIALIZED (
             SELECT DISTINCT array_to_string(s.parts[1:k],'/')::citext AS path
@@ -132,27 +138,37 @@ pub async fn groups(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Resul
         SELECT g.id,g.require_2fa,g.two_factor_grace_days as grace_days,g.namespace_id,g.name,n.full_path::text as "full_path!",parent.id as "parent_id?",n.depth,v.level as "level!",g.description,g.visibility,g.avatar_path,v.limited AS "limited!"
         FROM visible v JOIN groups g ON g.id=v.group_id
         JOIN namespaces n ON n.id=g.namespace_id LEFT JOIN groups parent ON parent.namespace_id=n.parent_id
-        WHERE g.id>$2 ORDER BY g.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
+        WHERE g.id>$2 AND ($4::bigint[] IS NULL OR g.id=ANY($4))
+        ORDER BY g.id LIMIT $3"#,viewer,after,limit,ids).fetch_all(pool).await
 }
-pub async fn projects(pool: &PgPool, viewer: i64, after: i64, limit: i64) -> Result<Vec<Project>> {
+pub async fn projects(
+    pool: &PgPool,
+    viewer: i64,
+    after: i64,
+    limit: i64,
+    ids: Option<&[i64]>,
+) -> Result<Vec<Project>> {
     sqlx::query_as!(Project,r#"WITH visible AS (
       (SELECT p.id,g.level FROM group_grants($1) g
         CROSS JOIN LATERAL (SELECT id FROM projects
           WHERE namespace_id=g.namespace_id AND id>$2 AND deleted_at IS NULL
+          AND ($4::bigint[] IS NULL OR id=ANY($4))
           ORDER BY id LIMIT $3) p
         ORDER BY p.id LIMIT $3)
       UNION ALL
       (SELECT m.source_id,m.access_level FROM members m JOIN projects p ON m.source_id=p.id
         WHERE m.user_id=$1 AND m.source_type='project' AND m.source_id>$2 AND p.deleted_at IS NULL
+        AND ($4 IS NULL OR m.source_id=ANY($4))
         AND (m.expires_at IS NULL OR m.expires_at>now()) ORDER BY m.source_id LIMIT $3)
       UNION ALL
-      (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal' ORDER BY id LIMIT $3)
+      (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal'
+        AND ($4 IS NULL OR id=ANY($4)) ORDER BY id LIMIT $3)
     )
     SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!",
     p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
     p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description,p.avatar_path
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
-    GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit).fetch_all(pool).await
+    GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit,ids).fetch_all(pool).await
 }
 
 /// One member shown on a project or group list row (`total` counts them all).

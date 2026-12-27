@@ -75,6 +75,7 @@ async fn list(
         search.as_deref(),
         after,
         size + 1,
+        a.group_ids(),
     )
     .await
     .map_err(internal)?;

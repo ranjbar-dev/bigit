@@ -341,7 +341,7 @@ impl<R: Requirement + Send, S: Sync> FromRequestParts<S> for Authorized<R> {
             None
         } else if let Some(user) = parts.extensions.get::<crate::mcp::ActingUser>() {
             // A tool call of the MCP endpoint, which has checked its token.
-            Some(user.0)
+            Some(user.0.user_id)
         } else if cookie(headers, SESSION)?.is_none()
             && let Some(raw) = crate::tokens::presented(headers)
         {

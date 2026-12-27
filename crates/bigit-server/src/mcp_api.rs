@@ -21,10 +21,24 @@ pub struct McpPermission {
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct McpAccess {
+    /// Null includes all current and future projects. An empty list allows none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required = true)]
+    pub project_ids: Option<Vec<i64>>,
+    /// Group tools only. Selecting a group does not select its projects or subgroups.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required = true)]
+    pub group_ids: Option<Vec<i64>>,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct McpToken {
     pub id: i64,
     pub name: String,
     pub token_prefix: String,
+    pub access: McpAccess,
     pub permissions: Vec<String>,
     /// CIDR blocks the token works from.
     pub allowed_ips: Vec<String>,
@@ -50,6 +64,8 @@ pub struct McpSettings {
 #[serde(deny_unknown_fields)]
 pub struct CreateMcpToken {
     pub name: String,
+    /// Omitted or null includes all projects and groups the owner can access.
+    pub access: Option<McpAccess>,
     pub permissions: Vec<String>,
     /// IP addresses or CIDR blocks; at least one. IPv4 blocks are `/8` or smaller, IPv6
     /// blocks `/32` or smaller.
@@ -64,6 +80,8 @@ pub struct CreateMcpToken {
 #[serde(deny_unknown_fields)]
 pub struct UpdateMcpToken {
     pub name: String,
+    /// Omitted or null leaves both selections unchanged.
+    pub access: Option<McpAccess>,
     pub permissions: Vec<String>,
     pub allowed_ips: Vec<String>,
 }
@@ -133,10 +151,11 @@ endpoint!(
         (status = 200, body = IssuedMcpToken),
         (
             status = 400,
-            description = "Invalid name, permission, address or expiry"
+            description = "Invalid name, permission, address, selection or expiry"
         ),
         (status = 401, description = "Session required"),
         (status = 403, description = "Sudo mode required"),
+        (status = 404, description = "Project or group not found"),
         (status = 409, description = "Too many tokens"),
         (status = 429, description = "Rate limited")
     )
@@ -154,7 +173,7 @@ endpoint!(
         ),
         (
             status = 400,
-            description = "Invalid name, permission or address"
+            description = "Invalid name, permission, selection or address"
         ),
         (status = 401, description = "Session required"),
         (status = 403, description = "Sudo mode required"),
@@ -187,6 +206,7 @@ endpoint!(
     ),
     components(schemas(
         McpPermission,
+        McpAccess,
         McpToken,
         McpSettings,
         CreateMcpToken,

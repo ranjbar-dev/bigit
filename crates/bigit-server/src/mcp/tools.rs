@@ -523,6 +523,21 @@ mod tests {
         let mut names = std::collections::BTreeSet::new();
         for tool in TOOLS {
             assert!(names.insert(tool.name), "{} twice", tool.name);
+            // Every direct tool must pass through the MCP target check. Review new global tools.
+            let target = match tool.template {
+                "/projects" | "/groups" | "/search" | "/users" => None,
+                path if path.starts_with("/projects/{id}") => Some("project"),
+                path if path.starts_with("/groups/{id}") => Some("group"),
+                _ => panic!("unclassified MCP operation: {}", tool.name),
+            };
+            if let Some(field) = target {
+                assert!(
+                    tool.args.iter().any(|a| a.at == At::Path
+                        && a.required
+                        && a.api == "id"
+                        && a.name == field)
+                );
+            }
             assert!(PERMISSIONS.iter().any(|p| p.key == tool.permission));
             let path = format!("/api/v1{}", tool.template);
             let method = tool.method.as_str().to_ascii_lowercase();

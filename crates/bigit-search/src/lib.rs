@@ -113,6 +113,8 @@ pub struct CodeDoc {
 #[derive(Clone, Debug, Default)]
 pub struct Viewer {
     pub user_id: u64,
+    /// Additional restriction, including for internal projects. An empty list matches nothing.
+    pub allowed_projects: Option<Vec<u64>>,
     pub guest_namespaces: Vec<u64>,
     pub guest_projects: Vec<u64>,
     pub reporter_namespaces: Vec<u64>,
@@ -574,6 +576,12 @@ impl Engine {
         clauses.push((Occur::Must, s(f.kind, kind.as_str())));
         clauses.extend(self.entity_acl(kind, viewer));
         if kind != Kind::User {
+            if let Some(ids) = &viewer.allowed_projects {
+                clauses.push((
+                    Occur::Must,
+                    any_of(f.project, ids).unwrap_or_else(|| Box::new(EmptyQuery)),
+                ));
+            }
             if let Some(p) = scope.project_id {
                 clauses.push((Occur::Must, u(f.project, p)));
             }
@@ -621,6 +629,12 @@ impl Engine {
         readers.extend(any_of(f.ns, &viewer.reporter_namespaces));
         readers.extend(any_of(f.project, &viewer.reporter_projects));
         clauses.push((Occur::Must, or(readers)));
+        if let Some(ids) = &viewer.allowed_projects {
+            clauses.push((
+                Occur::Must,
+                any_of(f.project, ids).unwrap_or_else(|| Box::new(EmptyQuery)),
+            ));
+        }
         if let Some(p) = scope.project_id {
             clauses.push((Occur::Must, u(f.project, p)));
         }

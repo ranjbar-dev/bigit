@@ -20,11 +20,14 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bigit_core::net::addr;
-use bigit_db::{PgPool, identity::Limit, mcp as db};
+use bigit_db::{PgPool, identity::Limit, mcp as db, namespaces as ns};
 use bigit_server::mcp_api as api;
 use secrecy::ExposeSecret;
 use serde_json::{Map, Value, json};
-use std::{net::IpAddr, sync::OnceLock};
+use std::{
+    net::IpAddr,
+    sync::{Arc, OnceLock},
+};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tower::ServiceExt;
 
@@ -52,8 +55,8 @@ const MAX_LOG: i64 = 200_000;
 
 /// The user an in-process API request acts for. Only this module creates it; nothing a
 /// client sends can.
-#[derive(Clone, Copy)]
-pub(crate) struct ActingUser(pub(crate) i64);
+#[derive(Clone)]
+pub(crate) struct ActingUser(pub(crate) Arc<db::Principal>);
 
 fn internal<E: std::fmt::Display>(e: E) -> Status {
     tracing::error!(error = %e, "mcp request failed");
@@ -131,12 +134,44 @@ impl Choice {
             allowed_ips: blocks,
         })
     }
-    fn grant(&self) -> db::Grant<'_> {
-        db::Grant {
+    async fn grant<'a>(
+        &'a self,
+        pool: &PgPool,
+        user: i64,
+        access: Option<&'a api::McpAccess>,
+    ) -> Result<db::Grant<'a>> {
+        let project_ids = access.and_then(|a| a.project_ids.as_deref());
+        let group_ids = access.and_then(|a| a.group_ids.as_deref());
+        for (ids, projects) in [(project_ids, true), (group_ids, false)] {
+            let Some(ids) = ids.filter(|ids| !ids.is_empty()) else {
+                continue;
+            };
+            if ids.len() > 5000 || ids.iter().any(|id| *id <= 0) {
+                return Err(BAD);
+            }
+            // Use the same visibility rules as the two pickers, in one query per selection.
+            let count = if projects {
+                ns::projects(pool, user, 0, ids.len() as i64, Some(ids))
+                    .await
+                    .map_err(internal)?
+                    .len()
+            } else {
+                ns::groups(pool, user, 0, ids.len() as i64, Some(ids))
+                    .await
+                    .map_err(internal)?
+                    .len()
+            };
+            if count != ids.len() {
+                return Err(Status::NOT_FOUND);
+            }
+        }
+        Ok(db::Grant {
             name: &self.name,
             permissions: &self.permissions,
             allowed_ips: &self.allowed_ips,
-        }
+            project_ids,
+            group_ids,
+        })
     }
 }
 
@@ -165,6 +200,10 @@ async fn settings(auth: Authorized<Session>) -> Result<Json<api::McpSettings>> {
                 id: t.id,
                 name: t.name,
                 token_prefix: t.token_prefix,
+                access: api::McpAccess {
+                    project_ids: t.project_ids,
+                    group_ids: t.group_ids,
+                },
                 permissions: t.permissions,
                 allowed_ips: t.allowed_ips,
                 expires_at: t.expires_at,
@@ -189,10 +228,13 @@ async fn create(
         .map(|at| OffsetDateTime::parse(at, &Rfc3339).map(OffsetDateTime::unix_timestamp))
         .transpose()
         .map_err(|_| BAD)?;
+    let grant = choice
+        .grant(&auth.pool, user, input.access.as_ref())
+        .await?;
     let token = crate::tokens::issue_secret(PREFIX)?;
     let raw = token.expose_secret();
     let hash = bigit_crypto::digest(raw);
-    match db::issue(&auth.pool, user, &choice.grant(), expires, &raw[..8], &hash)
+    match db::issue(&auth.pool, user, &grant, expires, &raw[..8], &hash)
         .await
         .map_err(internal)?
     {
@@ -213,7 +255,10 @@ async fn update(
     let user = auth.principal()?.user_id;
     auth.limit("mcp-tokens-update", &user.to_string()).await?;
     let choice = Choice::new(&input.name, &input.permissions, &input.allowed_ips)?;
-    if !db::update(&auth.pool, user, id, &choice.grant())
+    let grant = choice
+        .grant(&auth.pool, user, input.access.as_ref())
+        .await?;
+    if !db::update(&auth.pool, user, id, &grant, input.access.is_some())
         .await
         .map_err(internal)?
     {
@@ -235,7 +280,7 @@ async fn revoke(auth: Authorized<Sudo>, Path(id): Path<i64>) -> Result<Status> {
 
 /// A request with a usable token. Every other request is answered here.
 struct Client {
-    token: db::Principal,
+    token: Arc<db::Principal>,
     pool: PgPool,
     /// What in-process requests need from the original one.
     extensions: Extensions,
@@ -324,7 +369,7 @@ impl<S: Sync> FromRequestParts<S> for Client {
             address.insert("x-bigit-client-ip", value.clone());
         }
         Ok(Self {
-            token,
+            token: Arc::new(token),
             pool,
             extensions,
             address,
@@ -353,7 +398,7 @@ async fn endpoint(client: Client, headers: HeaderMap, body: Bytes) -> Response {
     {
         return failure(BAD, &Value::Null, -32600, "Unsupported protocol version");
     }
-    let Ok(message) = serde_json::from_slice::<Value>(&body) else {
+    let Ok(mut message) = serde_json::from_slice::<Value>(&body) else {
         return failure(BAD, &Value::Null, -32700, "Parse error");
     };
     let method = message["method"].as_str();
@@ -395,10 +440,13 @@ async fn endpoint(client: Client, headers: HeaderMap, body: Bytes) -> Response {
             let Some(tool) = tools::find(name) else {
                 return failure(Status::OK, &id, -32602, "Unknown tool");
             };
-            let empty = Map::new();
-            let input = match &params["arguments"] {
-                Value::Object(input) => input,
-                Value::Null => &empty,
+            let mut empty = Map::new();
+            let input = match message
+                .get_mut("params")
+                .and_then(|p| p.get_mut("arguments"))
+            {
+                Some(Value::Object(input)) => input,
+                None | Some(Value::Null) => &mut empty,
                 _ => return failure(Status::OK, &id, -32602, "`arguments` must be an object"),
             };
             let (text, failed) = match client.run(tool, input).await {
@@ -450,7 +498,7 @@ impl Client {
     async fn run(
         &self,
         tool: &'static Tool,
-        input: &Map<String, Value>,
+        input: &mut Map<String, Value>,
     ) -> std::result::Result<String, String> {
         if !self.may(tool) {
             return Err(format!(
@@ -467,11 +515,56 @@ impl Client {
         outcome.map(cut)
     }
 
+    /// Pin a restricted path to the checked ID so a rename cannot retarget the API call.
+    async fn restrict(&self, field: &str, value: &mut Value, allowed: &[i64]) -> Result<()> {
+        const HIDDEN: Status = Status::NOT_FOUND;
+        let user = self.token.user_id;
+        let key = match value.as_i64() {
+            Some(id) => ns::Lookup::Id(id),
+            None => crate::namespaces::lookup(value.as_str().ok_or(HIDDEN)?)?,
+        };
+        let id = match key {
+            ns::Lookup::Id(id) => id,
+            _ if field == "project" => {
+                ns::project(&self.pool, user, key)
+                    .await
+                    .map_err(internal)?
+                    .ok_or(HIDDEN)?
+                    .id
+            }
+            _ => {
+                ns::group(&self.pool, user, key)
+                    .await
+                    .map_err(internal)?
+                    .ok_or(HIDDEN)?
+                    .id
+            }
+        };
+        if !allowed.contains(&id) {
+            return Err(HIDDEN);
+        }
+        *value = id.into();
+        Ok(())
+    }
+
     async fn perform(
         &self,
         tool: &Tool,
-        input: &Map<String, Value>,
+        input: &mut Map<String, Value>,
     ) -> std::result::Result<String, String> {
+        for (field, ids) in [
+            ("project", &self.token.project_ids),
+            ("group", &self.token.group_ids),
+        ] {
+            if let (Some(ids), Some(value)) = (ids, input.get_mut(field)) {
+                self.restrict(field, value, ids)
+                    .await
+                    .map_err(|s| match s {
+                        Status::NOT_FOUND => "404: It does not exist, or you cannot see it.".into(),
+                        _ => s.to_string(),
+                    })?;
+            }
+        }
         if tool.answer == Answer::Log {
             return self.log(tool, input).await;
         }
@@ -545,7 +638,7 @@ impl Client {
         *request.extensions_mut() = self.extensions.clone();
         request
             .extensions_mut()
-            .insert(ActingUser(self.token.user_id));
+            .insert(ActingUser(self.token.clone()));
         let Ok(response) = router().oneshot(request).await;
         let status = response.status();
         let next = response

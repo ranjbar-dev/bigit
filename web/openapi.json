@@ -23471,13 +23471,16 @@
             }
           },
           "400": {
-            "description": "Invalid name, permission, address or expiry"
+            "description": "Invalid name, permission, address, selection or expiry"
           },
           "401": {
             "description": "Session required"
           },
           "403": {
             "description": "Sudo mode required"
+          },
+          "404": {
+            "description": "Project or group not found"
           },
           "409": {
             "description": "Too many tokens"
@@ -23518,7 +23521,7 @@
             "description": "Changed; applies to the next call"
           },
           "400": {
-            "description": "Invalid name, permission or address"
+            "description": "Invalid name, permission, selection or address"
           },
           "401": {
             "description": "Session required"
@@ -27969,6 +27972,17 @@
           "allowed_ips"
         ],
         "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/McpAccess",
+                "description": "Omitted or null includes all projects and groups the owner can access."
+              }
+            ]
+          },
           "allowed_ips": {
             "type": "array",
             "items": {
@@ -30877,6 +30891,38 @@
         },
         "additionalProperties": false
       },
+      "McpAccess": {
+        "type": "object",
+        "required": [
+          "project_ids",
+          "group_ids"
+        ],
+        "properties": {
+          "group_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Group tools only. Selecting a group does not select its projects or subgroups."
+          },
+          "project_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Null includes all current and future projects. An empty list allows none."
+          }
+        },
+        "additionalProperties": false
+      },
       "McpPermission": {
         "type": "object",
         "required": [
@@ -30942,10 +30988,14 @@
           "id",
           "name",
           "token_prefix",
+          "access",
           "permissions",
           "allowed_ips"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/McpAccess"
+          },
           "allowed_ips": {
             "type": "array",
             "items": {
@@ -36465,6 +36515,17 @@
           "allowed_ips"
         ],
         "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/McpAccess",
+                "description": "Omitted or null leaves both selections unchanged."
+              }
+            ]
+          },
           "allowed_ips": {
             "type": "array",
             "items": {

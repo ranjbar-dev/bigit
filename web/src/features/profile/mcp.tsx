@@ -17,6 +17,7 @@ import {
   Section,
 } from "@/features/shared/form";
 import { useFormat } from "@/features/shared/format";
+import { LoadMore, usePages } from "@/features/shared/pages";
 import { api, ApiFailure, complete, read, type Models } from "@/lib/api/client";
 
 export const MCP_KEY = ["mcp"];
@@ -37,8 +38,15 @@ export function parseAddresses(text: string) {
 }
 
 const address = /^[0-9a-f:.]+(\/\d{1,3})?$/i;
+const resourceIds = z
+  .array(z.int().positive())
+  .max(5000, "Select at most 5,000 projects and 5,000 groups.")
+  .nullable();
 export const tokenSchema = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(128),
+  access: z
+    .object({ project_ids: resourceIds, group_ids: resourceIds })
+    .optional(),
   permissions: z.array(z.string()).min(1, "Choose at least one permission."),
   allowed_ips: z
     .array(
@@ -65,7 +73,9 @@ export const expirySchema = z.union([
 
 function describe(error: unknown) {
   if (error instanceof ApiFailure && error.status === 400)
-    return "Check the IP addresses and the date. IPv4 blocks can be at most as wide as /8, IPv6 blocks /32.";
+    return "Check the selected resources, IP addresses and date. IPv4 blocks can be at most as wide as /8, IPv6 blocks /32.";
+  if (error instanceof ApiFailure && error.status === 404)
+    return "The token or a selected project or group is no longer available. To reset a list, check and then uncheck its All option.";
   if (error instanceof ApiFailure && error.status === 409)
     return "You have too many MCP tokens. Revoke one you no longer use.";
   return describeFailure(error);
@@ -262,7 +272,7 @@ function Issued({
   );
 }
 
-/** Create a token, or change the name, permissions and addresses of one. */
+/** Create a token or change its settings. */
 function Editor({
   settings,
   token,
@@ -274,6 +284,19 @@ function Editor({
   onDone: (secret?: string) => void;
 }) {
   const client = useQueryClient();
+  const [draft, setDraft] = useState<Token["access"]>();
+  const access = draft ??
+    token?.access ?? { project_ids: null, group_ids: null };
+  const projects = usePages<Models["Project"]>(["project", "list"], (query) =>
+    api.GET("/api/v1/projects", { params: { query } }),
+  );
+  const groups = usePages<Models["Group"]>(["group", "list"], (query) =>
+    api.GET("/api/v1/groups", { params: { query } }),
+  );
+  const resources = [
+    ["project_ids", "projects", projects],
+    ["group_ids", "groups", groups],
+  ] as const;
   const [on, setOn] = useState(
     () =>
       new Set(
@@ -302,6 +325,7 @@ function Editor({
         onSave={async (fields) => {
           const body = tokenSchema.parse({
             name: fields.name,
+            ...(token && !draft ? {} : { access }),
             permissions: [...on],
             allowed_ips: parseAddresses(
               typeof fields.allowed_ips === "string" ? fields.allowed_ips : "",
@@ -359,6 +383,78 @@ function Editor({
             className="w-full rounded-lg border border-zinc-300 bg-panel px-3 py-2 font-mono text-xs dark:border-zinc-600"
           />
         </Field>
+        <fieldset className="grid gap-4">
+          <legend className="mb-2 font-medium">Resources</legend>
+          <p className="text-muted">
+            All includes future projects and groups. Uncheck either box to
+            choose individual items. Leave a list empty to allow none. Selecting
+            a group doesn’t select its projects or subgroups. Changes to group
+            variables can still affect any project that inherits them.
+          </p>
+          <div className="grid gap-5 md:grid-cols-2">
+            {resources.map(([key, name, list]) => {
+              const ids = access[key];
+              const selected = new Set(ids);
+              const choose = (value: number[] | null) => {
+                setDraft({ ...access, [key]: value });
+              };
+              return (
+                <div
+                  key={key}
+                  role="group"
+                  aria-label={"Accessible " + name}
+                  className="grid content-start gap-2"
+                >
+                  <label className="flex min-h-6 cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={ids === null}
+                      onChange={(event) => {
+                        choose(event.currentTarget.checked ? null : []);
+                      }}
+                      className="mt-0.5 size-4 shrink-0 accent-indigo-600"
+                    />
+                    <span className="font-semibold">All {name}</span>
+                  </label>
+                  {ids !== null && (
+                    <>
+                      <p className="text-muted">{ids.length} selected</p>
+                      {list.isPending ? (
+                        <Loading />
+                      ) : list.isError ? (
+                        <Retry error={list.error} refetch={list.refetch} />
+                      ) : !list.items.length ? (
+                        <p className="text-muted">No {name} available.</p>
+                      ) : (
+                        list.items.map(({ id, full_path }) => (
+                          <label
+                            key={id}
+                            className="flex min-h-6 cursor-pointer items-start gap-3"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selected.has(id)}
+                              onChange={(event) => {
+                                choose(
+                                  event.currentTarget.checked
+                                    ? [...ids, id]
+                                    : ids.filter((value) => value !== id),
+                                );
+                              }}
+                              className="mt-0.5 size-4 shrink-0 accent-indigo-600"
+                            />
+                            <span className="wrap-anywhere">{full_path}</span>
+                          </label>
+                        ))
+                      )}
+                      <LoadMore list={list} />
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
         <fieldset className="grid gap-4">
           <legend className="mb-2 font-medium">Permissions</legend>
           <div className="flex flex-wrap gap-4">
@@ -433,6 +529,11 @@ function Editor({
   );
 }
 
+function accessSummary(ids: number[] | null, name: string) {
+  if (ids?.length === 1) return "1 " + name;
+  return (ids ? String(ids.length) : "All") + " " + name + "s";
+}
+
 function Row({ token, settings }: { token: Token; settings: Settings }) {
   const client = useQueryClient();
   const format = useFormat();
@@ -450,6 +551,10 @@ function Row({ token, settings }: { token: Token; settings: Settings }) {
           <strong className="font-medium">{token.name}</strong>
           <span className="font-mono text-xs text-muted">
             {token.token_prefix}… · {token.allowed_ips.join(", ")}
+          </span>
+          <span className="text-xs text-muted">
+            {accessSummary(token.access.project_ids, "project")} ·{" "}
+            {accessSummary(token.access.group_ids, "group")}
           </span>
           <span className="text-xs text-muted">
             {token.permissions.map((key) => labels.get(key) ?? key).join(" · ")}

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO mcp_tokens(user_id,name,permissions,allowed_ips,expires_at,token_prefix,token_hash,project_ids,group_ids)\n        SELECT $1,$2,$3,$4::text[]::cidr[],to_timestamp($5::bigint),$6,$7,$8,$9\n        WHERE $5::bigint IS NULL\n            OR (to_timestamp($5::bigint)>now() AND to_timestamp($5::bigint)<=now()+interval '365 days')\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mcp_tokens",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Int8",
+        "Text",
+        "Bytea",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3ca7db306e0fa714ca617e79dfa71e1ec7ab2690ce6192fa6de2b970415e4dba"
+}

@@ -37,6 +37,7 @@ const settings = {
       id: 4,
       name: "Laptop",
       token_prefix: "bgm_abcd",
+      access: { project_ids: [2], group_ids: [3] },
       permissions: ["issues:read"],
       allowed_ips: ["203.0.113.7/32"],
       expires_at: "2030-01-01T00:00:00Z",
@@ -45,19 +46,38 @@ const settings = {
     },
   ],
 };
-function reply(data?: unknown) {
-  return { response: new Response(null, { status: 204 }), data } as never;
+function reply(data?: unknown, next?: string) {
+  const headers = next ? { "X-Next-Cursor": next } : undefined;
+  return {
+    response: new Response(null, { status: 204, headers }),
+    data,
+  } as never;
 }
-function show() {
-  vi.spyOn(api, "GET").mockImplementation(((path: string) =>
-    Promise.resolve(
-      path === "/api/v1/user/mcp"
-        ? reply(settings)
-        : reply({
-            username: "ann",
-            sudo_expires_at: new Date(Date.now() + 6e5).toISOString(),
-          }),
-    )) as never);
+function show(failGroupsOnce = false) {
+  vi.spyOn(api, "GET").mockImplementation(((
+    path: string,
+    options?: { params: { query: { cursor?: number } } },
+  ) => {
+    if (path === "/api/v1/user/mcp") return Promise.resolve(reply(settings));
+    if (path === "/api/v1/projects")
+      return Promise.resolve(
+        options?.params.query.cursor
+          ? reply([{ id: 2, full_path: "team/web" }])
+          : reply([{ id: 1, full_path: "team/api" }], "1"),
+      );
+    if (path === "/api/v1/groups" && failGroupsOnce) {
+      failGroupsOnce = false;
+      return Promise.reject(new Error("Offline"));
+    }
+    if (path === "/api/v1/groups")
+      return Promise.resolve(reply([{ id: 3, full_path: "team" }]));
+    return Promise.resolve(
+      reply({
+        username: "ann",
+        sudo_expires_at: new Date(Date.now() + 6e5).toISOString(),
+      }),
+    );
+  }) as never);
   render(
     <QueryClientProvider
       client={
@@ -101,6 +121,10 @@ it("creates a read-only token for the current address and shows the setup once",
       )) as never);
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Add new token" }));
+  for (const name of ["All projects", "All groups"])
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name }).checked,
+    ).toBe(true);
   expect(
     screen.getByLabelText<HTMLTextAreaElement>("Allowed IP addresses").value,
   ).toBe("203.0.113.7");
@@ -129,6 +153,7 @@ it("creates a read-only token for the current address and shows the setup once",
   expect(post).toHaveBeenCalledWith("/api/v1/user/mcp/tokens", {
     body: {
       name: "Claude",
+      access: { project_ids: null, group_ids: null },
       permissions: ["issues:read"],
       allowed_ips: ["203.0.113.7"],
       expires_at: date + "T00:00:00Z",
@@ -139,7 +164,50 @@ it("creates a read-only token for the current address and shows the setup once",
   );
 });
 
-it("changes the permissions and addresses of a token", async () => {
+it("edits saved choices across pages and can deny all groups independently", async () => {
+  const put = vi.spyOn(api, "PUT").mockResolvedValue(reply());
+  vi.spyOn(api, "POST").mockResolvedValue(reply());
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Laptop" }));
+  expect((await screen.findByLabelText<HTMLInputElement>("team")).checked).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByLabelText("team"));
+  fireEvent.click(await screen.findByLabelText("team/api"));
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  expect(
+    (await screen.findByLabelText<HTMLInputElement>("team/web")).checked,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => {
+    expect(put).toHaveBeenCalledWith("/api/v1/user/mcp/tokens/{id}", {
+      params: { path: { id: 4 } },
+      body: {
+        name: "Laptop",
+        permissions: ["issues:read"],
+        allowed_ips: ["203.0.113.7/32"],
+        access: { project_ids: [2, 1], group_ids: [] },
+      },
+    });
+  });
+});
+
+it("retries a failed resource list without saving the token", async () => {
+  const put = vi.spyOn(api, "PUT").mockResolvedValue(reply());
+  show(true);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Laptop" }));
+  const retry = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Try again",
+  });
+  expect(retry.type).toBe("button");
+  fireEvent.click(retry);
+  expect((await screen.findByLabelText<HTMLInputElement>("team")).checked).toBe(
+    true,
+  );
+  expect(put).not.toHaveBeenCalled();
+});
+
+it("changes permissions and addresses without overwriting resource choices", async () => {
   vi.spyOn(api, "POST").mockResolvedValue(reply());
   const put = vi.spyOn(api, "PUT").mockResolvedValue(reply());
   show();
@@ -183,6 +251,10 @@ it("creates a token without an expiration date", async () => {
       )) as never);
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Add new token" }));
+  fireEvent.click(screen.getByLabelText("All projects"));
+  fireEvent.click(await screen.findByLabelText("team/api"));
+  fireEvent.click(screen.getByLabelText("All groups"));
+  fireEvent.click(await screen.findByLabelText("team"));
   expect(
     screen.getByLabelText<HTMLInputElement>("Expiration date (optional)")
       .required,
@@ -198,6 +270,7 @@ it("creates a token without an expiration date", async () => {
   expect(post).toHaveBeenCalledWith("/api/v1/user/mcp/tokens", {
     body: {
       name: "Claude",
+      access: { project_ids: [1], group_ids: [3] },
       permissions: ["issues:read"],
       allowed_ips: ["203.0.113.7"],
       expires_at: null,

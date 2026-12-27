@@ -182,6 +182,18 @@ fn access_filters() {
     };
     assert_eq!(find(Kind::Issue, &reporter), vec![1, 2, 3]);
     assert_eq!(find(Kind::MergeRequest, &reporter), vec![4]);
+    let restricted = Viewer {
+        allowed_projects: Some(vec![8]),
+        ..reporter.clone()
+    };
+    assert_eq!(find(Kind::Issue, &restricted), vec![3]);
+    assert!(find(Kind::Project, &restricted).is_empty());
+    assert!(find(Kind::MergeRequest, &restricted).is_empty());
+    let none = Viewer {
+        allowed_projects: Some(vec![]),
+        ..restricted
+    };
+    assert!(find(Kind::Issue, &none).is_empty());
     // The assignee of the confidential issue sees it as a guest.
     let assignee = Viewer {
         user_id: 101,
@@ -330,6 +342,15 @@ fn code_search_filters_and_highlights() {
     assert_eq!(hits.items[0].project_id, 8);
     // Three files of project 7 and the internal one.
     assert_eq!(paths("config").len(), 4);
+    let restricted = Viewer {
+        allowed_projects: Some(vec![7]),
+        ..v.clone()
+    };
+    let hits = e
+        .search_code(&q("config"), &restricted, Scope::default(), &page())
+        .unwrap();
+    assert_eq!(hits.items.len(), 3);
+    assert!(hits.items.iter().all(|hit| hit.project_id == 7));
     e.delete_project_code(7).unwrap();
     e.commit().unwrap();
     assert_eq!(e.code_files(7).unwrap(), 0);

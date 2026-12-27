@@ -35,18 +35,21 @@ pub async fn list(
     search: Option<&str>,
     after: i64,
     limit: i64,
+    groups: Option<&[i64]>,
 ) -> Result<Vec<Label>> {
     let (project, _) = owner.ids();
     sqlx::query_as!(
         Label,
         "SELECT id,title,color,description,project_id,group_id FROM labels
-        WHERE (project_id=$1 OR group_id=ANY((SELECT ancestor_group_ids($2))::bigint[]))
+        WHERE (project_id=$1 OR (group_id=ANY((SELECT ancestor_group_ids($2))::bigint[])
+            AND ($6::bigint[] IS NULL OR group_id=ANY($6))))
         AND id>$3 AND ($4::text IS NULL OR title ILIKE $4) ORDER BY id LIMIT $5",
         project,
         namespace_id,
         after,
         search,
-        limit
+        limit,
+        groups
     )
     .fetch_all(pool)
     .await

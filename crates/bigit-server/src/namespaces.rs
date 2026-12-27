@@ -46,6 +46,7 @@ const DB: Status = Status::INTERNAL_SERVER_ERROR;
 type Result<T> = std::result::Result<T, Status>;
 pub(crate) struct Authorized {
     sudo: bool,
+    mcp: Option<crate::mcp::ActingUser>,
     pub(crate) viewer: i64,
     pub(crate) pool: PgPool,
     window: crate::identity::RateWindow,
@@ -129,6 +130,12 @@ impl Bucket {
 }
 
 impl Authorized {
+    pub(crate) fn project_ids(&self) -> Option<&[i64]> {
+        self.mcp.as_ref()?.0.project_ids.as_deref()
+    }
+    pub(crate) fn group_ids(&self) -> Option<&[i64]> {
+        self.mcp.as_ref()?.0.group_ids.as_deref()
+    }
     /// Whether the request comes from a browser session in sudo mode (never a token).
     pub(crate) fn sudo(&self) -> bool {
         self.sudo
@@ -137,6 +144,7 @@ impl Authorized {
     pub(crate) fn for_user(pool: PgPool, viewer: i64) -> Self {
         Self {
             sudo: false,
+            mcp: None,
             viewer,
             pool,
             window: Default::default(),
@@ -189,6 +197,7 @@ impl<S: Sync> FromRequestParts<S> for Authorized {
         policy::can(Actor::NonMember, action, Resource::Account)
             .then_some(Self {
                 viewer,
+                mcp: parts.extensions.get().cloned(),
                 pool,
                 sudo,
                 window,
@@ -215,12 +224,7 @@ fn authorize(level: i16, internal: bool, action: Action) -> Result<()> {
 }
 /// Succeeds only if `viewer` may read the group or project; anything hidden is 404.
 pub(crate) async fn readable(pool: &PgPool, viewer: i64, kind: &str, id: i64) -> Result<()> {
-    let auth = Authorized {
-        sudo: false,
-        viewer,
-        pool: pool.clone(),
-        window: Default::default(),
-    };
+    let auth = Authorized::for_user(pool.clone(), viewer);
     auth.source(kind, &id.to_string(), Action::Read)
         .await
         .map(|_| ())
@@ -602,7 +606,7 @@ impl Page {
 }
 async fn groups(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Result<Response> {
     let (after, limit) = page.bounds()?;
-    let rows = db::groups(&a.pool, a.viewer, after, limit)
+    let rows = db::groups(&a.pool, a.viewer, after, limit, a.group_ids())
         .await
         .map_err(|_| DB)?;
     let mut items: Vec<Group> = rows.into_iter().map(group_json).collect();
@@ -611,7 +615,7 @@ async fn groups(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Re
 }
 async fn projects(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Result<Response> {
     let (after, limit) = page.bounds()?;
-    let rows = db::projects(&a.pool, a.viewer, after, limit)
+    let rows = db::projects(&a.pool, a.viewer, after, limit, a.project_ids())
         .await
         .map_err(|_| DB)?;
     let mut items: Vec<Project> = rows.into_iter().map(project_json).collect();

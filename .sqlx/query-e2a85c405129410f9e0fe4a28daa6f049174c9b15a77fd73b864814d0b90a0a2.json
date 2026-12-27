@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.id,v.key,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope,\n  n.full_path::text AS \"group_path!\"\n FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id\n WHERE v.scope_type='group' AND v.id>$2\n  AND v.scope_id=ANY(ancestor_group_ids((SELECT p.namespace_id FROM projects p WHERE p.id=$1)))\n ORDER BY v.id LIMIT $3",
+  "query": "SELECT v.id,v.key,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope,\n  n.full_path::text AS \"group_path!\"\n FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id\n WHERE v.scope_type='group' AND v.id>$2\n  AND ($4::bigint[] IS NULL OR g.id=ANY($4))\n  AND v.scope_id=ANY(ancestor_group_ids((SELECT p.namespace_id FROM projects p WHERE p.id=$1)))\n ORDER BY v.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -102,7 +102,8 @@
       "Left": [
         "Int8",
         "Int8",
-        "Int8"
+        "Int8",
+        "Int8Array"
       ]
     },
     "nullable": [
@@ -117,5 +118,5 @@
       null
     ]
   },
-  "hash": "989ed1dc102aab644050bb95361cc78f4e4b4afac0ba6c6df02f1bf027f2d09a"
+  "hash": "e2a85c405129410f9e0fe4a28daa6f049174c9b15a77fd73b864814d0b90a0a2"
 }

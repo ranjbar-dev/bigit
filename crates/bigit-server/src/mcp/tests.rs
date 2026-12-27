@@ -157,6 +157,10 @@ async fn tokens_are_managed_by_their_owner_in_sudo_mode(pool: PgPool) {
     }
     let (_, v) = rest(&pool, "GET", "/user/mcp", &owner, Value::Null).await;
     assert_eq!(v["tokens"][0]["allowed_ips"], json!(["203.0.113.7/32"]));
+    assert_eq!(
+        v["tokens"][0]["access"],
+        json!({"project_ids":null,"group_ids":null})
+    );
     assert!(!v.to_string().contains(&raw), "the token is shown once");
     assert_eq!(rest(&pool, "PUT", &one, &owner, change).await.0, 204);
     let (_, v) = rest(&pool, "GET", "/user/mcp", &owner, Value::Null).await;
@@ -278,6 +282,124 @@ async fn the_endpoint_checks_every_request(pool: PgPool) {
         sqlx::raw_sql(change).execute(&pool).await.unwrap();
         assert_eq!(post(&pool, &raw, HOME, &[], &list).await.0, 401, "{change}");
     }
+}
+
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn selections_limit_lists_paths_ids_writes_and_search(pool: PgPool) {
+    let owner = signed_in(&pool, false, true).await;
+    let other = signed_in(&pool, false, true).await;
+    let mut projects = vec![];
+    let mut groups = vec![];
+    for path in ["first", "second", "third"] {
+        let group = ns::create_group(&pool, owner.user_id, None, path.into(), path)
+            .await
+            .unwrap();
+        groups.push(group.id);
+        let project = ns::create_project(
+            &pool,
+            owner.user_id,
+            group,
+            "App".into(),
+            "app",
+            "private".into(),
+        )
+        .await
+        .unwrap();
+        projects.push(project.id);
+    }
+    let base = json!({"name":"Limited","permissions":["projects:read","variables:read","variables:write","issues:write","issues:read"],"allowed_ips":[HOME]});
+    let mut input = base.clone();
+    let selection = json!({"project_ids":[projects[2]], "group_ids":[groups[1]]});
+    input["access"] = selection.clone();
+    assert_eq!(
+        rest(&pool, "POST", "/user/mcp/tokens", &other, input.clone())
+            .await
+            .0,
+        404
+    );
+    let (status, issued) = rest(&pool, "POST", "/user/mcp/tokens", &owner, input.clone()).await;
+    assert_eq!(status, 200, "{issued}");
+    let raw = issued["token"].as_str().unwrap();
+    let path = format!("/user/mcp/tokens/{}", issued["id"]);
+    // Older clients editing unrelated fields must not reset the saved selection.
+    assert_eq!(rest(&pool, "PUT", &path, &owner, base).await.0, 204);
+    let (_, settings) = rest(&pool, "GET", "/user/mcp", &owner, Value::Null).await;
+    assert_eq!(settings["tokens"][0]["access"], selection);
+    for (name, id) in [("list_projects", projects[2]), ("list_groups", groups[1])] {
+        let (text, failed) = tool(&pool, raw, name, json!({"per_page":1})).await;
+        assert!(!failed, "{text}");
+        let rows: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(rows[0]["id"], id, "{text}");
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+    }
+    for (name, args) in [
+        ("get_project", json!({"project":"second/app"})),
+        (
+            "create_issue",
+            json!({"project":projects[0],"title":"Blocked"}),
+        ),
+        ("list_group_variables", json!({"group":groups[2]})),
+        (
+            "delete_group_variable",
+            json!({"group":"third","key":"SHARED"}),
+        ),
+        (
+            "search_issues",
+            json!({"search":"needle","project_id":"second/app"}),
+        ),
+    ] {
+        let (text, failed) = tool(&pool, raw, name, args).await;
+        assert!(failed && text.starts_with("404"), "{name}: {text}");
+    }
+    for (name, args) in [
+        ("get_project", json!({"project":"third/app"})),
+        ("get_project", json!({"project":projects[2]})),
+        ("list_group_variables", json!({"group":"second"})),
+        (
+            "create_issue",
+            json!({"project":"third/app","title":"Allowed"}),
+        ),
+    ] {
+        let (text, failed) = tool(&pool, raw, name, args).await;
+        assert!(!failed, "{name}: {text}");
+    }
+    use bigit_db::labels::{self, Owner};
+    for (scope, title) in [
+        (Owner::Group(groups[2]), "Inherited"),
+        (Owner::Project(projects[2]), "Local"),
+    ] {
+        labels::create(&pool, scope, title, "#123456", "")
+            .await
+            .unwrap();
+    }
+    let (text, failed) = tool(&pool, raw, "list_labels", json!({"project":projects[2]})).await;
+    assert!(
+        !failed && text.contains("Local") && !text.contains("Inherited"),
+        "{text}"
+    );
+    input["access"] = json!({"project_ids":[],"group_ids":[]});
+    assert_eq!(
+        rest(&pool, "PUT", &path, &owner, input.clone()).await.0,
+        204
+    );
+    for name in ["list_projects", "list_groups"] {
+        assert_eq!(
+            tool(&pool, raw, name, json!({})).await,
+            ("[]".into(), false)
+        );
+    }
+    assert!(
+        tool(&pool, raw, "get_project", json!({"project":projects[2]}))
+            .await
+            .1
+    );
+    input["access"] = json!({"project_ids":null,"group_ids":null});
+    assert_eq!(rest(&pool, "PUT", &path, &owner, input).await.0, 204);
+    assert!(
+        !tool(&pool, raw, "get_project", json!({"project":projects[0]}))
+            .await
+            .1
+    );
 }
 
 #[sqlx::test(migrations = "../bigit-db/migrations")]
@@ -534,6 +656,14 @@ async fn ci_variables_are_managed_without_showing_values(pool: PgPool) {
     .await;
     assert!(text.contains("SHARED"), "{text}");
     answers.push_str(&text);
+    let restricted = json!({"name":"Only the project","permissions":variables,"allowed_ips":[HOME],
+        "access":{"project_ids":[id],"group_ids":[]}});
+    let (_, issued) = rest(&pool, "POST", "/user/mcp/tokens", &boss, restricted).await;
+    let raw = issued["token"].as_str().unwrap();
+    assert_eq!(
+        tool(&pool, raw, "list_inherited_variables", list.clone()).await,
+        ("[]".into(), false)
+    );
     assert!(!answers.contains("hunter2") && !answers.contains("\"value"));
     let audited =
         sqlx::query_scalar!(r#"SELECT string_agg(details::text,' ') AS "all!" FROM audit_events"#)

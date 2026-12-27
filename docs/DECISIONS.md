@@ -960,3 +960,8 @@ The admin runner list counts all running assignments, including jobs finishing c
   - A waiting message is kept by the open page, not by the server: a message that starts by itself hours later, on a changed branch, would surprise people.
   - Deleting a chat empties its tasks instead of removing them, so nobody can reset a quota by deleting chats.
 - **Consequences:** the operator needs a wildcard DNS record, and the host-specific `Caddyfile.private` has to get the new block. What people type into a preview passes through the server. A preview host is same-site with BGit, so `SameSite` cookies do not protect BGit against a hostile site shown there; the CSRF token, the `Origin` check and `frame-ancestors` do. The site sees the server's address instead of the visitor's.
+
+## 2026-12-27 - Project and group access for MCP tokens
+- **Context.** The owner wants to limit each AI client to specific projects and groups while retaining all access by default. The fine-grained personal access token flow in GitLab separates resource choices from permissions.
+- **Decision.** Use independent project and group ID lists. Null includes future resources, and an empty list grants none. A selected group never overrides the project selection or selects a subgroup. Current role checks still apply. Older updates without a selection preserve the saved limits.
+- **Consequences.** A rename keeps the selection. MCP lists and searches respect it before pagination. Group variables are still inherited by projects, so a permitted change to a group variable can affect projects outside the selection.

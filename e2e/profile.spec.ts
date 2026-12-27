@@ -445,6 +445,36 @@ test("the notification level persists after a reload", async () => {
   expect(level).toBe("watch");
 });
 
+test("MCP project and group access defaults to all and persists independently", async () => {
+  await page.goto("/-/profile/mcp");
+  await submit(page, "Add new token");
+  await interactive(page, "Create token");
+  const projects = field(page, "All projects");
+  const groups = field(page, "All groups");
+  await expect(projects).toBeChecked();
+  await expect(groups).toBeChecked();
+  await projects.uncheck();
+  await field(page, "Token name").fill("Scoped client");
+  await reauthenticate(page, "MCP token setup", owner.password);
+  await confidential("MCP token creation", async () => {
+    await submit(page, "Create token");
+    await submit(page, "Done");
+  });
+  await expect(page.getByText("0 projects · All groups")).toBeVisible();
+  await submit(page, "Edit Scoped client");
+  await projects.check();
+  await groups.uncheck();
+  await submit(page, "Save changes");
+  await expect(page.getByText("All projects · 0 groups")).toBeVisible();
+  await page.reload();
+  await submit(page, "Edit Scoped client");
+  await expect(projects).toBeChecked();
+  await expect(groups).not.toBeChecked();
+  await submit(page, "Revoke Scoped client");
+  await submit(page, "Revoke token");
+  await expect(page.getByText("No MCP tokens yet.")).toBeVisible();
+});
+
 let laptop: { context: BrowserContext; page: Page };
 
 test("a dark theme is stored and painted first on a new device", async ({

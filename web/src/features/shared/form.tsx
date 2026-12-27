@@ -296,6 +296,7 @@ export function Retry({
       {heading && <h1 className="text-lg font-semibold">{heading}</h1>}
       <Alert>{describeFailure(error)}</Alert>
       <Button
+        type="button"
         variant="outline"
         onClick={() => {
           void refetch();
