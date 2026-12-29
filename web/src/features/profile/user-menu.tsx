@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { CircleHelp, Keyboard, LogOut, Wrench } from "lucide-react";
+import { CircleHelp, Keyboard, LogOut, UserRound, Wrench } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Models } from "@/lib/api/client";
 import { UserAvatar } from "./avatar";
+import { profileHref } from "@/features/people/model";
 import { profileLinks } from "./links";
 
 export function UserMenu({
@@ -45,6 +46,14 @@ export function UserMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
+          {!user.enrollment_required && (
+            <DropdownMenuItem asChild>
+              <Link href={profileHref(user.username)}>
+                <UserRound aria-hidden="true" />
+                Your profile
+              </Link>
+            </DropdownMenuItem>
+          )}
           {links.map(({ href, menu, icon: Icon }) => (
             <DropdownMenuItem key={href} asChild>
               <Link href={href}>

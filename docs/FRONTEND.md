@@ -87,6 +87,7 @@ The sidebar is defined in `web/src/features/shell/nav.ts` (`buildNav`: pure, uni
 | Project | Project overview, AI chat (when AI assist is on; Reporter+) | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones, Wiki · **Code**: Merge requests, Repository, Branches, Commits, Tags, Compare revisions, Snippets · **Build**: Pipelines, Pipeline editor, Pipeline schedules, AI tasks · **Deploy**: Releases, Container registry, Package registry · **Settings**: General, Webhooks, Access tokens, Repository, Merge requests, CI/CD, Packages and registries, Mirroring repositories, AI · then **Your work** and, for administrators, **Admin area**. Wiki and Snippets are left out while the project turns them off. |
 | Group | Group overview | **Manage**: Members, Labels · **Plan**: Issues, Issue boards, Milestones · **Code**: Merge requests · **Settings**: General (Owner), Webhooks, CI/CD, Packages and registries · Your work · Admin area |
 | Admin area (`/-/admin`) | – | **Overview**: Users · **CI/CD**: Runners, CI/CD variables · **Monitoring**: Audit events · **Settings**: General, Network, Registry, AI · Your work |
+| User profile (`/<username>`, `/users/<username>/…`) | The person, Activity, Groups, Contributed projects, Personal projects, Snippets | Your work · Admin area |
 | User settings (`/-/profile`) | – | **Profile**: Profile, Account, Preferences, Notifications · **Access**: Password, Access tokens, SSH keys, GPG keys, Security, Active sessions · Your work · Admin area. Below `md` the page also shows its own "User settings" strip. |
 | Everything else | Projects, Groups, To-Do List | Admin area |
 
@@ -112,6 +113,10 @@ BGit must feel immediately familiar to anyone who has used self-hosted GitLab, w
 
 ```
 /                                   → dashboard (your projects, MRs to review, assigned issues, to-dos)
+/[?tab=personal|member|inactive]    → project list (All / Personal / Member / Inactive tabs with counts, name filter)
+/<username>                        → user profile: contribution calendar and latest activity (a path of one segment
+                                     that is no group)
+/users/<username>/activity|groups|contributed|projects|snippets
 /dashboard/todos[?state=done]       → to-do list (To Do / Done tabs)
 /login, /login/2fa, /invite/[token], /password/reset
 /explore                            → projects, groups
@@ -252,7 +257,7 @@ The path resolver uses `GET /api/v1/resolve?path=` to decide between group and p
 ## Showing users
 
 Every place that shows another person shows their avatar (GitLab does the same), through the shared component in `web/src/features/shared/avatar.tsx`; feature code never builds its own avatar markup.
-- `UserAvatar` (image or fallback), `UserLink` (avatar and name, a link only when given `href`: BGit has no user profile page yet), `UserHandle` (avatar and `@username` for "by @user" lines), `AvatarStack` (overlapping avatars with "+N" for assignees, reviewers and participants) and `GitAuthor` (a commit's Git name with the matched account's avatar, or initials).
+- `UserAvatar` (image or fallback), `UserLink` (avatar and name, linked to the profile unless the account is gone), `UserHandle` (avatar and `@username` for "by @user" lines), `AvatarStack` (overlapping avatars with "+N" for assignees, reviewers and participants) and `GitAuthor` (a commit's Git name with the matched account's avatar, or initials).
 - Sizes: 16 inline in text ("by …", system notes, search hits), 20 in list rows and tables, 24 in stacks and sidebars, 32 for comment authors, members and to-dos, 40 in the avatar menu, 96 on the profile page. Only 16, 20, 24, 32, 40, 64 and 96 are allowed.
 - Images come only from `/-/avatars/:id` on this origin (`avatarSource` drops anything else). No Gravatar or other third-party avatar host, ever (SECURITY.md, CSP `img-src 'self'`). Without an image, or when it fails to load (anonymous viewers get 401), initials render on a colour derived from the user ID (or the Git name), with no request. Deleted users show a ghost, bots a small bot badge.
 - Animated avatars play at 32 px and above; at 24 px and below, and for `prefers-reduced-motion: reduce` (a `<picture>` source, no script), the server's PNG still (`?still=1`) is shown.

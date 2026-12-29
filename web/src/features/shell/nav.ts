@@ -11,6 +11,7 @@ import {
   GitCommitHorizontal,
   GitCompare,
   GitMerge,
+  History,
   KeyRound,
   ListTodo,
   LogIn,
@@ -18,6 +19,7 @@ import {
   Milestone,
   Package,
   Rocket,
+  Scissors,
   ScrollText,
   Send,
   Server,
@@ -43,6 +45,7 @@ import {
   groupContentLinks,
 } from "@/features/content/routes";
 import { profileLinks } from "@/features/profile/links";
+import { profileHref, TABS, type Tab } from "@/features/people/model";
 import * as feA from "@/features/search/navigation";
 
 /** One sidebar destination. */
@@ -73,7 +76,7 @@ export type NavSection = {
 };
 
 export type NavContext =
-  "project" | "group" | "admin" | "profile" | "dashboard" | "entry";
+  "project" | "group" | "person" | "admin" | "profile" | "dashboard" | "entry";
 
 /** The sidebar of one context: entries always shown, then the sections. */
 export type NavModel = {
@@ -94,6 +97,8 @@ export type NavInput = {
   user?: User;
   project?: Project;
   group?: Group;
+  /** The person whose profile the page shows. */
+  person?: Pick<Models["UserProfile"], "username" | "name">;
   /** Issues are disabled or hidden from the viewer. */
   issuesHidden?: boolean;
   /** Merge requests are disabled or hidden from the viewer. */
@@ -406,6 +411,14 @@ function groupSections(group: Group): NavSection[] {
   ]);
 }
 
+const PERSON_ICONS: Record<Tab, LucideIcon> = {
+  activity: History,
+  groups: Users,
+  contributed: FolderGit2,
+  projects: Folders,
+  snippets: Scissors,
+};
+
 const YOUR_WORK: NavLink[] = [
   { href: "/", label: "Projects", icon: Folders },
   { href: "/explore", label: "Groups", icon: Users },
@@ -582,6 +595,7 @@ export function navContext(input: NavInput): NavContext {
   if (!input.user) return "entry";
   if (input.project) return "project";
   if (input.group) return "group";
+  if (input.person) return "person";
   if (input.pathname.startsWith("/-/admin")) return "admin";
   if (input.pathname.startsWith("/-/profile")) return "profile";
   return "dashboard";
@@ -589,7 +603,7 @@ export function navContext(input: NavInput): NavContext {
 
 /** The sidebar for the current page and viewer. */
 export function buildNav(input: NavInput): NavModel {
-  const { user, project, group } = input;
+  const { user, project, group, person } = input;
   if (!user) {
     return {
       context: "entry",
@@ -655,6 +669,27 @@ export function buildNav(input: NavInput): NavModel {
             ]
           : [],
         sections: [...(group ? groupSections(group) : []), yourWork, ...admin],
+      };
+    case "person":
+      return {
+        context,
+        pinned: person
+          ? [
+              {
+                label: person.name,
+                command: "Profile overview",
+                href: profileHref(person.username),
+                icon: UserRound,
+              },
+              ...TABS.map((tab) => ({
+                label: tab.label,
+                command: person.name + " · " + tab.label,
+                href: profileHref(person.username, tab.key),
+                icon: PERSON_ICONS[tab.key],
+              })),
+            ]
+          : [],
+        sections: [yourWork, ...admin],
       };
     case "admin":
       return {

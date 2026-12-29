@@ -368,7 +368,7 @@ export function UserEdit({ username }: { username: string }) {
         </Field>
         <Field
           label="Username"
-          hint="The personal namespace follows the username. Links to the old username stop working."
+          hint="The personal namespace follows the username. Links to the old username stop working. Someone with personal projects keeps their username."
         >
           <Input
             name="username"

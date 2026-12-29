@@ -1,15 +1,13 @@
 "use client";
-import {
-  AvatarStack,
-  EntityAvatar,
-  UserAvatar,
-} from "@/features/shared/avatar";
+import { EntityAvatar, UserAvatar } from "@/features/shared/avatar";
 import { NotFound } from "@/features/issues/components";
 import dynamic from "next/dynamic";
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useId, Suspense } from "react";
 import { useAccount } from "@/features/auth/account";
 import { Settings } from "./settings";
-import { GroupChildren } from "./group_children";
+import { GroupChildren, useDebounced } from "./group_children";
+import { ResourceList, roles, type Resource } from "./list";
+import { NamespaceSelect, ownNamespace } from "./namespace_select";
 import { projectSchema, id } from "./validation";
 import { planningRoute } from "@/features/issues/model";
 import { mergeRequestRoute } from "@/features/merge_requests/model";
@@ -21,7 +19,7 @@ import { contentRoute } from "@/features/content/routes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pickerInvalidations, type PickerUser } from "@/features/users/queries";
 import { UserPicker } from "@/features/users/user-picker";
-import { ChevronRight, FolderPlus, Lock, Plus, Users } from "lucide-react";
+import { ChevronRight, FolderPlus, Plus, SearchX, Users } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 import { api, ApiFailure, read, complete, type Models } from "@/lib/api/client";
@@ -32,6 +30,9 @@ import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
 import { SettingsPage } from "@/features/shared/settings";
 import { titlePath, usePageTitle } from "@/features/shared/title";
+import { profileHref } from "@/features/people/model";
+import { useFormat } from "@/features/shared/format";
+import { cn } from "@/lib/utils";
 
 const Repository = dynamic(
   () =>
@@ -110,12 +111,16 @@ const GroupGeneralSettings = dynamic(
     import("./group_settings").then((module) => module.GroupGeneralSettings),
   { loading: () => <Loading variant="page" /> },
 );
+const UserProfile = dynamic(
+  () =>
+    import("@/features/people/profile").then((module) => module.UserProfile),
+  { loading: () => <Loading variant="page" /> },
+);
 const ContentPages = dynamic(
   () =>
     import("@/features/content/pages").then((module) => module.ContentPages),
   { loading: () => <Loading variant="page" /> },
 );
-type Resource = Models["Project"] | Models["Group"];
 type Kind = "project" | "group";
 const newRoute = { project: "/projects/new", group: "/groups/new" };
 const initialization = projectSchema.extend({
@@ -140,81 +145,100 @@ const membership = z.object({
     .pipe(z.coerce.number<string>().int().positive()),
   access_level: z.coerce.number().pipe(z.literal([10, 20, 30, 40, 50])),
 });
-const roles = new Map([
-  [10, "Guest"],
-  [20, "Reporter"],
-  [30, "Developer"],
-  [40, "Maintainer"],
-  [50, "Owner"],
-]);
+const TABS = [
+  { key: "all", label: "All", query: {} },
+  {
+    key: "personal",
+    label: "Personal",
+    query: { personal: true, archived: false },
+  },
+  {
+    key: "member",
+    label: "Member",
+    query: { membership: true, archived: false },
+  },
+  {
+    key: "inactive",
+    label: "Inactive",
+    query: { membership: true, archived: true },
+  },
+] as const;
+const EMPTY = {
+  all: "Create a project of your own or in a group, or ask a team member to grant access.",
+  personal: "Projects in your own namespace appear here.",
+  member: "Projects you are a member of appear here.",
+  inactive: "Archived projects appear here.",
+};
 
-function ResourceList({ items }: { items: Resource[] }) {
+/** The tabs and the filter above the project list (GitLab: Your work > Projects). */
+function ProjectTabs({ current }: { current: string }) {
+  const format = useFormat();
+  const counts = useQuery({
+    queryKey: ["project", "list", "counts"],
+    queryFn: () => read(api.GET("/api/v1/projects/counts")),
+  });
   return (
-    <Panel className="p-0 sm:p-0">
-      <ul className="divide-y divide-line">
-        {items.map((item) => {
-          return (
-            <li key={item.id}>
-              <Link
-                href={"/" + item.full_path}
-                className="flex items-center gap-4 rounded-lg p-4 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <EntityAvatar
-                  entity={item}
-                  kind={"visibility" in item ? "project" : "group"}
-                  size={40}
-                />
-                <div className="grid min-w-0 flex-1 gap-0.5">
-                  <strong className="font-semibold wrap-anywhere">
-                    {item.name}
-                  </strong>
-                  <span className="text-xs text-muted wrap-anywhere">
-                    {item.full_path}
-                  </span>
-                </div>
-                {"archived" in item && item.archived && (
-                  <span className="text-xs text-muted">Archived</span>
-                )}
-                {item.members && (
-                  <AvatarStack
-                    users={item.members.users}
-                    total={item.members.count}
-                    max={4}
-                    label={"Members of " + item.name}
-                    className="hidden sm:flex"
-                  />
-                )}
-                {"visibility" in item && (
-                  <span className="flex items-center gap-1 text-xs text-muted capitalize">
-                    {item.visibility === "private" && <Lock size={13} />}
-                    {item.visibility}
-                  </span>
-                )}
-                <ChevronRight className="text-muted" size={16} />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </Panel>
+    <nav
+      aria-label="Project lists"
+      className="flex min-w-0 gap-1 overflow-x-auto border-b border-line"
+    >
+      {TABS.map((tab) => (
+        <Link
+          key={tab.key}
+          href={tab.key === "all" ? "/" : "/?tab=" + tab.key}
+          aria-current={tab.key === current ? "page" : undefined}
+          className={cn(
+            "flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 font-medium",
+            tab.key === current
+              ? "border-accent"
+              : "border-transparent text-muted hover:text-zinc-950 dark:hover:text-zinc-50",
+          )}
+        >
+          {tab.label}
+          <span className="min-w-6 rounded-full bg-zinc-200/70 px-1.5 text-center text-xs leading-5 text-zinc-700 tabular-nums dark:bg-zinc-800 dark:text-zinc-300">
+            {counts.data ? format.number(counts.data[tab.key]) : "–"}
+          </span>
+        </Link>
+      ))}
+    </nav>
   );
 }
-export function Dashboard({ kind }: { kind: Kind }) {
+
+export function Dashboard({ kind, tab }: { kind: Kind; tab?: string }) {
   const isGroup = kind === "group";
-  usePageTitle(isGroup ? "Explore groups" : "Projects");
-  const data = usePages<Resource>([kind, "list"], (query) =>
-    api.GET(isGroup ? "/api/v1/groups" : "/api/v1/projects", {
-      params: { query },
-    }),
+  const current = TABS.find((item) => item.key === tab) ?? TABS[0];
+  usePageTitle(
+    isGroup
+      ? "Explore groups"
+      : current.key === "all"
+        ? "Projects"
+        : current.label + " projects",
   );
-  const create = (
-    <Button asChild>
-      <Link href={newRoute[kind]}>
-        <Plus />
-        New {kind}
-      </Link>
-    </Button>
+  const own = ownNamespace(useAccount().data);
+  const searchId = useId();
+  const [text, setText] = useState("");
+  const search = useDebounced(isGroup ? "" : text.trim());
+  const data = usePages<Resource>(
+    isGroup ? [kind, "list"] : [kind, "list", current.key, search],
+    (query) =>
+      isGroup
+        ? api.GET("/api/v1/groups", { params: { query } })
+        : api.GET("/api/v1/projects", {
+            params: {
+              query: {
+                ...query,
+                ...current.query,
+                search: search || undefined,
+              },
+            },
+          }),
+    { scope: isGroup ? 2 : 3 },
   );
+  const personal = !isGroup && current.key === "personal";
+  const createHref =
+    personal && own
+      ? newRoute.project + "?namespace=" + String(own.id)
+      : newRoute[kind];
   return (
     <Section
       title={isGroup ? "Groups" : "Projects"}
@@ -230,31 +254,75 @@ export function Dashboard({ kind }: { kind: Kind }) {
               Restore {kind}
             </Link>
           </Button>
-          {create}
+          <Button asChild>
+            <Link href={createHref}>
+              <Plus />
+              New {kind}
+            </Link>
+          </Button>
         </div>
       }
     >
+      {!isGroup && (
+        <div className="grid min-w-0 gap-4">
+          <ProjectTabs current={current.key} />
+          <div>
+            <label htmlFor={searchId} className="sr-only">
+              Filter projects by name
+            </label>
+            <Input
+              id={searchId}
+              type="search"
+              value={text}
+              maxLength={255}
+              placeholder="Filter by name"
+              autoComplete="off"
+              className="sm:max-w-md"
+              onChange={(event) => {
+                setText(event.target.value);
+              }}
+            />
+          </div>
+        </div>
+      )}
       {data.isPending ? (
         <Loading variant="page" />
       ) : data.isError ? (
         <Retry error={data.error} refetch={data.refetch} />
       ) : data.items.length ? (
-        <>
+        <div
+          className="grid min-w-0 justify-items-start gap-4 *:first:w-full"
+          aria-busy={data.isPlaceholderData}
+        >
           <ResourceList items={data.items} />
           <LoadMore list={data} />
-        </>
+        </div>
+      ) : search ? (
+        <Panel className="grid justify-items-center gap-3 py-14 text-center">
+          <SearchX aria-hidden className="text-muted" size={32} />
+          <h2 className="text-lg font-semibold">No results found</h2>
+          <p className="text-muted">Edit your filter and try again.</p>
+        </Panel>
       ) : (
         <Panel className="grid justify-items-center gap-3 py-14 text-center sm:py-16">
           <FolderPlus className="text-accent" size={36} />
-          <h2 className="text-lg font-semibold">No {kind}s yet</h2>
+          <h2 className="text-lg font-semibold">
+            {personal
+              ? "No personal projects yet"
+              : !isGroup && current.key === "inactive"
+                ? "No inactive projects"
+                : "No " + kind + "s yet"}
+          </h2>
           <p className="max-w-sm text-muted">
             {isGroup
               ? "Create a group to bring your team and projects together."
-              : "Create a project in a group or ask a team member to grant access."}
+              : EMPTY[current.key]}
           </p>
-          <Button asChild variant="outline">
-            <Link href="/groups/new">Create a group</Link>
-          </Button>
+          {(isGroup || current.key !== "inactive") && (
+            <Button asChild variant="outline">
+              <Link href={createHref}>Create a {kind}</Link>
+            </Button>
+          )}
         </Panel>
       )}
     </Section>
@@ -273,6 +341,7 @@ export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
       group.access_level >= 40 &&
       (!isGroup || group.full_path.split("/").length < 10),
   );
+  const own = isGroup ? undefined : ownNamespace(user.data);
   const title = isGroup ? "Group" : "Project";
   return (
     <Section
@@ -283,11 +352,11 @@ export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
           : "Choose where this project belongs and who can see it."
       }
     >
-      {list.isPending ? (
+      {list.isPending || (!isGroup && user.isPending) ? (
         <Loading variant="page" />
       ) : list.isError ? (
         <Retry error={list.error} refetch={list.refetch} />
-      ) : !isGroup && !available.length ? (
+      ) : !isGroup && !own && !available.length ? (
         <Panel className="grid max-w-xl justify-items-start gap-4">
           <LoadMore list={list} />
           <p>Create a group before starting your first project.</p>
@@ -318,23 +387,22 @@ export function Create({ kind, parent }: { kind: Kind; parent?: string }) {
               <Input name="name" autoComplete="off" required maxLength={128} />
             </Field>
             <Field label={isGroup ? "Parent group" : "Project namespace"}>
-              <Select
-                name={isGroup ? "parent_id" : "namespace_id"}
-                defaultValue={parent ?? ""}
-                required={!isGroup}
-              >
-                <option value="" disabled={!isGroup}>
-                  {isGroup ? "No parent group" : "Select a group"}
-                </option>
-                {available.map((group) => (
-                  <option
-                    key={group.id}
-                    value={isGroup ? group.id : group.namespace_id}
-                  >
-                    {group.full_path}
-                  </option>
-                ))}
-              </Select>
+              {isGroup ? (
+                <Select name="parent_id" defaultValue={parent ?? ""}>
+                  <option value="">No parent group</option>
+                  {available.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.full_path}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <NamespaceSelect
+                  own={own}
+                  groups={available}
+                  defaultValue={parent}
+                />
+              )}
             </Field>
             <LoadMore list={list} />
             <Field
@@ -476,9 +544,13 @@ function Members({ item }: { item: Resource }) {
   const ownerCount = list.items.filter(
     (member) => member.access_level === 50,
   ).length;
+  // The person whose namespace holds the project always owns it.
+  const [namespace, ...nested] = item.full_path.split("/");
+  const personalOwner = isGroup || nested.length !== 1 ? undefined : namespace;
   function canChange(member: Models["Member"]) {
     return (
       canAdd &&
+      member.username.toLowerCase() !== personalOwner &&
       user.data &&
       member.user_id !== user.data.id &&
       (member.access_level !== 50 || ownerCount > 1)
@@ -550,9 +622,12 @@ function Members({ item }: { item: Resource }) {
                     size={32}
                   />
                   <span className="grid min-w-0">
-                    <span className="font-medium wrap-anywhere">
+                    <Link
+                      href={profileHref(member.username)}
+                      className="font-medium wrap-anywhere hover:underline"
+                    >
                       {member.name}
-                    </span>
+                    </Link>
                     <span className="text-xs text-muted wrap-anywhere">
                       @{member.username}
                     </span>
@@ -664,10 +739,7 @@ function Members({ item }: { item: Resource }) {
                 there.
               </p>
             </div>
-            <ul
-              className="divide-y divide-line"
-              aria-label="Inherited members"
-            >
+            <ul className="divide-y divide-line" aria-label="Inherited members">
               {inherited.items.map((member) => (
                 <li
                   className="flex flex-wrap items-center gap-3 p-4"
@@ -679,9 +751,12 @@ function Members({ item }: { item: Resource }) {
                       size={32}
                     />
                     <span className="grid min-w-0">
-                      <span className="font-medium wrap-anywhere">
+                      <Link
+                        href={profileHref(member.username)}
+                        className="font-medium wrap-anywhere hover:underline"
+                      >
                         {member.name}
-                      </span>
+                      </Link>
                       <span className="text-xs text-muted wrap-anywhere">
                         @{member.username} · Inherited from{" "}
                         <Link
@@ -735,6 +810,16 @@ export function Overview({
       location.replace("/" + canonical + suffix);
   }, [canonical, path, suffix]);
   if (result.isPending) return <Loading variant="page" />;
+  // One segment that is no group is a person's namespace: their profile. It
+  // tells a missing account from an existing one itself.
+  if (
+    result.isError &&
+    result.error instanceof ApiFailure &&
+    result.error.status === 404 &&
+    !path.includes("/") &&
+    !route.length
+  )
+    return <UserProfile username={path} />;
   if (result.isError)
     // A project or group the user may not see reads like a missing one.
     return result.error instanceof ApiFailure && result.error.status === 404 ? (

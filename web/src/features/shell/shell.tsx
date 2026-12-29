@@ -49,6 +49,7 @@ import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import * as feA from "@/features/search/navigation";
 import { UserMenu } from "@/features/profile/user-menu";
+import { peopleKeys, profileUsername } from "@/features/people/model";
 import { profileLinks } from "@/features/profile/links";
 import {
   ShortcutsProvider,
@@ -162,6 +163,11 @@ function Workspace({ children }: { children: ReactNode }) {
     queryKey: ["resource", resourcePath],
     queryFn: skipToken,
   });
+  const username = profileUsername(pathname);
+  const { data: person } = useQuery<Models["UserProfile"]>({
+    queryKey: peopleKeys.profile(username ?? ""),
+    queryFn: skipToken,
+  });
   useEffect(() => {
     // Ctrl/⌘ K works everywhere, even while typing; the other shortcuts
     // live in the shortcuts registry (features/shortcuts).
@@ -251,6 +257,7 @@ function Workspace({ children }: { children: ReactNode }) {
     user,
     project,
     group,
+    person: username ? person : undefined,
     issuesHidden,
     mrsHidden: !canReadMrs || mrsHidden,
     aiEnabled: !!aiSettings.data?.enabled,

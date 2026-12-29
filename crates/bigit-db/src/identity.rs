@@ -18,6 +18,8 @@ pub struct Account {
     pub name: String,
     pub is_admin: bool,
     pub totp_enabled: bool,
+    /// The personal namespace (`/<username>`).
+    pub namespace_id: Option<i64>,
 }
 pub struct Credentials {
     pub has_passkey: bool,
@@ -95,7 +97,7 @@ pub(crate) async fn notify(db: &mut PgConnection, id: i64, event: &str) -> Resul
 
 pub async fn account(pool: &PgPool, id: i64) -> Result<Account> {
     sqlx::query_as!(Account,r#"SELECT id,username::text AS "username!",email::text AS "email!",name,is_admin,avatar_path,theme,locale,
-      (totp_enabled_at IS NOT NULL) AS "totp_enabled!",enrollment_due(id) AS "enrollment_required!",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS "default_visibility!" FROM users WHERE id=$1 AND state<>'blocked'"#,id).fetch_one(pool).await
+      (totp_enabled_at IS NOT NULL) AS "totp_enabled!",enrollment_due(id) AS "enrollment_required!",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS "default_visibility!",(SELECT n.id FROM namespaces n WHERE n.kind='user' AND n.owner_user_id=users.id) AS namespace_id FROM users WHERE id=$1 AND state<>'blocked'"#,id).fetch_one(pool).await
 }
 
 pub async fn invite(
@@ -109,7 +111,7 @@ pub async fn invite(
 ) -> Result<Account> {
     let mut tx = pool.begin().await?;
     let account=sqlx::query_as!(Account,r#"INSERT INTO users(username,email,name,is_admin) VALUES ($1::text,$2::text,$3,$4)
-    RETURNING id,username::text as "username!",email::text as "email!",name,is_admin,avatar_path,theme,locale,false as "totp_enabled!",false as "enrollment_required!",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS "default_visibility!""#,username,email,name,actor.is_none()).fetch_one(&mut *tx).await?;
+    RETURNING id,username::text as "username!",email::text as "email!",name,is_admin,avatar_path,theme,locale,false as "totp_enabled!",false as "enrollment_required!",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS "default_visibility!",NULL::bigint AS namespace_id"#,username,email,name,actor.is_none()).fetch_one(&mut *tx).await?;
     sqlx::query!("INSERT INTO namespaces(kind,path,full_path,owner_user_id,depth) VALUES('user',lower($1::text),lower($1::text),$2,1)",username,account.id).execute(&mut *tx).await?;
     let invite=sqlx::query!("INSERT INTO invitations(email,invited_by,target_type,target_id,token_hash,expires_at) VALUES ($1::text,$2,'user',$3,$4,now()+interval '24 hours') RETURNING id",email,actor,account.id,token_hash).fetch_one(&mut *tx).await?;
     if let Some(nonce) = nonce {

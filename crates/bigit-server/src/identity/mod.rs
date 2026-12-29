@@ -516,6 +516,7 @@ fn user(row: db::Account) -> User {
         totp_enabled: row.totp_enabled,
         enrollment_required: row.enrollment_required,
         default_visibility: row.default_visibility,
+        namespace_id: row.namespace_id,
     }
 }
 

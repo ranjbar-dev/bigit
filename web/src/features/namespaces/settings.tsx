@@ -15,6 +15,8 @@ import { navigate } from "@/features/shared/navigate";
 import { SettingsBlock, SettingsPage } from "@/features/shared/settings";
 import { usePageTitle } from "@/features/shared/title";
 import { CopyField } from "@/features/content/ui";
+import { useAccount } from "@/features/auth/account";
+import { NamespaceSelect, ownNamespace } from "./namespace_select";
 import { conflict, id, projectSchema, slug } from "./validation";
 import { ProjectFeatures } from "./features";
 import { AvatarSetting } from "./avatar_setting";
@@ -322,6 +324,7 @@ function ChangePath({ project }: { project: Project }) {
 }
 
 function Transfer({ project }: { project: Project }) {
+  const personal = ownNamespace(useAccount().data);
   const groups = usePages<Models["Group"]>(["group", "list"], (query) =>
     api.GET("/api/v1/groups", { params: { query } }),
   );
@@ -333,14 +336,16 @@ function Transfer({ project }: { project: Project }) {
       group.namespace_id !== project.namespace_id &&
       group.access_level === OWNER,
   );
+  const own = personal?.id === project.namespace_id ? undefined : personal;
   return (
     <div className="grid max-w-2xl gap-4">
       <h3 className="font-semibold">Transfer project</h3>
       <p className="text-sm text-muted">
-        Moving the project changes its URL and inherited access. Members of the
-        destination group will inherit access.
+        Moving the project changes its URL and inherited access. Members of a
+        destination group will inherit access; in your personal namespace only
+        direct members keep theirs.
       </p>
-      {options.length ? (
+      {own || options.length ? (
         <Form
           label="Transfer project"
           submit="Transfer project"
@@ -359,22 +364,13 @@ function Transfer({ project }: { project: Project }) {
             navigate("/" + moved.full_path);
           }}
         >
-          <Field label="Destination group">
-            <Select name="namespace_id" defaultValue="" required>
-              <option disabled value="">
-                Choose a group
-              </option>
-              {options.map((group) => (
-                <option key={group.id} value={group.namespace_id}>
-                  {group.full_path}
-                </option>
-              ))}
-            </Select>
+          <Field label="Destination namespace">
+            <NamespaceSelect own={own} groups={options} />
           </Field>
           <ConfirmPath project={project} />
         </Form>
       ) : (
-        <p>No other eligible groups found.</p>
+        <p>No other eligible namespaces found.</p>
       )}
       <LoadMore list={groups} />
     </div>

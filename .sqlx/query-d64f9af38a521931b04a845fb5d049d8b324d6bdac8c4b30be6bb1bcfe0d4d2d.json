@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM members WHERE source_type='project' AND user_id=$1 AND source_id<>$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d64f9af38a521931b04a845fb5d049d8b324d6bdac8c4b30be6bb1bcfe0d4d2d"
+}

@@ -90,7 +90,7 @@ Animated avatars play in comments, the avatar menu and other larger places. Smal
 
 ## Create a group
 
-Projects live in groups, so start with a group.
+Projects of a team live in groups. For a project of your own you can skip this step and use your personal namespace.
 
 1. Select **Create new** ("+") and choose **New group**, or go to **Groups** and select **New group**.
 2. Enter a **Group name**.
@@ -104,7 +104,7 @@ You become the group's Owner. To learn more, see [Groups and projects](groups-an
 
 1. Select **Create new** ("+") and choose **New project**. From a group's overview page you can also select **New project** to preselect that group.
 2. Enter a **Project name**.
-3. Under **Project namespace**, choose the group. You need at least the Maintainer role in a group to create projects in it.
+3. Under **Project namespace**, choose your own name for a personal project, or a group. You need at least the Maintainer role in a group to create projects in it.
 4. Enter a **Project path**.
 5. Choose the **Visibility**: **Private** (members only) or **Internal** (every signed-in user).
 6. Under **Initialize repository**, optionally select **Initialize repository with a README**, a **.gitignore template** and a **License**. Leave them all blank to start with an empty repository.

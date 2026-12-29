@@ -14,7 +14,11 @@ async fn inherited_access_and_audit(pool: PgPool) -> Result<()> {
     let child_id = child.id;
     let p = create_project(&pool, owner, child, "App".into(), "app", "private".into()).await?;
     assert!(groups(&pool, dev, 0, 10, None).await?.is_empty());
-    assert!(projects(&pool, dev, 0, 10, None).await?.is_empty());
+    assert!(
+        projects(&pool, dev, 0, 10, &ProjectFilter::default())
+            .await?
+            .is_empty()
+    );
     add_member(&pool, owner, "group", root_id, dev, 30).await?;
     add_member(&pool, owner, "group", child_id, dev, 10).await?;
     add_member(&pool, owner, "project", p.id, dev, 20).await?;
@@ -27,7 +31,10 @@ async fn inherited_access_and_audit(pool: PgPool) -> Result<()> {
             .level,
         30
     );
-    assert_eq!(projects(&pool, dev, 0, 1, None).await?[0].level, 30);
+    assert_eq!(
+        projects(&pool, dev, 0, 1, &ProjectFilter::default()).await?[0].level,
+        30
+    );
     assert!(members(&pool, "project", p.id, dev, 10).await?.is_empty());
     sqlx::query!("UPDATE members SET expires_at=now() WHERE user_id=$1 AND source_type='group' AND source_id=$2",dev,root_id).execute(&pool).await?;
     assert_eq!(

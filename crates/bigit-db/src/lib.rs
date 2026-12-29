@@ -25,6 +25,7 @@ pub mod notes;
 pub mod notifications;
 pub mod ops;
 pub mod packages;
+pub mod people;
 pub mod profile;
 pub mod references;
 pub mod registry;

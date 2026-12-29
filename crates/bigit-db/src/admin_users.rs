@@ -367,8 +367,8 @@ where
         fields.push("name");
     }
     if let Some(username) = username {
-        // Projects live in groups; a personal namespace with projects would need project
-        // redirects, so it is refused rather than half-renamed.
+        // Renaming a personal namespace with projects would need redirects for every
+        // project, so it is refused rather than half-renamed.
         let personal = sqlx::query_scalar!(
             r#"SELECT EXISTS(SELECT 1 FROM namespaces n JOIN projects p ON p.namespace_id=n.id
             WHERE n.kind='user' AND n.owner_user_id=$1) AS "x!""#,
@@ -878,6 +878,18 @@ pub async fn delete(
     sqlx::query!("DELETE FROM members WHERE user_id=$1", id)
         .execute(&mut *tx)
         .await?;
+    // Live personal projects refuse the deletion (`blockers`). Deleted ones wait for their
+    // removal in the ghost's namespace, under a name nobody else has.
+    sqlx::query!(
+        "UPDATE projects p SET namespace_id=g.id,path=left(p.path::text,40)||'-'||p.id,
+            full_path=g.full_path::text||'/'||left(p.path::text,40)||'-'||p.id,updated_at=now()
+        FROM namespaces own,namespaces g JOIN users u ON u.id=g.owner_user_id AND u.is_ghost
+        WHERE own.kind='user' AND own.owner_user_id=$1 AND g.kind='user'
+          AND p.namespace_id=own.id AND p.deleted_at IS NOT NULL",
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "DELETE FROM namespaces WHERE kind='user' AND owner_user_id=$1",
         id

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,username::text AS \"username!\",email::text AS \"email!\",name,is_admin,avatar_path,theme,locale,\n      (totp_enabled_at IS NOT NULL) AS \"totp_enabled!\",enrollment_due(id) AS \"enrollment_required!\",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS \"default_visibility!\" FROM users WHERE id=$1 AND state<>'blocked'",
+  "query": "INSERT INTO users(username,email,name,is_admin) VALUES ($1::text,$2::text,$3,$4)\n    RETURNING id,username::text as \"username!\",email::text as \"email!\",name,is_admin,avatar_path,theme,locale,false as \"totp_enabled!\",false as \"enrollment_required!\",coalesce((SELECT value->>'default_visibility' FROM instance_settings WHERE key='security'),'private') AS \"default_visibility!\",NULL::bigint AS namespace_id",
   "describe": {
     "columns": [
       {
@@ -98,11 +98,20 @@
         "name": "default_visibility!",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "namespace_id",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
       ]
     },
     "nullable": [
@@ -116,8 +125,9 @@
       false,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "63634e395dbdb7b3263963d4425ebad8fa7869664559b96f37aa0aba7fe4dbcc"
+  "hash": "9c37d5cfa511f4220578e938dae81118937b5e93b9f1f0c1da2980b8050f657a"
 }

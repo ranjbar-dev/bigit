@@ -42,6 +42,7 @@ function setup({
   access_level = 50,
   group = false,
   own = 1,
+  path = project.full_path,
 } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -56,7 +57,7 @@ function setup({
         grace_days: 1,
         require_2fa: false,
       }
-    : { ...project, access_level, archived };
+    : { ...project, full_path: path, access_level, archived };
   const endpoint = group
     ? "/api/v1/groups/{id}/members"
     : "/api/v1/projects/{id}/members";
@@ -231,13 +232,16 @@ it.each([false, true])(
 it.each([false, true])(
   "adds a member chosen from the user list for group=%s",
   async (group) => {
-    const get = vi.spyOn(api, "GET").mockResolvedValue({
-      response: new Response(null, { status: 200 }),
-      data: [
-        { id: 9, username: "grace", name: "Grace Hopper", is_bot: false },
-        { id: 10, username: "linus", name: "Linus T", is_bot: false },
-      ],
-    });
+    const get = vi.spyOn(api, "GET").mockImplementation(((url: string) =>
+      Promise.resolve({
+        response: new Response(null, { status: 200 }),
+        data: url.endsWith("/inherited")
+          ? []
+          : [
+              { id: 9, username: "grace", name: "Grace Hopper", is_bot: false },
+              { id: 10, username: "linus", name: "Linus T", is_bot: false },
+            ],
+      })) as typeof api.GET);
     const post = vi.spyOn(api, "POST").mockResolvedValue({
       response: new Response(null, { status: 200 }),
       data: { user_id: 9, username: "grace", access_level: 30 },
@@ -279,6 +283,17 @@ it("protects the last direct owner even for an inherited owner", () => {
   setup({ own: 3, members: true });
   expect(
     screen.queryByRole("button", { name: "Edit role for @owner" }),
+  ).toBeNull();
+});
+it("never offers to change the owner of a personal project", () => {
+  setup({ own: 3, members: true });
+  expect(
+    screen.getByRole("button", { name: "Edit role for @dev" }),
+  ).toBeDefined();
+  cleanup();
+  setup({ own: 3, members: true, path: "dev/release" });
+  expect(
+    screen.queryByRole("button", { name: "Edit role for @dev" }),
   ).toBeNull();
 });
 it("confirms removal before sending DELETE", async () => {
@@ -365,7 +380,7 @@ it("only transfers to a different owned namespace", async () => {
   const options = screen.getAllByRole("option").map((opt) => opt.textContent);
   expect(options).not.toContain("other");
   expect(options).not.toContain("team");
-  fill("Destination group", "14");
+  fill("Destination namespace", "14");
   const confirms = screen.getAllByLabelText("Confirm project path");
   fireEvent.change(confirms[0], {
     target: { value: project.full_path },

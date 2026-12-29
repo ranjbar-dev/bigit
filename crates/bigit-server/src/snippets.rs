@@ -322,10 +322,22 @@ async fn mine(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Resu
     respond(&a, rows, size, &uri).await
 }
 
-async fn all(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Result<Response> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Explore {
+    author_id: Option<i64>,
+    cursor: Option<i64>,
+    per_page: Option<i64>,
+}
+
+async fn all(a: Authorized, Query(q): Query<Explore>, uri: OriginalUri) -> Result<Response> {
     signed_in(&a)?;
+    let page = Page {
+        cursor: q.cursor,
+        per_page: q.per_page,
+    };
     let (before, size) = page.parts()?;
-    let rows = db::personal(&a.pool, a.viewer, before, size + 1)
+    let rows = db::personal(&a.pool, a.viewer, q.author_id, before, size + 1)
         .await
         .map_err(internal)?;
     respond(&a, rows, size, &uri).await

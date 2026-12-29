@@ -30,7 +30,7 @@ export const SORTS = {
 } as const;
 type SortKey = keyof typeof SORTS;
 
-function useDebounced<T>(value: T, ms = 300) {
+export function useDebounced<T>(value: T, ms = 300) {
   const [current, setCurrent] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => {

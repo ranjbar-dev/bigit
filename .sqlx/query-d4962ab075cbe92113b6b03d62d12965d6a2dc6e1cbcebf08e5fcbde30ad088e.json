@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.user_id,u.username::text AS \"username!\",u.name,u.avatar_path,u.is_bot,m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 AND NOT u.is_bot FOR UPDATE OF m",
+  "query": "SELECT id,username::text AS \"username!\",name,avatar_path,is_bot,state,\n        to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\"\n        FROM users WHERE username=$1::text::citext AND state IN ('active','blocked') AND NOT is_ghost",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "user_id",
+        "name": "id",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "members",
-            "name": "user_id"
+            "table": "users",
+            "name": "id"
           }
         }
       },
@@ -55,21 +55,25 @@
       },
       {
         "ordinal": 5,
-        "name": "access_level",
-        "type_info": "Int2",
+        "name": "state",
+        "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "members",
-            "name": "access_level"
+            "table": "users",
+            "name": "state"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -78,8 +82,9 @@
       false,
       true,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "0c48b0c7fd9e9473d27ca6f855e1f4fe4d7d6dbb054607f176667e5dbc384066"
+  "hash": "d4962ab075cbe92113b6b03d62d12965d6a2dc6e1cbcebf08e5fcbde30ad088e"
 }

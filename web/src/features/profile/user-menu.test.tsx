@@ -75,6 +75,7 @@ it("opens from the keyboard, lists every user settings page and returns focus on
     .getAllByRole("menuitem")
     .map((item) => [item.textContent, item.getAttribute("href")]);
   expect(links).toEqual([
+    ["Your profile", "/ada"],
     ["Edit profile", "/-/profile"],
     ["Account", "/-/profile/account"],
     ["Password", "/-/profile/password"],
@@ -91,7 +92,7 @@ it("opens from the keyboard, lists every user settings page and returns focus on
     ["Sign out", null],
   ]);
   await waitFor(() => {
-    expect(document.activeElement?.textContent).toBe("Edit profile");
+    expect(document.activeElement?.textContent).toBe("Your profile");
   });
   fireEvent.keyDown(document.activeElement ?? menu, { key: "Escape" });
   await waitFor(() => {

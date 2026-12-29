@@ -57,7 +57,30 @@ Groups also have group-wide pages in the sidebar: **Issues** and **Merge request
 
 ## Projects
 
-To create a project, see [Create a project](getting-started.md#create-a-project). Every project belongs to a group.
+To create a project, see [Create a project](getting-started.md#create-a-project). Every project belongs to a group or to a person.
+
+### Personal projects
+
+A project in your own namespace has the address `/<your-username>/<project>`. Only you can create projects there, and you always stay their Owner. Nobody gets access through a group: add people under **Manage > Members**.
+
+**Projects** in the sidebar lists your projects in tabs:
+
+- **All**: every project you can see, including internal ones of other people.
+- **Personal**: projects in your own namespace.
+- **Member**: projects you have a role on.
+- **Inactive**: archived projects you have a role on.
+
+Type part of a name in **Filter by name** to narrow the list.
+
+An administrator can't change your username while you have personal projects. Transfer or delete them first.
+
+## User profiles
+
+Select a person's name, or **Your profile** in the user menu, to open their profile (`/<username>`). It shows a calendar of their contributions in the last 12 months and their latest activity: pushes, issues, merge requests and comments. The sidebar has the full **Activity**, their **Groups**, **Contributed projects**, **Personal projects** and **Snippets**.
+
+You only see activity in projects that you can open yourself, so two people can see different numbers on the same profile.
+
+## Project page
 
 The project overview page shows the repository: the branch switcher, **Find file**, the **Code** button with clone URLs, the latest commit, the file list, the languages bar and the README. Below that, **Project overview** shows the project ID, the visibility and your access level.
 
@@ -161,10 +184,10 @@ Changing the path changes the project's URL. Links to the old path redirect to t
 
 ### Transfer a project
 
-You need the Owner role on the project and on the destination group.
+You need the Owner role on the project and on the destination group. You can also move a project into your personal namespace.
 
 1. Open **Settings > General** and expand **Advanced**.
-2. Under **Transfer project**, choose the **Destination group**.
+2. Under **Transfer project**, choose the **Destination namespace**.
 3. Type the project's full path to confirm and select **Transfer project**.
 
 The project gets a new URL, and members of the destination group inherit access to it.

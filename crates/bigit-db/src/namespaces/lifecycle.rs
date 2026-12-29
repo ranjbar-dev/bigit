@@ -59,6 +59,7 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
     ).fetch_optional(&mut *tx).await? else {
         return Ok(Outcome::Hidden)
     };
+    let transferring = matches!(change, Change::Transfer(_));
     let destination = match change {
         Change::Transfer(ns) => ns,
         _ => before.namespace_id,
@@ -71,12 +72,22 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
         SELECT g.id FROM groups g JOIN lineage l ON g.namespace_id=l.id ORDER BY g.id FOR SHARE OF g",
         before.namespace_id,destination).fetch_all(&mut *tx).await?;
     let Some(parent) = sqlx::query!(
-        r#"SELECT n.full_path::text AS "full_path!" FROM namespaces n JOIN groups g ON g.namespace_id=n.id
-        WHERE n.id=$1 AND g.deleted_at IS NULL AND effective_level($2,$3,$4)=50
-        AND (NOT $5 OR effective_level($2,n.id,NULL)=50) FOR SHARE OF n"#,
-        destination,viewer,before.namespace_id,id,matches!(change,Change::Transfer(_))
-    ).fetch_optional(&mut *tx).await? else {
-        return Ok(Outcome::Hidden)
+        r#"SELECT n.full_path::text AS "full_path!",n.kind='user' AS "personal!"
+        FROM namespaces n LEFT JOIN groups g ON g.namespace_id=n.id
+        WHERE n.id=$1 AND (n.kind='user' OR (g.id IS NOT NULL AND g.deleted_at IS NULL))
+        AND effective_level($2,$3,$4)=50
+        AND (NOT $5 OR CASE n.kind WHEN 'user' THEN n.owner_user_id=$2
+            ELSE effective_level($2,n.id,NULL)=50 END) FOR SHARE OF n"#,
+        destination,
+        viewer,
+        before.namespace_id,
+        id,
+        transferring
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(Outcome::Hidden);
     };
     if before.archived && matches!(change, Change::Update { .. } | Change::Transfer(_)) {
         return Ok(Outcome::Conflict);
@@ -173,6 +184,18 @@ pub async fn apply(pool: &PgPool, viewer: i64, id: i64, change: Change) -> Resul
          next.only_merge_if_pipeline_succeeds,next.allow_merge_on_skipped_pipeline,
          next.wiki_enabled,next.snippets_enabled)
          .execute(&mut *tx).await?;
+    if transferring && parent.personal {
+        // The owner's role may have come from the group the project leaves.
+        sqlx::query!(
+            "INSERT INTO members(user_id,source_type,source_id,access_level) VALUES($1,'project',$2,50)
+            ON CONFLICT(source_type,source_id,user_id)
+            DO UPDATE SET access_level=50,expires_at=NULL,updated_at=now()",
+            viewer,
+            id
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     let mut details = serde_json::json!({
         "old_path":before.full_path,"new_path":next.full_path,
         "old_name":before.name,"new_name":next.name,

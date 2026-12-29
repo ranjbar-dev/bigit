@@ -491,23 +491,6 @@ fn play_body_is_empty(body: &[u8]) -> bool {
     }
 }
 
-#[cfg(test)]
-mod play_body {
-    #[test]
-    fn only_empty_bodies() {
-        for ok in [&b""[..], b"  ", b"{}", b"null", b" { } "] {
-            assert!(super::play_body_is_empty(ok));
-        }
-        for bad in [
-            &br#"{"job_variables_attributes":[{"key":"A","value":"1"}]}"#[..],
-            b"[]",
-            b"x",
-        ] {
-            assert!(!super::play_body_is_empty(bad));
-        }
-    }
-}
-
 async fn erase_job(a: Authorized, Path((id, jid)): Path<(String, i64)>) -> Result<Json<api::Job>> {
     let ctx = project(&a, &id, MAINTAINER).await?;
     load_job(&a, &ctx, jid).await?;
@@ -881,4 +864,21 @@ async fn unset_auto_merge(a: Authorized, Path((id, iid)): Path<(String, i64)>) -
     }
     super::process::cancel_auto_merge(&a.pool, m.id, a.viewer, "user").await;
     Ok(Status::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod play_body {
+    #[test]
+    fn only_empty_bodies() {
+        for ok in [&b""[..], b"  ", b"{}", b"null", b" { } "] {
+            assert!(super::play_body_is_empty(ok));
+        }
+        for bad in [
+            &br#"{"job_variables_attributes":[{"key":"A","value":"1"}]}"#[..],
+            b"[]",
+            b"x",
+        ] {
+            assert!(!super::play_body_is_empty(bad));
+        }
+    }
 }

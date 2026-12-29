@@ -151,10 +151,19 @@ impl Choice {
             }
             // Use the same visibility rules as the two pickers, in one query per selection.
             let count = if projects {
-                ns::projects(pool, user, 0, ids.len() as i64, Some(ids))
-                    .await
-                    .map_err(internal)?
-                    .len()
+                ns::projects(
+                    pool,
+                    user,
+                    0,
+                    ids.len() as i64,
+                    &ns::ProjectFilter {
+                        ids: Some(ids),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .map_err(internal)?
+                .len()
             } else {
                 ns::groups(pool, user, 0, ids.len() as i64, Some(ids))
                     .await

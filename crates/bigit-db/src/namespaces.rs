@@ -141,34 +141,113 @@ pub async fn groups(
         WHERE g.id>$2 AND ($4::bigint[] IS NULL OR g.id=ANY($4))
         ORDER BY g.id LIMIT $3"#,viewer,after,limit,ids).fetch_all(pool).await
 }
+/// What [`projects`] leaves out of the projects a viewer can read.
+#[derive(Default, Clone, Copy)]
+pub struct ProjectFilter<'a> {
+    /// Only these projects.
+    pub ids: Option<&'a [i64]>,
+    /// Only projects the viewer has a role on (not internal ones of others).
+    pub member: bool,
+    pub archived: Option<bool>,
+    /// An ILIKE pattern on the name or full path.
+    pub pattern: Option<&'a str>,
+}
+
+/// The projects the viewer can read, by id after `after`.
 pub async fn projects(
     pool: &PgPool,
     viewer: i64,
     after: i64,
     limit: i64,
-    ids: Option<&[i64]>,
+    filter: &ProjectFilter<'_>,
 ) -> Result<Vec<Project>> {
     sqlx::query_as!(Project,r#"WITH visible AS (
       (SELECT p.id,g.level FROM group_grants($1) g
         CROSS JOIN LATERAL (SELECT id FROM projects
           WHERE namespace_id=g.namespace_id AND id>$2 AND deleted_at IS NULL
           AND ($4::bigint[] IS NULL OR id=ANY($4))
+          AND ($6::boolean IS NULL OR (archived_at IS NOT NULL)=$6)
+          AND ($7::text IS NULL OR name ILIKE $7 OR full_path::text ILIKE $7)
           ORDER BY id LIMIT $3) p
         ORDER BY p.id LIMIT $3)
       UNION ALL
       (SELECT m.source_id,m.access_level FROM members m JOIN projects p ON m.source_id=p.id
         WHERE m.user_id=$1 AND m.source_type='project' AND m.source_id>$2 AND p.deleted_at IS NULL
         AND ($4 IS NULL OR m.source_id=ANY($4))
+        AND ($6 IS NULL OR (p.archived_at IS NOT NULL)=$6)
+        AND ($7 IS NULL OR p.name ILIKE $7 OR p.full_path::text ILIKE $7)
         AND (m.expires_at IS NULL OR m.expires_at>now()) ORDER BY m.source_id LIMIT $3)
       UNION ALL
       (SELECT id,0::smallint FROM projects WHERE id>$2 AND deleted_at IS NULL AND visibility='internal'
-        AND ($4 IS NULL OR id=ANY($4)) ORDER BY id LIMIT $3)
+        AND NOT $5 AND ($4 IS NULL OR id=ANY($4))
+        AND ($6 IS NULL OR (archived_at IS NOT NULL)=$6)
+        AND ($7 IS NULL OR name ILIKE $7 OR full_path::text ILIKE $7) ORDER BY id LIMIT $3)
     )
     SELECT p.id,p.namespace_id,p.name,p.full_path::text as "full_path!",p.visibility,p.default_branch,(p.archived_at IS NOT NULL) as "archived!",max(v.level) as "level!",
     p.merge_method,p.squash_option,p.only_merge_if_threads_resolved,p.reset_approvals_on_push,p.remove_source_branch_default,
     p.only_merge_if_pipeline_succeeds,p.allow_merge_on_skipped_pipeline,p.wiki_enabled,p.snippets_enabled,p.description,p.avatar_path
     FROM visible v JOIN projects p ON p.id=v.id WHERE p.deleted_at IS NULL
-    GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit,ids).fetch_all(pool).await
+    GROUP BY p.id ORDER BY p.id LIMIT $3"#,viewer,after,limit,filter.ids,filter.member,filter.archived,filter.pattern).fetch_all(pool).await
+}
+
+/// How many projects each tab of the project list holds.
+pub struct ProjectCounts {
+    pub all: i64,
+    pub personal: i64,
+    pub member: i64,
+    pub inactive: i64,
+}
+
+pub async fn project_counts(pool: &PgPool, viewer: i64) -> Result<ProjectCounts> {
+    sqlx::query_as!(
+        ProjectCounts,
+        r#"SELECT count(*) AS "all!",
+            count(*) FILTER (WHERE p.archived_at IS NULL AND n.kind='user' AND n.owner_user_id=$1) AS "personal!",
+            count(*) FILTER (WHERE p.archived_at IS NULL AND r.member) AS "member!",
+            count(*) FILTER (WHERE p.archived_at IS NOT NULL AND r.member) AS "inactive!"
+        FROM readable_projects($1) r JOIN projects p ON p.id=r.project_id
+        JOIN namespaces n ON n.id=p.namespace_id"#,
+        viewer
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// The projects in the person's own namespace (not filtered by viewer).
+pub async fn personal_projects(pool: &PgPool, person: i64) -> Result<Vec<i64>> {
+    sqlx::query_scalar!(
+        "SELECT p.id FROM namespaces n JOIN projects p ON p.namespace_id=n.id
+        WHERE n.kind='user' AND n.owner_user_id=$1 AND p.deleted_at IS NULL",
+        person
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// Where a project is created: a group, or a person's own namespace.
+pub struct Parent {
+    pub namespace_id: i64,
+    pub full_path: String,
+}
+impl From<Group> for Parent {
+    fn from(group: Group) -> Self {
+        Self {
+            namespace_id: group.namespace_id,
+            full_path: group.full_path,
+        }
+    }
+}
+
+/// The person's own namespace (`/<username>`), where only they create projects.
+pub async fn personal_namespace(pool: &PgPool, person: i64) -> Result<Option<Parent>> {
+    sqlx::query_as!(
+        Parent,
+        r#"SELECT id AS namespace_id,full_path::text AS "full_path!" FROM namespaces
+        WHERE kind='user' AND owner_user_id=$1"#,
+        person
+    )
+    .fetch_optional(pool)
+    .await
 }
 
 /// One member shown on a project or group list row (`total` counts them all).
@@ -341,7 +420,7 @@ pub async fn create_group(
 pub async fn create_project(
     pool: &PgPool,
     viewer: i64,
-    parent: Group,
+    parent: impl Into<Parent>,
     name: String,
     path: &str,
     visibility: String,
@@ -354,13 +433,16 @@ pub async fn create_project(
 pub async fn begin_project(
     pool: &PgPool,
     viewer: i64,
-    parent: Group,
+    parent: impl Into<Parent>,
     name: String,
     path: &str,
     visibility: String,
 ) -> Result<(Project, Transaction<'static, Postgres>)> {
-    let namespace_id = parent.namespace_id;
-    let full_path = format!("{}/{path}", parent.full_path);
+    let Parent {
+        namespace_id,
+        full_path,
+    } = parent.into();
+    let full_path = format!("{full_path}/{path}");
     let mut tx = pool.begin().await?;
     let row=sqlx::query!("INSERT INTO projects(namespace_id,name,path,full_path,visibility) VALUES($1,$2,$3::text,$4::text,$5)
         RETURNING id,default_branch,merge_method,squash_option,only_merge_if_threads_resolved,reset_approvals_on_push,remove_source_branch_default,
@@ -516,8 +598,11 @@ pub async fn change_member(
     if !lock_owner(&mut tx, actor, kind, id).await? {
         return Ok(None);
     }
-    // Scoped bot grants belong to the credential lifecycle, never the members API.
-    let Some(old)=sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text AS "username!",u.name,u.avatar_path,u.is_bot,m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 AND NOT u.is_bot FOR UPDATE OF m"#,kind,id,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
+    // Scoped bot grants belong to the credential lifecycle, never the members API. The
+    // person whose namespace holds a project always owns it.
+    let Some(old)=sqlx::query_as!(Member,r#"SELECT m.user_id,u.username::text AS "username!",u.name,u.avatar_path,u.is_bot,m.access_level FROM members m JOIN users u ON u.id=m.user_id WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id=$3 AND NOT u.is_bot
+        AND NOT EXISTS(SELECT 1 FROM projects p JOIN namespaces n ON n.id=p.namespace_id
+            WHERE $1='project' AND p.id=$2 AND n.kind='user' AND n.owner_user_id=m.user_id) FOR UPDATE OF m"#,kind,id,user).fetch_optional(&mut *tx).await? else{return Ok(None)};
     let action = if let Some(new) = level {
         sqlx::query!("UPDATE members SET access_level=$4,updated_at=now() WHERE source_type=$1 AND source_id=$2 AND user_id=$3",kind,id,user,new).execute(&mut *tx).await?;
         "member.update"

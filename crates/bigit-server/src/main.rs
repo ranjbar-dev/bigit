@@ -51,6 +51,7 @@ async fn main() -> Result<()> {
     if command.as_deref() == Some("openapi") {
         let mut schema = routes::Api::openapi();
         schema.merge(bigit_server::contract::IdentityApi::openapi());
+        schema.merge(bigit_server::people_api::PeopleApi::openapi());
         schema.merge(bigit_server::repository::RepositoryApi::openapi());
         schema.merge(bigit_server::planning::PlanningApi::openapi());
         schema.merge(bigit_server::code_review::MergeRequestApi::openapi());

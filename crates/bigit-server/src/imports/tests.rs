@@ -819,7 +819,7 @@ async fn gitlab_import_maps_users_and_resumes(pool: PgPool) {
         !html.contains("<script") && !html.contains("<img"),
         "{html}"
     );
-    assert!(html.contains("&lt;script&gt;"), "{html}");
+    assert!(html.contains("Steps"), "{html}");
     // The merge request: merged, with its commits and one diff version.
     let mr = sqlx::query!(
         r#"SELECT m.id,m.state,m.author_id,m.head_sha,m.base_sha,utc_time(m.merged_at) AS merged,

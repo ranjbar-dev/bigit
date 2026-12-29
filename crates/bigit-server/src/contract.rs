@@ -43,6 +43,9 @@ pub struct User {
     pub name: String,
     pub is_admin: bool,
     pub totp_enabled: bool,
+    /// The personal namespace: projects created with it are at `/<username>/<path>`.
+    #[serde(default)]
+    pub namespace_id: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -821,13 +824,40 @@ endpoint!(
     projects,
     get,
     "/api/v1/projects",
-    params(("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)), responses(
+    params(
+        ("personal"=Option<bool>,Query,description="Only projects in the caller's own namespace"),
+        ("membership"=Option<bool>,Query,description="Only projects the caller has a role on"),
+        ("archived"=Option<bool>,Query,description="Only archived projects, or only others"),
+        ("search"=Option<String>,Query,description="Part of the name or path (1-255 characters)"),
+        ("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)), responses(
         (status = 200, body = [Project]),
         (status = 400, description = "Invalid input"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
         (status = 429, description = "Rate limited")
+    )
+);
+/// Projects per tab of the project list.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct ProjectCounts {
+    /// Every project the caller can read, archived ones included.
+    pub all: i64,
+    /// Active projects in the caller's own namespace.
+    pub personal: i64,
+    /// Active projects the caller has a role on.
+    pub member: i64,
+    /// Archived projects the caller has a role on.
+    pub inactive: i64,
+}
+endpoint!(
+    project_counts,
+    get,
+    "/api/v1/projects/counts",
+    responses(
+        (status = 200, body = ProjectCounts),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not signed in")
     )
 );
 endpoint!(
@@ -1778,6 +1808,7 @@ endpoint!(
         group_members,
         group_inherited_members,
         project_inherited_members,
+        project_counts,
         update_project,
         set_project_avatar,
         remove_project_avatar,

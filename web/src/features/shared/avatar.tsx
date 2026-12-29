@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { Bot, Ghost } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { profileHref } from "@/features/people/model";
 
 /**
  * The one way to show a person (docs/FRONTEND.md, "Showing users"). Avatars
@@ -217,19 +218,17 @@ export function UserAvatar({
 }
 
 /**
- * Avatar and name. Links to `href` when given (BGit has no user profile
- * page yet, so most callers pass none). `username` adds `@username`.
+ * Avatar and name, linked to the person's profile. Deleted people and the
+ * ghost account that keeps their work have none. `username` adds `@username`.
  */
 export function UserLink({
   user,
   size = 20,
-  href,
   username = false,
   className,
 }: {
   user: AvatarUser | null | undefined;
   size?: AvatarSize;
-  href?: string;
   username?: boolean;
   className?: string;
 }) {
@@ -254,8 +253,11 @@ export function UserLink({
     "inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle",
     className,
   );
-  return href ? (
-    <Link href={href} className={cn(shared, "hover:underline")}>
+  return user?.username && user.username !== "ghost" ? (
+    <Link
+      href={profileHref(user.username)}
+      className={cn(shared, "hover:underline")}
+    >
       {body}
     </Link>
   ) : (

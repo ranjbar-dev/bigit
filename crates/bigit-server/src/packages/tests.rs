@@ -2120,7 +2120,7 @@ async fn ui_api_and_cleanup(pool: PgPool) {
         d["readme_html"]
             .as_str()
             .unwrap()
-            .contains("<h1>Hello</h1>")
+            .contains("</a>Hello</h1>")
     );
     assert_eq!(d["tags"], json!(["latest"]));
     assert_eq!(d["files"][0]["file_name"], "ui-1.0.0.tgz");

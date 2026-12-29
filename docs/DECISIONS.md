@@ -978,3 +978,14 @@ The admin runner list counts all running assignments, including jobs finishing c
 ## 2026-12-29 - Members page: inherited members
 - **Context:** the project list shows the avatars of everyone with access, but the Members page listed direct members only, so people from the group seemed to be missing.
 - **Decision:** a second list, "Inherited members", names each person's group and role. It is separate from the direct list because those roles are changed in the group.
+
+## 2026-12-29 - Personal projects and user profiles
+- **Context:** the product owner wants GitLab's Personal tab, projects outside groups, and a profile page where people see each other's activity. Personal namespaces existed but could not hold projects, and @mentions linked to a page that did not exist.
+- **Decision:**
+  - A personal project is an ordinary project in the `user` namespace. Its owner's access is a normal project membership, so no permission query changed. That membership is protected: the members API never changes it.
+  - Profiles are computed for the viewer from the existing `events`, with no opt-in for private contributions as in GitLab. Hidden work is not counted at all, so the numbers differ per viewer and reveal nothing.
+  - `/<username>` is the profile and `/users/<username>/<tab>` its pages, as in GitLab. The page asks for a group first, because groups and people share one namespace of paths.
+  - The project list keeps an **All** tab as the default. GitLab has **Contributed** and **Starred** there. BGit shows contributed projects on the profile, and has no stars and no followers.
+  - Commit titles in the feed are read from the repository when the page is shown. The number of further commits is not computed: it needs a history walk per push.
+  - Deleting a user no longer fails when their namespace still holds deleted projects: those move to the ghost's namespace.
+- **Consequences:** a username cannot be changed while the person has personal projects (as decided on 2026-12-15). Days are UTC days. Activity from before the events were recorded, and work imported from GitLab, does not appear.

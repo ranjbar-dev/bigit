@@ -8,6 +8,7 @@ pub mod integrations;
 pub mod mcp_api;
 pub mod notifications;
 pub mod packages_api;
+pub mod people_api;
 pub mod pipelines;
 pub mod planning;
 pub mod registry_api;

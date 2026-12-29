@@ -911,6 +911,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{id}/members/inherited": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["group_inherited_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -1167,6 +1183,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/markdown/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["markdown_image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp": {
         parameters: {
             query?: never;
@@ -1225,6 +1257,22 @@ export interface paths {
         get: operations["projects"];
         put?: never;
         post: operations["create_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_counts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2439,6 +2487,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["project_members_all"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/members/inherited": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_inherited_members"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5311,6 +5375,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["user_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{username}/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["user_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{username}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["user_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{username}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["user_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{username}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["user_projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/registry/jwks": {
         parameters: {
             query?: never;
@@ -5333,6 +5477,51 @@ export interface components {
     schemas: {
         AcceptInvite: {
             password: string;
+        };
+        ActivityEvent: {
+            /** @description `pushed`, `opened`, `closed`, `reopened`, `merged`, `approved` or `commented`. */
+            action: string;
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description Number and title of the issue or merge request.
+             */
+            iid?: number | null;
+            /**
+             * Format: int64
+             * @description The comment.
+             */
+            note_id?: number | null;
+            project: components["schemas"]["ActivityProject"];
+            /** @description The changed refs of a push, at most three. */
+            refs: components["schemas"]["ActivityRef"][];
+            /** @description `push`, `issue` or `merge_request` (for a comment: what it is on). */
+            target_type: string;
+            title?: string | null;
+        };
+        ActivityProject: {
+            full_path: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description A branch or tag changed by a push. */
+        ActivityRef: {
+            /** @description The new commit, unless removed. */
+            after?: string | null;
+            /** @description The previous commit, unless created. */
+            before?: string | null;
+            /** @description `created`, `pushed` or `removed`. */
+            change: string;
+            /** @description `branch` or `tag`. */
+            kind: string;
+            /** @description The push added more commits than the new one. */
+            more: boolean;
+            name: string;
+            /** @description Title of the new commit, when it still exists. */
+            title?: string | null;
         };
         /**
          * @description A deploy key (AUTH-8): an SSH key that can clone (and, with `can_push`, push to
@@ -6241,6 +6430,21 @@ export interface components {
             merge_base_sha?: string | null;
             truncated: boolean;
         };
+        /** @description Issues, merge requests, pushes and comments per day that the caller can see. */
+        ContributionCalendar: {
+            /** @description Days without contributions are left out. */
+            days: components["schemas"]["ContributionDay"][];
+            from: string;
+            to: string;
+            /** Format: int64 */
+            total: number;
+        };
+        ContributionDay: {
+            /** Format: int64 */
+            count: number;
+            /** @description `YYYY-MM-DD` (UTC). */
+            date: string;
+        };
         /**
          * @description Start an AI task (Developer+).
          *
@@ -6940,6 +7144,20 @@ export interface components {
             /** @description `env_var` or `file` */
             variable_type: string;
         };
+        /** @description A person whose role on a project or group comes from one of its ancestor groups. */
+        InheritedMember: {
+            /**
+             * Format: int32
+             * @description The highest inherited role.
+             */
+            access_level: number;
+            avatar_path?: string | null;
+            name: string;
+            source: components["schemas"]["MemberSource"];
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
         Invite: {
             email: string;
             name: string;
@@ -7292,6 +7510,13 @@ export interface components {
             /** Format: int64 */
             user_id: number;
             username: string;
+        };
+        /** @description The group an inherited role comes from. */
+        MemberSource: {
+            full_path: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
         };
         /**
          * @description The first people with access to a project or group (direct and inherited, highest
@@ -8009,6 +8234,29 @@ export interface components {
              * @description Tasks per user per day in this project (null: the instance limit).
              */
             user_daily_limit?: number | null;
+        };
+        /** @description Projects per tab of the project list. */
+        ProjectCounts: {
+            /**
+             * Format: int64
+             * @description Every project the caller can read, archived ones included.
+             */
+            all: number;
+            /**
+             * Format: int64
+             * @description Archived projects the caller has a role on.
+             */
+            inactive: number;
+            /**
+             * Format: int64
+             * @description Active projects the caller has a role on.
+             */
+            member: number;
+            /**
+             * Format: int64
+             * @description Active projects in the caller's own namespace.
+             */
+            personal: number;
         };
         /** @description A user who can be assigned or mentioned in a project (or picked in a group). */
         ProjectMember: {
@@ -9226,10 +9474,27 @@ export interface components {
             is_admin: boolean;
             locale?: string | null;
             name: string;
+            /**
+             * Format: int64
+             * @description The personal namespace: projects created with it are at `/<username>/<path>`.
+             */
+            namespace_id?: number | null;
             /** @description Until when the session is re-authenticated (sudo mode). Absent when it is not. */
             sudo_expires_at?: string | null;
             theme?: string | null;
             totp_enabled: boolean;
+            username: string;
+        };
+        /** @description The public part of an account. */
+        UserProfile: {
+            avatar_path?: string | null;
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            is_bot: boolean;
+            name: string;
+            /** @description `active` or `blocked`. */
+            state: string;
             username: string;
         };
         UserRef: {
@@ -13498,6 +13763,51 @@ export interface operations {
             };
         };
     };
+    group_inherited_members: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InheritedMember"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     remove_group_member: {
         parameters: {
             query?: never;
@@ -14599,6 +14909,56 @@ export interface operations {
             };
         };
     };
+    markdown_image: {
+        parameters: {
+            query: {
+                /** @description Address of a remote image */
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            /** @description Not an http(s) address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No image there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     mcp: {
         parameters: {
             query?: never;
@@ -14715,6 +15075,14 @@ export interface operations {
     projects: {
         parameters: {
             query?: {
+                /** @description Only projects in the caller's own namespace */
+                personal?: boolean;
+                /** @description Only projects the caller has a role on */
+                membership?: boolean;
+                /** @description Only archived projects, or only others */
+                archived?: boolean;
+                /** @description Part of the name or path (1-255 characters) */
+                search?: string;
                 cursor?: number;
                 per_page?: number;
             };
@@ -14820,6 +15188,39 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCounts"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20251,6 +20652,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMember"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    project_inherited_members: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InheritedMember"][];
                 };
             };
             /** @description Invalid input */
@@ -29886,6 +30332,8 @@ export interface operations {
     all_snippets: {
         parameters: {
             query?: {
+                /** @description Only this person's snippets */
+                author_id?: number;
                 cursor?: number;
                 per_page?: number;
             };
@@ -32465,6 +32913,228 @@ export interface operations {
             };
             /** @description Rate limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionCalendar"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_events: {
+        parameters: {
+            query?: {
+                /** @description Continue before this event */
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityEvent"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_groups: {
+        parameters: {
+            query?: {
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_projects: {
+        parameters: {
+            query?: {
+                /** @description Projects the person contributed to in the last year instead of their personal projects */
+                contributed?: boolean;
+                cursor?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"][];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

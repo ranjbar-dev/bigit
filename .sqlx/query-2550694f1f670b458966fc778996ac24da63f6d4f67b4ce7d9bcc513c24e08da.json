@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id,s.project_id,s.author_id,s.title,s.description,s.visibility,s.file_paths,s.head_sha,\n            to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n            to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"updated_at!\"\n            FROM snippets s WHERE s.project_id IS NULL AND (s.author_id=$1 OR s.visibility='internal') AND ($2::bigint=0 OR s.id<$2)\n        AND EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.state='active')\n        ORDER BY s.id DESC LIMIT $3",
+  "query": "SELECT s.id,s.project_id,s.author_id,s.title,s.description,s.visibility,s.file_paths,s.head_sha,\n            to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"created_at!\",\n            to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"updated_at!\"\n            FROM snippets s WHERE s.project_id IS NULL AND (s.author_id=$1 OR s.visibility='internal') AND ($2::bigint=0 OR s.id<$2)\n        AND EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.state='active')\n        AND ($4::bigint IS NULL OR s.author_id=$4)\n        ORDER BY s.id DESC LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -108,6 +108,7 @@
       "Left": [
         "Int8",
         "Int8",
+        "Int8",
         "Int8"
       ]
     },
@@ -124,5 +125,5 @@
       null
     ]
   },
-  "hash": "55ddce3240143c3fc289e00da09d8f5ca23e526f32e3e4037abf702efcda0216"
+  "hash": "2550694f1f670b458966fc778996ac24da63f6d4f67b4ce7d9bcc513c24e08da"
 }

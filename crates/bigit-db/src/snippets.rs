@@ -48,15 +48,24 @@ pub async fn mine(pool: &PgPool, viewer: i64, before: i64, limit: i64) -> Result
     .await
 }
 
-/// Personal snippets the viewer can read: their own and internal ones.
-pub async fn personal(pool: &PgPool, viewer: i64, before: i64, limit: i64) -> Result<Vec<Snippet>> {
+/// Personal snippets the viewer can read (their own and internal ones), of one author when
+/// given.
+pub async fn personal(
+    pool: &PgPool,
+    viewer: i64,
+    author: Option<i64>,
+    before: i64,
+    limit: i64,
+) -> Result<Vec<Snippet>> {
     snippet_query!(
         "WHERE s.project_id IS NULL AND (s.author_id=$1 OR s.visibility='internal') AND ($2::bigint=0 OR s.id<$2)
         AND EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.state='active')
+        AND ($4::bigint IS NULL OR s.author_id=$4)
         ORDER BY s.id DESC LIMIT $3",
         viewer,
         before,
-        limit
+        limit,
+        author
     )
     .fetch_all(pool)
     .await

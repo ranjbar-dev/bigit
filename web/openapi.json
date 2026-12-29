@@ -4162,6 +4162,66 @@
         }
       }
     },
+    "/api/v1/groups/{id}/members/inherited": {
+      "get": {
+        "tags": [],
+        "operationId": "group_inherited_members",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InheritedMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/groups/{id}/members/{user_id}": {
       "delete": {
         "tags": [],
@@ -5617,6 +5677,52 @@
         }
       }
     },
+    "/api/v1/markdown/image": {
+      "get": {
+        "tags": [],
+        "operationId": "markdown_image",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Address of a remote image",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an http(s) address"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "No image there"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/api/v1/mcp": {
       "post": {
         "tags": [],
@@ -5712,6 +5818,42 @@
         "operationId": "projects",
         "parameters": [
           {
+            "name": "personal",
+            "in": "query",
+            "description": "Only projects in the caller's own namespace",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "membership",
+            "in": "query",
+            "description": "Only projects the caller has a role on",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "Only archived projects, or only others",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Part of the name or path (1-255 characters)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -5801,6 +5943,30 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/counts": {
+      "get": {
+        "tags": [],
+        "operationId": "project_counts",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not signed in"
           }
         }
       }
@@ -11867,6 +12033,66 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ProjectMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/members/inherited": {
+      "get": {
+        "tags": [],
+        "operationId": "project_inherited_members",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InheritedMember"
                   }
                 }
               }
@@ -22558,6 +22784,16 @@
         "operationId": "all_snippets",
         "parameters": [
           {
+            "name": "author_id",
+            "in": "query",
+            "description": "Only this person's snippets",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -24646,6 +24882,270 @@
         }
       }
     },
+    "/api/v1/users/{username}": {
+      "get": {
+        "tags": [],
+        "operationId": "user_profile",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/calendar": {
+      "get": {
+        "tags": [],
+        "operationId": "user_calendar",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContributionCalendar"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/events": {
+      "get": {
+        "tags": [],
+        "operationId": "user_events",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Continue before this event",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityEvent"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/groups": {
+      "get": {
+        "tags": [],
+        "operationId": "user_groups",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Group"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/projects": {
+      "get": {
+        "tags": [],
+        "operationId": "user_projects",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contributed",
+            "in": "query",
+            "description": "Projects the person contributed to in the last year instead of their personal projects",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Project"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/internal/registry/jwks": {
       "get": {
         "tags": [],
@@ -24681,6 +25181,134 @@
           }
         },
         "additionalProperties": false
+      },
+      "ActivityEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "target_type",
+          "created_at",
+          "project",
+          "refs"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`pushed`, `opened`, `closed`, `reopened`, `merged`, `approved` or `commented`."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "iid": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Number and title of the issue or merge request."
+          },
+          "note_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The comment."
+          },
+          "project": {
+            "$ref": "#/components/schemas/ActivityProject"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityRef"
+            },
+            "description": "The changed refs of a push, at most three."
+          },
+          "target_type": {
+            "type": "string",
+            "description": "`push`, `issue` or `merge_request` (for a comment: what it is on)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ActivityProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "full_path"
+        ],
+        "properties": {
+          "full_path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ActivityRef": {
+        "type": "object",
+        "description": "A branch or tag changed by a push.",
+        "required": [
+          "name",
+          "kind",
+          "change",
+          "more"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new commit, unless removed."
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The previous commit, unless created."
+          },
+          "change": {
+            "type": "string",
+            "description": "`created`, `pushed` or `removed`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`branch` or `tag`."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "The push added more commits than the new one."
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the new commit, when it still exists."
+          }
+        }
       },
       "AddDeployKey": {
         "type": "object",
@@ -27527,6 +28155,52 @@
         },
         "additionalProperties": false
       },
+      "ContributionCalendar": {
+        "type": "object",
+        "description": "Issues, merge requests, pushes and comments per day that the caller can see.",
+        "required": [
+          "from",
+          "to",
+          "total",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContributionDay"
+            },
+            "description": "Days without contributions are left out."
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ContributionDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "description": "`YYYY-MM-DD` (UTC)."
+          }
+        }
+      },
       "CreateAiTask": {
         "type": "object",
         "description": "Start an AI task (Developer+).\n\n| `kind` | `target_type` / `target_id` | Other fields |\n|---|---|---|\n| `mr_review` | `merge_request` / MR iid | `instructions` |\n| `mention_answer` | `issue` or `merge_request` / iid | `instructions` (the question, required) |\n| `implement_issue` | `issue` / issue iid | `instructions` |\n| `fix_pipeline` | `ci_job` / failed job id | `instructions` |\n| `mr_description` | `merge_request` / MR iid, or `project` with `source_branch` and `target_branch` | `apply` |\n| `release_notes` | `project` | `from_ref`, `to_ref` |\n| `triage` | `issue` / issue iid | |\n| `ci_convert` | `project` | `content`, `from` (`gitlab` or `github`) |\n| `cve_fix` | `image_scan` / scan id | `vulnerability_id` |",
@@ -29871,6 +30545,43 @@
         },
         "additionalProperties": false
       },
+      "InheritedMember": {
+        "type": "object",
+        "description": "A person whose role on a project or group comes from one of its ancestor groups.",
+        "required": [
+          "user_id",
+          "username",
+          "name",
+          "access_level",
+          "source"
+        ],
+        "properties": {
+          "access_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The highest inherited role."
+          },
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MemberSource"
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "Invite": {
         "type": "object",
         "required": [
@@ -31076,6 +31787,27 @@
           }
         },
         "additionalProperties": false
+      },
+      "MemberSource": {
+        "type": "object",
+        "description": "The group an inherited role comes from.",
+        "required": [
+          "id",
+          "name",
+          "full_path"
+        ],
+        "properties": {
+          "full_path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "MembersPreview": {
         "type": "object",
@@ -33149,6 +33881,38 @@
           }
         },
         "additionalProperties": false
+      },
+      "ProjectCounts": {
+        "type": "object",
+        "description": "Projects per tab of the project list.",
+        "required": [
+          "all",
+          "personal",
+          "member",
+          "inactive"
+        ],
+        "properties": {
+          "all": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every project the caller can read, archived ones included."
+          },
+          "inactive": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Archived projects the caller has a role on."
+          },
+          "member": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active projects the caller has a role on."
+          },
+          "personal": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active projects in the caller's own namespace."
+          }
+        }
       },
       "ProjectMember": {
         "type": "object",
@@ -37290,6 +38054,14 @@
           "name": {
             "type": "string"
           },
+          "namespace_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The personal namespace: projects created with it are at `/<username>/<path>`."
+          },
           "sudo_expires_at": {
             "type": [
               "string",
@@ -37311,6 +38083,46 @@
           }
         },
         "additionalProperties": false
+      },
+      "UserProfile": {
+        "type": "object",
+        "description": "The public part of an account.",
+        "required": [
+          "id",
+          "username",
+          "name",
+          "is_bot",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "avatar_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_bot": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`active` or `blocked`."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
       },
       "UserRef": {
         "type": "object",

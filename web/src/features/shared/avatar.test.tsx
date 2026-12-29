@@ -114,14 +114,16 @@ it("is named only when it stands alone", () => {
   );
 });
 
-it("links a user only when there is a destination", () => {
-  render(<UserLink user={ada} username />);
-  expect(screen.queryByRole("link")).toBeNull();
-  expect(screen.getByText("Ada Lovelace")).toBeTruthy();
-  expect(screen.getByText("@ada")).toBeTruthy();
+it("links a user to their profile, unless the account is gone", () => {
+  render(<UserLink user={{ ...ada, username: "Ada" }} username />);
+  expect(screen.getByText("@Ada")).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: /Ada Lovelace/ }).getAttribute("href"),
+  ).toBe("/ada");
   cleanup();
-  render(<UserLink user={ada} href="/ada" />);
-  expect(screen.getByRole("link", { name: "Ada Lovelace" })).toBeTruthy();
+  render(<UserLink user={{ ...ada, username: "ghost", name: "Ghost User" }} />);
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText("Ghost User")).toBeTruthy();
 });
 
 it("stacks avatars, names each and collapses the rest", () => {

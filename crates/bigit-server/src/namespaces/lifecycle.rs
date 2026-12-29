@@ -132,8 +132,10 @@ async fn transfer(
     Json(input): Json<api::TransferProject>,
 ) -> Result<Json<Project>> {
     a.project(Lookup::Id(id), Action::ManageProject).await?;
-    a.group(Lookup::Namespace(input.namespace_id), Action::ManageProject)
-        .await?;
+    if a.own_namespace(input.namespace_id).await?.is_none() {
+        a.group(Lookup::Namespace(input.namespace_id), Action::ManageProject)
+            .await?;
+    }
     mutate(&a, id, Change::Transfer(input.namespace_id)).await
 }
 

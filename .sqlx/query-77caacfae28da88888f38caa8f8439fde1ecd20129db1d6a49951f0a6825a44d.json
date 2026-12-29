@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects p SET namespace_id=g.id,path=left(p.path::text,40)||'-'||p.id,\n            full_path=g.full_path::text||'/'||left(p.path::text,40)||'-'||p.id,updated_at=now()\n        FROM namespaces own,namespaces g JOIN users u ON u.id=g.owner_user_id AND u.is_ghost\n        WHERE own.kind='user' AND own.owner_user_id=$1 AND g.kind='user'\n          AND p.namespace_id=own.id AND p.deleted_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "77caacfae28da88888f38caa8f8439fde1ecd20129db1d6a49951f0a6825a44d"
+}

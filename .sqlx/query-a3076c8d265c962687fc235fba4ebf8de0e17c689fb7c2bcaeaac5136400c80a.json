@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT e.project_id AS \"id!\" FROM events e\n            JOIN readable_projects($1) r ON r.project_id=e.project_id\n            JOIN projects p ON p.id=e.project_id\n            WHERE e.actor_id=$2 AND CASE e.target_type\n                WHEN 'project' THEN e.action='push' AND r.level>=20\n                WHEN 'merge_request' THEN p.mrs_enabled AND r.level>=20\n                WHEN 'issue' THEN p.issues_enabled AND EXISTS(SELECT 1 FROM issues i\n                    WHERE i.id=e.target_id AND (NOT i.confidential OR issue_visible($1,i.id)))\n                WHEN 'note' THEN EXISTS(SELECT 1 FROM notes n WHERE n.id=e.target_id)\n                    AND CASE e.data->>'noteable_type'\n                        WHEN 'merge_request' THEN p.mrs_enabled AND r.level>=20\n                        ELSE p.issues_enabled AND EXISTS(SELECT 1 FROM issues i\n                            WHERE i.project_id=e.project_id AND i.iid=(e.data->>'iid')::bigint\n                            AND (NOT i.confidential OR issue_visible($1,i.id))) END\n                ELSE false END AND e.created_at>=now()-interval '1 year'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a3076c8d265c962687fc235fba4ebf8de0e17c689fb7c2bcaeaac5136400c80a"
+}

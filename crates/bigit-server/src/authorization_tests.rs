@@ -3,6 +3,7 @@ mod avatars;
 mod group_children;
 mod groups;
 mod limited_groups;
+mod people;
 mod projects;
 pub(crate) mod tokens;
 use crate::{

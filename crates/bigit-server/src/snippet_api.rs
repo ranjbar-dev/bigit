@@ -108,7 +108,7 @@ endpoint!(
     all_snippets,
     get,
     "/api/v1/snippets/all",
-    params(("cursor" = Option<i64>, Query), ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)),
+    params(("author_id" = Option<i64>, Query, description = "Only this person's snippets"), ("cursor" = Option<i64>, Query), ("per_page" = Option<i64>, Query, minimum = 1, maximum = 100)),
     responses(
         (status = 200, body = [Snippet], description = "Personal snippets the caller can read (their own and internal ones), newest first"),
         (status = 401, description = "Authentication required")

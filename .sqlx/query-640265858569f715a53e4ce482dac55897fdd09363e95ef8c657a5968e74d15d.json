@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.full_path::text AS \"full_path!\",n.kind='user' AS \"personal!\"\n        FROM namespaces n LEFT JOIN groups g ON g.namespace_id=n.id\n        WHERE n.id=$1 AND (n.kind='user' OR (g.id IS NOT NULL AND g.deleted_at IS NULL))\n        AND effective_level($2,$3,$4)=50\n        AND (NOT $5 OR CASE n.kind WHEN 'user' THEN n.owner_user_id=$2\n            ELSE effective_level($2,n.id,NULL)=50 END) FOR SHARE OF n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "full_path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "personal!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "640265858569f715a53e4ce482dac55897fdd09363e95ef8c657a5968e74d15d"
+}

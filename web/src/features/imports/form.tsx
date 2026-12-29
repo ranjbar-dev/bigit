@@ -14,6 +14,10 @@ import { failureText } from "@/features/content/ui";
 import { api, ApiFailure, read, type Models } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { usePageTitle } from "@/features/shared/title";
+import {
+  NamespaceSelect,
+  ownNamespace,
+} from "@/features/namespaces/namespace_select";
 import { importBody } from "./model";
 
 type Source = "url" | "gitlab";
@@ -58,6 +62,7 @@ export function ImportProject({ parent }: { parent?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const available = groups.items.filter((group) => group.access_level >= 40);
+  const own = ownNamespace(user.data);
   const gitlab = source === "gitlab";
   return (
     <div className="grid min-w-0 gap-6">
@@ -66,11 +71,11 @@ export function ImportProject({ parent }: { parent?: string }) {
         title="Import project"
         description="Create a project from a repository on another server."
       >
-        {groups.isPending ? (
+        {groups.isPending || user.isPending ? (
           <Loading />
         ) : groups.isError ? (
           <Retry error={groups.error} refetch={groups.refetch} />
-        ) : !available.length ? (
+        ) : !own && !available.length ? (
           <Panel className="grid max-w-xl justify-items-start gap-4">
             <LoadMore list={groups} />
             <p>Create a group before importing your first project.</p>
@@ -112,7 +117,7 @@ export function ImportProject({ parent }: { parent?: string }) {
                     setBusy(false);
                     setError(
                       failure instanceof ApiFailure && failure.status === 409
-                        ? "A project with this path already exists in the group."
+                        ? "A project with this path already exists there."
                         : failureText(failure),
                     );
                   });
@@ -241,20 +246,11 @@ export function ImportProject({ parent }: { parent?: string }) {
                     />
                   </Field>
                   <Field label="Project namespace">
-                    <Select
-                      name="namespace_id"
-                      defaultValue={parent ?? ""}
-                      required
-                    >
-                      <option value="" disabled>
-                        Select a group
-                      </option>
-                      {available.map((group) => (
-                        <option key={group.id} value={group.namespace_id}>
-                          {group.full_path}
-                        </option>
-                      ))}
-                    </Select>
+                    <NamespaceSelect
+                      own={own}
+                      groups={available}
+                      defaultValue={parent}
+                    />
                   </Field>
                   <Field
                     label="Project path"

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO members(user_id,source_type,source_id,access_level) VALUES($1,'project',$2,50)\n            ON CONFLICT(source_type,source_id,user_id)\n            DO UPDATE SET access_level=50,expires_at=NULL,updated_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d41ab69b68a6ae4fec66b98b8fe332c37faf9d1ecf6937b1ec990c488fdbed36"
+}

@@ -56,6 +56,8 @@ members(id, user_id, source_type ('group'|'project'), source_id, access_level sm
 ```
 Indexes on these tables: `namespace_children(parent_id,id)`, `group_namespace(namespace_id,id)` and `projects_by_namespace(namespace_id,id)` (both partial on `deleted_at IS NULL`), `projects_internal(id)` (internal, not deleted), `member_lookup(user_id,source_type,source_id)`, and `projects_by_namespace_name(namespace_id,name,id)` (not deleted; migration `20261214140000_group_projects.sql`) for a group's projects by name. Projects carry no activity timestamp (`last_activity_at`); `updated_at` changes only with project settings.
 
+`readable_projects(viewer)` (migration `20261229120000_people.sql`) returns every project a person can read with one level: their highest role, at least 20 on internal projects, and `member` for an actual role. User profiles and the project counts filter with it. A project in a `user` namespace gets its access from project memberships only; creating or transferring one there gives the namespace's owner an Owner membership, which the members API never changes. Deleting a user moves the soft-deleted projects of their namespace to the ghost's namespace as `<path>-<id>`.
+
 ## Repository features
 ```
 protected_refs(id, project_id, kind ('branch'|'tag'), pattern (glob),
@@ -311,6 +313,7 @@ subscriptions(user_id, target_type ('issue'|'mr'), target_id, project_id, subscr
          -- triggers on issues, merge_requests, discussions, notes, reactions, mr_approvals,
          --   mr_versions and todos call pg_notify('bigit_events', '<topic>:<change>') (ids only)
 events(id, actor_id, project_id, action, target_type, target_id, data jsonb)  -- activity feed
+         -- of user profiles; indexes actor_activity(actor_id, id desc), actor_calendar(actor_id, created_at)
 audit_events(id, occurred_at, actor_id null, actor_ip inet, actor_ua, action, entity_type, entity_id,
          details jsonb, prev_hash bytea, row_hash bytea)  -- append-only, hash-chained
          -- REVOKE UPDATE, DELETE from app role; a trigger rejects UPDATE/DELETE

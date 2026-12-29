@@ -77,6 +77,7 @@ async fn health(_: Authorized<Health>) -> Json<Liveness> {
 async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     let mut schema = Api::openapi();
     schema.merge(bigit_server::contract::IdentityApi::openapi());
+    schema.merge(bigit_server::people_api::PeopleApi::openapi());
     schema.merge(bigit_server::repository::RepositoryApi::openapi());
     schema.merge(bigit_server::planning::PlanningApi::openapi());
     schema.merge(bigit_server::code_review::MergeRequestApi::openapi());

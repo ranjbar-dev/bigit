@@ -19,11 +19,14 @@ mod children;
 pub(crate) mod clone_urls;
 mod groups;
 mod lifecycle;
+mod people;
 pub fn register(mut app: Router) -> Router {
     app = lifecycle::register(app);
     app = groups::register(app);
     app = avatars::register(app);
     app = children::register(app);
+    app = people::register(app);
+    app = api::project_counts(app, project_counts);
     app = api::groups(app, groups);
     app = api::projects(app, projects);
     app = api::create_group(app, create_group);
@@ -285,6 +288,13 @@ impl Authorized {
         authorize(row.level, row.visibility == "internal", action)?;
         Ok(row)
     }
+    /// The viewer's personal namespace, if `id` is it. Nobody else creates projects there.
+    async fn own_namespace(&self, id: i64) -> Result<Option<db::Parent>> {
+        let own = db::personal_namespace(&self.pool, self.viewer)
+            .await
+            .map_err(|_| DB)?;
+        Ok(own.filter(|n| n.namespace_id == id))
+    }
     async fn source(&self, kind: &str, key: &str, action: Action) -> Result<i64> {
         let key = lookup(key)?;
         match kind {
@@ -511,9 +521,13 @@ pub(crate) async fn new_project(
     if !matches!(input.visibility.as_str(), "private" | "internal") {
         return Err(BAD);
     }
-    let parent = a
-        .group(Lookup::Namespace(input.namespace_id), Action::Create)
-        .await?;
+    let parent = match a.own_namespace(input.namespace_id).await? {
+        Some(own) => own,
+        None => a
+            .group(Lookup::Namespace(input.namespace_id), Action::Create)
+            .await?
+            .into(),
+    };
     if !matches!(
         input.gitignore.as_deref(),
         None | Some("Rust" | "Node" | "Python")
@@ -601,8 +615,19 @@ impl Page {
             page.truncate(size);
             let cursor = id(page.last().ok_or(DB)?);
             headers.insert("x-next-cursor", HeaderValue::from(cursor));
+            // The filters stay on the next page.
+            let filters: String = uri
+                .0
+                .query()
+                .unwrap_or_default()
+                .split('&')
+                .filter(|p| {
+                    !p.is_empty() && !p.starts_with("cursor=") && !p.starts_with("per_page=")
+                })
+                .map(|p| format!("{p}&"))
+                .collect();
             let link = format!(
-                "<{}?per_page={size}&cursor={cursor}>; rel=\"next\"",
+                "<{}?{filters}per_page={size}&cursor={cursor}>; rel=\"next\"",
                 uri.0.path()
             );
             headers.insert("link", HeaderValue::from_str(&link).map_err(|_| BAD)?);
@@ -619,14 +644,64 @@ async fn groups(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Re
     attach_members(&a.pool, "group", &mut items, |g| g.id, |g| &mut g.members).await?;
     page.response(items, |g| g.id, uri)
 }
-async fn projects(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> Result<Response> {
+#[derive(Deserialize, Default)]
+struct ProjectQuery {
+    personal: Option<bool>,
+    membership: Option<bool>,
+    archived: Option<bool>,
+    search: Option<String>,
+    cursor: Option<i64>,
+    per_page: Option<i64>,
+}
+async fn projects(
+    a: Authorized,
+    Query(q): Query<ProjectQuery>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let page = Page {
+        cursor: q.cursor,
+        per_page: q.per_page,
+    };
     let (after, limit) = page.bounds()?;
-    let rows = db::projects(&a.pool, a.viewer, after, limit, a.project_ids())
+    let pattern = q
+        .search
+        .as_deref()
+        .map(crate::issues::contains_pattern)
+        .transpose()?;
+    let mut ids = a.project_ids().map(<[i64]>::to_vec);
+    if q.personal == Some(true) {
+        let mut own = db::personal_projects(&a.pool, a.viewer)
+            .await
+            .map_err(|_| DB)?;
+        if let Some(allowed) = &ids {
+            own.retain(|id| allowed.contains(id));
+        }
+        ids = Some(own);
+    }
+    let filter = db::ProjectFilter {
+        ids: ids.as_deref(),
+        member: q.membership == Some(true),
+        archived: q.archived,
+        pattern: pattern.as_deref(),
+    };
+    let rows = db::projects(&a.pool, a.viewer, after, limit, &filter)
         .await
         .map_err(|_| DB)?;
     let mut items: Vec<Project> = rows.into_iter().map(project_json).collect();
     attach_members(&a.pool, "project", &mut items, |p| p.id, |p| &mut p.members).await?;
     page.response(items, |p| p.id, uri)
+}
+
+async fn project_counts(a: Authorized) -> Result<Json<api::ProjectCounts>> {
+    let n = db::project_counts(&a.pool, a.viewer)
+        .await
+        .map_err(|_| DB)?;
+    Ok(Json(api::ProjectCounts {
+        all: n.all,
+        personal: n.personal,
+        member: n.member,
+        inactive: n.inactive,
+    }))
 }
 
 /// The project or group whose members the viewer may list. Group members are listed to
