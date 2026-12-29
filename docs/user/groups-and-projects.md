@@ -76,7 +76,7 @@ An Owner can change the visibility under **Settings > General**.
 
 Each member has one of five roles. A role given on a group applies to all of its subgroups and projects. When you have several roles through a group and its parents and the project itself, the highest one applies.
 
-To see the members, select **Manage > Members** in the project or group sidebar. The list shows direct members only.
+To see the members, select **Manage > Members** in the project or group sidebar. The first list shows direct members. **Inherited members** below it shows the people who have access through a parent group, with the group their role comes from. Change an inherited role in that group.
 
 ### Add or change a member
 

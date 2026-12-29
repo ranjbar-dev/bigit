@@ -18,7 +18,8 @@ The description and comment editor supports Markdown, with **Write** and **Previ
 
 - **Attachments:** drag a file onto the editor, paste it, or select the paperclip. Files can be up to 10 MiB. PNG, JPEG, GIF and WebP images are shown inline; other files are links.
 - **References:** `#12` links an issue, `!3` a merge request, and `@username` mentions a person. Use `my-group/my-project#12` for another project. References link only to things the reader is allowed to see.
-- **Raw HTML** is not rendered: it is shown as text.
+- **HTML:** common tags work, such as `<br>`, `<kbd>`, `<details>`, `<img width="200">`, tables and `<p align="center">`. Scripts, styles and forms are removed.
+- **Images from other sites** are loaded by BGit for you, so the other site does not see who reads the page.
 
 ### Task lists
 

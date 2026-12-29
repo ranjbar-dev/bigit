@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use bigit_markdown::{
     Extracted, MAX_FOOTNOTES, MAX_INPUT_BYTES, MAX_NESTING_DEPTH, MAX_REFERENCE_LINKS,
-    MarkdownError, NoReferences, Reference, RenderOptions, ResolvedLink, TaskSummary, extract,
-    render_markdown, sanitize_html,
+    MarkdownError, NoReferences, Reference, RenderOptions, RepositoryLinks, ResolvedLink,
+    TaskSummary, extract, render_markdown, sanitize_html,
 };
 
 const UPLOAD: &str = "0123456789abcdef0123456789abcdef";
@@ -71,6 +71,7 @@ const ALLOWED_TAGS: &[&str] = &[
     "b",
     "blockquote",
     "br",
+    "caption",
     "code",
     "dd",
     "del",
@@ -79,6 +80,8 @@ const ALLOWED_TAGS: &[&str] = &[
     "dl",
     "dt",
     "em",
+    "figcaption",
+    "figure",
     "h1",
     "h2",
     "h3",
@@ -92,6 +95,7 @@ const ALLOWED_TAGS: &[&str] = &[
     "ins",
     "kbd",
     "li",
+    "mark",
     "ol",
     "p",
     "pre",
@@ -99,6 +103,7 @@ const ALLOWED_TAGS: &[&str] = &[
     "s",
     "samp",
     "section",
+    "small",
     "span",
     "strong",
     "sub",
@@ -111,6 +116,7 @@ const ALLOWED_TAGS: &[&str] = &[
     "th",
     "thead",
     "tr",
+    "u",
     "ul",
     "var",
 ];
@@ -244,6 +250,13 @@ fn xss_corpus() {
         "<a href=\"#\" id=\"__proto__\">x</a>",
         "<div class=\"md-suggestion\" style=\"x\" data-lines-above=\"1 onmouseover=x\">",
         "<input type=\"text\" autofocus onfocus=alert(1)>",
+        "<a href=\"java&#115;cript:alert(1)\">x</a>",
+        "<a href=\"javascript&colon;alert(1)\">x</a>",
+        "<a href=\"//ok\" name=\"x\" onclick=alert(1)>x</a><img src=\"/\\evil/x\">",
+        "<img src=\"/x\" width=\"1;color:red\" style=x srcset=\"//evil/x\">",
+        "<svg>\n<title><a href=\"javascript:alert(1)\"></title>\n</svg>",
+        "<div title='\"><script>alert(1)</script>'>x</div>",
+        "<p align=\"center\" onclick=\"x\"><b/onmouseover=alert(1)>x",
         "\u{0}<script>\u{0}alert(1)</script>",
         "<a href=\"https://ok\" target=\"_blank\" rel=\"opener\">x</a>",
         "@alice<script>alert(1)</script> #1\"><script>",
@@ -256,10 +269,135 @@ fn xss_corpus() {
     }
 }
 
+/// The README of every new Laravel project: a centred logo and badges as raw HTML.
 #[test]
-fn raw_html_is_escaped_not_rendered() {
-    assert_eq!(html("<b>bold</b>"), "<p>&lt;b&gt;bold&lt;/b&gt;</p>\n");
-    assert_eq!(html("<div>\nx\n</div>"), "&lt;div&gt;\nx\n&lt;/div&gt;\n");
+fn raw_html_renders_with_proxied_images() {
+    let md = "<p align=\"center\"><a href=\"https://laravel.com\" target=\"_blank\"><img src=\"https://x.test/a%20b.svg?c=1&amp;d=2\" width=\"400\" alt=\"Laravel Logo\"></a></p>\n\n## About";
+    let options = RenderOptions {
+        image_proxy: Some("/api/v1/markdown/image?url="),
+        ..RenderOptions::default()
+    };
+    let out = render_markdown(md, &options, &NoReferences).unwrap().html;
+    assert!(
+        out.starts_with(concat!(
+            r#"<p align="center"><a href="https://laravel.com" rel="nofollow noopener noreferrer">"#,
+            r#"<img src="/api/v1/markdown/image?url=https%3A%2F%2Fx.test%2Fa%2520b.svg%3Fc%3D1%26d%3D2" "#,
+            r#"alt="Laravel Logo" width="400"></a></p>"#
+        )),
+        "{out}"
+    );
+    assert!(out.contains("About</h2>"), "{out}");
+    // Markdown images go the same way.
+    let out = render_markdown("![b](http://x.test/b.png)", &options, &NoReferences)
+        .unwrap()
+        .html;
+    assert!(
+        out.contains(
+            r#"<img src="/api/v1/markdown/image?url=http%3A%2F%2Fx.test%2Fb.png" alt="b">"#
+        ),
+        "{out}"
+    );
+    // Without a proxy nothing remote loads: the alt text stays, inside the link.
+    let out = html(md);
+    assert!(!out.contains("<img"), "{out}");
+    assert!(out.contains(">Laravel Logo</a>"), "{out}");
+}
+
+#[test]
+fn raw_html_keeps_known_elements_only() {
+    assert_eq!(html("<b>bold</b> a<br>b"), "<p><b>bold</b> a<br>b</p>\n");
+    assert_eq!(html("<div>\nx &copy;\n</div>"), "<div>\nx ©\n</div>");
+    // Markdown between raw tags is still Markdown.
+    let out = html("<details><summary>More</summary>\n\n- **x**\n\n</details>\n\nafter");
+    assert!(
+        out.contains("<details><summary>More</summary>\n<ul>\n<li><strong>x</strong></li>"),
+        "{out}"
+    );
+    assert!(out.ends_with("</details>\n<p>after</p>\n"), "{out}");
+    // Other HTML disappears, comments and scripts with their content.
+    assert_eq!(
+        html("a <font color=red>b</font> <!-- c -->"),
+        "<p>a b </p>\n"
+    );
+    assert_eq!(html("<script>\nalert(1)\n</script>").trim(), "");
+    // What is no HTML at all is shown as typed.
+    assert_eq!(
+        html("Vec<String> and <remote>"),
+        "<p>Vec&lt;String&gt; and &lt;remote&gt;</p>\n"
+    );
+}
+
+/// Markup that BGit gives a meaning cannot be written by hand.
+#[test]
+fn raw_html_cannot_imitate_own_markup() {
+    let out = html(
+        "<div class=\"md-suggestion\" data-lines-above=\"1\">x</div>\n\n<input type=checkbox class=\"task-list-item-checkbox\" data-task-index=\"0\"> <a class=\"gfm\" data-reference-type=\"user\" href=\"/x\">y</a>",
+    );
+    for mark in ["class", "data-", "<input"] {
+        assert!(!out.contains(mark), "{out}");
+    }
+}
+
+#[test]
+fn raw_html_is_balanced_per_block() {
+    // An open tag ends with its block or container, a stray closing tag does nothing.
+    assert_eq!(html("a <b>b\n\nc</b>"), "<p>a <b>b</b></p>\n<p>c</p>\n");
+    assert!(html("> <div>x\n\nafter</div>").contains("</blockquote>"));
+    // Formatting is not repeated into following blocks: the output stays linear.
+    let mut md = "<b x=1><i x=2><s x=3>".repeat(20_000);
+    md.push_str("\n\n");
+    md.push_str(&"<p>x\n\n".repeat(20_000));
+    let started = std::time::Instant::now();
+    let out = html(&md);
+    assert!(out.len() < 4 * md.len(), "{}", out.len());
+    assert!(started.elapsed().as_secs() < 30);
+}
+
+#[test]
+fn repository_files_link_to_each_other() {
+    let is_directory = |path: &str| path == "docs/guides";
+    let options = RenderOptions {
+        repository: Some(RepositoryLinks {
+            pages: "/g/p/-",
+            files: "/api/v1/projects/7/repository/files",
+            reference: "feat/x",
+            directory: "docs",
+            is_directory: &is_directory,
+        }),
+        ..RenderOptions::default()
+    };
+    let page = |md: &str| render_markdown(md, &options, &NoReferences).unwrap().html;
+    for (target, href) in [
+        (
+            "setup.md#install",
+            "/g/p/-/blob/feat%2Fx/docs/setup.md#install",
+        ),
+        ("../LICENSE", "/g/p/-/blob/feat%2Fx/LICENSE"),
+        ("/src/a%20b.rs", "/g/p/-/blob/feat%2Fx/src/a%20b.rs"),
+        ("guides", "/g/p/-/tree/feat%2Fx/docs/guides"),
+        ("../src/", "/g/p/-/tree/feat%2Fx/src"),
+        ("..", "/g/p/-/tree/feat%2Fx"),
+        ("#here", "#user-content-here"),
+        ("https://x.test/y", "https://x.test/y"),
+        ("/g/p/-/issues/1", "/g/p/-/issues/1"),
+        ("//x.test/y", "//x.test/y"),
+    ] {
+        for md in [
+            format!("[a]({target})"),
+            format!("<a href=\"{target}\">a</a>"),
+        ] {
+            let out = page(&md);
+            assert!(out.contains(&format!("href=\"{href}\"")), "{md}: {out}");
+        }
+    }
+    let src = r#"src="/api/v1/projects/7/repository/files/docs%2Fimg%2Flogo.png/raw?ref=feat%2Fx""#;
+    for md in ["![l](img/logo.png)", "<img src='./img/logo.png' alt=l>"] {
+        let out = page(md);
+        assert!(out.contains(src), "{md}: {out}");
+    }
+    for md in ["![l](data:image/png;base64,x)", "<img src=//evil/x alt=l>"] {
+        assert!(!page(md).contains("<img"), "{md}");
+    }
 }
 
 #[test]
@@ -566,6 +704,16 @@ fn fuzz_rendered_output_is_inert_and_stable() {
         "https://x.org",
         "/uploads/0123456789abcdef0123456789abcdef/a.png",
         "suggestion:-1+1",
+        "<b>",
+        "</b>",
+        "<div align=center>",
+        "</div>",
+        "<table><tr><td>",
+        "</p>",
+        "<details open>",
+        "<summary>",
+        "<!--",
+        "-->",
         "<a href=",
         "style=",
         "\u{0}",

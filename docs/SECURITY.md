@@ -51,9 +51,10 @@ Security is the reason BGit exists. Any feature that cannot meet these controls 
   - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera, mic, and geolocation off), `Cross-Origin-Opener-Policy: same-origin`
 - **CSRF:** a synchronizer token (double-submit cookie `__Host-bigit_csrf` plus header) on all cookie-authenticated mutations, and the `Origin` header is verified as well.
-- **Markdown and user content:** comrak converts it on the server with raw HTML disabled, ammonia sanitizes the result with an allowlist, and links get `rel="nofollow noopener noreferrer"`. Mermaid is rendered on the client in a sandboxed iframe.
+- **Markdown and user content:** comrak converts it on the server and links get `rel="nofollow noopener noreferrer"`. Raw HTML is never passed through: its tags are read and written again, only known elements with a few harmless attributes, balanced per block, never `class`, `data-*` or `input`. ammonia then sanitizes the whole result with an allowlist and is the security boundary. Mermaid is rendered on the client in a sandboxed iframe.
+  - Images load from this origin only. Remote ones go through the image proxy (`GET /api/v1/markdown/image?url=`): signed-in users only, rate limited, fetched through `SafeClient` with public addresses only (the administrator's allowlist does not apply), at most 5 MiB, returned only when the bytes are an image, with a `sandbox` CSP. The remote host learns nothing about the reader. Every failure is the same 404.
   - Raw blob, artifact, and upload responses are served with `Content-Disposition: attachment` for any HTML/SVG/XML type, carry `X-Content-Type-Options: nosniff`, and use a restrictive CSP (`sandbox`).
-- **SSRF:** one outbound HTTP client, `bigit-core::net::SafeClient`, is used for webhooks, mirrors, imports, and avatars.
+- **SSRF:** one outbound HTTP client, `bigit-core::net::SafeClient`, is used for webhooks, mirrors, imports, avatars, and remote images in Markdown.
   - It resolves DNS itself and blocks loopback, private (RFC 1918), link-local, CGNAT, metadata (169.254.169.254), and IPv6 ULA addresses unless the admin allowlists them.
   - It re-checks the address on every redirect (5 redirects at most), uses timeouts, and caps response size.
 - **Site previews (AI chat, AI_AGENTS.md §6.6):** the preview proxy is a separate listener on hosts of its own (`p<id>.<preview host>`); neither side reaches the other's routes.

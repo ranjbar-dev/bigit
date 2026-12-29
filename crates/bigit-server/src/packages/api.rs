@@ -226,9 +226,15 @@ async fn detail(
     };
     let readme_html = match readme {
         Some(md) => Some(
-            tokio::task::spawn_blocking(move || bigit_markdown::render(&md))
-                .await
-                .map_err(|_| DB)?,
+            tokio::task::spawn_blocking(move || {
+                let options = bigit_markdown::RenderOptions {
+                    image_proxy: Some(crate::images::PROXY),
+                    ..Default::default()
+                };
+                bigit_markdown::render(&md, &options)
+            })
+            .await
+            .map_err(|_| DB)?,
         ),
         None => None,
     };

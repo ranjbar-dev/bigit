@@ -9,6 +9,7 @@ mod ci;
 mod commit_users;
 mod events;
 mod identity;
+mod images;
 mod imports;
 mod issues;
 mod markdown;

@@ -67,7 +67,7 @@ test("a project-only member sees the group with only their project", async () =>
 test("members are read-only and settings stay hidden", async () => {
   await member.goto(groupPath + "/-/settings/members");
   await expect(
-    member.getByText("Direct members and their access levels."),
+    member.getByText("Who has access, directly or through a group."),
   ).toBeVisible();
   await expect(member.getByRole("button", { name: "Add member" })).toHaveCount(
     0,

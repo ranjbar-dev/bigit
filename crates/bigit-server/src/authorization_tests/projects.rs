@@ -475,3 +475,89 @@ async fn lists_show_direct_and_inherited_members_for_avatars(pool: PgPool) {
         404
     );
 }
+
+/// People who reach a project through its groups are listed with the group that grants the
+/// role: the project list counts them, so the Members page has to name them.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn inherited_members_name_their_group(pool: PgPool) {
+    let owner = signed_in(&pool, false, true).await;
+    let developer = signed_in(&pool, false, true).await;
+    let guest = signed_in(&pool, false, true).await;
+    let direct = signed_in(&pool, false, true).await;
+    let outsider = signed_in(&pool, false, true).await;
+    let parent = group(&pool, &owner, "team").await;
+    let child = ok(request(
+        &pool,
+        "POST",
+        "/groups",
+        Some(&owner),
+        None,
+        json!({"name":"Inner","path":"inner","parent_id":parent["id"]}),
+    )
+    .await)
+    .await;
+    let project = create(&pool, &owner, &child, "code").await;
+    let parent_path = format!("/groups/{}", parent["id"]);
+    let child_path = format!("/groups/{}", child["id"]);
+    grant(&pool, &owner, &parent_path, &developer, 30).await;
+    grant(&pool, &owner, &child_path, &guest, 10).await;
+    grant(&pool, &owner, &parent_path, &guest, 20).await;
+    grant(&pool, &owner, &project, &direct, 30).await;
+    // A direct role below the inherited one does not hide it.
+    grant(&pool, &owner, &project, &developer, 10).await;
+
+    let url = format!("{project}/members/inherited");
+    for (session, status) in [
+        (None, 404),
+        (Some(&outsider), 404),
+        (Some(&guest), 200),
+        (Some(&direct), 200),
+    ] {
+        let result = request(&pool, "GET", &url, session, None, Value::Null).await;
+        assert_eq!(result.status().as_u16(), status);
+    }
+    let rows = ok(request(&pool, "GET", &url, Some(&guest), None, Value::Null).await).await;
+    let found: Vec<(i64, i64, &str)> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            (
+                m["user_id"].as_i64().unwrap(),
+                m["access_level"].as_i64().unwrap(),
+                m["source"]["full_path"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    // The owner's direct Owner role on the project already says everything.
+    assert_eq!(
+        found,
+        [(developer.user_id, 30, "team"), (guest.user_id, 20, "team")]
+    );
+
+    let page = request(
+        &pool,
+        "GET",
+        &format!("{url}?per_page=1"),
+        Some(&guest),
+        None,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(
+        page.headers()["x-next-cursor"].to_str().unwrap(),
+        developer.user_id.to_string()
+    );
+
+    // A subgroup lists what comes from its parent, a top-level group nothing.
+    let url = format!("{child_path}/members/inherited");
+    for (session, status) in [(None, 404), (Some(&outsider), 404), (Some(&direct), 200)] {
+        let result = request(&pool, "GET", &url, session, None, Value::Null).await;
+        assert_eq!(result.status().as_u16(), status);
+    }
+    let rows = ok(request(&pool, "GET", &url, Some(&guest), None, Value::Null).await).await;
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+    let url = format!("{parent_path}/members/inherited");
+    let rows = ok(request(&pool, "GET", &url, Some(&guest), None, Value::Null).await).await;
+    assert_eq!(rows, json!([]));
+}

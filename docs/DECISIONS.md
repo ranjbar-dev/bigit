@@ -965,3 +965,16 @@ The admin runner list counts all running assignments, including jobs finishing c
 - **Context.** The owner wants to limit each AI client to specific projects and groups while retaining all access by default. The fine-grained personal access token flow in GitLab separates resource choices from permissions.
 - **Decision.** Use independent project and group ID lists. Null includes future resources, and an empty list grants none. A selected group never overrides the project selection or selects a subgroup. Current role checks still apply. Older updates without a selection preserve the saved limits.
 - **Consequences.** A rename keeps the selection. MCP lists and searches respect it before pagination. Group variables are still inherited by projects, so a permitted change to a group variable can affect projects outside the selection.
+
+## 2026-12-29 - Raw HTML and remote images in Markdown
+- **Context:** READMEs of common frameworks start with centred logos and badges as raw HTML, and BGit showed the tags as text. Relative links and images in repository files led nowhere. This replaces two points of "Markdown rendering and upload storage" (2026-12-13): raw HTML always escaped, remote images always links.
+- **Decision:**
+  - Raw tags are read and written again before the sanitizer runs, instead of only passing them to ammonia. A document can then not write the markup BGit gives a meaning (suggestions, task boxes, reference links), and formatting never spans blocks: an HTML parser repeats unclosed `<b>` tags in every following block, so a small document could grow without bound.
+  - Names that are no HTML elements (`Vec<String>`, `<remote>`) stay visible. GitLab drops them.
+  - Remote images load through a proxy on this origin, like GitLab's asset proxy, so the CSP keeps `img-src 'self'` and other sites do not see readers. The proxy needs no signed addresses, because it already needs a signed-in user, returns only images, and reaches only public hosts.
+  - SVG is served for `<img>` with a `sandbox` CSP. Uploads keep their rule: an SVG attachment is a link.
+- **Consequences:** the server makes outbound requests for images in documents. A site can learn that somebody on this instance read a page. Images of hosts that need a login show their alternative text.
+
+## 2026-12-29 - Members page: inherited members
+- **Context:** the project list shows the avatars of everyone with access, but the Members page listed direct members only, so people from the group seemed to be missing.
+- **Decision:** a second list, "Inherited members", names each person's group and role. It is separate from the direct list because those roles are changed in the group.

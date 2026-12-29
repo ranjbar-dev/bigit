@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Panel, Retry, Alert } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { BlobActions, LfsNotice } from "@/features/editor/actions";
+import { RenderedMarkdown } from "@/features/markdown/rendered";
 import { link, type Browse } from "./model";
 
 const sources = {
@@ -177,10 +178,12 @@ function Contents({
     );
   if (!raw && file.rendered_html != null)
     return (
-      <article
-        className="repo-markdown"
-        dangerouslySetInnerHTML={{ __html: file.rendered_html }}
-      />
+      <article>
+        <RenderedMarkdown
+          html={file.rendered_html}
+          className="overflow-auto p-5 sm:p-7"
+        />
+      </article>
     );
   const ext = /\.(png|jpe?g|gif|webp|avif)$/i
     .exec(file.path)?.[1]

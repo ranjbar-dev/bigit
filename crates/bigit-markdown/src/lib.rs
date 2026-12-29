@@ -2,9 +2,10 @@
 //! GitLab-flavoured Markdown for BGit.
 //!
 //! The pipeline is `comrak` (GFM: tables, strikethrough, task lists, autolinks, footnotes,
-//! fenced code with a `language-*` class, heading anchors) with raw HTML **escaped**, a pass
-//! over the syntax tree that links references and rewrites uploads, and finally the `ammonia`
-//! allowlist in [`sanitize_html`]. The output is safe to inject as HTML.
+//! fenced code with a `language-*` class, heading anchors), a pass over the syntax tree that
+//! links references, resolves addresses and rewrites raw HTML to balanced tags of a few known
+//! elements, and finally the `ammonia` allowlist in [`sanitize_html`]. The output is safe to
+//! inject as HTML.
 //!
 //! # How the server uses this crate
 //!
@@ -23,6 +24,7 @@
 //! server; the extracted lists are only candidates.
 
 mod closing;
+mod html;
 mod refs;
 mod render;
 mod sanitize;
@@ -33,7 +35,8 @@ use std::collections::{BTreeMap, HashMap};
 
 pub use refs::Reference;
 pub use render::{
-    Extracted, RenderOptions, Rendered, WikiLinks, extract, plain_fallback, render_markdown,
+    Extracted, RenderOptions, Rendered, RepositoryLinks, WikiLinks, extract, plain_fallback,
+    render_markdown,
 };
 pub use sanitize::{ID_PREFIX, sanitize_html};
 pub use suggestion::{Suggestion, parse_suggestions};
@@ -121,17 +124,13 @@ impl ReferenceResolver for NoReferences {
     }
 }
 
-/// Render repository Markdown files (README and other `.md` blobs) without reference
-/// linking or heading anchors.
+/// Render Markdown files (a README, other `.md` files, a package's description) without
+/// reference linking.
 ///
-/// Kept for the repository browser. Documents over the limits are shown as escaped
-/// preformatted text instead. Call inside `spawn_blocking`.
-pub fn render(markdown: &str) -> String {
-    let options = RenderOptions {
-        heading_anchors: false,
-        ..RenderOptions::default()
-    };
-    match render_markdown(markdown, &options, &NoReferences) {
+/// Documents over the limits are shown as escaped preformatted text instead. Call inside
+/// `spawn_blocking`.
+pub fn render(markdown: &str, options: &RenderOptions<'_>) -> String {
+    match render_markdown(markdown, options, &NoReferences) {
         Ok(rendered) => rendered.html,
         Err(_) => plain_fallback(markdown),
     }
@@ -159,8 +158,9 @@ mod tests {
     fn repository_content_cannot_execute_or_track() {
         let html = render(
             "# Readme\n\n[link](https://example.org)\n\n![image](https://example.org/track)\n\n<script>alert(1)</script>\n\n[unsafe](javascript:alert(1))",
+            &RenderOptions::default(),
         );
-        assert!(html.contains("<h1>Readme</h1>"), "{html}");
+        assert!(html.contains("</a>Readme</h1>"), "{html}");
         assert!(html.contains("nofollow noopener noreferrer"));
         for tag in ["<script", "<img", "href=\"javascript:"] {
             assert!(!html.contains(tag), "{html}");
@@ -169,13 +169,17 @@ mod tests {
 
     #[test]
     fn repository_render_output_is_stable() {
-        assert_eq!(render("# App"), "<h1>App</h1>\n");
+        let options = RenderOptions {
+            heading_anchors: false,
+            ..RenderOptions::default()
+        };
+        assert_eq!(render("# App", &options), "<h1>App</h1>\n");
     }
 
     #[test]
     fn oversized_input_falls_back_to_text() {
         let big = "<b>".repeat(MAX_INPUT_BYTES / 3 + 1);
-        let html = render(&big);
+        let html = render(&big, &RenderOptions::default());
         assert!(html.starts_with("<pre>&lt;b&gt;"));
         assert!(!html.contains("<b>"));
     }

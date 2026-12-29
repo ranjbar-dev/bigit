@@ -198,7 +198,7 @@ AI tasks run as **jobs on a dedicated `agent` executor** in `bigit-runner`. The 
 - Every state-changing request using cookie authentication is protected against CSRF.
 - Every input is validated at the API boundary, and SQL is parameterized only (SQLx compile-time checked queries).
 - Secrets (CI variables, mirror credentials, webhook secrets, TOTP seeds) are encrypted at rest with XChaCha20-Poly1305 under a master key from env or file, with key versioning for rotation.
-- User-generated Markdown is sanitized on the server (ammonia) and rendered without raw HTML.
+- User-generated Markdown is sanitized on the server (ammonia). Raw HTML is limited to an allowlist of harmless elements.
 - Uploaded and raw files are served with `Content-Disposition: attachment` or from a sandboxed path, so stored XSS is not possible.
 - CI jobs are isolated. Each Docker executor job gets a fresh container, runs as a non-root user by default, has privileged mode turned off, and has its own network. Privileged mode exists only as an explicit opt-in on the runner.
 

@@ -277,6 +277,26 @@ pub struct Member {
     pub access_level: i16,
 }
 
+/// The group an inherited role comes from.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct MemberSource {
+    pub id: i64,
+    pub name: String,
+    pub full_path: String,
+}
+
+/// A person whose role on a project or group comes from one of its ancestor groups.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct InheritedMember {
+    pub user_id: i64,
+    pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    /// The highest inherited role.
+    pub access_level: i16,
+    pub source: MemberSource,
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Reauthenticate {
@@ -866,6 +886,30 @@ endpoint!(
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Not found"),
         (status = 429, description = "Rate limited")
+    )
+);
+endpoint!(
+    group_inherited_members,
+    get,
+    "/api/v1/groups/{id}/members/inherited",
+    params(("id" = String, Path),("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)),
+    responses(
+        (status = 200, body = [InheritedMember]),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    project_inherited_members,
+    get,
+    "/api/v1/projects/{id}/members/inherited",
+    params(("id" = String, Path),("cursor"=Option<i64>,Query), ("per_page"=Option<i64>,Query, minimum=1, maximum=100)),
+    responses(
+        (status = 200, body = [InheritedMember]),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Not found")
     )
 );
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1732,6 +1776,8 @@ endpoint!(
         add_group_member,
         add_project_member,
         group_members,
+        group_inherited_members,
+        project_inherited_members,
         update_project,
         set_project_avatar,
         remove_project_avatar,

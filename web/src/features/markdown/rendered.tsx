@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, type ChangeEvent } from "react";
 import { cn } from "@/lib/utils";
 
 const TASK = "input.task-list-item-checkbox";
+/** Prefix the server gives every id in user content. */
+const ID_PREFIX = "user-content-";
 
 /**
  * Shows Markdown the server rendered and sanitized (`*_html` fields). Never
@@ -44,6 +46,31 @@ export function RenderedMarkdown({
       );
     }
   }, [html, interactive]);
+  // Element ids in user content carry a prefix, so the browser does not find
+  // the heading a link like `guide.md#setup` names; the text also arrives
+  // after the page.
+  useEffect(() => {
+    function reveal() {
+      let name = "";
+      try {
+        name = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        // Not a fragment this page can hold.
+      }
+      if (!name) return;
+      const id = name.startsWith(ID_PREFIX) ? name : ID_PREFIX + name;
+      for (const target of ref.current?.querySelectorAll("[id]") ?? [])
+        if (target.id === id) {
+          target.scrollIntoView();
+          return;
+        }
+    }
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => {
+      window.removeEventListener("hashchange", reveal);
+    };
+  }, [html]);
   function change(event: ChangeEvent<HTMLDivElement>) {
     const box = event.target;
     if (

@@ -448,6 +448,13 @@ function Members({ item }: { item: Resource }) {
     ["members", endpoint, item.id],
     (query) => api.GET(endpoint, { params: { ...params, query } }),
   );
+  const inheritedEndpoint = isGroup
+    ? "/api/v1/groups/{id}/members/inherited"
+    : "/api/v1/projects/{id}/members/inherited";
+  const inherited = usePages<Models["InheritedMember"]>(
+    ["members", inheritedEndpoint, item.id],
+    (query) => api.GET(inheritedEndpoint, { params: { ...params, query } }),
+  );
   const user = useAccount();
   const [edit, setEdit] = useState<{ id: number; remove: boolean }>();
   const [added, setAdded] = useState<Models["Member"]>();
@@ -457,7 +464,7 @@ function Members({ item }: { item: Resource }) {
     await Promise.all(
       pickerInvalidations().map((filter) => client.invalidateQueries(filter)),
     );
-    await list.refetch();
+    await Promise.all([list.refetch(), inherited.refetch()]);
   };
   if (list.isPending) return <Loading variant="page" />;
   if (list.isError) return <Retry error={list.error} refetch={list.refetch} />;
@@ -641,6 +648,65 @@ function Members({ item }: { item: Resource }) {
         )}
       </Panel>
       <LoadMore list={list} />
+      {inherited.isError ? (
+        <Retry
+          heading="Inherited members"
+          error={inherited.error}
+          refetch={inherited.refetch}
+        />
+      ) : (
+        inherited.items.length > 0 && (
+          <Panel className="p-0 sm:p-0">
+            <div className="grid gap-1 border-b border-line p-4">
+              <h2 className="font-semibold">Inherited members</h2>
+              <p className="text-sm text-muted">
+                They have access through a parent group. Change their role
+                there.
+              </p>
+            </div>
+            <ul
+              className="divide-y divide-line"
+              aria-label="Inherited members"
+            >
+              {inherited.items.map((member) => (
+                <li
+                  className="flex flex-wrap items-center gap-3 p-4"
+                  key={member.user_id}
+                >
+                  <span className="mr-auto flex min-w-0 items-center gap-3">
+                    <UserAvatar
+                      user={{ ...member, id: member.user_id }}
+                      size={32}
+                    />
+                    <span className="grid min-w-0">
+                      <span className="font-medium wrap-anywhere">
+                        {member.name}
+                      </span>
+                      <span className="text-xs text-muted wrap-anywhere">
+                        @{member.username} · Inherited from{" "}
+                        <Link
+                          href={
+                            "/" +
+                            member.source.full_path +
+                            "/-/settings/members"
+                          }
+                          className="text-accent hover:underline"
+                        >
+                          {member.source.full_path}
+                        </Link>
+                      </span>
+                    </span>
+                  </span>
+                  <span className="rounded-full border border-line px-3 py-1 text-xs">
+                    {roles.get(member.access_level)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )
+      )}
+      <LoadMore list={inherited} />
     </div>
   );
 }
@@ -800,8 +866,8 @@ export function Overview({
               ? "Archived · This project is read-only."
               : members
                 ? item.access_level === 50
-                  ? "Manage direct members and their access levels."
-                  : "Direct members and their access levels."
+                  ? "Manage who has access, directly or through a group."
+                  : "Who has access, directly or through a group."
                 : undefined
           }
           actions={

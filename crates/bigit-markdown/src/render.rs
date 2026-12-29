@@ -1,6 +1,7 @@
 //! Parsing, limits, the syntax-tree pass and HTML output.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -8,6 +9,7 @@ use comrak::arena_tree::NodeEdge;
 use comrak::nodes::{AstNode, NodeLink, NodeValue};
 use comrak::{Arena, Options, create_formatter, parse_document};
 
+use crate::html;
 use crate::refs::{self, Reference};
 use crate::sanitize::{ID_PREFIX, sanitize_html};
 use crate::suggestion;
@@ -29,6 +31,12 @@ pub struct RenderOptions<'a> {
     /// Render a wiki page: `[[Title|page]]` links and relative links resolve to wiki
     /// pages, relative images under `uploads/` load from the wiki's attachments.
     pub wiki: Option<WikiLinks<'a>>,
+    /// Render a file of a repository: relative links and images point at its other files.
+    pub repository: Option<RepositoryLinks<'a>>,
+    /// Root-relative URL that serves a remote image, ending where the percent-encoded
+    /// address goes (`/api/v1/markdown/image?url=`). With `None` remote images become
+    /// links, so viewing a page never contacts a third party either way.
+    pub image_proxy: Option<&'a str>,
 }
 
 impl Default for RenderOptions<'_> {
@@ -37,7 +45,204 @@ impl Default for RenderOptions<'_> {
             upload_base: None,
             heading_anchors: true,
             wiki: None,
+            repository: None,
+            image_proxy: None,
         }
+    }
+}
+
+/// Where the relative links and images of a repository file point.
+#[derive(Clone, Copy)]
+pub struct RepositoryLinks<'a> {
+    /// Root-relative URL below which the project's pages are, `/group/project/-`.
+    pub pages: &'a str,
+    /// Root-relative URL of the project's files, `/api/v1/projects/7/repository/files`.
+    pub files: &'a str,
+    /// The branch, tag or commit being shown.
+    pub reference: &'a str,
+    /// Directory of the file being rendered (`""` at the root).
+    pub directory: &'a str,
+    /// Whether a path of the revision is a directory, which has a page of its own.
+    pub is_directory: &'a dyn Fn(&str) -> bool,
+}
+
+impl std::fmt::Debug for RepositoryLinks<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepositoryLinks")
+            .field("pages", &self.pages)
+            .field("reference", &self.reference)
+            .field("directory", &self.directory)
+            .finish_non_exhaustive()
+    }
+}
+
+fn percent_encode(out: &mut String, text: &str) {
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%')
+            .then(|| text.get(i + 1..i + 3))
+            .flatten()
+            .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        out.push(hex.unwrap_or(bytes[i]));
+        i += if hex.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8(out)
+        .ok()
+        .filter(|s| !s.chars().any(char::is_control))
+}
+
+/// Most links of one document whose target is looked up in the repository.
+const MAX_LOOKUPS: usize = 200;
+
+impl RepositoryLinks<'_> {
+    /// The path a relative address names (from the root for `/x`, `..` never above it)
+    /// and its fragment; `None` for addresses that are not a file of this repository.
+    fn path(&self, target: &str) -> Option<(String, String)> {
+        let directory = if target.starts_with('/') {
+            // A page of BGit, not a file.
+            if target.contains("/-/") || target.starts_with("/uploads/") {
+                return None;
+            }
+            ""
+        } else {
+            self.directory
+        };
+        // The directory is a plain path, the target may be percent-encoded.
+        let (_, fragment) = wiki_parts("", target).or_else(|| {
+            // `.`, `./` and `/` name the root or the directory itself.
+            let plain = target.split(['?', '#']).next()?;
+            (!plain.is_empty() && plain.split('/').all(|p| matches!(p, "" | "." | "..")))
+                .then(|| (Vec::new(), String::new()))
+        })?;
+        let written = target.split(['?', '#']).next()?;
+        let mut parts: Vec<String> = directory
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        for part in written.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                p => {
+                    let name = percent_decode(p)?;
+                    if name.contains(['/', '\\']) || matches!(name.as_str(), "" | "." | "..") {
+                        return None;
+                    }
+                    parts.push(name);
+                }
+            }
+        }
+        (parts.len() <= 64).then(|| (parts.join("/"), fragment))
+    }
+
+    fn link(&self, target: &str, lookups: &Cell<usize>) -> Option<String> {
+        let (path, fragment) = self.path(target)?;
+        let folder = path.is_empty()
+            || target.split(['?', '#']).next()?.ends_with('/')
+            || (lookups.get() < MAX_LOOKUPS && {
+                lookups.set(lookups.get() + 1);
+                (self.is_directory)(&path)
+            });
+        let mut url = format!(
+            "{}/{}/",
+            self.pages.trim_end_matches('/'),
+            if folder { "tree" } else { "blob" }
+        );
+        percent_encode(&mut url, self.reference);
+        for part in path.split('/').filter(|p| !p.is_empty()) {
+            url.push('/');
+            percent_encode(&mut url, part);
+        }
+        if !fragment.is_empty() {
+            url.push('#');
+            url.push_str(&fragment);
+        }
+        Some(url)
+    }
+
+    fn image(&self, target: &str) -> Option<String> {
+        let (path, _) = self.path(target)?;
+        if path.is_empty() {
+            return None;
+        }
+        let mut url = format!("{}/", self.files.trim_end_matches('/'));
+        percent_encode(&mut url, &path);
+        url.push_str("/raw?ref=");
+        percent_encode(&mut url, self.reference);
+        Some(url)
+    }
+}
+
+/// The addresses of one document, for its Markdown and its raw HTML alike.
+struct Targets<'o> {
+    options: &'o RenderOptions<'o>,
+    upload_base: Option<&'o str>,
+    lookups: Cell<usize>,
+}
+
+impl Targets<'_> {
+    /// A Markdown upload link as `(url, may show inline)`.
+    fn upload(&self, url: &str) -> Option<(String, bool)> {
+        let (secret, name) = upload_link(url)?;
+        let base = self.upload_base?;
+        Some((format!("{base}/{secret}/{name}"), inline_image_name(name)))
+    }
+
+    /// The target of a link, unless it stays as written.
+    fn link_target(&self, url: &str) -> Option<String> {
+        if let Some((url, _)) = self.upload(url) {
+            return Some(url);
+        }
+        self.options.repository.as_ref()?.link(url, &self.lookups)
+    }
+
+    fn image_source(&self, url: &str) -> Option<String> {
+        if let Some((url, inline)) = self.upload(url) {
+            return inline.then_some(url);
+        }
+        let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+        if lower.starts_with("https://") || lower.starts_with("http://") {
+            let mut proxied = self.options.image_proxy?.to_owned();
+            percent_encode(&mut proxied, url);
+            return Some(proxied);
+        }
+        self.options.repository.as_ref()?.image(url)
+    }
+}
+
+impl html::Addresses for Targets<'_> {
+    fn link(&self, url: &str) -> String {
+        let page = self.options.wiki.as_ref().and_then(|wiki| {
+            attachment(wiki.directory, url)
+                .or_else(|| wiki_page_url(wiki.pages.trim_end_matches('/'), wiki.directory, url))
+        });
+        let url = page.as_deref().unwrap_or(url);
+        self.link_target(url).unwrap_or_else(|| url.to_owned())
+    }
+
+    fn image(&self, url: &str) -> Option<String> {
+        let attached = self
+            .options
+            .wiki
+            .as_ref()
+            .and_then(|wiki| attachment(wiki.directory, url));
+        self.image_source(attached.as_deref().unwrap_or(url))
     }
 }
 
@@ -175,7 +380,8 @@ fn comrak_options_for(heading_anchors: bool, wiki: bool) -> Options<'static> {
         options.extension.header_id_prefix_in_href = true;
     }
     options.parse.relaxed_tasklist_matching = false;
-    // Raw HTML is never passed through: it is rendered as escaped text.
+    // Raw HTML is never passed through: `html::rewrite` replaces the nodes, and whatever
+    // it does not replace is escaped.
     options.render.r#unsafe = false;
     options.render.escape = true;
     options.render.tasklist_classes = true;
@@ -548,28 +754,30 @@ pub fn render_markdown(
     }
     let walk = walk(root, false);
 
-    // Upload links point at the project's upload route.
-    let rewrite = |url: &str| -> Option<(String, bool)> {
-        let (secret, name) = upload_link(url)?;
-        let base = upload_base?;
-        Some((format!("{base}/{secret}/{name}"), inline_image_name(name)))
+    let targets = Targets {
+        options,
+        upload_base,
+        lookups: Cell::new(0),
     };
+    // Upload links point at the project's upload route, relative links of a repository
+    // file at the repository's other files.
     for node in &walk.links {
         if let NodeValue::Link(link) = &mut node.data_mut().value
-            && let Some((url, _)) = rewrite(&link.url)
+            && let Some(url) = targets.link_target(&link.url)
         {
             link.url = url;
         }
     }
-    // Only uploaded raster images load inline. Every other image becomes a link to its
-    // source (or just its alt text inside another link), so viewing a page never makes
-    // the browser contact a third party.
+    // Images load from this origin only: uploads, files of the repository, and remote
+    // images through the image proxy. Every other image becomes a link to its source (or
+    // just its alt text inside another link), so viewing a page never makes the browser
+    // contact a third party.
     for (node, inside_link) in &walk.images {
         let image = match &node.data().value {
             NodeValue::Image(image) => (**image).clone(),
             _ => continue,
         };
-        if let Some((url, true)) = rewrite(&image.url) {
+        if let Some(url) = targets.image_source(&image.url) {
             node.data_mut().value = NodeValue::Image(Box::new(NodeLink { url, ..image }));
         } else if *inside_link {
             let alt = comrak::html::collect_text(node);
@@ -578,7 +786,7 @@ pub fn render_markdown(
             }
             node.data_mut().value = NodeValue::Text(Cow::Owned(alt));
         } else {
-            let url = rewrite(&image.url).map_or(image.url, |(url, _)| url);
+            let url = targets.link_target(&image.url).unwrap_or(image.url);
             if node.first_child().is_none() {
                 node.append(arena.alloc(NodeValue::Text(Cow::Owned(url.clone())).into()));
             }
@@ -588,6 +796,7 @@ pub fn render_markdown(
             }));
         }
     }
+    html::rewrite(&arena, root, &targets);
 
     for node in &walk.code_blocks {
         let html = match &node.data().value {
@@ -650,11 +859,11 @@ pub fn render_markdown(
         .enumerate()
         .map(|(index, &(line, column, _))| ((line, column), index))
         .collect();
-    let mut html = String::with_capacity(input.len() * 2);
+    let mut output = String::with_capacity(input.len() * 2);
     // Writing into a String cannot fail.
-    let _ = Formatter::format_document(root, &comrak, &mut html, task_index);
+    let _ = Formatter::format_document(root, &comrak, &mut output, task_index);
     Ok(Rendered {
-        html: sanitize_html(&html),
+        html: sanitize_html(&output),
         tasks: summary(&walk.tasks),
     })
 }

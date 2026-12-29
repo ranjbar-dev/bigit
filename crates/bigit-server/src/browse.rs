@@ -296,9 +296,8 @@ async fn file(
     storage::run(move || {
         let root = storage::root(p.id)?;
         let reader = Reader::open(&root).map_err(error)?;
-        let target = reader
-            .resolve(opt.reference.as_deref().unwrap_or(&p.default_branch))
-            .map_err(error)?;
+        let reference = opt.reference.as_deref().unwrap_or(&p.default_branch);
+        let target = reader.resolve(reference).map_err(error)?;
         let f = reader.file(target, &path, 1024 * 1024).map_err(error)?;
         let rendered_html = if path.to_ascii_lowercase().ends_with(".md")
             || path.to_ascii_lowercase().ends_with(".markdown")
@@ -306,7 +305,22 @@ async fn file(
             f.content
                 .as_deref()
                 .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                .map(bigit_markdown::render)
+                .map(|text| {
+                    let is_directory =
+                        |path: &str| reader.entries(target, path, false, 0, 1).is_ok();
+                    let options = bigit_markdown::RenderOptions {
+                        repository: Some(bigit_markdown::RepositoryLinks {
+                            pages: &format!("/{}/-", p.full_path),
+                            files: &format!("/api/v1/projects/{}/repository/files", p.id),
+                            reference,
+                            directory: path.rsplit_once('/').map_or("", |(d, _)| d),
+                            is_directory: &is_directory,
+                        }),
+                        image_proxy: Some(crate::images::PROXY),
+                        ..Default::default()
+                    };
+                    bigit_markdown::render(text, &options)
+                })
         } else {
             None
         };
@@ -329,19 +343,46 @@ async fn raw(
 ) -> Result<Response> {
     let p = auth.repository(&id, 20).await?;
     let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-    let cmd = storage::run(move || {
+    // Images carry their type, so pages (a README) can show them; opened on their own they
+    // are still sandboxed attachments like every other file.
+    let kind = image_type(&name);
+    let (cmd, image) = storage::run(move || {
         let root = storage::root(p.id)?;
         let reader = Reader::open(&root).map_err(error)?;
         let target = reader
             .resolve(opt.reference.as_deref().unwrap_or(&p.default_branch))
             .map_err(error)?;
-        let f = reader.file(target, &path, 0).map_err(error)?;
+        let most = if kind.is_some() { MAX_IMAGE } else { 0 };
+        let f = reader.file(target, &path, most).map_err(error)?;
         let mut cmd = repo::command(&root);
         cmd.args(["cat-file", "blob", &f.id]);
-        Ok(cmd)
+        Ok((cmd, f.content))
     })
     .await?;
+    if let (Some(kind), Some(image)) = (kind, image) {
+        let mut headers = crate::uploads::download_headers(kind, &name);
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(crate::images::SVG_CSP),
+        );
+        return Ok((headers, image).into_response());
+    }
     download(cmd, &name)
+}
+/// Largest repository image served with its type (without a Git process of its own).
+const MAX_IMAGE: u64 = 10 * 1024 * 1024;
+
+fn image_type(name: &str) -> Option<&'static str> {
+    let (_, extension) = name.rsplit_once('.')?;
+    Some(match extension.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    })
 }
 async fn archive<const ZIP: bool>(
     auth: Authorized,

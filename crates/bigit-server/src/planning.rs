@@ -1243,6 +1243,19 @@ endpoint!(
         (status = 401, description = "Authentication required")
     )
 );
+endpoint!(
+    markdown_image,
+    get,
+    "/api/v1/markdown/image",
+    params(("url" = String, Query, description = "Address of a remote image")),
+    responses(
+        (status = 200, body = Vec<u8>, content_type = "image/*"),
+        (status = 400, description = "Not an http(s) address"),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "No image there"),
+        (status = 429, description = "Rate limited")
+    )
+);
 endpoint!(project_members_all,get,"/api/v1/projects/{id}/members/all",params(("id"=String,Path),("search"=Option<String>,Query,description="Matches username or name"),("cursor"=Option<i64>,Query,description="User ID to continue after"),("per_page"=Option<i64>,Query,minimum=1,maximum=100)),responses((status=200,body=[ProjectMember]),(status=400,description="Invalid input"),(status=401,description="Authentication required"),(status=404,description="Not found")));
 endpoint!(
     toggle_issue_task,
@@ -1291,6 +1304,7 @@ endpoint!(
 #[openapi(
     paths(
         preview_markdown,
+        markdown_image,
         todo_count,
         project_members_all,
         toggle_issue_task,

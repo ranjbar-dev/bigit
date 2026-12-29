@@ -110,49 +110,46 @@ html body[data-scroll-locked] {
 #main:focus {
   outline: none;
 }
-.repo-markdown {
-  @apply overflow-auto p-5 leading-7 wrap-anywhere sm:p-7;
-}
-:is(.repo-markdown, .md) :where(h1, h2, h3, h4, h5, h6) {
+.md :where(h1, h2, h3, h4, h5, h6) {
   @apply mt-6 mb-3 font-semibold tracking-tight;
 }
-:is(.repo-markdown, .md) :first-child {
+.md :first-child {
   margin-top: 0;
 }
-:is(.repo-markdown, .md) h1 {
+.md h1 {
   @apply border-b border-line pb-3 text-2xl;
 }
-:is(.repo-markdown, .md) h2 {
+.md h2 {
   @apply border-b border-line pb-2 text-xl;
 }
-:is(.repo-markdown, .md) h3 {
+.md h3 {
   @apply text-lg;
 }
-:is(.repo-markdown, .md) :where(p, ol, ul, pre, blockquote, table) {
+.md :where(p, ol, ul, pre, blockquote, table) {
   @apply my-3;
 }
-:is(.repo-markdown, .md) ul {
+.md ul {
   @apply list-disc pl-6;
 }
-:is(.repo-markdown, .md) ol {
+.md ol {
   @apply list-decimal pl-6;
 }
-:is(.repo-markdown, .md) a {
+.md a {
   @apply text-accent underline underline-offset-2;
 }
-:is(.repo-markdown, .md) blockquote {
+.md blockquote {
   @apply border-l-4 border-line pl-4 text-muted;
 }
-:is(.repo-markdown, .md) :where(th, td) {
+.md :where(th, td) {
   @apply border border-line px-3 py-1 text-left;
 }
-:is(.repo-markdown, .md) code {
+.md code {
   @apply rounded bg-zinc-500/10 px-1 py-0.5 text-[13px];
 }
-:is(.repo-markdown, .md) pre {
+.md pre {
   @apply overflow-auto rounded-lg bg-zinc-500/10 p-4 leading-6;
 }
-:is(.repo-markdown, .md) pre code {
+.md pre code {
   @apply bg-transparent p-0;
 }
 .md {
@@ -161,25 +158,47 @@ html body[data-scroll-locked] {
 .md > :last-child {
   margin-bottom: 0;
 }
-:is(.repo-markdown, .md) img {
-  @apply max-w-full rounded-md;
+/* Inline like text, so badges share a line and align="center" works. */
+.md img {
+  @apply inline-block max-w-full rounded-md align-middle;
 }
-:is(.repo-markdown, .md) hr {
+/* The reset ignores a height attribute; browsers without typed attr() keep that. */
+.md img[height]:not([height$="%"]) {
+  height: attr(height px, auto);
+  object-fit: contain;
+}
+.md [align="center"] {
+  text-align: center;
+}
+.md [align="right"] {
+  text-align: right;
+}
+.md [align="center"] > table,
+.md table[align="center"] {
+  margin-inline: auto;
+}
+.md summary {
+  @apply cursor-pointer font-medium;
+}
+.md kbd {
+  @apply rounded border border-line bg-zinc-500/10 px-1.5 py-0.5 text-xs;
+}
+.md hr {
   @apply my-4 border-line;
 }
-:is(.repo-markdown, .md) .task-list-item {
+.md .task-list-item {
   @apply list-none;
 }
-:is(.repo-markdown, .md) ul:has(> .task-list-item) {
+.md ul:has(> .task-list-item) {
   @apply pl-1;
 }
-:is(.repo-markdown, .md) .task-list-item-checkbox {
+.md .task-list-item-checkbox {
   @apply mr-2 size-3.5 align-middle accent-indigo-600;
 }
-:is(.repo-markdown, .md) a.gfm {
+.md a.gfm {
   @apply font-medium no-underline hover:underline;
 }
-:is(.repo-markdown, .md) a.gfm-project_member {
+.md a.gfm-project_member {
   @apply rounded bg-indigo-500/10 px-1;
 }
 .canvas {

@@ -7,7 +7,7 @@
 #![no_main]
 
 use bigit_markdown::{
-    NoReferences, Reference, ReferenceResolver, RenderOptions, ResolvedLink, WikiLinks, extract,
+    NoReferences, Reference, ReferenceResolver, RenderOptions, RepositoryLinks, ResolvedLink, WikiLinks, extract,
     parse_suggestions, render, render_markdown, toggle_task,
 };
 use bigit_markdown_fuzz::assert_safe;
@@ -45,6 +45,14 @@ fuzz_target!(|data: &[u8]| {
             pages: "/g/p/-/wikis",
             directory: if flags & 8 != 0 { "a/b" } else { "" },
         }),
+        repository: (flags & 4 == 0 && flags & 8 != 0).then_some(RepositoryLinks {
+            pages: "/g/p/-",
+            files: "/api/v1/projects/7/repository/files",
+            reference: "feat/x",
+            directory: "docs",
+            is_directory: &|path| path.len() % 2 == 0,
+        }),
+        image_proxy: (flags & 1 != 0).then_some("/api/v1/markdown/image?url="),
     };
     let resolver = Everything { href, title };
     let rendered = if flags & 16 != 0 {
@@ -56,7 +64,7 @@ fuzz_target!(|data: &[u8]| {
         assert_safe(&rendered.html);
         assert!(rendered.tasks.completed <= rendered.tasks.total);
     }
-    assert_safe(&render(markdown));
+    assert_safe(&render(markdown, &options));
 
     let _ = extract(markdown);
     let _ = parse_suggestions(markdown);

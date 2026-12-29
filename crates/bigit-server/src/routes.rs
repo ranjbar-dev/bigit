@@ -233,6 +233,7 @@ pub fn app() -> Router {
     let router = crate::issues::register(router);
     let router = crate::merge_requests::register(router);
     let router = crate::uploads::register(router);
+    let router = crate::images::register(router);
     let router = crate::notify::register(router);
     let router = crate::telegram::register(router);
     let router = crate::mcp::register(router);

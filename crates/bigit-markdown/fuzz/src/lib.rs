@@ -16,6 +16,7 @@ const TAGS: &[&str] = &[
     "b",
     "blockquote",
     "br",
+    "caption",
     "code",
     "dd",
     "del",
@@ -24,6 +25,8 @@ const TAGS: &[&str] = &[
     "dl",
     "dt",
     "em",
+    "figcaption",
+    "figure",
     "h1",
     "h2",
     "h3",
@@ -37,6 +40,7 @@ const TAGS: &[&str] = &[
     "ins",
     "kbd",
     "li",
+    "mark",
     "ol",
     "p",
     "pre",
@@ -44,6 +48,7 @@ const TAGS: &[&str] = &[
     "s",
     "samp",
     "section",
+    "small",
     "span",
     "strong",
     "sub",
@@ -56,6 +61,7 @@ const TAGS: &[&str] = &[
     "th",
     "thead",
     "tr",
+    "u",
     "ul",
     "var",
 ];
@@ -78,16 +84,26 @@ fn attribute_allowed(tag: &str, name: &str) -> bool {
             "data-footnote-backref",
             "data-footnote-backref-idx",
         ],
-        "img" => &["src", "alt", "title"],
+        "img" => &["src", "alt", "title", "width", "height", "align"],
+        "details" => &["open"],
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" => &["id", "align"],
+        "span" => &["id"],
+        "table" => &["align"],
         "code" => &["class"],
-        "div" => &["class", "data-lines-above", "data-lines-below"],
+        "div" => &[
+            "id",
+            "align",
+            "class",
+            "data-lines-above",
+            "data-lines-below",
+        ],
         "input" => &["class", "checked", "disabled", "data-task-index", "type"],
         "li" => &["id", "class"],
         "ol" => &["start"],
         "ul" => &["class"],
         "section" => &["class", "data-footnotes"],
         "sup" => &["class"],
-        "th" | "td" => &["align"],
+        "th" | "td" => &["align", "colspan", "rowspan"],
         "abbr" => &["title"],
         _ => &[],
     };
@@ -240,7 +256,15 @@ fn check_attribute(tag: &str, name: &str, raw: &str, html: &str) {
             ),
             "{html:?}"
         ),
-        "start" | "data-task-index" | "data-lines-above" | "data-lines-below" => assert!(
+        "open" => assert_eq!(value, "", "{html:?}"),
+        "width" | "height" => {
+            let number = value.strip_suffix('%').unwrap_or(&value);
+            assert!(
+                (1..=4).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()),
+                "{name}={value:?}: {html:?}"
+            );
+        }
+        "start" | "colspan" | "rowspan" | "data-task-index" | "data-lines-above" | "data-lines-below" => assert!(
             !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()),
             "{name}={value:?}: {html:?}"
         ),
@@ -332,7 +356,9 @@ mod tests {
                    Text[^1] with #1, !2 and @alice, `code`, ~~gone~~, <https://x.test/a?b=1&c=2>.\n\n\
                    [^1]: Note.\n\n```rust\nfn x() {}\n```\n\n```suggestion:-1+1\nnew\n```\n\n\
                    ![img](/uploads/0123456789abcdef0123456789abcdef/a.png) [up](/uploads/0123456789abcdef0123456789abcdef/a.zip)\n\n\
-                   > quote\n\n1. a\n2. b\n\n<details><summary>s</summary>d</details> [[Page|other]]";
+                   > quote\n\n1. a\n2. b\n\n<details open><summary>s</summary>d</details> [[Page|other]]\n\n\
+                   <p align=\"center\" id=\"top\"><img src=\"https://x.test/a.svg\" width=\"50%\" alt=\"a\"></p>\n\n\
+                   <table><tr><td colspan=2>x</td></tr></table>";
         let mut resolver = HashMap::new();
         resolver.insert(
             Reference::Issue {
@@ -352,6 +378,14 @@ mod tests {
                     pages: "/g/p/-/wikis",
                     directory: "a",
                 }),
+                repository: (!wiki).then_some(bigit_markdown::RepositoryLinks {
+                    pages: "/g/p/-",
+                    files: "/api/v1/projects/7/repository/files",
+                    reference: "main",
+                    directory: "docs",
+                    is_directory: &|_| false,
+                }),
+                image_proxy: Some("/api/v1/markdown/image?url="),
             };
             let html = render_markdown(doc, &options, &resolver).unwrap().html;
             assert!(

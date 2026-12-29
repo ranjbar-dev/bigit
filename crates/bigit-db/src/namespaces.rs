@@ -405,6 +405,67 @@ pub async fn members(
         WHERE m.source_type=$1 AND m.source_id=$2 AND m.user_id>$3 AND (m.expires_at IS NULL OR m.expires_at>now())
         ORDER BY m.user_id LIMIT $4"#,kind,id,after,limit).fetch_all(pool).await
 }
+
+/// A person whose access comes from an ancestor group.
+pub struct InheritedMember {
+    pub user_id: i64,
+    pub username: String,
+    pub name: String,
+    pub avatar_path: Option<String>,
+    pub access_level: i16,
+    /// The group the role comes from.
+    pub group_id: i64,
+    pub group_name: String,
+    pub group_path: String,
+}
+
+/// The active people (never bots) with a role on a project or group through its ancestor
+/// groups, each once with the highest inherited role and the nearest group that grants it,
+/// by user id after `after`. People whose direct role is at least as high are left out:
+/// [`members`] lists them.
+pub async fn inherited_members(
+    pool: &PgPool,
+    kind: &str,
+    id: i64,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<InheritedMember>> {
+    sqlx::query_as!(
+        InheritedMember,
+        r#"WITH RECURSIVE ancestors(id,parent_id,distance) AS (
+            SELECT n.id,n.parent_id,1 FROM projects p JOIN namespaces n ON n.id=p.namespace_id
+            WHERE $1='project' AND p.id=$2
+            UNION ALL
+            SELECT n.id,n.parent_id,1 FROM groups g JOIN namespaces own ON own.id=g.namespace_id
+            JOIN namespaces n ON n.id=own.parent_id
+            WHERE $1='group' AND g.id=$2
+            UNION ALL
+            SELECT n.id,n.parent_id,a.distance+1 FROM ancestors a JOIN namespaces n ON n.id=a.parent_id
+        ), granted AS (
+            SELECT DISTINCT ON (m.user_id) m.user_id,m.access_level,g.id AS group_id,g.name AS group_name,
+                n.full_path
+            FROM ancestors a JOIN groups g ON g.namespace_id=a.id AND g.deleted_at IS NULL
+            JOIN namespaces n ON n.id=a.id
+            JOIN members m ON m.source_type='group' AND m.source_id=g.id
+            WHERE m.user_id>$3 AND (m.expires_at IS NULL OR m.expires_at>now())
+            ORDER BY m.user_id,m.access_level DESC,a.distance
+        )
+        SELECT u.id AS user_id,u.username::text AS "username!",u.name,u.avatar_path,
+            g.access_level AS "access_level!",g.group_id AS "group_id!",g.group_name AS "group_name!",
+            g.full_path::text AS "group_path!"
+        FROM granted g JOIN users u ON u.id=g.user_id AND u.state='active' AND NOT u.is_bot
+        WHERE NOT EXISTS (SELECT 1 FROM members d
+            WHERE d.user_id=g.user_id AND d.source_type=$1 AND d.source_id=$2
+            AND d.access_level>=g.access_level AND (d.expires_at IS NULL OR d.expires_at>now()))
+        ORDER BY u.id LIMIT $4"#,
+        kind,
+        id,
+        after,
+        limit
+    )
+    .fetch_all(pool)
+    .await
+}
 pub async fn add_member(
     pool: &PgPool,
     actor: i64,

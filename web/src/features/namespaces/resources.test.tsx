@@ -1,4 +1,10 @@
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  within,
+} from "@testing-library/react";
 import { afterEach, it, expect, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, type Models } from "@/lib/api/client";
@@ -51,6 +57,54 @@ it.each([0, 10, 20, 30, 40, 50])(
     );
   },
 );
+it("lists the people who have access through a group, with that group", () => {
+  const client = cache();
+  const project: Models["Project"] = {
+    archived: false,
+    merge_method: "merge",
+    squash_option: "default_off",
+    only_allow_merge_if_all_discussions_are_resolved: true,
+    reset_approvals_on_push: true,
+    remove_source_branch_after_merge: false,
+    default_branch: "main",
+    name: "Example",
+    id: 1,
+    namespace_id: 1,
+    full_path: "team/demo",
+    visibility: "private",
+    access_level: 50,
+  };
+  client.setQueryData(["resource", project.full_path], project);
+  client.setQueryData(
+    ["members", "/api/v1/projects/{id}/members", project.id],
+    page([]),
+  );
+  const member: Models["InheritedMember"] = {
+    user_id: 5,
+    username: "sam",
+    name: "Sam",
+    access_level: 30,
+    source: { id: 3, name: "Team", full_path: "team" },
+  };
+  client.setQueryData(
+    ["members", "/api/v1/projects/{id}/members/inherited", project.id],
+    page([member]),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <Overview path={project.full_path} members />
+    </QueryClientProvider>,
+  );
+  const row = within(
+    screen.getByRole("list", { name: "Inherited members" }),
+  ).getByRole("listitem");
+  expect(row.textContent).toContain("Developer");
+  expect(
+    within(row).getByRole("link", { name: "team" }).getAttribute("href"),
+  ).toBe("/team/-/settings/members");
+  // Inherited roles are changed on the group, not here.
+  expect(within(row).queryByRole("button")).toBeNull();
+});
 it("uses namespace IDs and limits project creation to writable groups", () => {
   const client = cache();
   client.setQueryData(["user"], { id: 99, default_visibility: "internal" });
@@ -233,7 +287,7 @@ it("lists a limited group's members without management controls", () => {
     </QueryClientProvider>,
   );
   expect(
-    screen.getByText("Direct members and their access levels."),
+    screen.getByText("Who has access, directly or through a group."),
   ).toBeDefined();
   expect(screen.getByText("@owner")).toBeDefined();
   expect(screen.queryByRole("button", { name: "Add member" })).toBeNull();

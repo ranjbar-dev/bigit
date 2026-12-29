@@ -149,7 +149,8 @@ async fn private_reads_require_reporter_and_serve_real_objects(pool: PgPool) {
                         assert!(value["created_at"].as_str().unwrap().ends_with('Z'));
                     }
                     "files/README.md" => {
-                        assert_eq!(value["rendered_html"], "<h1>App</h1>\n");
+                        let html = value["rendered_html"].as_str().unwrap();
+                        assert!(html.contains("</a>App</h1>"), "{html}");
                         assert_eq!(
                             value["sha256"],
                             bigit_git::checksum::sha256(b"# App\n").as_str()
@@ -433,4 +434,84 @@ async fn commit_authors_resolve_to_accounts_by_verified_email(pool: PgPool) {
         json_of(&pool, &list, Some(&viewer)).await[0]["author_user"],
         Value::Null
     );
+}
+
+/// A README reaches the repository's other files: relative links open their pages, images
+/// load from the raw endpoint with an image type, remote ones through the image proxy.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn markdown_files_link_to_the_repository(pool: PgPool) {
+    sqlx::query!("SELECT setval(pg_get_serial_sequence('projects','id'),99033,false)")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let owner = signed_in(&pool, false, true).await;
+    let team = db::create_group(&pool, owner.user_id, None, "Team".into(), "team")
+        .await
+        .unwrap();
+    let id = db::create_project(
+        &pool,
+        owner.user_id,
+        team,
+        "App".into(),
+        "app",
+        "private".into(),
+    )
+    .await
+    .unwrap()
+    .id;
+    let dir = tempfile::tempdir().unwrap();
+    let _guard = storage::test_storage(id, dir.path());
+    let root = repo::initialize(dir.path(), id, None).unwrap();
+    let readme = "<p align=\"center\"><img src=\"art/logo.svg\" width=\"40\"></p>\n\n\
+        [guide](docs/guide.md) [docs](docs) ![b](https://x.test/b.svg)";
+    let sha = crate::webhooks::tests::commit(
+        &root,
+        &[],
+        &[
+            ("README.md", readme),
+            ("docs/guide.md", "# Guide"),
+            (
+                "art/logo.svg",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+            ),
+        ],
+        "Add files",
+    );
+    let status = repo::command(&root)
+        .args(["update-ref", "refs/heads/main", &sha])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let base = format!("/projects/{id}/repository/files");
+    let file = json_of(&pool, &format!("{base}/README.md"), Some(&owner)).await;
+    let html = file["rendered_html"].as_str().unwrap();
+    let logo = format!("/api/v1/projects/{id}/repository/files/art%2Flogo.svg/raw?ref=main");
+    for part in [
+        r#"<p align="center"><img"#,
+        &format!("src=\"{logo}\""),
+        r#"href="/team/app/-/blob/main/docs/guide.md""#,
+        r#"href="/team/app/-/tree/main/docs""#,
+        r#"src="/api/v1/markdown/image?url=https%3A%2F%2Fx.test%2Fb.svg""#,
+    ] {
+        assert!(html.contains(part), "{part}: {html}");
+    }
+    let url = logo.strip_prefix("/api/v1").unwrap();
+    let image = request(&pool, "GET", url, Some(&owner), None, Value::Null).await;
+    let h = image.headers();
+    assert_eq!(h["content-type"], "image/svg+xml");
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert!(
+        h["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .ends_with("sandbox")
+    );
+    assert!(
+        h["content-disposition"]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment")
+    );
+    let hidden = request(&pool, "GET", url, None, None, Value::Null).await;
+    assert_eq!(hidden.status(), 404);
 }

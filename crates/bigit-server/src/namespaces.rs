@@ -32,6 +32,8 @@ pub fn register(mut app: Router) -> Router {
     app = api::project(app, project);
     app = api::group_members(app, group_members);
     app = api::project_members(app, project_members);
+    app = api::group_inherited_members(app, group_inherited_members);
+    app = api::project_inherited_members(app, project_inherited_members);
     app = api::add_group_member(app, add_group_member);
     app = api::update_group_member(app, update_group_member);
     app = api::update_project_member(app, update_project_member);
@@ -82,6 +84,8 @@ pub(crate) enum Bucket {
     UserLookup,
     /// Project and group avatar uploads (decoded and re-encoded on the server).
     Avatar,
+    /// Remote images of rendered Markdown, fetched by the server.
+    Image,
 }
 
 impl Bucket {
@@ -102,6 +106,7 @@ impl Bucket {
             Self::DeployKey => 60,
             Self::UserLookup => 1800,
             Self::Avatar => 60,
+            Self::Image => 3600,
         };
         bigit_db::identity::Limit {
             max,
@@ -125,6 +130,7 @@ impl Bucket {
             Self::DeployKey => "deploy-key",
             Self::UserLookup => "user-lookup",
             Self::Avatar => "namespace-avatar",
+            Self::Image => "markdown-image",
         }
     }
 }
@@ -623,6 +629,16 @@ async fn projects(a: Authorized, Query(page): Query<Page>, uri: OriginalUri) -> 
     page.response(items, |p| p.id, uri)
 }
 
+/// The project or group whose members the viewer may list. Group members are listed to
+/// limited viewers too (GitLab `read_group_member` comes with `read_group`); project members
+/// need a role or an internal project.
+async fn members_of(kind: &str, a: &Authorized, key: &str) -> Result<i64> {
+    if kind == "group" {
+        Ok(a.visible_group(lookup(key)?).await?.id)
+    } else {
+        a.source(kind, key, Action::Read).await
+    }
+}
 async fn members(
     kind: &str,
     a: Authorized,
@@ -630,13 +646,7 @@ async fn members(
     page: Page,
     uri: OriginalUri,
 ) -> Result<Response> {
-    // Group members are listed to limited viewers too (GitLab `read_group_member` comes
-    // with `read_group`); project members need a role or an internal project as before.
-    let id = if kind == "group" {
-        a.visible_group(lookup(&key)?).await?.id
-    } else {
-        a.source(kind, &key, Action::Read).await?
-    };
+    let id = members_of(kind, &a, &key).await?;
     let (after, limit) = page.bounds()?;
     let rows = db::members(&a.pool, kind, id, after, limit)
         .await
@@ -646,6 +656,35 @@ async fn members(
         |m| m.user_id,
         uri,
     )
+}
+async fn inherited_members(
+    kind: &str,
+    a: Authorized,
+    key: String,
+    page: Page,
+    uri: OriginalUri,
+) -> Result<Response> {
+    let id = members_of(kind, &a, &key).await?;
+    let (after, limit) = page.bounds()?;
+    let rows = db::inherited_members(&a.pool, kind, id, after, limit)
+        .await
+        .map_err(|_| DB)?;
+    let items = rows
+        .into_iter()
+        .map(|m| api::InheritedMember {
+            user_id: m.user_id,
+            username: m.username,
+            name: m.name,
+            avatar_path: m.avatar_path,
+            access_level: m.access_level,
+            source: api::MemberSource {
+                id: m.group_id,
+                name: m.group_name,
+                full_path: m.group_path,
+            },
+        })
+        .collect();
+    page.response(items, |m| m.user_id, uri)
 }
 async fn add_member(
     kind: &str,
@@ -691,6 +730,22 @@ async fn project_members(
     uri: OriginalUri,
 ) -> Result<Response> {
     members("project", a, key, page, uri).await
+}
+async fn group_inherited_members(
+    a: Authorized,
+    Path(key): Path<String>,
+    Query(page): Query<Page>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    inherited_members("group", a, key, page, uri).await
+}
+async fn project_inherited_members(
+    a: Authorized,
+    Path(key): Path<String>,
+    Query(page): Query<Page>,
+    uri: OriginalUri,
+) -> Result<Response> {
+    inherited_members("project", a, key, page, uri).await
 }
 async fn add_group_member(
     a: Authorized,

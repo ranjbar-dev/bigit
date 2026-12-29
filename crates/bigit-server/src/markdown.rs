@@ -256,6 +256,8 @@ async fn render_with(
                 pages: &w.pages,
                 directory: &w.directory,
             }),
+            repository: None,
+            image_proxy: Some(crate::images::PROXY),
         };
         documents
             .iter()
