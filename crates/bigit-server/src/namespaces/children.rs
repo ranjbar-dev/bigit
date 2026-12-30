@@ -82,8 +82,7 @@ async fn projects(
     let rows = list::projects(&a.pool, &filter, order, after, size + 1)
         .await
         .map_err(|_| DB)?;
-    let mut items: Vec<_> = rows.into_iter().map(project_json).collect();
-    super::attach_members(&a.pool, "project", &mut items, |p| p.id, |p| &mut p.members).await?;
+    let items = super::project_rows(&a, rows).await?;
     crate::issues::paged(items, size, |p| p.id.to_string(), &uri)
 }
 

@@ -10,7 +10,8 @@ use bigit_db::{
     namespaces::{self as db, Lookup},
 };
 use bigit_server::contract::{
-    self as api, AddMember, CreateGroup, CreateProject, Group, Member, MembersPreview, Project,
+    self as api, AddMember, CreateGroup, CreateProject, Group, LastPipeline, Member,
+    MembersPreview, Project,
 };
 use serde::{Deserialize, Serialize};
 
@@ -389,6 +390,7 @@ fn project_json(p: db::Project) -> Project {
         ssh_url_to_repo,
         avatar_path: p.avatar_path,
         members: None,
+        last_pipeline: None,
     }
 }
 
@@ -435,6 +437,39 @@ pub(crate) async fn attach_members<T>(
         }));
     }
     Ok(())
+}
+
+/// Listed projects with what their rows show: member avatars and the newest pipeline of
+/// the default branch. One query each, however many projects there are. MCP clients get no
+/// pipelines here: their tokens need `pipelines:read` for those, and this list does not.
+async fn project_rows(a: &Authorized, rows: Vec<db::Project>) -> Result<Vec<Project>> {
+    let mut items: Vec<Project> = rows.into_iter().map(project_json).collect();
+    if items.is_empty() {
+        return Ok(items);
+    }
+    attach_members(&a.pool, "project", &mut items, |p| p.id, |p| &mut p.members).await?;
+    if a.mcp.is_some() {
+        return Ok(items);
+    }
+    let ids: Vec<i64> = items.iter().map(|p| p.id).collect();
+    let mut found: std::collections::HashMap<i64, LastPipeline> =
+        bigit_db::ci::latest_for_projects(&a.pool, a.viewer, &ids)
+            .await
+            .map_err(|_| DB)?
+            .into_iter()
+            .map(|p| {
+                let last = LastPipeline {
+                    id: p.id,
+                    status: p.status,
+                    warnings: p.warnings,
+                };
+                (p.project_id, last)
+            })
+            .collect();
+    for item in &mut items {
+        item.last_pipeline = found.remove(&item.id);
+    }
+    Ok(items)
 }
 fn member_json(m: db::Member) -> Member {
     Member {
@@ -687,8 +722,7 @@ async fn projects(
     let rows = db::projects(&a.pool, a.viewer, after, limit, &filter)
         .await
         .map_err(|_| DB)?;
-    let mut items: Vec<Project> = rows.into_iter().map(project_json).collect();
-    attach_members(&a.pool, "project", &mut items, |p| p.id, |p| &mut p.members).await?;
+    let items = project_rows(&a, rows).await?;
     page.response(items, |p| p.id, uri)
 }
 

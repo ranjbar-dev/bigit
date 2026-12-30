@@ -253,9 +253,8 @@ describe("the project list", () => {
     const tab = screen.getByRole("link", { name: /^Personal/ });
     expect(tab.getAttribute("aria-current")).toBe("page");
     expect(tab.textContent).toBe("Personal1");
-    expect(screen.getByRole("link", { name: /Notes/ }).textContent).toContain(
-      "Owner",
-    );
+    const link = screen.getByRole("link", { name: "Notes" });
+    expect(link.closest("li")?.textContent).toContain("Owner");
     expect(
       screen.getByRole("link", { name: "New project" }).getAttribute("href"),
     ).toBe("/projects/new?namespace=40");

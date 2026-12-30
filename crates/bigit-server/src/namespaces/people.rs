@@ -198,8 +198,7 @@ async fn projects(
     let rows = db::projects(&a.pool, a.viewer, after, limit, &filter)
         .await
         .map_err(|_| DB)?;
-    let mut items: Vec<Project> = rows.into_iter().map(project_json).collect();
-    attach_members(&a.pool, "project", &mut items, |p| p.id, |p| &mut p.members).await?;
+    let items = project_rows(&a, rows).await?;
     page.response(items, |p| p.id, uri)
 }
 

@@ -8,7 +8,9 @@ import { Input, Select } from "@/components/ui/input";
 import { Panel, Retry } from "@/features/shared/form";
 import { Loading } from "@/components/ui/spinner";
 import { usePages, LoadMore } from "@/features/shared/pages";
+import { PipelineStatus } from "@/features/ci/commit";
 import { AvatarStack, EntityAvatar } from "@/features/shared/avatar";
+import { useLiveProjects } from "./live";
 
 type Group = Models["Group"];
 type Project = Models["Project"];
@@ -66,6 +68,7 @@ function Row({
   tile,
   badges,
   members,
+  pipeline,
 }: {
   href: string;
   name: string;
@@ -73,6 +76,7 @@ function Row({
   tile: ReactNode;
   badges?: ReactNode;
   members?: Models["MembersPreview"] | null;
+  pipeline?: ReactNode;
 }) {
   return (
     <li className="flex items-start gap-3 p-4">
@@ -93,14 +97,16 @@ function Row({
           </p>
         )}
       </div>
+      {pipeline && <div className="inline-flex self-center">{pipeline}</div>}
       {members && (
-        <AvatarStack
-          users={members.users}
-          total={members.count}
-          max={4}
-          label={"Members of " + name}
-          className="hidden self-center sm:flex"
-        />
+        <div className="hidden min-w-24 justify-end self-center sm:flex">
+          <AvatarStack
+            users={members.users}
+            total={members.count}
+            max={4}
+            label={"Members of " + name}
+          />
+        </div>
       )}
     </li>
   );
@@ -145,6 +151,7 @@ export function GroupChildren({ group }: { group: Group }) {
       }),
     { scope: 3 },
   );
+  useLiveProjects(projects);
   const failed = subgroups.isError
     ? subgroups
     : projects.isError
@@ -262,6 +269,14 @@ export function GroupChildren({ group }: { group: Group }) {
                     name={project.name}
                     description={project.description}
                     members={project.members}
+                    pipeline={
+                      project.last_pipeline && (
+                        <PipelineStatus
+                          project={project}
+                          pipeline={project.last_pipeline}
+                        />
+                      )
+                    }
                     tile={
                       <EntityAvatar entity={project} kind="project" size={32} />
                     }

@@ -989,3 +989,11 @@ The admin runner list counts all running assignments, including jobs finishing c
   - Commit titles in the feed are read from the repository when the page is shown. The number of further commits is not computed: it needs a history walk per push.
   - Deleting a user no longer fails when their namespace still holds deleted projects: those move to the ghost's namespace.
 - **Consequences:** a username cannot be changed while the person has personal projects (as decided on 2026-12-15). Days are UTC days. Activity from before the events were recorded, and work imported from GitLab, does not appear.
+
+## 2026-12-30 - Pipeline status on project lists
+- **Context:** GitLab shows a status icon on every project row. The product owner wants it too, as a spinner while the pipeline runs.
+- **Decision:**
+  - Project lists return `last_pipeline` (`id`, `status`, `warnings`), read with one query per page. The rules are those of the pipeline badge: the newest pipeline of the default branch. GitLab shows the pipeline of the branch's head commit instead, which needs a repository read per project. The two differ only when the newest commit created no pipeline: BGit then keeps showing the previous one.
+  - Each icon is a link to its pipeline, so a row is no longer one big link: the project's name is the link and covers the row, with the icon and the avatars above it.
+  - The page follows `project:<id>:pipelines` of the listed projects. A stream takes 50 topics; with more projects, or without a stream, the list is read again every 5 seconds while a listed pipeline runs.
+- **Consequences:** the statement budgets of the project lists grew by one (`/projects` 4, `/groups/:id/projects` 5).

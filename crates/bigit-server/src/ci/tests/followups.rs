@@ -661,3 +661,96 @@ async fn coverage_and_pipeline_fields(pool: PgPool) {
     assert_eq!(got["commit_title"], "Initial");
     assert!(got["queued_duration"].is_number());
 }
+
+/// The status icon of a project row: the default branch's newest pipeline, only for
+/// callers who can read the project's pipelines.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn project_lists_carry_the_default_branch_pipeline(pool: PgPool) {
+    let f = fixture(&pool, 97132, "team", "test:\n  script: [x]\n").await;
+    let listed = async |s: &TestSession, path: &str| -> Value {
+        ok(&pool, "GET", path, s, json!(null))
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == f.id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{path} does not list the project"))
+    };
+    // No pipeline yet: nothing to show.
+    let none = listed(&f.reporter, "/projects").await;
+    assert!(none.get("last_pipeline").is_none());
+
+    let old = f.web_pipeline(&pool, "main", json!([])).await["id"].clone();
+    let new = f.web_pipeline(&pool, "main", json!([])).await["id"].clone();
+    assert!(new.as_i64() > old.as_i64());
+    let group = format!("/groups/{}/projects", f.group_id);
+    for path in ["/projects", group.as_str()] {
+        let row = listed(&f.reporter, path).await;
+        assert_eq!(
+            row["last_pipeline"],
+            json!({"id": new, "status": "pending", "warnings": false}),
+            "{path}"
+        );
+        // Guests see the project but not its pipelines.
+        let row = listed(&f.guest, path).await;
+        assert!(row.get("last_pipeline").is_none(), "{path}");
+    }
+    let r = call(&pool, "GET", "/projects", Some(&f.outsider), json!(null)).await;
+    assert!(r.json().as_array().unwrap().iter().all(|p| p["id"] != f.id));
+    assert_eq!(
+        code(&pool, "GET", "/projects", None, json!(null)).await,
+        404
+    );
+    // The developer's contributed projects, on their profile.
+    let issues = format!("{}/issues", f.base);
+    let issue = json!({"title": "A contribution"});
+    ok(&pool, "POST", &issues, &f.developer, issue).await;
+    let user: String = sqlx::query_scalar("SELECT username::text FROM users WHERE id=$1")
+        .bind(f.developer.user_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let row = listed(
+        &f.reporter,
+        &format!("/users/{user}/projects?contributed=true"),
+    )
+    .await;
+    assert_eq!(row["last_pipeline"]["id"], new);
+
+    // Other branches, tags of the same name and AI task pipelines do not count.
+    for change in [
+        "UPDATE ci_pipelines SET ref='topic' WHERE id=$1",
+        "UPDATE ci_pipelines SET ref='main',tag=true WHERE id=$1",
+        "UPDATE ci_pipelines SET tag=false,source='ai' WHERE id=$1",
+    ] {
+        sqlx::query(change)
+            .bind(new.as_i64())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let row = listed(&f.reporter, "/projects").await;
+        assert_eq!(row["last_pipeline"]["id"], old, "{change}");
+    }
+    sqlx::query("UPDATE ci_pipelines SET status='success',warnings=true WHERE id=$1")
+        .bind(old.as_i64())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let row = listed(&f.reporter, "/projects").await;
+    assert_eq!(
+        row["last_pipeline"],
+        json!({"id": old, "status": "success", "warnings": true})
+    );
+    // With CI/CD turned off the pipelines are hidden from everyone.
+    sqlx::query("UPDATE projects SET ci_enabled=false WHERE id=$1")
+        .bind(f.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let row = listed(&f.owner, "/projects").await;
+    assert!(row.get("last_pipeline").is_none());
+    // A single project carries no preview.
+    let one = ok(&pool, "GET", &f.base, &f.owner, json!(null)).await;
+    assert!(one.get("last_pipeline").is_none());
+}

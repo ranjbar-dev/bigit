@@ -31280,6 +31280,30 @@
         },
         "additionalProperties": false
       },
+      "LastPipeline": {
+        "type": "object",
+        "description": "The newest pipeline of a project's default branch (AI task pipelines left out). Only on\nproject lists, and only for callers who can read the project's pipelines.",
+        "required": [
+          "id",
+          "status",
+          "warnings"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "description": "`created`, `pending`, `running`, `success`, `failed`, `canceled`, `skipped`,\n`manual` or `scheduled`"
+          },
+          "warnings": {
+            "type": "boolean",
+            "description": "Passed with allowed failures."
+          }
+        },
+        "additionalProperties": false
+      },
       "LfsSettings": {
         "type": "object",
         "description": "LFS settings and usage of a project.",
@@ -33720,6 +33744,17 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "last_pipeline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastPipeline",
+                "description": "Only on project lists: the newest pipeline of the default branch, for the row's\nstatus icon. Absent when there is none or the caller cannot read pipelines."
+              }
+            ]
           },
           "members": {
             "oneOf": [

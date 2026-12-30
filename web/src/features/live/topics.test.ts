@@ -70,6 +70,19 @@ describe("area topics", () => {
     expect(stale("project:5:pipelines", ["ci", 5, "job", 9, "raw"])).toBe(
       false,
     );
+    // The pipeline icons of the project lists, but not the tabs' counts.
+    for (const key of [
+      ["project", "list", "all", ""],
+      ["group", 3, "projects", "", "name_asc"],
+      ["people", "ada", "contributed"],
+    ])
+      expect(stale("project:5:pipelines", key), key.join()).toBe(true);
+    for (const key of [
+      ["project", "list", "counts"],
+      ["group", 3, "subgroups", ""],
+      ["people", "ada", "calendar"],
+    ])
+      expect(stale("project:5:pipelines", key), key.join()).toBe(false);
     expect(stale("project:5:runners", ["ci", "runners", "project", 5])).toBe(
       true,
     );

@@ -113,7 +113,8 @@ BGit must feel immediately familiar to anyone who has used self-hosted GitLab, w
 
 ```
 /                                   → dashboard (your projects, MRs to review, assigned issues, to-dos)
-/[?tab=personal|member|inactive]    → project list (All / Personal / Member / Inactive tabs with counts, name filter)
+/[?tab=personal|member|inactive]    → project list (All / Personal / Member / Inactive tabs with counts, name filter;
+                   each row shows the default branch's newest pipeline as a live status icon, a spinner while it runs)
 /<username>                        → user profile: contribution calendar and latest activity (a path of one segment
                                      that is no group)
 /users/<username>/activity|groups|contributed|projects|snippets

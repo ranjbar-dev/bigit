@@ -53,6 +53,7 @@ import {
   runnerState,
 } from "./runners";
 import { generalSchema, triggerExample } from "./settings";
+import { PipelineMeta } from "./pipelines";
 import { StatusBadge } from "./status";
 import {
   MrTestSummary,
@@ -277,6 +278,32 @@ describe("status mapping", () => {
     expect(links[0].getAttribute("aria-label")).toBe("Pipeline: warning");
     expect(links[0].getAttribute("href")).toBe("/eng/web/-/pipelines/12");
     expect(links[0].querySelector("[data-status=warning]")).not.toBeNull();
+  });
+
+  it("shows the commit title next to the commit, when there is one", () => {
+    const pipeline = {
+      ref: "main",
+      tag: false,
+      sha: "70d8e750".padEnd(40, "0"),
+      commit_title: "Fix the watcher",
+    } as Pipeline;
+    const view = render(<PipelineMeta project={project} pipeline={pipeline} />);
+    const title = screen.getByRole("link", { name: "Fix the watcher" });
+    expect(title.getAttribute("href")).toBe(
+      "/eng/web/-/commit/" + pipeline.sha,
+    );
+    expect(title.className).toContain("truncate");
+    view.rerender(<PipelineMeta project={project} pipeline={pipeline} wrap />);
+    expect(
+      screen.getByRole("link", { name: "Fix the watcher" }).className,
+    ).not.toContain("truncate");
+    view.rerender(
+      <PipelineMeta
+        project={project}
+        pipeline={{ ...pipeline, commit_title: null }}
+      />,
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
   it("opens the new attempt after retrying the viewed job from the sidebar, and marks old attempts", async () => {

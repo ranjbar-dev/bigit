@@ -7,6 +7,7 @@ import { useAccount } from "@/features/auth/account";
 import { Settings } from "./settings";
 import { GroupChildren, useDebounced } from "./group_children";
 import { ResourceList, roles, type Resource } from "./list";
+import { useLiveProjects } from "./live";
 import { NamespaceSelect, ownNamespace } from "./namespace_select";
 import { projectSchema, id } from "./validation";
 import { planningRoute } from "@/features/issues/model";
@@ -234,6 +235,7 @@ export function Dashboard({ kind, tab }: { kind: Kind; tab?: string }) {
           }),
     { scope: isGroup ? 2 : 3 },
   );
+  useLiveProjects(data);
   const personal = !isGroup && current.key === "personal";
   const createHref =
     personal && own

@@ -129,6 +129,11 @@ const PROJECT: Record<string, Pattern[]> = {
     ["ci", ID, "merge_request"],
     // The pipelines of an AI chat's commits.
     ["ai", ID, "chats"],
+    // The pipeline icons of project lists (not the tabs' counts).
+    ["project", "list", ANY, ANY],
+    ["group", ANY, "projects"],
+    ["people", ANY, "projects"],
+    ["people", ANY, "contributed"],
   ],
   releases: [["releases", ID]],
   wiki: [["wiki", ID]],

@@ -64,12 +64,16 @@ export function useCiConfig(project: Project) {
   });
 }
 
+/** The ref, the commit and the first line of its message. */
 export function PipelineMeta({
   project,
   pipeline,
+  wrap,
 }: {
   project: Project;
   pipeline: Pipeline;
+  /** Show the whole title instead of cutting it off at the end of the line. */
+  wrap?: boolean;
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -103,6 +107,18 @@ export function PipelineMeta({
           {pipeline.sha.slice(0, 8)}
         </Link>
       </span>
+      {pipeline.commit_title && (
+        <Link
+          href={link(project, "commit", pipeline.sha)}
+          title={wrap ? undefined : pipeline.commit_title}
+          className={cn(
+            "min-w-0 flex-1 basis-48 hover:underline",
+            wrap ? "wrap-anywhere" : "truncate",
+          )}
+        >
+          {pipeline.commit_title}
+        </Link>
+      )}
     </div>
   );
 }

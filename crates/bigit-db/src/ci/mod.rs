@@ -792,6 +792,35 @@ pub async fn latest_for_ref(
     .map(|r| (r.id, r.status)))
 }
 
+pub struct ProjectPipeline {
+    pub project_id: i64,
+    pub id: i64,
+    pub status: String,
+    pub warnings: bool,
+}
+
+/// The newest default-branch pipeline of each listed project (its status icon), one probe
+/// of `ci_pipelines_by_ref` per project. Projects whose pipelines `viewer` cannot read, or
+/// without a pipeline, are left out.
+pub async fn latest_for_projects(
+    pool: &PgPool,
+    viewer: i64,
+    projects: &[i64],
+) -> Result<Vec<ProjectPipeline>> {
+    sqlx::query_as!(
+        ProjectPipeline,
+        r#"SELECT p.id AS project_id,c.id,c.status,c.warnings FROM projects p
+ CROSS JOIN LATERAL (SELECT x.id,x.status,x.warnings FROM ci_pipelines x
+  WHERE x.project_id=p.id AND x.ref=p.default_branch AND NOT x.tag AND x.source<>'ai'
+  ORDER BY x.id DESC LIMIT 1) c
+ WHERE p.id=ANY($2) AND ci_project_visible($1,p.id)"#,
+        viewer,
+        projects
+    )
+    .fetch_all(pool)
+    .await
+}
+
 /// The newest pipeline for a merge request's head commit.
 pub async fn latest_for_sha(
     pool: &PgPool,

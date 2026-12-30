@@ -9,11 +9,39 @@ import { PipelinePreview } from "./previews";
 import { StatusIcon } from "./status";
 
 /**
+ * A pipeline as its status icon (a spinner while it runs), linked to the
+ * pipeline. Pointing at it lists the pipeline's jobs.
+ */
+export function PipelineStatus({
+  project,
+  pipeline,
+}: {
+  project: { id: number; full_path: string };
+  pipeline: { id: number; status: string; warnings: boolean };
+}) {
+  const kind = statusKind(pipeline.status, { warnings: pipeline.warnings });
+  return (
+    <HoverCard
+      label={"Jobs of pipeline #" + String(pipeline.id)}
+      content={() => <PipelinePreview project={project} id={pipeline.id} />}
+      className="inline-flex"
+    >
+      <Link
+        href={pipelineLink(project, pipeline.id)}
+        aria-label={"Pipeline: " + STATUSES[kind].label.toLowerCase()}
+        className="inline-flex rounded-full hover:opacity-80"
+      >
+        <StatusIcon kind={kind} size={20} />
+      </Link>
+    </HoverCard>
+  );
+}
+
+/**
  * GitLab's commit pipeline status: the newest pipeline of a commit as a status
  * icon that links to the pipeline. Shows nothing while it loads, when the
  * commit has no pipeline and when pipelines can't be read (CI disabled, no
  * access). Live on repository pages: `project:<id>:pipelines` refetches it.
- * Pointing at it lists the pipeline's jobs.
  */
 export function CommitPipeline({
   project,
@@ -37,21 +65,5 @@ export function CommitPipeline({
   });
   const pipeline = pipelines.data?.[0];
   if (!pipeline) return null;
-  const kind = statusKind(pipeline.status, { warnings: pipeline.warnings });
-  const label = "Pipeline: " + STATUSES[kind].label.toLowerCase();
-  return (
-    <HoverCard
-      label={"Jobs of pipeline #" + String(pipeline.id)}
-      content={() => <PipelinePreview project={project} id={pipeline.id} />}
-      className="inline-flex"
-    >
-      <Link
-        href={pipelineLink(project, pipeline.id)}
-        aria-label={label}
-        className="inline-flex rounded-full hover:opacity-80"
-      >
-        <StatusIcon kind={kind} size={20} />
-      </Link>
-    </HoverCard>
-  );
+  return <PipelineStatus project={project} pipeline={pipeline} />;
 }

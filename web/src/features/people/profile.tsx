@@ -14,6 +14,7 @@ import { useFormat } from "@/features/shared/format";
 import { LoadMore, usePages } from "@/features/shared/pages";
 import { usePageTitle } from "@/features/shared/title";
 import { ResourceList } from "@/features/namespaces/list";
+import { useLiveProjects } from "@/features/namespaces/live";
 import { ActivityList } from "./activity";
 import { ContributionCalendar } from "./calendar";
 import { peopleKeys, profileHref, TABS, type Tab } from "./model";
@@ -124,6 +125,7 @@ function Projects({
         },
       }),
   );
+  useLiveProjects(list);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Retry error={list.error} refetch={list.refetch} />;
   if (!list.items.length)

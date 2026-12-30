@@ -200,6 +200,19 @@ pub struct CreateProject {
     pub import_url: Option<String>,
 }
 
+/// The newest pipeline of a project's default branch (AI task pipelines left out). Only on
+/// project lists, and only for callers who can read the project's pipelines.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LastPipeline {
+    pub id: i64,
+    /// `created`, `pending`, `running`, `success`, `failed`, `canceled`, `skipped`,
+    /// `manual` or `scheduled`
+    pub status: String,
+    /// Passed with allowed failures.
+    pub warnings: bool,
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
@@ -258,6 +271,10 @@ pub struct Project {
     /// Only on project and group lists: who has access, for the row's avatars.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub members: Option<MembersPreview>,
+    /// Only on project lists: the newest pipeline of the default branch, for the row's
+    /// status icon. Absent when there is none or the caller cannot read pipelines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_pipeline: Option<LastPipeline>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1828,6 +1845,7 @@ endpoint!(
         project_members
     ),
     components(schemas(
+        LastPipeline,
         MembersPreview,
         SetAvatar,
         WebauthnChallenge,

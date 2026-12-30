@@ -325,6 +325,29 @@ async fn selections_limit_lists_paths_ids_writes_and_search(pool: PgPool) {
     assert_eq!(rest(&pool, "PUT", &path, &owner, base).await.0, 204);
     let (_, settings) = rest(&pool, "GET", "/user/mcp", &owner, Value::Null).await;
     assert_eq!(settings["tokens"][0]["access"], selection);
+    // Pipelines need `pipelines:read`: the project list does not give their status away.
+    sqlx::query(
+        "INSERT INTO ci_pipelines(project_id,iid,ref,sha,source,status,info)
+         SELECT id,1,default_branch,repeat('a',40),'push','failed','{}' FROM projects WHERE id=$1",
+    )
+    .bind(projects[2])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, listed) = rest(&pool, "GET", "/projects", &owner, Value::Null).await;
+    assert_eq!(status, 200);
+    let row = |rows: &Value| -> Value {
+        let rows = rows.as_array().unwrap();
+        rows.iter()
+            .find(|p| p["id"] == projects[2])
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row(&listed)["last_pipeline"]["status"], "failed");
+    let (text, failed) = tool(&pool, raw, "list_projects", json!({})).await;
+    assert!(!failed, "{text}");
+    let row = row(&serde_json::from_str(&text).unwrap());
+    assert!(row.get("last_pipeline").is_none(), "{text}");
     for (name, id) in [("list_projects", projects[2]), ("list_groups", groups[1])] {
         let (text, failed) = tool(&pool, raw, name, json!({"per_page":1})).await;
         assert!(!failed, "{text}");

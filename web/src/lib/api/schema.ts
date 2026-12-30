@@ -7369,6 +7369,21 @@ export interface components {
             /** @description Readable text color for `color`. */
             text_color: string;
         };
+        /**
+         * @description The newest pipeline of a project's default branch (AI task pipelines left out). Only on
+         *     project lists, and only for callers who can read the project's pipelines.
+         */
+        LastPipeline: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description `created`, `pending`, `running`, `success`, `failed`, `canceled`, `skipped`,
+             *     `manual` or `scheduled`
+             */
+            status: string;
+            /** @description Passed with allowed failures. */
+            warnings: boolean;
+        };
         /** @description LFS settings and usage of a project. */
         LfsSettings: {
             lfs_enabled: boolean;
@@ -8152,6 +8167,7 @@ export interface components {
             http_url_to_repo?: string | null;
             /** Format: int64 */
             id: number;
+            last_pipeline?: null | components["schemas"]["LastPipeline"];
             members?: null | components["schemas"]["MembersPreview"];
             /**
              * @description `merge` (merge commit), `squash` (every merge squashes into one commit on the
