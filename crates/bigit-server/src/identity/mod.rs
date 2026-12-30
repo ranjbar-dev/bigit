@@ -150,9 +150,10 @@ pub type RateWindow = std::sync::Arc<std::sync::OnceLock<db::Window>>;
 /// needs a session cookie (or the signed-in user's own password) to be observed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
-    /// `POST /auth/sudo`: the password is not the signed-in user's password.
+    /// `POST /auth/sudo`, revealing a CI/CD variable: the password is not the signed-in
+    /// user's password.
     WrongPassword,
-    /// `POST /auth/sudo`: the account is soft-locked after repeated failures (`Retry-After`).
+    /// The same requests: the account is soft-locked after repeated failures (`Retry-After`).
     AccountLocked,
     /// The sign-in and re-authentication limit for this address and account (`Retry-After`).
     RateLimited,
@@ -466,6 +467,81 @@ pub async fn authenticated(parts: &mut Parts) -> ApiResult<(i64, bool)> {
     Ok((user.user_id, user.sudo))
 }
 
+/// Why the signed-in user's password was not accepted ([`Authorized::reauthenticate`]).
+pub(crate) enum Denied {
+    Status(Status),
+    /// The account is soft-locked for this many more seconds.
+    Locked(Status, i32),
+}
+
+impl From<Status> for Denied {
+    fn from(status: Status) -> Self {
+        Self::Status(status)
+    }
+}
+
+impl Denied {
+    pub(crate) fn answer(self) -> ApiResult<Response> {
+        match self {
+            Self::Status(status) => Err(status),
+            Self::Locked(status, seconds) => {
+                Ok((status, [(header::RETRY_AFTER, seconds.to_string())]).into_response())
+            }
+        }
+    }
+}
+
+impl Authorized<Session> {
+    /// Proves the signed-in user's current password again, exactly as typed. Attempts count
+    /// against `bucket`, and wrong ones towards the account's soft lock. Every refusal
+    /// carries a reason (docs/API.md).
+    pub(crate) async fn reauthenticate(
+        &self,
+        password: String,
+        bucket: &str,
+        limit: db::Limit,
+    ) -> Result<(db::Credentials, crypto::Verification), Denied> {
+        let user_id = self.principal()?.user_id;
+        let password = SecretString::from(password);
+        if password.expose_secret().is_empty() || password.expose_secret().len() > 512 {
+            return Err(Status::BAD_REQUEST.into());
+        }
+        let Some(account) = db::reauthentication(&self.pool, user_id)
+            .await
+            .map_err(internal)?
+        else {
+            return Err(self.refuse(Refusal::SessionExpired).into());
+        };
+        if let Some(seconds) = account.locked_seconds {
+            // The signed-in user already gets an email when the lock starts; the session
+            // proves who they are, so the lock and its end are theirs to know.
+            return Err(Denied::Locked(self.refuse(Refusal::AccountLocked), seconds));
+        }
+        self.limit_with(bucket, &account.username, limit).await?;
+        let hash = account
+            .credentials
+            .password_hash
+            .clone()
+            .map(SecretString::from);
+        let verified = match crypto::verify_password(password, hash).await {
+            Ok(verified) => verified,
+            Err(crypto::Error::Busy) => return Err(self.refuse(Refusal::Busy).into()),
+            Err(error) => return Err(crypto_error(error).into()),
+        };
+        if !verified.valid {
+            db::failed(&self.pool, Some(user_id))
+                .await
+                .map_err(internal)?;
+            return Err(self.refuse(Refusal::WrongPassword).into());
+        }
+        if !account.credentials.active {
+            // Blocked or turned into a bot since the session was resolved.
+            return Err(self.refuse(Refusal::SessionExpired).into());
+        }
+        Ok((account.credentials, verified))
+    }
+}
+
 struct Cookies {
     headers: HeaderMap,
     session_hash: [u8; 32],
@@ -663,48 +739,18 @@ async fn sudo(
     Json(input): Json<api::Reauthenticate>,
 ) -> ApiResult<Response> {
     let user_id = auth.principal()?.user_id;
-    let password = SecretString::from(input.password);
-    if password.expose_secret().is_empty() || password.expose_secret().len() > 512 {
-        return Err(Status::BAD_REQUEST);
-    }
-    let Some(account) = db::reauthentication(&auth.pool, user_id)
-        .await
-        .map_err(internal)?
-    else {
-        return Err(auth.refuse(Refusal::SessionExpired));
-    };
-    if let Some(seconds) = account.locked_seconds {
-        // The signed-in user already gets an email when the lock starts; the session
-        // proves who they are, so the lock and its end are theirs to know.
-        let status = auth.refuse(Refusal::AccountLocked);
-        return Ok((status, [(header::RETRY_AFTER, seconds.to_string())]).into_response());
-    }
     // The sign-in bucket for this address and account: re-authentication shares it.
-    auth.limit("password", &account.username).await?;
-    let hash = account
-        .credentials
-        .password_hash
-        .clone()
-        .map(SecretString::from);
-    let verified = match crypto::verify_password(password, hash).await {
-        Ok(verified) => verified,
-        Err(crypto::Error::Busy) => return Err(auth.refuse(Refusal::Busy)),
-        Err(error) => return Err(crypto_error(error)),
+    let (credentials, verified) = match auth
+        .reauthenticate(input.password, "password", db::Limit::STRICT)
+        .await
+    {
+        Ok(proof) => proof,
+        Err(denied) => return denied.answer(),
     };
-    if !verified.valid {
-        db::failed(&auth.pool, Some(user_id))
-            .await
-            .map_err(internal)?;
-        return Err(auth.refuse(Refusal::WrongPassword));
-    }
-    if !account.credentials.active {
-        // Blocked or turned into a bot since the session was resolved.
-        return Err(auth.refuse(Refusal::SessionExpired));
-    }
     let cookies = Cookies::fresh()?;
     match db::login(
         &auth.pool,
-        &account.credentials,
+        &credentials,
         verified.replacement.as_ref().map(|s| s.expose_secret()),
         &auth.new_session(&cookies),
         true,

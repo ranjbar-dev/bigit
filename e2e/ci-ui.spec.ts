@@ -212,7 +212,7 @@ test.afterEach(() => {
   expect(errors, "uncaught page errors").toEqual([]);
 });
 
-test("CI/CD settings register a runner and keep a masked variable write-only", async () => {
+test("CI/CD settings register a runner and hide a masked variable", async () => {
   await page.goto(base + "/-/settings/ci_cd");
   await expect(
     page.getByRole("heading", { level: 1, name: "CI/CD settings" }),

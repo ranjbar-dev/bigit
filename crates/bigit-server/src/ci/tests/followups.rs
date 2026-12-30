@@ -2,6 +2,7 @@
 //! test reports, single files from artifact archives (including ZIP64), keep/delete
 //! artifacts, and the new job and pipeline fields.
 use super::*;
+use secrecy::ExposeSecret;
 
 fn gz(xml: &str) -> Vec<u8> {
     let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -753,4 +754,130 @@ async fn project_lists_carry_the_default_branch_pipeline(pool: PgPool) {
     // A single project carries no preview.
     let one = ok(&pool, "GET", &f.base, &f.owner, json!(null)).await;
     assert!(one.get("last_pipeline").is_none());
+}
+
+async fn set_password(pool: &PgPool, user: i64, password: &str) {
+    let hash = bigit_crypto::hash_password(password.to_owned().into())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET password_hash=$2 WHERE id=$1")
+        .bind(user)
+        .bind(hash.expose_secret())
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// A variable's value is shown to a Maintainer who types their own password, every time;
+/// nobody and nothing else gets it.
+#[sqlx::test(migrations = "../bigit-db/migrations")]
+async fn values_are_revealed_only_with_the_password(pool: PgPool) {
+    let _argon = crate::identity::tests::argon_serial().await;
+    let f = fixture(&pool, 97133, "team", PIPE).await;
+    let secret = "s3cret-value\nsecond line";
+    let right = "correct horse battery 42";
+    let project = format!("{}/variables", f.base);
+    let group = format!("/groups/{}/variables", f.group_id);
+    for (list, key, env, value) in [
+        (&project, "TOKEN", "*", secret),
+        (&project, "TOKEN", "production", "production-value"),
+        (&group, "SHARED", "*", "group-value"),
+    ] {
+        let new = json!({"key": key, "value": value, "environment_scope": env});
+        ok(&pool, "POST", list, &f.owner, new).await;
+    }
+    for user in [&f.maintainer, &f.developer] {
+        set_password(&pool, user.user_id, right).await;
+    }
+    let token = format!("{project}/TOKEN/reveal");
+    let shared = format!("{group}/SHARED/reveal");
+    let ask = async |path: &str, s: Option<&TestSession>, password: &str| {
+        call(&pool, "POST", path, s, json!({"password": password})).await
+    };
+
+    for path in [&token, &shared] {
+        for (who, status) in [
+            (None, 404),
+            (Some(&f.outsider), 404),
+            (Some(&f.developer), 403),
+        ] {
+            let r = ask(path, who, right).await;
+            assert_eq!(r.status.as_u16(), status, "{path}");
+        }
+        let r = ask(path, Some(&f.maintainer), "not the password").await;
+        assert_eq!(r.status.as_u16(), 401);
+        assert_eq!(r.json()["code"], "wrong_password");
+        assert_eq!(ask(path, Some(&f.maintainer), "").await.status, 400);
+    }
+    let r = ask(&token, Some(&f.maintainer), right).await;
+    assert_eq!(r.json(), json!({"value": secret}));
+    assert_eq!(r.headers["cache-control"], "no-store");
+    let r = ask(&shared, Some(&f.maintainer), right).await;
+    assert_eq!(r.json(), json!({"value": "group-value"}));
+    let scoped = format!("{token}?environment_scope=production");
+    let r = ask(&scoped, Some(&f.maintainer), right).await;
+    assert_eq!(r.json(), json!({"value": "production-value"}));
+    for missing in [
+        format!("{project}/SHARED/reveal"),
+        format!("{token}?environment_scope=staging"),
+    ] {
+        let r = ask(&missing, Some(&f.maintainer), right).await;
+        assert_eq!(r.status.as_u16(), 404, "{missing}");
+    }
+
+    // Sudo mode does not stand in for the password.
+    sqlx::query("UPDATE sessions SET sudo_until=now()+interval '9 minutes' WHERE user_id=$1")
+        .bind(f.maintainer.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = ask(&token, Some(&f.maintainer), "not the password").await;
+    assert_eq!(r.status.as_u16(), 401);
+    // Nor does an API token, whatever its scope and with the right password.
+    let user = f.maintainer.user_id;
+    let api = crate::authorization_tests::tokens::token_of(&pool, user, &["api"], "live").await;
+    let r = send(
+        &pool,
+        "POST",
+        &token,
+        None,
+        &[
+            ("content-type", "application/json".into()),
+            ("private-token", api),
+        ],
+        Body::from(json!({"password": right}).to_string()),
+    )
+    .await;
+    assert_eq!(r.status.as_u16(), 401);
+    // A locked account: even the right password is refused, with the time left.
+    sqlx::query("UPDATE users SET locked_until=now()+interval '5 minutes' WHERE id=$1")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = ask(&token, Some(&f.maintainer), right).await;
+    assert_eq!(r.status.as_u16(), 429);
+    assert_eq!(r.json()["code"], "account_locked");
+    assert!(r.headers.contains_key("retry-after"));
+
+    // Every reveal is audited, never with the value; lists still have no values.
+    let audited: Vec<(String, i64, Value)> = sqlx::query_as(
+        "SELECT entity_type,actor_id,details FROM audit_events WHERE action='ci_variable.reveal' ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        audited,
+        [
+            ("project", "TOKEN"),
+            ("group", "SHARED"),
+            ("project", "TOKEN")
+        ]
+        .map(|(kind, key)| (kind.to_owned(), user, json!({"key": key})))
+    );
+    for list in [&project, &group] {
+        let rows = ok(&pool, "GET", list, &f.owner, json!(null)).await;
+        assert!(rows[0].get("value").is_none());
+    }
 }

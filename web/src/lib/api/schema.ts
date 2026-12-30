@@ -1183,6 +1183,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{id}/variables/{key}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reveal_group_variable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/markdown/image": {
         parameters: {
             query?: never;
@@ -4383,6 +4399,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/variables/{key}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reveal_project_variable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/wikis": {
         parameters: {
             query?: never;
@@ -6286,7 +6318,7 @@ export interface components {
             name: string;
             username: string;
         };
-        /** @description A CI/CD variable. Values are write-only and never returned. */
+        /** @description A CI/CD variable, without its value: only a reveal request answers with that. */
         CiVariable: {
             description?: string | null;
             environment_scope: string;
@@ -7133,6 +7165,11 @@ export interface components {
         };
         /** @description A variable a project gets from one of its groups. */
         InheritedCiVariable: {
+            /**
+             * @description The caller is a Maintainer of that group, so they can reveal the value there.
+             *     Always present in responses.
+             */
+            can_reveal?: boolean;
             description?: string | null;
             environment_scope: string;
             /** @description Full path of the group that defines it. */
@@ -8534,6 +8571,10 @@ export interface components {
         };
         ResolveDiscussion: {
             resolved: boolean;
+        };
+        /** @description The value of one CI/CD variable, for the person who just confirmed their password. */
+        RevealedCiVariable: {
+            value: string;
         };
         Reviewer: {
             /** @description `pending`, `reviewed` or `requested_changes` */
@@ -14918,6 +14959,62 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reveal_group_variable: {
+        parameters: {
+            query?: {
+                environment_scope?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reauthenticate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedCiVariable"];
+                };
+            };
+            /** @description `code`: `wrong_password` or `session_expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role and a browser session required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `code`: `account_locked`, `rate_limited` or `busy` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28998,6 +29095,62 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reveal_project_variable: {
+        parameters: {
+            query?: {
+                environment_scope?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reauthenticate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedCiVariable"];
+                };
+            };
+            /** @description `code`: `wrong_password` or `session_expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Maintainer role and a browser session required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `code`: `account_locked`, `rate_limited` or `busy` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

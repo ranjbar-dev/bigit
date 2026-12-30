@@ -53,11 +53,14 @@ pub struct InheritedVariable {
     pub var_type: String,
     pub environment_scope: String,
     pub group_path: String,
+    /// The viewer is a Maintainer of the group.
+    pub manageable: bool,
 }
 
 /// The variables `project` inherits from its groups, at any depth, keyset on id.
 pub async fn inherited(
     pool: &PgPool,
+    viewer: i64,
     project: i64,
     after: i64,
     limit: i64,
@@ -66,7 +69,8 @@ pub async fn inherited(
     sqlx::query_as!(
         InheritedVariable,
         r#"SELECT v.id,v.key,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope,
-  n.full_path::text AS "group_path!"
+  n.full_path::text AS "group_path!",
+  (g.id IN (SELECT a.group_id FROM group_grants($5) a WHERE a.level>=40)) AS "manageable!"
  FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id
  WHERE v.scope_type='group' AND v.id>$2
   AND ($4::bigint[] IS NULL OR g.id=ANY($4))
@@ -75,7 +79,8 @@ pub async fn inherited(
         project,
         after,
         limit,
-        groups
+        groups,
+        viewer
     )
     .fetch_all(pool)
     .await

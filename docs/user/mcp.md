@@ -18,7 +18,7 @@ Changes a client makes appear under your name, and are recorded in the audit log
 
 ### CI/CD variables
 
-With the permissions for CI/CD variables, a client can list, create, change and delete the variables of projects and groups where you are at least a Maintainer. It sees keys and settings, but never values: BGit doesn't show a stored value to anyone. A changed or deleted value can't be restored, so keep a copy of anything you may need again.
+With the permissions for CI/CD variables, a client can list, create, change and delete the variables of projects and groups where you are at least a Maintainer. It sees keys and settings, but never values: only a person can reveal one, in the browser and with their password. A changed or deleted value can't be restored, so keep a copy of anything you may need again.
 
 A value you give the client is sent to its AI provider and stays in the conversation. For an important secret, let the client create the variable with a placeholder, then enter the value yourself under **Settings > CI/CD**.
 

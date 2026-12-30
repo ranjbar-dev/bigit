@@ -2,10 +2,11 @@
 //!
 //! Roles (GitLab): project runners and variables need Maintainer; group runners need
 //! Owner and group variables Maintainer; instance runners and variables need an
-//! administrator in sudo mode. Variable values are sealed (`MasterKey::seal_column`),
-//! never returned, and never written to the audit log.
+//! administrator in sudo mode. Variable values are sealed (`MasterKey::seal_column`) and
+//! never written to the audit log. Only `reveal_variable` returns one: a project or group
+//! variable, to a Maintainer who types their password in the same request.
 use super::*;
-use crate::identity::{AdminSudo, Authorized as Identity};
+use crate::identity::{AdminSudo, Authorized as Identity, Session};
 use crate::namespaces::Bucket;
 use axum::{
     Json,
@@ -16,7 +17,9 @@ use bigit_crypto::digest;
 use bigit_db::{
     PgConnection,
     ci::{runners as rdb, settings as vdb},
+    identity::Limit,
 };
+use bigit_server::contract::Reauthenticate;
 use secrecy::ExposeSecret;
 use serde::Deserialize;
 
@@ -34,10 +37,12 @@ pub(crate) fn register(mut app: axum::Router) -> axum::Router {
     app = api::create_project_variable(app, create_project_variable);
     app = api::update_project_variable(app, update_project_variable);
     app = api::delete_project_variable(app, delete_project_variable);
+    app = api::reveal_project_variable(app, reveal_project_variable);
     app = api::group_variables(app, group_variables);
     app = api::create_group_variable(app, create_group_variable);
     app = api::update_group_variable(app, update_group_variable);
     app = api::delete_group_variable(app, delete_group_variable);
+    app = api::reveal_group_variable(app, reveal_group_variable);
     app = api::instance_variables(app, instance_variables);
     app = api::create_instance_variable(app, create_instance_variable);
     app = api::update_instance_variable(app, update_instance_variable);
@@ -577,6 +582,46 @@ async fn delete_variable(
     Ok(Status::NO_CONTENT)
 }
 
+/// Password attempts for revealing values, per person and address in 15 minutes. More than
+/// sign-in allows, because every value takes one; the account's soft lock still ends
+/// guessing after 20 wrong passwords.
+const REVEALS: Limit = Limit {
+    max: 60,
+    window_seconds: 900,
+};
+
+/// Answers with a variable's value once the caller has proved their password in this very
+/// request: sudo mode is neither needed nor enough. Every reveal is audited (without the
+/// value). Tokens never get here (`Session`), so neither scripts nor MCP clients can read
+/// a value.
+async fn reveal_variable(
+    who: &Identity<Session>,
+    scope: &str,
+    id: i64,
+    key_name: &str,
+    env: Option<&str>,
+    proof: Reauthenticate,
+) -> Result<Response> {
+    let env = check_scope(scope, env)?;
+    let actor = who.principal()?.user_id;
+    if let Err(denied) = who
+        .reauthenticate(proof.password, "variable-reveal", REVEALS)
+        .await
+    {
+        return denied.answer();
+    }
+    let key = crate::identity::master().await?;
+    let mut tx = who.pool.begin().await.map_err(internal)?;
+    let row = vdb::variable_for_update(&mut tx, scope, id, key_name, &env)
+        .await
+        .map_err(internal)?
+        .ok_or(HIDDEN)?;
+    let value = super::create::open_variable(key, &row)?.value;
+    audit_variable(&mut tx, actor, "ci_variable.reveal", scope, id, &row.key).await?;
+    tx.commit().await.map_err(internal)?;
+    Ok(Json(api::RevealedCiVariable { value }).into_response())
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct After {
@@ -601,6 +646,7 @@ async fn inherited_variables(
     let ctx = project(&a, &id, MAINTAINER).await?;
     let rows = vdb::inherited(
         &a.pool,
+        a.viewer,
         ctx.project.id,
         q.after.unwrap_or(0),
         PAGE,
@@ -620,6 +666,7 @@ async fn inherited_variables(
             environment_scope: v.environment_scope,
             description: v.description,
             group_path: v.group_path,
+            can_reveal: v.manageable,
         })
         .collect();
     Ok((next, Json(body)).into_response())
@@ -665,6 +712,17 @@ async fn delete_project_variable(
         q.environment_scope.as_deref(),
     )
     .await
+}
+async fn reveal_project_variable(
+    a: Authorized,
+    who: Identity<Session>,
+    Path((id, key)): Path<(String, String)>,
+    Query(q): Query<ScopeQuery>,
+    Json(proof): Json<Reauthenticate>,
+) -> Result<Response> {
+    let ctx = project(&a, &id, MAINTAINER).await?;
+    let env = q.environment_scope.as_deref();
+    reveal_variable(&who, "project", ctx.project.id, &key, env, proof).await
 }
 async fn group_variables(
     a: Authorized,
@@ -715,6 +773,17 @@ async fn delete_group_variable(
         q.environment_scope.as_deref(),
     )
     .await
+}
+async fn reveal_group_variable(
+    a: Authorized,
+    who: Identity<Session>,
+    Path((id, key)): Path<(String, String)>,
+    Query(q): Query<ScopeQuery>,
+    Json(proof): Json<Reauthenticate>,
+) -> Result<Response> {
+    let g = group(&a, &id, MAINTAINER).await?;
+    let env = q.environment_scope.as_deref();
+    reveal_variable(&who, "group", g.id, &key, env, proof).await
 }
 async fn instance_variables(a: Identity<AdminSudo>, Query(q): Query<After>) -> Result<Response> {
     a.principal()?;

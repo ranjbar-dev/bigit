@@ -67,17 +67,15 @@ export function useElevated() {
 }
 
 /**
- * The password field of a sensitive form. Hidden while sudo mode is active.
+ * The signed-in person's password, as the form field `password`.
  *
  * A hidden, unnamed `autocomplete="username"` field with the signed-in username comes
  * first, so password managers fill this account's password even when the form has other
  * username-like fields (inviting a user, adding a member). It has no `name`, so it is
  * never submitted.
  */
-export function CurrentPassword() {
-  const active = useElevated();
+export function PasswordField({ hint }: { hint: string }) {
   const { data } = useAccount(false);
-  if (active) return null;
   return (
     <>
       {data && (
@@ -92,10 +90,7 @@ export function CurrentPassword() {
           data-testid="sudo-username"
         />
       )}
-      <Field
-        label="Current password"
-        hint="Confirm your password to authorize this change. You will not be asked again for 10 minutes."
-      >
+      <Field label="Current password" hint={hint}>
         <Input
           required
           type="password"
@@ -111,6 +106,23 @@ export function CurrentPassword() {
   );
 }
 
+/** The password field of a sensitive form. Hidden while sudo mode is active. */
+export function CurrentPassword() {
+  if (useElevated()) return null;
+  return (
+    <PasswordField hint="Confirm your password to authorize this change. You will not be asked again for 10 minutes." />
+  );
+}
+
+/** Validates a typed password like the server does, without changing it. */
+export function typedPassword(input: unknown) {
+  return z
+    .string({ error: "Enter your current password." })
+    .min(1, "Enter your current password.")
+    .max(128, "Use at most 128 characters.")
+    .parse(input);
+}
+
 const STEP = "Password confirmation failed";
 let inflight: Promise<void> | undefined;
 
@@ -124,11 +136,7 @@ export async function sudo(input: unknown) {
   // old cookie would be refused.
   if (inflight) await inflight.catch(() => undefined);
   if (elevated()) return;
-  const password = z
-    .string({ error: "Enter your current password." })
-    .min(1, "Enter your current password.")
-    .max(128, "Use at most 128 characters.")
-    .parse(input);
+  const password = typedPassword(input);
   const run = confirm(password);
   inflight = run;
   try {

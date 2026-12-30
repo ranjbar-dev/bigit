@@ -3,12 +3,19 @@ import { useState } from "react";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, X } from "lucide-react";
+import { Check, Copy, Eye, Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Alert, describeFailure, Panel, Retry } from "@/features/shared/form";
+import {
+  Alert,
+  describeFailure,
+  Form,
+  Panel,
+  Retry,
+} from "@/features/shared/form";
+import { PasswordField, typedPassword } from "@/features/auth/sudo";
 import { Loading } from "@/components/ui/spinner";
 import { useHydrated } from "@/features/shared/hydrated";
 import { readAll } from "@/features/issues/model";
@@ -121,6 +128,24 @@ function remove(scope: VariableScope, variable: CiVariable) {
   );
 }
 
+/** Where a value is stored; a group variable of a project is revealed at its group. */
+type RevealTarget = { kind: "project" | "group"; id: number | string };
+
+function reveal(target: RevealTarget, variable: CiVariable, password: string) {
+  const options = {
+    params: {
+      path: { id: String(target.id), key: variable.key },
+      query: { environment_scope: variable.environment_scope },
+    },
+    body: { password },
+  };
+  return read(
+    target.kind === "project"
+      ? api.POST("/api/v1/projects/{id}/variables/{key}/reveal", options)
+      : api.POST("/api/v1/groups/{id}/variables/{key}/reveal", options),
+  );
+}
+
 export type VariableDraft = {
   key: string;
   value: string;
@@ -177,6 +202,129 @@ export function variableSchema(editing: boolean) {
           });
       }
     });
+}
+
+/**
+ * Shows one value after the person typed their password. It is asked for every time,
+ * also in sudo mode, and the value lives only in this dialog: closing it forgets it.
+ */
+function RevealDialog({
+  target,
+  variable,
+  onClose,
+}: {
+  target: RevealTarget;
+  variable: CiVariable;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Content
+          className="fixed top-1/2 left-1/2 z-50 grid max-h-[92dvh] w-[min(94vw,34rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto rounded-xl border border-line bg-panel p-6 shadow-xl"
+          onOpenAutoFocus={(event) => {
+            const input = (
+              event.target as HTMLElement
+            ).querySelector<HTMLElement>("input[type=password]");
+            if (!input) return;
+            event.preventDefault();
+            input.focus();
+          }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <Dialog.Title className="text-lg font-semibold wrap-anywhere">
+              {value === undefined ? "Reveal value of " : "Value of "}
+              <code className="font-mono">{variable.key}</code>
+            </Dialog.Title>
+            <Dialog.Close aria-label="Close">
+              <X size={18} />
+            </Dialog.Close>
+          </div>
+          <Dialog.Description className="text-sm text-muted">
+            {value === undefined
+              ? "Enter the password of your account to see the value. This is recorded in the audit log."
+              : "Anybody who can see your screen can read it. It is hidden again when you close this window."}
+          </Dialog.Description>
+          {value === undefined ? (
+            <Form
+              submit="Reveal value"
+              label={"Reveal value of " + variable.key}
+              describe={(failure) =>
+                failure instanceof ApiFailure && failure.status === 404
+                  ? "This variable no longer exists. Reload the page."
+                  : undefined
+              }
+              onSave={async (fields) => {
+                const answer = await reveal(
+                  target,
+                  variable,
+                  typedPassword(fields.password),
+                );
+                setValue(answer.value);
+              }}
+            >
+              <PasswordField hint="You are asked every time you reveal a value." />
+            </Form>
+          ) : (
+            <>
+              {value === "" ? (
+                <p className="text-muted">The value is empty.</p>
+              ) : (
+                <pre
+                  tabIndex={0}
+                  aria-label={"Value of " + variable.key}
+                  className="max-h-80 overflow-auto rounded-lg border border-line bg-zinc-100 p-3 font-mono text-sm whitespace-pre-wrap wrap-anywhere dark:bg-zinc-900"
+                >
+                  {value}
+                </pre>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {value !== "" && (
+                  <Button
+                    type="button"
+                    autoFocus
+                    onClick={() => {
+                      void navigator.clipboard.writeText(value).then(
+                        () => {
+                          setCopied(true);
+                          setTimeout(() => {
+                            setCopied(false);
+                          }, 2000);
+                        },
+                        () => {
+                          toast.error("Select the value and copy it manually.");
+                        },
+                      );
+                    }}
+                  >
+                    {copied ? <Check /> : <Copy />}
+                    {copied ? "Copied" : "Copy value"}
+                  </Button>
+                )}
+                <Dialog.Close asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    autoFocus={value === ""}
+                  >
+                    Close
+                  </Button>
+                </Dialog.Close>
+              </div>
+            </>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }
 
 function VariableDialog({
@@ -281,8 +429,7 @@ function VariableDialog({
             </Dialog.Close>
           </div>
           <Dialog.Description className="sr-only">
-            Variables are passed to jobs. Values are write-only and never shown
-            again.
+            Variables are passed to jobs. Values are stored encrypted.
           </Dialog.Description>
           <form
             method="post"
@@ -452,8 +599,10 @@ function VariableDialog({
               >
                 {errors.value ??
                   (editing
-                    ? "The current value is never shown. Leave this empty to keep it."
-                    : "Values are write-only: they are never shown again after saving.")}
+                    ? "Leave this empty to keep the current value."
+                    : scope.kind === "instance"
+                      ? "Stored encrypted and never shown again after saving."
+                      : "Stored encrypted. Maintainers can reveal it with their password.")}
               </span>
             </label>
             {failure && <Alert>{failure}</Alert>}
@@ -550,10 +699,14 @@ export function Variables({
           variable,
           group: undefined,
           overridden: false,
+          revealAt: scope.kind === "instance" ? undefined : scope,
         })),
         ...inheritedRows(own, inherited).map((row) => ({
           ...row,
           group: row.variable.group_path,
+          revealAt: row.variable.can_reveal
+            ? { kind: "group" as const, id: row.variable.group_path }
+            : undefined,
         })),
       ];
     },
@@ -561,6 +714,10 @@ export function Variables({
   const [dialog, setDialog] = useState<{
     variable?: CiVariable;
     nonce: number;
+  }>();
+  const [revealing, setRevealing] = useState<{
+    target: RevealTarget;
+    variable: CiVariable;
   }>();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -607,60 +764,79 @@ export function Variables({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {variables.data.map(({ variable, group, overridden }) => (
-                <tr key={(group ?? "") + "\u0000" + variableId(variable)}>
-                  <td className="p-3">
-                    <div className="grid gap-1">
-                      <code className="font-mono font-semibold wrap-anywhere">
-                        {variable.key}
-                      </code>
-                      {variable.description && (
-                        <span className="text-xs text-muted">
-                          {variable.description}
+              {variables.data.map(
+                ({ variable, group, overridden, revealAt }) => (
+                  <tr key={(group ?? "") + "\u0000" + variableId(variable)}>
+                    <td className="p-3">
+                      <div className="grid gap-1">
+                        <code className="font-mono font-semibold wrap-anywhere">
+                          {variable.key}
+                        </code>
+                        {variable.description && (
+                          <span className="text-xs text-muted">
+                            {variable.description}
+                          </span>
+                        )}
+                        <span className="flex flex-wrap items-center gap-1">
+                          {group && <Flag>Group</Flag>}
+                          {overridden && <Flag>Overridden</Flag>}
+                          {variable.variable_type === "file" && (
+                            <Flag>File</Flag>
+                          )}
+                          {variable.protected && <Flag>Protected</Flag>}
+                          {variable.masked && <Flag>Masked</Flag>}
+                          {!variable.raw && <Flag>Expanded</Flag>}
+                          {group && (
+                            <Link
+                              className="text-xs text-accent wrap-anywhere hover:underline"
+                              href={"/" + group + "/-/settings/ci_cd"}
+                            >
+                              {group}
+                            </Link>
+                          )}
                         </span>
-                      )}
-                      <span className="flex flex-wrap items-center gap-1">
-                        {group && <Flag>Group</Flag>}
-                        {overridden && <Flag>Overridden</Flag>}
-                        {variable.variable_type === "file" && <Flag>File</Flag>}
-                        {variable.protected && <Flag>Protected</Flag>}
-                        {variable.masked && <Flag>Masked</Flag>}
-                        {!variable.raw && <Flag>Expanded</Flag>}
-                        {group && (
-                          <Link
-                            className="text-xs text-accent wrap-anywhere hover:underline"
-                            href={"/" + group + "/-/settings/ci_cd"}
+                      </div>
+                    </td>
+                    <td className="p-3 font-mono text-muted">
+                      <span className="flex items-center gap-1">
+                        <span aria-label="Value hidden">•••••</span>
+                        {revealAt && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Reveal value"
+                            aria-label={"Reveal value of " + variable.key}
+                            onClick={() => {
+                              setRevealing({ target: revealAt, variable });
+                            }}
                           >
-                            {group}
-                          </Link>
+                            <Eye />
+                          </Button>
                         )}
                       </span>
-                    </div>
-                  </td>
-                  <td className="p-3 font-mono text-muted">
-                    <span aria-label="Value hidden">•••••</span>
-                  </td>
-                  {scope.kind !== "instance" && (
-                    <td className="p-3 font-mono text-xs">
-                      {variable.environment_scope}
                     </td>
-                  )}
-                  <td className="p-3 text-right">
-                    {editable && !group && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={"Edit variable " + variable.key}
-                        onClick={() => {
-                          setDialog({ variable, nonce: Date.now() });
-                        }}
-                      >
-                        <Pencil />
-                      </Button>
+                    {scope.kind !== "instance" && (
+                      <td className="p-3 font-mono text-xs">
+                        {variable.environment_scope}
+                      </td>
                     )}
-                  </td>
-                </tr>
-              ))}
+                    <td className="p-3 text-right">
+                      {editable && !group && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={"Edit variable " + variable.key}
+                          onClick={() => {
+                            setDialog({ variable, nonce: Date.now() });
+                          }}
+                        >
+                          <Pencil />
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         </Panel>
@@ -668,6 +844,15 @@ export function Variables({
         <Panel className="py-8 text-center text-muted">
           There are no variables yet.
         </Panel>
+      )}
+      {revealing && (
+        <RevealDialog
+          target={revealing.target}
+          variable={revealing.variable}
+          onClose={() => {
+            setRevealing(undefined);
+          }}
+        />
       )}
       {dialog && (
         <VariableDialog

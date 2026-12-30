@@ -230,7 +230,9 @@ When the same key is defined more than once, the later source in this list wins:
 | **Key** | Letters, digits and `_`, at most 255 characters. |
 | **Value** | At most 10,000 characters. |
 
-Values are write-only: after you save a variable, BGit never shows its value again. To change it, edit the variable and enter a new value; leave the field empty to keep the current one.
+Values are hidden in the list. To see the value of a project or group variable, select the eye button (**Reveal value**) in its row and enter the password of your account. BGit asks for it every time, and records in the audit log who revealed which variable. You need the Maintainer role in the project or group that defines the variable. Closing the window hides the value again. Values of instance variables cannot be revealed.
+
+To change a value, edit the variable and enter a new one; leave the field empty to keep the current one.
 
 A project's **Variables** list also shows the variables it gets from its groups, with a **Group** flag and a link to the group that defines them. Change them in that group's CI/CD settings. **Overridden** means that a variable with the same key and environment scope in the project, or in a closer group, is used instead.
 

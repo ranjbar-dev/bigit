@@ -3628,8 +3628,22 @@ async fn projects_list_the_variables_of_their_groups(pool: PgPool) {
     assert_eq!(
         list,
         json!([{"key":"SSH_KEY","variable_type":"env_var","protected":false,"masked":true,
-            "raw":false,"environment_scope":"*","description":"Deploy","group_path":"team"}])
+            "raw":false,"environment_scope":"*","description":"Deploy","group_path":"team",
+            "can_reveal":true}])
     );
+    // Somebody who manages only the project cannot reveal what the group defines.
+    let guest = signed_in(&pool, false, false).await;
+    ok(
+        &pool,
+        "POST",
+        &format!("{}/members", f.base),
+        &f.owner,
+        json!({"user_id": guest.user_id, "access_level": 40}),
+    )
+    .await;
+    let list = ok(&pool, "GET", &url, &guest, json!(null)).await;
+    assert_eq!(list[0]["key"], "SSH_KEY");
+    assert_eq!(list[0]["can_reveal"], false);
     for (session, expected) in [
         (None, 404),
         (Some(&outsider), 404),

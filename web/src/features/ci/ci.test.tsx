@@ -790,7 +790,7 @@ describe("inherited variables", () => {
           ? [
               entry("SSH_KEY", { group_path: "eng" }),
               entry("SSH_IP", { group_path: "eng" }),
-              entry("SSH_IP", { group_path: "eng/ops" }),
+              entry("SSH_IP", { group_path: "eng/ops", can_reveal: true }),
               entry("OWN", { group_path: "eng" }),
             ]
           : [entry("OWN")],
@@ -808,17 +808,128 @@ describe("inherited variables", () => {
         key: row.querySelector("code")?.textContent,
         group: row.querySelector("a")?.getAttribute("href"),
         overridden: row.textContent.includes("Overridden"),
-        editable: !!row.querySelector("button"),
+        editable: !!row.querySelector("[aria-label^=Edit]"),
+        reveal: !!row.querySelector("[aria-label^=Reveal]"),
       }));
     const eng = "/eng/-/settings/ci_cd";
     const ops = "/eng/ops/-/settings/ci_cd";
     expect(rows).toEqual([
-      { key: "OWN", group: undefined, overridden: false, editable: true },
-      { key: "SSH_IP", group: ops, overridden: false, editable: false },
-      { key: "SSH_KEY", group: eng, overridden: false, editable: false },
-      { key: "SSH_IP", group: eng, overridden: true, editable: false },
-      { key: "OWN", group: eng, overridden: true, editable: false },
+      {
+        key: "OWN",
+        group: undefined,
+        overridden: false,
+        editable: true,
+        reveal: true,
+      },
+      // Only Maintainers of the group that defines a variable can reveal it.
+      {
+        key: "SSH_IP",
+        group: ops,
+        overridden: false,
+        editable: false,
+        reveal: true,
+      },
+      {
+        key: "SSH_KEY",
+        group: eng,
+        overridden: false,
+        editable: false,
+        reveal: false,
+      },
+      {
+        key: "SSH_IP",
+        group: eng,
+        overridden: true,
+        editable: false,
+        reveal: false,
+      },
+      {
+        key: "OWN",
+        group: eng,
+        overridden: true,
+        editable: false,
+        reveal: false,
+      },
     ]);
+  });
+
+  it("reveals a value with the account password only, every time", async () => {
+    vi.spyOn(api, "GET").mockImplementation(((path: string) =>
+      Promise.resolve({
+        response: new Response(),
+        data: path.endsWith("/inherited_variables")
+          ? [entry("SHARED", { group_path: "eng/ops", can_reveal: true })]
+          : [entry("TOKEN", { environment_scope: "production" })],
+      })) as never);
+    const post = vi.spyOn(api, "POST").mockImplementation(((
+      _path: string,
+      options: { body: { password: string } },
+    ) =>
+      Promise.resolve(
+        options.body.password === "right one"
+          ? { response: new Response(), data: { value: "line 1\nline 2" } }
+          : {
+              response: new Response(null, { status: 401 }),
+              error: { code: "wrong_password" },
+            },
+      )) as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Variables scope={{ kind: "project", id: 7 }} />
+      </QueryClientProvider>,
+    );
+    const open = async (key: string) => {
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Reveal value of " + key }),
+      );
+      return screen.getByRole("dialog");
+    };
+    const submit = (dialog: HTMLElement, password: string) => {
+      fireEvent.change(within(dialog).getByLabelText("Current password"), {
+        target: { value: password },
+      });
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Reveal value" }),
+      );
+    };
+    let dialog = await open("TOKEN");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Reveal value" }),
+    );
+    submit(dialog, "wrong one");
+    expect(await within(dialog).findByRole("alert")).toHaveProperty(
+      "textContent",
+      "The password is incorrect.",
+    );
+    expect(screen.queryByText(/line 1/)).toBeNull();
+    submit(dialog, "right one");
+    expect(
+      (await within(dialog).findByLabelText("Value of TOKEN")).textContent,
+    ).toBe("line 1\nline 2");
+    expect(within(dialog).queryByLabelText("Current password")).toBeNull();
+    expect(post.mock.lastCall).toEqual([
+      "/api/v1/projects/{id}/variables/{key}/reveal",
+      {
+        params: {
+          path: { id: "7", key: "TOKEN" },
+          query: { environment_scope: "production" },
+        },
+        body: { password: "right one" },
+      },
+    ]);
+    // Closing forgets the value; the next one needs the password again.
+    fireEvent.click(
+      within(dialog).getAllByRole("button", { name: "Close" })[0],
+    );
+    expect(screen.queryByText(/line 1/)).toBeNull();
+    dialog = await open("SHARED");
+    expect(within(dialog).queryByLabelText("Value of SHARED")).toBeNull();
+    submit(dialog, "right one");
+    await within(dialog).findByLabelText("Value of SHARED");
+    expect(post.mock.lastCall?.[0]).toBe(
+      "/api/v1/groups/{id}/variables/{key}/reveal",
+    );
+    expect(post.mock.lastCall?.[1]).toHaveProperty("params.path.id", "eng/ops");
   });
 });
 

@@ -997,3 +997,13 @@ The admin runner list counts all running assignments, including jobs finishing c
   - Each icon is a link to its pipeline, so a row is no longer one big link: the project's name is the link and covers the row, with the icon and the avatars above it.
   - The page follows `project:<id>:pipelines` of the listed projects. A stream takes 50 topics; with more projects, or without a stream, the list is read again every 5 seconds while a listed pipeline runs.
 - **Consequences:** the statement budgets of the project lists grew by one (`/projects` 4, `/groups/:id/projects` 5).
+
+## 2026-12-30 - Revealing CI/CD variable values
+- **Context:** values were write-only since M4. The product owner wants to look them up in projects and groups after entering the account password, as GitLab's "Reveal values" does without a password.
+- **Decision:**
+  - A Maintainer reveals one value at a time with their current password in the same request. The 10-minute sudo window does not count: it may have been opened for something else, and a stolen session inside it would read every secret.
+  - Attempts have a limit of their own (60 in 15 minutes instead of the sign-in limit of 10), so looking up a few values does not block signing in. Wrong passwords count towards the same soft lock.
+  - Only browser sessions can do it. API and MCP tokens stay without access to values: text that somebody else wrote could make an AI client leak them ("MCP: CI/CD variables").
+  - Group variables listed in a project are revealed at their group, so they need the Maintainer role there.
+  - Instance variables stay write-only: the request was about projects and groups.
+- **Consequences:** every Maintainer of a project or group can now read its variables, including those saved while the page said that they are never shown again. They could already print them from a job. The audit log names who revealed what.

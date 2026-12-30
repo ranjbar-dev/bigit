@@ -433,7 +433,7 @@ pub struct RegistrationToken {
 // ---------------------------------------------------------------------------------------
 // Variables, schedules, triggers, statuses, settings, lint.
 
-/// A CI/CD variable. Values are write-only and never returned.
+/// A CI/CD variable, without its value: only a reveal request answers with that.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CiVariable {
@@ -461,6 +461,17 @@ pub struct InheritedCiVariable {
     pub description: Option<String>,
     /// Full path of the group that defines it.
     pub group_path: String,
+    /// The caller is a Maintainer of that group, so they can reveal the value there.
+    /// Always present in responses.
+    #[serde(default)]
+    pub can_reveal: bool,
+}
+
+/// The value of one CI/CD variable, for the person who just confirmed their password.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RevealedCiVariable {
+    pub value: String,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
@@ -1412,6 +1423,29 @@ endpoint!(
     )
 );
 endpoint!(
+    reveal_project_variable,
+    post,
+    "/api/v1/projects/{id}/variables/{key}/reveal",
+    params(("id" = String, Path), ("key" = String, Path), ("environment_scope" = Option<String>, Query)),
+    request_body = crate::contract::Reauthenticate,
+    responses(
+        (status = 200, body = RevealedCiVariable),
+        (
+            status = 401,
+            description = "`code`: `wrong_password` or `session_expired`"
+        ),
+        (
+            status = 403,
+            description = "Maintainer role and a browser session required"
+        ),
+        (status = 404, description = "Not found"),
+        (
+            status = 429,
+            description = "`code`: `account_locked`, `rate_limited` or `busy`"
+        )
+    )
+);
+endpoint!(
     group_variables,
     get,
     "/api/v1/groups/{id}/variables",
@@ -1458,6 +1492,29 @@ endpoint!(
         (status = 204),
         (status = 403, description = "Maintainer role required"),
         (status = 404, description = "Not found")
+    )
+);
+endpoint!(
+    reveal_group_variable,
+    post,
+    "/api/v1/groups/{id}/variables/{key}/reveal",
+    params(("id" = String, Path), ("key" = String, Path), ("environment_scope" = Option<String>, Query)),
+    request_body = crate::contract::Reauthenticate,
+    responses(
+        (status = 200, body = RevealedCiVariable),
+        (
+            status = 401,
+            description = "`code`: `wrong_password` or `session_expired`"
+        ),
+        (
+            status = 403,
+            description = "Maintainer role and a browser session required"
+        ),
+        (status = 404, description = "Not found"),
+        (
+            status = 429,
+            description = "`code`: `account_locked`, `rate_limited` or `busy`"
+        )
     )
 );
 endpoint!(
@@ -1989,6 +2046,8 @@ endpoint!(
         group_variables,
         create_group_variable,
         update_group_variable,
+        reveal_project_variable,
+        reveal_group_variable,
         delete_group_variable,
         instance_variables,
         create_instance_variable,
@@ -2052,6 +2111,7 @@ endpoint!(
         RegistrationToken,
         CiVariable,
         InheritedCiVariable,
+        RevealedCiVariable,
         CiVariableInput,
         CiVariableUpdate,
         ScheduleVariable,

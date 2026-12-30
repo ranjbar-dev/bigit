@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.id,v.key,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope,\n  n.full_path::text AS \"group_path!\"\n FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id\n WHERE v.scope_type='group' AND v.id>$2\n  AND ($4::bigint[] IS NULL OR g.id=ANY($4))\n  AND v.scope_id=ANY(ancestor_group_ids((SELECT p.namespace_id FROM projects p WHERE p.id=$1)))\n ORDER BY v.id LIMIT $3",
+  "query": "SELECT v.id,v.key,v.description,v.masked,v.protected,v.raw,v.var_type,v.environment_scope,\n  n.full_path::text AS \"group_path!\",\n  (g.id IN (SELECT a.group_id FROM group_grants($5) a WHERE a.level>=40)) AS \"manageable!\"\n FROM ci_variables v JOIN groups g ON g.id=v.scope_id JOIN namespaces n ON n.id=g.namespace_id\n WHERE v.scope_type='group' AND v.id>$2\n  AND ($4::bigint[] IS NULL OR g.id=ANY($4))\n  AND v.scope_id=ANY(ancestor_group_ids((SELECT p.namespace_id FROM projects p WHERE p.id=$1)))\n ORDER BY v.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -96,6 +96,12 @@
         "name": "group_path!",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "manageable!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -103,7 +109,8 @@
         "Int8",
         "Int8",
         "Int8",
-        "Int8Array"
+        "Int8Array",
+        "Int8"
       ]
     },
     "nullable": [
@@ -115,8 +122,9 @@
       false,
       false,
       false,
+      null,
       null
     ]
   },
-  "hash": "e2a85c405129410f9e0fe4a28daa6f049174c9b15a77fd73b864814d0b90a0a2"
+  "hash": "bc64c3472efd6171c0b66c17f28915895cdcab2d5f5bb3484fd02ffdc5e26bc1"
 }

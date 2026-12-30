@@ -59,6 +59,9 @@ const SESSION_ONLY: &[&str] = &[
     "DELETE /api/v1/user/gpg_keys/{id}",
     "* /api/v1/projects/{id}/access_tokens*",
     "* /api/v1/projects/{id}/deploy_tokens*",
+    // Values are shown only to a person who types their password.
+    "POST /api/v1/projects/{id}/variables/{key}/reveal",
+    "POST /api/v1/groups/{id}/variables/{key}/reveal",
     // Every administrator route (administrator in sudo mode).
     "* /api/v1/admin/*",
 ];

@@ -5677,6 +5677,72 @@
         }
       }
     },
+    "/api/v1/groups/{id}/variables/{key}/reveal": {
+      "post": {
+        "tags": [],
+        "operationId": "reveal_group_variable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment_scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reauthenticate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealedCiVariable"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`code`: `wrong_password` or `session_expired`"
+          },
+          "403": {
+            "description": "Maintainer role and a browser session required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "`code`: `account_locked`, `rate_limited` or `busy`"
+          }
+        }
+      }
+    },
     "/api/v1/markdown/image": {
       "get": {
         "tags": [],
@@ -21281,6 +21347,72 @@
         }
       }
     },
+    "/api/v1/projects/{id}/variables/{key}/reveal": {
+      "post": {
+        "tags": [],
+        "operationId": "reveal_project_variable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment_scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reauthenticate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealedCiVariable"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`code`: `wrong_password` or `session_expired`"
+          },
+          "403": {
+            "description": "Maintainer role and a browser session required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "`code`: `account_locked`, `rate_limited` or `busy`"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/wikis": {
       "get": {
         "tags": [],
@@ -27592,7 +27724,7 @@
       },
       "CiVariable": {
         "type": "object",
-        "description": "A CI/CD variable. Values are write-only and never returned.",
+        "description": "A CI/CD variable, without its value: only a reveal request answers with that.",
         "required": [
           "key",
           "variable_type",
@@ -30513,6 +30645,10 @@
           "group_path"
         ],
         "properties": {
+          "can_reveal": {
+            "type": "boolean",
+            "description": "The caller is a Maintainer of that group, so they can reveal the value there.\nAlways present in responses."
+          },
           "description": {
             "type": [
               "string",
@@ -34832,6 +34968,19 @@
         "properties": {
           "resolved": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RevealedCiVariable": {
+        "type": "object",
+        "description": "The value of one CI/CD variable, for the person who just confirmed their password.",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
           }
         },
         "additionalProperties": false
