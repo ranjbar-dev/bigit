@@ -43,32 +43,12 @@ mod webhooks;
 mod wiki;
 use anyhow::{Context, Result};
 use bigit_core::config::Config;
-use utoipa::OpenApi;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let command = std::env::args().nth(1);
     if command.as_deref() == Some("openapi") {
-        let mut schema = routes::Api::openapi();
-        schema.merge(bigit_server::contract::IdentityApi::openapi());
-        schema.merge(bigit_server::people_api::PeopleApi::openapi());
-        schema.merge(bigit_server::repository::RepositoryApi::openapi());
-        schema.merge(bigit_server::planning::PlanningApi::openapi());
-        schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
-        schema.merge(bigit_server::notifications::NotificationApi::openapi());
-        schema.merge(bigit_server::pipelines::CiApi::openapi());
-        schema.merge(bigit_server::registry_api::RegistryApi::openapi());
-        schema.merge(bigit_server::packages_api::PackagesApi::openapi());
-        schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
-        schema.merge(bigit_server::board_api::BoardApi::openapi());
-        schema.merge(bigit_server::content_api::ContentApi::openapi());
-        schema.merge(bigit_server::wiki_api::WikiApi::openapi());
-        schema.merge(bigit_server::snippet_api::SnippetApi::openapi());
-        schema.merge(bigit_server::remotes::RemotesApi::openapi());
-        schema.merge(bigit_server::ai_api::AiApi::openapi());
-        schema.merge(bigit_server::telegram_api::TelegramApi::openapi());
-        schema.merge(bigit_server::mcp_api::McpApi::openapi());
-        println!("{}", schema.to_pretty_json()?);
+        println!("{}", routes::openapi().to_pretty_json()?);
         return Ok(());
     }
     bigit_core::init_logging();

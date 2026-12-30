@@ -73,8 +73,9 @@ async fn health(_: Authorized<Health>) -> Json<Liveness> {
         status: "ok".into(),
     })
 }
-#[utoipa::path(get,path="/api/v1/openapi.json",responses((status=200,body=Object)))]
-async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
+/// The whole API: what `GET /api/v1/openapi.json` serves and `bigit-server openapi` prints
+/// for the web client. The authorization tests walk every operation in it.
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     let mut schema = Api::openapi();
     schema.merge(bigit_server::contract::IdentityApi::openapi());
     schema.merge(bigit_server::people_api::PeopleApi::openapi());
@@ -82,6 +83,7 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::planning::PlanningApi::openapi());
     schema.merge(bigit_server::code_review::MergeRequestApi::openapi());
     schema.merge(bigit_server::notifications::NotificationApi::openapi());
+    schema.merge(bigit_server::pipelines::CiApi::openapi());
     schema.merge(bigit_server::registry_api::RegistryApi::openapi());
     schema.merge(bigit_server::packages_api::PackagesApi::openapi());
     schema.merge(bigit_server::integrations::IntegrationsApi::openapi());
@@ -93,7 +95,11 @@ async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
     schema.merge(bigit_server::ai_api::AiApi::openapi());
     schema.merge(bigit_server::telegram_api::TelegramApi::openapi());
     schema.merge(bigit_server::mcp_api::McpApi::openapi());
-    Json(schema)
+    schema
+}
+#[utoipa::path(get,path="/api/v1/openapi.json",responses((status=200,body=Object)))]
+async fn schema(_: Authorized<Schema>) -> Json<utoipa::openapi::OpenApi> {
+    Json(openapi())
 }
 
 #[derive(Clone, serde::Serialize, utoipa::ToSchema)]
